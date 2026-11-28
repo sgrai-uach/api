@@ -580,6 +580,7 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
         observacionesCierre: null,
       };
 
+      vi.spyOn(repo, "buscarRecuperacionPorId").mockResolvedValueOnce(undefined);
       vi.spyOn(repo, "obtenerRecuperacionDetallePorIdRepo").mockResolvedValueOnce(detalleMock);
 
       const detalle = await obtenerDetalleRecuperacionService(operativoId, usuarioId);
@@ -597,6 +598,7 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
         rol: "ENCARGADO",
       });
 
+      vi.spyOn(repo, "buscarRecuperacionPorId").mockResolvedValueOnce(undefined);
       vi.spyOn(repo, "obtenerRecuperacionDetallePorIdRepo").mockResolvedValueOnce(null);
 
       await expect(obtenerDetalleRecuperacionService("70000000-0000-4000-8000-000000000099", usuarioId)).rejects.toThrow(
