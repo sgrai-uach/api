@@ -98,7 +98,7 @@ A diferencia de un sistema administrativo tradicional, el SGRAI fue modelado des
 | **Prevención (Puntos Críticos)**| `prevencion` | Migración 006 / 012 / 015 / 016 | Eventos ATP | Puntos críticos, factores de riesgo, edición (HU-55) y borrado lógico (HU-56). |
 | **Misión** | `mision` | Migración 006 | Operaciones | Despacho y seguimiento táctico en terreno. |
 | **Reporte Terreno** | `reporte_terreno` | Migración 011 / 053 / 056 / 059 | Evidencia / Misiones | Informe técnico estructurado y evolución tras intervención de patrulla/cuadrilla. |
-| **Recuperación** | `recuperacion` | Migración 017 | Eventos ATP / Recuperación | Eventos e intervenciones territoriales de recuperación y entrega de recursos (HU-29). |
+| **Recuperación** | `recuperacion` | Migración 017 / 043 / 045 | Eventos ATP / Recuperación | Eventos e intervenciones territoriales de recuperación (HU-29), listado/drawer (HU-73) y edición/auditoría (HU-74). |
 | **Asistencia Social** | `evento_asistencia_social` | Migración 022 | Eventos ATP / Asistencia Social | Eventos excepcionales de vulnerabilidad social y requerimientos para levantamiento de ficha FIBE (HU-28). |
 | **Disponibilidad (enum)** | `estado_operativo` | Migración 002 / 025 | Operaciones | Enum de disponibilidad del funcionario (`disponible`, `en_mision`, `en_patrulla`, `descanso`, `licencia`, `inactivo`), normalizado a `usuario.estado_operativo` (H11). |
 | **Permisos de Personal** | `permiso` / `rol_permiso` | Migración 030 | Seguridad | `personal:leer`, `personal:crear`, `personal:editar` y `personal:gestionar` (H11). |
@@ -766,11 +766,32 @@ npm run db:migrate
 ```
 El runner Kysely (`src/lib/db/migrator.ts`) detecta los archivos en `src/lib/db/migrations/` y los aplica en estricto orden correlativo (`001_...` a `071_indices_listado_cuadrillas.ts`; los correlativos intermedios pueden estar reservados por otras historias del equipo).
 
-### 7.2 Sembrar Datos para Tablero Kanban
+### 7.2 Sembrar Datos de Desarrollo y QA
 ```bash
-npm run db:seed
+npm run seed
 ```
-Ejecuta el script `src/lib/db/seed-kanban.ts` insertando incidentes, patrullas, cuadrillas y misiones para pruebas de desarrollo local.
+Ejecuta el orquestador `scripts/seed/index.ts`, que siembra de forma idempotente:
+- usuarios PATRULLA, personal, vehículos y patrullas verificadoras;
+- incidentes, misiones, cuadrillas y recursos del tablero Kanban;
+- incidentes y misiones adicionales en todos los estados operativos;
+- puntos críticos de prevención y misión preventiva;
+- eventos de recuperación, misiones e insumos asociados;
+- fixtures QA de HU-21 (cuadrillas) y HU-38 (prioridad en terreno);
+- fixture QA de HU-41 (cuadrillas con dotación y rechazo de misión).
+
+Opciones útiles:
+```bash
+npm run seed -- --only=h38          # solo fixture HU-38
+npm run seed -- --only=h41          # solo fixture HU-41
+npm run seed -- --only=h21,h38      # fixtures QA
+npm run seed -- --skip=estados      # omitir un módulo
+npm run seed -- --clean             # limpiar y recrear fixtures QA
+```
+
+Para el sembrador REST aleatorio (requiere la API levantada):
+```bash
+npx tsx scripts/seed.ts 5 --promover
+```
 
 ### 7.3 Reglas para Nuevas Migraciones
 1. Crear un archivo numerado correlativamente en `src/lib/db/migrations/XXX_nombre_descriptivo.ts`.

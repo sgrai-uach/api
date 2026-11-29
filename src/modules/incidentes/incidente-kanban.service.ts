@@ -42,6 +42,8 @@ export async function listarIncidentesKanbanService(
         : new Date(fila.fecha_cierre).toISOString()
       : null,
     motivoNoAbordable: fila.motivo_no_abordable ?? null,
+    dictamenTerreno:
+      (fila.dictamen_terreno as IncidenteResumen["dictamenTerreno"]) ?? null,
     fuenteOrigen: fila.fuente_origen,
     informanteNombre: fila.informante_nombre,
     delegacionNombre: fila.delegacion_nombre,
@@ -62,10 +64,7 @@ export async function listarIncidentesKanbanService(
       fila.horas_hombre_registradas !== undefined
         ? Number(fila.horas_hombre_registradas)
         : null,
-    dictamenTerreno:
-      (fila.dictamen_terreno as "REQUIERE_CUADRILLA" | "NO_ABORDABLE" | null | undefined) ??
-      null,
-    reclasificadoEnTerreno: Boolean(fila.verificado || fila.reclasificado_en_terreno),
+    reclasificadoEnTerreno: Boolean(fila.reclasificado_en_terreno),
     justificacionReclasificacion: fila.justificacion_reclasificacion ?? null,
     creadoEn:
       typeof fila.creado_en === "string"
@@ -108,7 +107,7 @@ export async function obtenerDetalleIncidenteService(
     misiones,
     recursosAsociados,
     reportesEvaluacionTerreno: reportesRaw = [],
-    adjuntosIncidente,
+    adjuntosIncidente = [],
     justificacionReclasificacion,
     reclasificacionTipologiaRaw = null,
   } = resultado;
@@ -474,29 +473,51 @@ export async function obtenerDetalleIncidenteService(
     };
   }
 
-  const adjuntosIncidenteMapeados = Array.isArray(adjuntosIncidente)
-    ? adjuntosIncidente.map((adj) => {
-        let urlNorm = adj.url;
-        if (
-          !urlNorm.startsWith("http://") &&
-          !urlNorm.startsWith("https://") &&
-          !urlNorm.startsWith("/")
-        ) {
-          urlNorm = `/${urlNorm}`;
-        }
-        return {
-          id: adj.id,
-          nombreArchivo: adj.nombre_archivo,
-          url: urlNorm,
-          tipoMime: adj.tipo_mime,
-          tamanoBytes: Number(adj.tamano_bytes),
-          creadoEn:
-            typeof adj.creado_en === "string"
-              ? adj.creado_en
-              : new Date(adj.creado_en).toISOString(),
-        };
-      })
-    : undefined;
+  const normalizarUrlAdjunto = (url: string): string =>
+    url.startsWith("http://") || url.startsWith("https://") || url.startsWith("/")
+      ? url
+      : `/${url}`;
+
+  const mapaAdjuntosIncidente = new Map<
+    string,
+    {
+      id: string;
+      nombreArchivo: string;
+      url: string;
+      tipoMime: string;
+      tamanoBytes: number;
+      creadoEn: string;
+    }
+  >();
+
+  for (const adj of adjuntosIncidente || []) {
+    mapaAdjuntosIncidente.set(adj.id, {
+      id: adj.id,
+      nombreArchivo: adj.nombre_archivo,
+      url: normalizarUrlAdjunto(adj.url),
+      tipoMime: adj.tipo_mime,
+      tamanoBytes: Number(adj.tamano_bytes),
+      creadoEn:
+        typeof adj.creado_en === "string"
+          ? adj.creado_en
+          : new Date(adj.creado_en).toISOString(),
+    });
+  }
+
+  for (const rep of reportesMapeados) {
+    for (const adj of rep.adjuntos || []) {
+      if (!mapaAdjuntosIncidente.has(adj.id)) {
+        mapaAdjuntosIncidente.set(adj.id, {
+          ...adj,
+          url: normalizarUrlAdjunto(adj.url),
+        });
+      }
+    }
+  }
+
+  const adjuntosConsolidados = Array.from(mapaAdjuntosIncidente.values()).sort(
+    (a, b) => new Date(a.creadoEn).getTime() - new Date(b.creadoEn).getTime()
+  );
 
   return {
     id: incidente.id,
@@ -557,7 +578,7 @@ export async function obtenerDetalleIncidenteService(
     misiones: misionesMapeadas,
     recursosAsociados,
     reportesEvaluacionTerreno: reportesMapeados,
-    ...(adjuntosIncidenteMapeados ? { adjuntos: adjuntosIncidenteMapeados } : {}),
+    adjuntos: adjuntosConsolidados,
     verificado: esVerificado,
     faenasCuadrillaCompletadas,
     estadoTerrenoFinal,

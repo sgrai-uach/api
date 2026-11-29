@@ -105,6 +105,13 @@ export const IncidenteResumenSchema = z.object({
   requiereAsistenciaSocial: z.boolean().openapi({ description: "Indica si se requiere derivación para ficha FIBE" }),
   fechaCierre: z.string().nullable().optional().openapi({ description: "Fecha y hora de cierre del incidente (si aplica)" }),
   motivoNoAbordable: z.string().nullable().optional().openapi({ description: "Motivo fundado cuando el incidente fue declarado NO_ABORDABLE" }),
+  dictamenTerreno: z
+    .enum(["REQUIERE_CUADRILLA", "NO_ABORDABLE"])
+    .nullable()
+    .optional()
+    .openapi({
+      description: "Último dictamen operativo emitido por la patrulla verificadora en terreno (HU-39)",
+    }),
   fuenteOrigen: z.string().openapi({ description: "Fuente de origen del reporte (CHATBOT, LLAMADA, TERRENO, SENAPRED)" }),
   informanteNombre: z.string().nullable().openapi({ description: "Nombre de pila del ciudadano informante o null si anónimo" }),
   delegacionNombre: z.string().nullable().openapi({ description: "Nombre de la delegación territorial correspondiente" }),
@@ -118,7 +125,6 @@ export const IncidenteResumenSchema = z.object({
   faenasCuadrillaCompletadas: z.boolean().optional().openapi({ description: "Indica si la cuadrilla operativa finalizó sus faenas y envió el informe técnico final (HU-68)" }),
   estadoTerrenoFinal: z.string().nullable().optional().openapi({ description: "Estado final del terreno informado por la cuadrilla al cierre (HU-68)" }),
   horasHombreRegistradas: z.number().nullable().optional().openapi({ description: "Horas hombre invertidas reportadas en el último cierre de cuadrilla (HU-68)" }),
-  dictamenTerreno: z.enum(["REQUIERE_CUADRILLA", "NO_ABORDABLE"]).nullable().optional().openapi({ description: "Último dictamen técnico emitido por la patrulla verificadora (HU-39)" }),
   reclasificadoEnTerreno: z.boolean().optional().openapi({ description: "Indica si el incidente fue verificado o reclasificado en terreno" }),
   justificacionReclasificacion: z.string().nullable().optional().openapi({ description: "Motivo o justificación técnica de la evaluación en terreno" }),
   creadoEn: z.string().openapi({ description: "Fecha y hora de registro en formato ISO 8601" }),
@@ -315,7 +321,7 @@ export const IncidenteDetalleSchema = z.object({
     .optional()
     .openapi({
       description:
-        "Evidencias multimedia vinculadas directamente al incidente (incluyendo archivos cargados en terreno durante misiones en curso antes del informe de cierre)",
+        "Evidencias multimedia asociadas al incidente (directas por incidente_id y vinculadas a reportes de terreno)",
     }),
   verificado: z.boolean().default(false).openapi({ description: "Indica si la verificación presencial fue completada" }),
   faenasCuadrillaCompletadas: z.boolean().optional().openapi({ description: "Indica si la cuadrilla operativa finalizó sus faenas y envió el informe técnico final (HU-68)" }),
