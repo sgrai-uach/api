@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import type { Server as SocketIOServer } from "socket.io";
 import Redis from "ioredis";
 import type {
@@ -7,7 +8,12 @@ import type {
   SocketData,
   RedisSocketMessage,
   MisionRechazadaPayload,
+  AdjuntoCreadoPayload,
 } from "./types";
+import type {
+  PosicionUnidadActivaDTO,
+  TelemetriaInactivaDTO,
+} from "@/modules/geolocalizacion/telemetria.schema";
 
 export interface IncidenteNotificacionPayload {
   id: string;
@@ -43,6 +49,9 @@ export interface IncidenteActualizadoPayload {
   tipoIncidenteId?: string | null;
   tipoAfectacion?: string;
   justificacion?: string | null;
+  motivoNoAbordable?: string | null;
+  fechaCierre?: string | null;
+  dictamen?: string | null;
   reporteTerreno?: Record<string, unknown> | null;
 }
 
@@ -57,9 +66,14 @@ let ioInstance: TypedSocketServer | SocketIOServer | null = null;
 let redisPublisher: Redis | null = null;
 
 export const REDIS_SOCKET_CHANNEL = "sgrai:socket-events";
+export const SOCKET_INSTANCE_ID = randomUUID();
 
-export function setSocketServer(server: TypedSocketServer | SocketIOServer): void {
+export function setSocketServer(server: TypedSocketServer | SocketIOServer | null): void {
   ioInstance = server;
+}
+
+export function setRedisPublisherForTesting(publisher: Redis | null): void {
+  redisPublisher = publisher;
 }
 
 export function getSocketServer(): TypedSocketServer | SocketIOServer | null {
@@ -429,8 +443,8 @@ export function emitirRecuperacionCreada(payload: unknown): void {
 }
 
 /**
- * Emite la notificación de evento de recuperación actualizado (asignación de patrullas/recursos)
- * a las vistas de Encargado y al mapa interactivo (HU-32).
+ * Emite la notificación de evento de recuperación actualizado (HU-32 / HU-74)
+ * a las vistas de Encargado y al mapa interactivo.
  */
 export function emitirRecuperacionActualizada(payload: unknown): void {
   if (ioInstance) {
@@ -459,6 +473,38 @@ export function emitirRecuperacionActualizada(payload: unknown): void {
         )
         .catch(() => {});
     }
+  }
+}
+
+/**
+ * Notifica a la patrulla liberada que su misión de recuperación fue reasignada a otra unidad (HU-74).
+ */
+export function emitirPatrullaLiberadaDeOperativo(payload: {
+  recuperacionId: string;
+  misionId: string;
+  codigoMision: string;
+  patrullaAnteriorId: string;
+  patrullaNuevaId: string;
+}): void {
+  const room = `patrulla:${payload.patrullaAnteriorId}`;
+  if (ioInstance) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (ioInstance.to(room) as any).emit("mision:reasignada", payload);
+    return;
+  }
+
+  const publisher = getRedisPublisher();
+  if (publisher) {
+    publisher
+      .publish(
+        REDIS_SOCKET_CHANNEL,
+        JSON.stringify({
+          room,
+          event: "mision:reasignada",
+          payload,
+        })
+      )
+      .catch(() => {});
   }
 }
 
@@ -637,6 +683,7 @@ export function emitirCuadrillaCreada(payload: unknown): void {
 export function emitirCuadrillaActualizada(payload: unknown): void {
   emitirEvento("operaciones", "cuadrilla:actualizada", payload);
   emitirEvento("encargado", "cuadrilla:actualizada", payload);
+  emitirEvento("sala:encargados", "cuadrilla:actualizada", payload);
   emitirEvento("supervisor", "cuadrilla:actualizada", payload);
 }
 
@@ -879,6 +926,7 @@ export interface MisionActualizadaPayload {
   cuadrillaId?: string | null;
   incidenteId?: string | null;
   fechaInicio: string | null;
+  fechaCierre?: string | null;
   hito: {
     id: string;
     hito: string;
@@ -886,6 +934,7 @@ export interface MisionActualizadaPayload {
     registradoPorId: string | null;
     creadoEn: string;
   };
+  reporteTerreno?: Record<string, unknown> | null;
   actualizadoEn: string;
 }
 
@@ -1009,33 +1058,28 @@ export function notificarPatrullaLiberada(payload: {
 }
 
 /**
- * Emite una notificación en tiempo real hacia la sala 'encargado' del Centro de Mando
- * cuando una patrulla verificadora rechaza una misión asignada (HU-69).
+ * Emite una alerta prioritaria en tiempo real hacia la sala 'encargado' del Centro de Mando
+ * cuando una cuadrilla operativa (HU-41) o patrulla verificadora (HU-69) rechaza una misión asignada.
  */
 export function notificarMisionRechazada(payload: MisionRechazadaPayload): void {
+  const rooms = ["encargado", "sala:encargados", "supervisor"];
+  if (payload.cuadrillaId) {
+    rooms.push(`cuadrilla:${payload.cuadrillaId}`);
+  }
+  if (payload.patrullaId) {
+    rooms.push(`patrulla:${payload.patrullaId}`);
+  }
+
   if (ioInstance) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (ioInstance.to("encargado") as any).emit("mision:rechazada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (ioInstance.to("sala:encargados") as any).emit("mision:rechazada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (ioInstance.to("supervisor") as any).emit("mision:rechazada", payload);
-    if (payload.patrullaId) {
+    for (const room of rooms) {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (ioInstance.to(`patrulla:${payload.patrullaId}`) as any).emit("mision:rechazada", payload);
+      (ioInstance.to(room) as any).emit("mision:rechazada", payload);
     }
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (ioInstance as any).emit("mision:rechazada", payload);
     return;
   }
 
   const publisher = getRedisPublisher();
   if (publisher) {
-    const rooms = ["encargado", "sala:encargados", "supervisor"];
-    if (payload.patrullaId) {
-      rooms.push(`patrulla:${payload.patrullaId}`);
-    }
-
     for (const room of rooms) {
       publisher
         .publish(
@@ -1048,6 +1092,61 @@ export function notificarMisionRechazada(payload: MisionRechazadaPayload): void 
         )
         .catch(() => {});
     }
+  }
+}
+
+/**
+ * Emite un evento a una sala localmente y lo propaga vía Redis Pub/Sub con `originInstanceId`
+ * para soportar despliegues multi-instancia sin duplicar entregas en el nodo emisor.
+ */
+function emitirYPropagarPorRedis<E extends keyof ServerToClientEvents>(
+  room: string,
+  event: E,
+  payload: Parameters<ServerToClientEvents[E]>[0]
+): void {
+  if (ioInstance) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (ioInstance.to(room) as any).emit(event, payload);
+  }
+
+  const publisher = getRedisPublisher();
+  if (publisher) {
+    const message: RedisSocketMessage = {
+      room,
+      event,
+      payload,
+      originInstanceId: SOCKET_INSTANCE_ID,
+    };
+    publisher.publish(REDIS_SOCKET_CHANNEL, JSON.stringify(message)).catch((err) => {
+      console.warn("[Socket.io Redis Broker Warning]:", err);
+    });
+  }
+}
+
+/**
+ * Emite la posición de telemetría de una unidad hacia la sala 'mapa'
+ * (localmente y replicada vía Redis Pub/Sub para multi-instancia).
+ */
+export function notificarTelemetriaPosicion(posicion: PosicionUnidadActivaDTO): void {
+  emitirYPropagarPorRedis("mapa", "telemetria:posicion", posicion);
+}
+
+/**
+ * Notifica a la sala 'mapa' que una unidad pausó/finalizó su transmisión de telemetría
+ * o retornó a estado DISPONIBLE, permitiendo retirar su marcador activo en tiempo real.
+ */
+export function notificarTelemetriaInactiva(payload: TelemetriaInactivaDTO): void {
+  emitirYPropagarPorRedis("mapa", "telemetria:inactiva", payload);
+}
+
+/**
+ * Emite una notificación en tiempo real hacia el Centro de Mando
+ * cuando se adjunta nueva evidencia multimedia (HU-43).
+ */
+export function notificarAdjuntoCreado(payload: AdjuntoCreadoPayload): void {
+  const rooms = ["encargado", "sala:encargados", "supervisor"];
+  for (const room of rooms) {
+    emitirEvento(room, "adjunto:creado", payload);
   }
 }
 

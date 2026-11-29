@@ -247,7 +247,7 @@ describe("Route Handler GET /api/eventos-atp/recuperacion (HU-73 / HU-32)", () =
 
   it("debe responder 403 si el usuario carece de permiso recuperacion:leer", async () => {
     vi.spyOn(authGuard, "extraerUsuarioId").mockResolvedValueOnce(usuarioEncargadoId);
-    vi.spyOn(recuperacionService, "verificarAutorizacionLecturaRecuperacion").mockRejectedValueOnce(
+    vi.spyOn(recuperacionService, "listarRecuperacionesService").mockRejectedValueOnce(
       new ForbiddenError("No cuenta con el permiso requerido: recuperacion:leer")
     );
 
@@ -337,7 +337,7 @@ describe("Route Handler GET /api/eventos-atp/recuperacion (HU-73 / HU-32)", () =
       },
     };
 
-    vi.spyOn(recuperacionService, "listarEventosRecuperacionService").mockResolvedValueOnce(respuestaMock);
+    vi.spyOn(recuperacionService, "listarRecuperacionesService").mockResolvedValueOnce(respuestaMock);
 
     const req = new NextRequest(
       "http://localhost:3000/api/eventos-atp/recuperacion?delegacionId=30000000-0000-4000-8000-000000000001&estado=PLANIFICADA",

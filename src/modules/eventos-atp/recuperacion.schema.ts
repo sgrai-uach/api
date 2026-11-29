@@ -115,6 +115,64 @@ export const CrearEventoRecuperacionInputSchema = z.object({
 export type CrearEventoRecuperacionInput = z.infer<typeof CrearEventoRecuperacionInputSchema>;
 
 /**
+ * Esquema de entrada para editar la planificación de un operativo de recuperación activo (HU-74).
+ */
+export const EditarEventoRecuperacionInputSchema = z
+  .object({
+    descripcion: z
+      .string()
+      .trim()
+      .min(3, "La descripción debe tener al menos 3 caracteres")
+      .max(1000, "La descripción no puede superar los 1000 caracteres")
+      .optional()
+      .nullable()
+      .openapi({
+        description: "Nueva descripción de tareas e indicaciones operativas",
+        example: "Ampliación de entrega de kits de techumbre y frazadas en sector Collico Alto",
+      }),
+    fechaEstimadaFin: z
+      .string()
+      .datetime({
+        offset: true,
+        message: "La fecha estimada de término debe tener formato ISO-8601 con zona horaria",
+      })
+      .optional()
+      .nullable()
+      .openapi({
+        description: "Fecha estimada de término del operativo en formato ISO-8601",
+        example: "2026-11-20T18:00:00.000Z",
+      }),
+    recursos: z
+      .array(ItemRecursoSolicitadoSchema)
+      .min(1, "Debe asignar al menos un recurso al operativo de recuperación")
+      .optional()
+      .openapi({
+        description: "Nueva dotación completa de insumos/recursos asignados al operativo",
+      }),
+    patrullaId: z
+      .string()
+      .uuid("El UUID de la patrulla verificadora debe ser válido")
+      .optional()
+      .openapi({
+        description: "UUID de la nueva patrulla verificadora disponible asignada al operativo",
+        example: "50000000-0000-4000-8000-000000000002",
+      }),
+  })
+  .refine(
+    (data) =>
+      data.descripcion !== undefined ||
+      data.fechaEstimadaFin !== undefined ||
+      data.recursos !== undefined ||
+      data.patrullaId !== undefined,
+    {
+      message:
+        "Debe proporcionar al menos un campo para actualizar (descripcion, fechaEstimadaFin, recursos o patrullaId).",
+    }
+  );
+
+export type EditarEventoRecuperacionInput = z.infer<typeof EditarEventoRecuperacionInputSchema>;
+
+/**
  * Detalle del recurso asignado devuelto en la respuesta.
  */
 export const RecursoAsignadoItemResponseSchema = z.object({
@@ -178,10 +236,12 @@ export const EventoRecuperacionResponseSchema = z.object({
     codigo: z.string(),
     nombre: z.string(),
   }).nullable().openapi({ description: "Delegación territorial asignada" }),
-  mision: MisionRecuperacionResumenSchema.openapi({ description: "Misión táctica despachada a terreno" }),
-  patrulla: PatrullaAsignadaResumenSchema.openapi({ description: "Patrulla asignada a la operación" }),
+  mision: MisionRecuperacionResumenSchema.nullable().openapi({ description: "Misión táctica despachada a terreno" }),
+  patrulla: PatrullaAsignadaResumenSchema.nullable().openapi({ description: "Patrulla asignada a la operación" }),
   recursos: z.array(RecursoAsignadoItemResponseSchema).openapi({ description: "Recursos reservados o descontados para la entrega" }),
   creadoPorId: z.string().uuid().openapi({ description: "Identificador del Encargado que creó el evento" }),
+  fechaEstimadaFin: z.string().nullable().optional().openapi({ description: "Fecha estimada de término ISO 8601" }),
+  actualizadoPorId: z.string().uuid().nullable().optional().openapi({ description: "Identificador del usuario que realizó la última edición" }),
   creadoEn: z.string().openapi({ description: "Fecha de registro ISO 8601" }),
   actualizadoEn: z.string().openapi({ description: "Fecha de actualización ISO 8601" }),
 });
@@ -197,6 +257,16 @@ export const CrearEventoRecuperacionResponseSchema = z.object({
 });
 
 export type CrearEventoRecuperacionResponse = z.infer<typeof CrearEventoRecuperacionResponseSchema>;
+
+/**
+ * Respuesta JSON exitosa HTTP 200 para PATCH /api/eventos-atp/recuperacion/{id}
+ */
+export const EditarEventoRecuperacionResponseSchema = z.object({
+  message: z.string().openapi({ example: "Planificación del operativo de recuperación actualizada exitosamente." }),
+  data: EventoRecuperacionResponseSchema,
+});
+
+export type EditarEventoRecuperacionResponse = z.infer<typeof EditarEventoRecuperacionResponseSchema>;
 
 // ==========================================
 // ESQUEMAS PARA ASIGNACIÓN HU-32
@@ -385,24 +455,30 @@ export type ListarRecuperacionesResponse = z.infer<typeof ListarRecuperacionesRe
 // ESQUEMAS PARA DETALLE Y DRAWER LATERAL (H73)
 // ==========================================
 
-export const RecuperacionIdParamSchema = z.object({
-  id: z.string().uuid("Identificador de evento de recuperación debe ser un UUID válido").openapi({
-    description: "UUID del operativo de recuperación",
-    example: "70000000-0000-4000-8000-000000000001",
-  }),
+export const RecuperacionIdParamSchema = z.string().uuid("El identificador del operativo debe ser un UUID válido").openapi({
+  description: "UUID del operativo de recuperación a consultar",
+  example: "70000000-0000-4000-8000-000000000001",
 });
 
 export type RecuperacionIdParam = z.infer<typeof RecuperacionIdParamSchema>;
 
 export const HistorialRecuperacionItemSchema = z.object({
   id: z.string().openapi({ example: "hito-1" }),
-  tipo: z.enum(["CREACION", "HITO_MISION", "REPORTE_TERRENO", "CIERRE"]).openapi({ example: "HITO_MISION" }),
+  tipo: z
+    .enum(["CREACION", "HITO_MISION", "REPORTE_TERRENO", "CIERRE", "ESTADO_OPERATIVO"])
+    .openapi({ example: "HITO_MISION" }),
   titulo: z.string().openapi({ example: "Arribo al sector" }),
-  descripcion: z.string().openapi({ example: "Llegada de la patrulla con insumos a la JJVV" }),
-  registradoPor: z.object({
-    id: z.string().uuid(),
-    nombre: z.string(),
-  }).nullable().optional(),
+  descripcion: z
+    .string()
+    .nullable()
+    .openapi({ example: "Llegada de la patrulla con insumos a la JJVV" }),
+  registradoPor: z
+    .object({
+      id: z.string().uuid(),
+      nombre: z.string(),
+    })
+    .nullable()
+    .optional(),
   creadoEn: z.string().openapi({ description: "Fecha y hora ISO 8601 del evento" }),
 });
 
@@ -473,6 +549,14 @@ export const RecuperacionDetalleResponseDataSchema = z.object({
   totalTiposInsumos: z.number().int().optional().default(0),
   historial: z.array(HistorialRecuperacionItemSchema).optional().default([]),
   creadoPorId: z.string().uuid().optional(),
+  fechaEstimadaFin: z
+    .string()
+    .nullable()
+    .optional()
+    .openapi({ description: "Fecha estimada de término ISO 8601" }),
+  actualizadoPorId: z.string().uuid().nullable().optional().openapi({
+    description: "Identificador del usuario que realizó la última edición",
+  }),
   creadoEn: z.string().openapi({ description: "Fecha de registro ISO 8601" }),
   actualizadoEn: z.string().openapi({ description: "Fecha de última actualización ISO 8601" }),
   fechaCierre: z.string().nullable().optional(),

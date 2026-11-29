@@ -5,8 +5,7 @@ import {
 } from "@/modules/eventos-atp/recuperacion.schema";
 import {
   crearEventoRecuperacionService,
-  listarEventosRecuperacionService,
-  verificarAutorizacionLecturaRecuperacion,
+  listarRecuperacionesService,
   PatrullaNoDisponibleError,
   StockInsuficienteError,
   NotFoundError,
@@ -19,14 +18,12 @@ import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/auth.erro
 /**
  * GET /api/eventos-atp/recuperacion
  * Endpoint para listar operativos de recuperación territoriales con soporte de filtros y paginación H34 (HU-73).
+ * Autentica estrictamente vía JWT (extraerUsuarioId) y valida el permiso 'recuperacion:leer' en el servicio.
  */
 export async function GET(req: NextRequest) {
   try {
     // 1. Extraer usuario autenticado mediante JWT Bearer obligatorio (BUG-H73-API-01: sin bypass por cabecera libre)
     const usuarioId = await extraerUsuarioId(req);
-
-    // 2. Verificar autorización RBAC
-    await verificarAutorizacionLecturaRecuperacion(usuarioId);
 
     // 3. Extraer y validar parámetros de consulta con Zod (BUG-H73-API-02 / BUG-H73-API-03)
     const searchParams = req.nextUrl.searchParams;
@@ -50,7 +47,7 @@ export async function GET(req: NextRequest) {
     }
 
     // 4. Ejecutar servicio de negocio
-    const resultado = await listarEventosRecuperacionService(validacion.data, usuarioId);
+    const resultado = await listarRecuperacionesService(validacion.data, usuarioId);
 
     return NextResponse.json(
       {

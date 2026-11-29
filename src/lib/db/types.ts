@@ -265,10 +265,12 @@ export interface RecuperacionTable {
   familias_afectadas: ColumnType<number, number | undefined, number>;
   delegacion_id: string | null;
   evento_atp_id: string | null;
-  creado_por_id: string;
+  fecha_estimada_fin: Date | null;
   fecha_cierre?: Date | null;
   observaciones_cierre?: string | null;
   eliminado_en?: Date | null;
+  creado_por_id: string;
+  actualizado_por_id: string | null;
   creado_en: Generated<Date>;
   actualizado_en: Generated<Date>;
 }
@@ -520,6 +522,8 @@ export interface IncidenteTable {
   operador_id?: string | null;
   encargado_id: string | null;
   aviso_id?: string | null;
+  fecha_cierre?: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  motivo_no_abordable?: ColumnType<string | null, string | null | undefined, string | null>;
   evento_atp_id: string | null;
   creado_en: Generated<Date>;
   actualizado_en: Generated<Date>;
@@ -567,13 +571,41 @@ export interface AdjuntoTable {
   aviso_id: string | null;
   incidente_id: string | null;
   reporte_terreno_id?: string | null;
+  sha256_hash?: string | null;
   creado_en: Generated<Date>;
 }
+
+export type DictamenVerificacion = "REQUIERE_CUADRILLA" | "NO_ABORDABLE";
+
+export type TipoReporteTerreno =
+  | "EVALUACION_PRIORIDAD"
+  | "VERIFICACION_CIERRE"
+  | "REPORTE_CUADRILLA";
 
 export interface ReporteTerrenoTable {
   id: Generated<string>;
   mision_id: string;
   evaluador_id: string;
+  tipo_reporte?: ColumnType<
+    TipoReporteTerreno | string,
+    TipoReporteTerreno | string | undefined,
+    TipoReporteTerreno | string
+  >;
+  dictamen?: ColumnType<
+    DictamenVerificacion | null,
+    DictamenVerificacion | null | undefined,
+    DictamenVerificacion | null
+  >;
+  motivo_no_abordable?: ColumnType<
+    string | null,
+    string | null | undefined,
+    string | null
+  >;
+  requiere_asistencia_social?: ColumnType<
+    boolean,
+    boolean | undefined,
+    boolean
+  >;
   resumen_tecnico: string;
   acciones_realizadas: string | null;
   requiere_apoyo_adicional: ColumnType<boolean, boolean | undefined, boolean>;

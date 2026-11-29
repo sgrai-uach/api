@@ -1,6 +1,6 @@
 {
   "name": "api",
-  "version": "0.12.0",
+  "version": "0.13.0",
   "private": true,
   "scripts": {
     "dev": "tsx watch src/server.ts",
@@ -18,7 +18,8 @@
     "seed:puntos-criticos": "tsx scripts/seed-puntos-criticos.ts",
     "seed:patrullas": "tsx scripts/seed-patrullas.ts",
     "seed:h21": "tsx scripts/seed-h21.ts",
-    "seed:h73": "tsx scripts/seed-h73.ts"
+    "seed:h73": "tsx scripts/seed-h73.ts",
+    "seed:h74": "tsx scripts/seed-h74.ts"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^9.1.0",
@@ -31,6 +32,7 @@
     "pg": "^8.23.0",
     "react": "19.2.8",
     "react-dom": "19.2.8",
+    "sharp": "^0.35.5",
     "socket.io": "^4.8.3",
     "zod": "^4.5.4"
   },

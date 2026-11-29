@@ -186,7 +186,7 @@ export async function registrarHitoMisionInicial(
 
 export async function insertarRecursosRecuperacion(
   trx: KyselyTrx,
-  asignaciones: Array<{ recuperacionId: string; recursoId: string; cantidad: number }>
+  asignaciones: Array<{ recuperacionId: string; recursoId: string; cantidad: number; misionId?: string | null }>
 ) {
   if (asignaciones.length === 0) return;
 
@@ -197,25 +197,66 @@ export async function insertarRecursosRecuperacion(
         recuperacion_id: item.recuperacionId,
         recurso_id: item.recursoId,
         cantidad_asignada: item.cantidad,
+        mision_id: item.misionId ?? null,
       }))
     )
     .execute();
 }
 
-export async function descontarStockRecurso(
+async function ajustarStockRecurso(
   trx: KyselyTrx,
   recursoId: string,
-  cantidadADescontar: number
+  deltaAsignado: number
 ) {
   const recurso = await trx
     .selectFrom("recurso")
-    .select(["cantidad_inventario", "cantidad_en_uso", "cantidad_minima"])
+    .select([
+      "id",
+      "nombre",
+      "es_individual",
+      "cantidad_inventario",
+      "cantidad_en_uso",
+      "cantidad_minima",
+    ])
     .where("id", "=", recursoId)
     .executeTakeFirstOrThrow();
 
-  const nuevoInventario = Math.max(0, Number(recurso.cantidad_inventario) - cantidadADescontar);
-  const cantidadEnUso = Number(recurso.cantidad_en_uso ?? 0);
   const cantidadMinima = Number(recurso.cantidad_minima ?? 0);
+
+  if (recurso.es_individual) {
+    const nuevoEnUso = Math.max(0, Number(recurso.cantidad_en_uso ?? 0) + deltaAsignado);
+    const inventario = Number(recurso.cantidad_inventario);
+    const disponible = Math.max(0, inventario - nuevoEnUso);
+
+    let nuevoEstado: EstadoRecurso = "DISPONIBLE";
+    if (disponible === 0) {
+      nuevoEstado = "ASIGNADO";
+    } else if (disponible <= cantidadMinima) {
+      nuevoEstado = "BAJO_STOCK";
+    }
+
+    return trx
+      .updateTable("recurso")
+      .set({
+        cantidad_en_uso: nuevoEnUso,
+        estado: nuevoEstado,
+        actualizado_en: new Date(),
+      })
+      .where("id", "=", recursoId)
+      .returning([
+        "id",
+        "nombre",
+        "es_individual",
+        "estado",
+        "cantidad_inventario",
+        "cantidad_en_uso",
+        "cantidad_minima",
+      ])
+      .executeTakeFirstOrThrow();
+  }
+
+  const nuevoInventario = Math.max(0, Number(recurso.cantidad_inventario) - deltaAsignado);
+  const cantidadEnUso = Number(recurso.cantidad_en_uso ?? 0);
   const disponible = Math.max(0, nuevoInventario - cantidadEnUso);
 
   let nuevoEstado: EstadoRecurso = "DISPONIBLE";
@@ -225,7 +266,7 @@ export async function descontarStockRecurso(
     nuevoEstado = "BAJO_STOCK";
   }
 
-  await trx
+  return trx
     .updateTable("recurso")
     .set({
       cantidad_inventario: nuevoInventario,
@@ -233,7 +274,49 @@ export async function descontarStockRecurso(
       actualizado_en: new Date(),
     })
     .where("id", "=", recursoId)
-    .execute();
+    .returning([
+      "id",
+      "nombre",
+      "es_individual",
+      "estado",
+      "cantidad_inventario",
+      "cantidad_en_uso",
+      "cantidad_minima",
+    ])
+    .executeTakeFirstOrThrow();
+}
+
+export async function descontarStockRecurso(
+  trx: KyselyTrx,
+  recursoId: string,
+  cantidadADescontar: number
+) {
+  return ajustarStockRecurso(trx, recursoId, cantidadADescontar);
+}
+
+export async function devolverStockRecurso(
+  trx: KyselyTrx,
+  recursoId: string,
+  cantidadADevolver: number
+) {
+  return ajustarStockRecurso(trx, recursoId, -cantidadADevolver);
+}
+
+export async function liberarPatrullaOperativo(
+  trx: KyselyTrx,
+  patrullaId: string
+) {
+  return trx
+    .updateTable("patrulla_verificadora")
+    .set({
+      estado: "DISPONIBLE",
+      actualizado_en: new Date(),
+    })
+    .where("id", "=", patrullaId)
+    .where("eliminado_en", "is", null)
+    .where("activo", "=", true)
+    .returning(["id", "nombre", "estado", "delegacion_id", "usuario_lider_id"])
+    .executeTakeFirst();
 }
 
 export async function actualizarEstadoPatrulla(
@@ -260,13 +343,76 @@ export async function actualizarEstadoPersonalLider(
   usuarioLiderId: string,
   nuevoEstado: EstadoOperativo = "en_mision"
 ) {
+  // H11: la disponibilidad operativa reside en `usuario.estado_operativo`
+  // Solo actualizar usuarios activos
   await trx
     .updateTable("usuario")
     .set({
       estado_operativo: nuevoEstado,
     })
     .where("id", "=", usuarioLiderId)
+    .where("activo", "=", true)
     .execute();
+}
+
+export async function contarOtrasAsignacionesActivasUsuario(
+  trx: KyselyTrx,
+  usuarioId: string,
+  excluirPatrullaId?: string
+): Promise<number> {
+  let patQuery = trx
+    .selectFrom("patrulla_verificadora as pv")
+    .leftJoin("patrulla_personal as pp", "pp.patrulla_id", "pv.id")
+    .leftJoin("personal as p", "p.id", "pp.personal_id")
+    .select(trx.fn.countAll<string>().as("total"))
+    .where((eb) =>
+      eb.or([
+        eb("pv.usuario_lider_id", "=", usuarioId),
+        eb("p.usuario_id", "=", usuarioId),
+      ])
+    )
+    .where("pv.estado", "in", ["EN_VERIFICACION", "EN_PREVENCION", "EN_RECUPERACION"])
+    .where("pv.eliminado_en", "is", null)
+    .where("pv.activo", "=", true);
+
+  if (excluirPatrullaId) {
+    patQuery = patQuery.where("pv.id", "!=", excluirPatrullaId);
+  }
+
+  const patRes = await patQuery.executeTakeFirst();
+
+  const cuadRes = await trx
+    .selectFrom("cuadrilla as c")
+    .leftJoin("cuadrilla_personal as cp", "cp.cuadrilla_id", "c.id")
+    .leftJoin("personal as p", "p.id", "cp.personal_id")
+    .select(trx.fn.countAll<string>().as("total"))
+    .where((eb) =>
+      eb.or([
+        eb("c.usuario_delegado_id", "=", usuarioId),
+        eb("p.usuario_id", "=", usuarioId),
+      ])
+    )
+    .where("c.estado", "=", "EN_MISION")
+    .where("c.eliminado_en", "is", null)
+    .where("c.activo", "=", true)
+    .executeTakeFirst();
+
+  return Number(patRes?.total ?? 0) + Number(cuadRes?.total ?? 0);
+}
+
+export async function listarIntegrantesPatrullaIds(
+  trx: KyselyTrx,
+  patrullaId: string
+): Promise<string[]> {
+  const filas = await trx
+    .selectFrom("patrulla_personal as pp")
+    .innerJoin("personal as p", "p.id", "pp.personal_id")
+    .select("p.usuario_id")
+    .where("pp.patrulla_id", "=", patrullaId)
+    .where("p.usuario_id", "is not", null)
+    .execute();
+
+  return filas.map((f) => f.usuario_id).filter((id): id is string => Boolean(id));
 }
 
 export async function buscarDelegacionPorId(trx: KyselyTrx | typeof db, delegacionId: string) {
@@ -275,6 +421,172 @@ export async function buscarDelegacionPorId(trx: KyselyTrx | typeof db, delegaci
     .select(["id", "codigo", "codigo_delegacion", "nombre", "nombre_delegacion"])
     .where("id", "=", delegacionId)
     .executeTakeFirst();
+}
+
+export async function listarRecursosAsignadosRecuperacion(
+  trx: KyselyTrx,
+  recuperacionId: string
+) {
+  return trx
+    .selectFrom("recuperacion_recurso as rr")
+    .innerJoin("recurso as r", "r.id", "rr.recurso_id")
+    .select([
+      "rr.recurso_id as recursoId",
+      "r.nombre as nombre",
+      "r.es_individual as esIndividual",
+      "rr.cantidad_asignada as cantidadAsignada",
+      "rr.mision_id as misionId",
+    ])
+    .where("rr.recuperacion_id", "=", recuperacionId)
+    .forUpdate()
+    .execute();
+}
+
+export async function buscarMisionPorRecuperacionId(
+  trx: KyselyTrx,
+  recuperacionId: string
+) {
+  return trx
+    .selectFrom("mision")
+    .select(["id", "codigo", "titulo", "estado", "tipo_mision", "patrulla_id"])
+    .where("recuperacion_id", "=", recuperacionId)
+    .where("estado", "not in", ["CANCELADA", "RECHAZADA"])
+    .orderBy("creado_en", "desc")
+    .executeTakeFirst();
+}
+
+export async function actualizarRecuperacion(
+  trx: KyselyTrx,
+  id: string,
+  datos: {
+    descripcion?: string | null;
+    fechaEstimadaFin?: Date | null;
+    actualizadoPorId: string;
+  }
+) {
+  const valores: Record<string, unknown> = {
+    actualizado_por_id: datos.actualizadoPorId,
+    actualizado_en: new Date(),
+  };
+
+  if (datos.descripcion !== undefined) {
+    valores.descripcion = datos.descripcion;
+  }
+  if (datos.fechaEstimadaFin !== undefined) {
+    valores.fecha_estimada_fin = datos.fechaEstimadaFin;
+  }
+
+  return trx
+    .updateTable("recuperacion")
+    .set(valores)
+    .where("id", "=", id)
+    .where("estado", "not in", ["COMPLETADA", "CANCELADA"])
+    .where("eliminado_en", "is", null)
+    .returningAll()
+    .executeTakeFirst();
+}
+
+export async function sincronizarDescripcionMisionRecuperacion(
+  trx: KyselyTrx,
+  recuperacionId: string,
+  descripcion: string | null
+) {
+  await trx
+    .updateTable("mision")
+    .set({
+      descripcion,
+      actualizado_en: new Date(),
+    })
+    .where("recuperacion_id", "=", recuperacionId)
+    .where("estado", "not in", ["CANCELADA", "RECHAZADA", "COMPLETADA"])
+    .execute();
+}
+
+export async function eliminarRecursosRecuperacion(
+  trx: KyselyTrx,
+  recuperacionId: string
+) {
+  await trx
+    .deleteFrom("recuperacion_recurso")
+    .where("recuperacion_id", "=", recuperacionId)
+    .execute();
+}
+
+export async function contarOtrasMisionesActivasPatrulla(
+  trx: KyselyTrx,
+  patrullaId: string,
+  excluirMisionId?: string
+): Promise<number> {
+  let query = trx
+    .selectFrom("mision")
+    .select(trx.fn.count<string>("id").as("total"))
+    .where("patrulla_id", "=", patrullaId)
+    .where("estado", "in", ["PLANIFICADA", "DESPACHADA", "EN_CURSO"]);
+
+  if (excluirMisionId) {
+    query = query.where("id", "!=", excluirMisionId);
+  }
+
+  const row = await query.executeTakeFirst();
+  return Number(row?.total ?? 0);
+}
+
+export async function reasignarPatrullaMision(
+  trx: KyselyTrx,
+  misionId: string,
+  nuevaPatrullaId: string
+) {
+  return trx
+    .updateTable("mision")
+    .set({
+      patrulla_id: nuevaPatrullaId,
+      estado: "DESPACHADA",
+      fecha_inicio: null,
+      actualizado_en: new Date(),
+    })
+    .where("id", "=", misionId)
+    .returningAll()
+    .executeTakeFirstOrThrow();
+}
+
+export async function insertarNotificacionMisionRecuperacion(
+  trx: KyselyTrx,
+  misionId: string,
+  patrullaId: string
+) {
+  return trx
+    .insertInto("notificaciones_mision")
+    .values({
+      mision_id: misionId,
+      patrulla_id: patrullaId,
+      estado: "PENDIENTE_ENVIO",
+      intentos_envio: 0,
+    })
+    .returning("id")
+    .executeTakeFirst();
+}
+
+export async function registrarHitoReasignacionMision(
+  trx: KyselyTrx,
+  datos: {
+    misionId: string;
+    descripcion: string;
+    registradoPorId: string;
+    latitud?: number | null;
+    longitud?: number | null;
+  }
+) {
+  await trx
+    .insertInto("mision_hito")
+    .values({
+      mision_id: datos.misionId,
+      hito: "REASIGNACION_PATRULLA",
+      descripcion: datos.descripcion,
+      registrado_por_id: datos.registradoPorId,
+      latitud: datos.latitud ?? null,
+      longitud: datos.longitud ?? null,
+    })
+    .execute();
 }
 
 export async function buscarRecuperacionPorId(
@@ -299,11 +611,16 @@ export async function buscarRecuperacionPorId(
       "estado",
       "familias_afectadas",
       "delegacion_id",
+      "ubicacion",
+      "evento_atp_id",
+      "fecha_estimada_fin",
       "creado_por_id",
+      "actualizado_por_id",
       "creado_en",
       "actualizado_en",
       "fecha_cierre",
       "observaciones_cierre",
+      "eliminado_en",
     ])
     .where("id", "=", recuperacionId)
     .where("eliminado_en", "is", null);
@@ -804,6 +1121,8 @@ export async function obtenerRecuperacionDetallePorIdRepo(
       "creador.nombre as creador_nombre",
       "recuperacion.fecha_cierre",
       "recuperacion.observaciones_cierre",
+      sql<Date | null>`CASE WHEN (to_jsonb(recuperacion) ? 'fecha_estimada_fin') THEN (to_jsonb(recuperacion)->>'fecha_estimada_fin')::timestamptz ELSE NULL END`.as("fecha_estimada_fin"),
+      sql<string | null>`CASE WHEN (to_jsonb(recuperacion) ? 'actualizado_por_id') THEN (to_jsonb(recuperacion)->>'actualizado_por_id')::uuid ELSE NULL END`.as("actualizado_por_id"),
       "recuperacion.creado_en",
       "recuperacion.actualizado_en",
     ])
@@ -1038,6 +1357,12 @@ export async function obtenerRecuperacionDetallePorIdRepo(
       nombre: recuperacion.creador_nombre || "Encargado de Operaciones",
     },
     creadoPorId: recuperacion.creado_por_id,
+    fechaEstimadaFin: recuperacion.fecha_estimada_fin
+      ? recuperacion.fecha_estimada_fin instanceof Date
+        ? recuperacion.fecha_estimada_fin.toISOString()
+        : new Date(recuperacion.fecha_estimada_fin).toISOString()
+      : null,
+    actualizadoPorId: recuperacion.actualizado_por_id ?? null,
     mision: misionMasReciente
       ? {
           id: misionMasReciente.mision_id,
