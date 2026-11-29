@@ -177,10 +177,9 @@ import {
   ListarRecuperacionesQuerySchema,
   ListarRecuperacionesResponseSchema,
   OperativoRecuperacionItemSchema,
-  RecuperacionDetalleResponseSchema,
-  ObtenerRecuperacionDetalleResponseSchema,
   AsignarRecursosRecuperacionInputSchema,
   AsignarRecursosRecuperacionResponseSchema,
+  RecuperacionDetalleResponseSchema,
   RecuperacionIdParamSchema,
 } from "@/modules/eventos-atp/recuperacion.schema";
 
@@ -1901,8 +1900,6 @@ registry.register("EventoRecuperacion", EventoRecuperacionResponseSchema);
 registry.register("CrearEventoRecuperacionResponse", CrearEventoRecuperacionResponseSchema);
 registry.register("OperativoRecuperacionItem", OperativoRecuperacionItemSchema);
 registry.register("ListarRecuperacionesResponse", ListarRecuperacionesResponseSchema);
-registry.register("RecuperacionDetalleResponse", RecuperacionDetalleResponseSchema);
-registry.register("ObtenerRecuperacionDetalleResponse", ObtenerRecuperacionDetalleResponseSchema);
 
 registry.registerPath({
   method: "post",
@@ -1952,13 +1949,14 @@ registry.registerPath({
   },
 });
 
+// GET /api/eventos-atp/recuperacion (HU-73 / H34)
 // GET /api/eventos-atp/recuperacion (HU-73)
 registry.registerPath({
   method: "get",
   path: "/api/eventos-atp/recuperacion",
-  summary: "Listar operativos de recuperación post-desastre (H73)",
+  summary: "Listar operativos de recuperación post-desastre (H73 / H34)",
   description:
-    "Retorna una lista paginada y filtrable de todos los operativos de recuperación registrados para seguimiento del Encargado. Responde bajo el estándar de contratos H34 (page, limit, total, totalPages) e incluye el desglose de insumos asignados.",
+    "Retorna una lista paginada y filtrable de todos los operativos de recuperación registrados para seguimiento en el Centro de Incidentes bajo el estándar H34 (page, limit, total, totalPages), incluyendo desglose de insumos y recursos.",
   tags: ["Eventos ATP / Recuperación"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -1977,10 +1975,10 @@ registry.registerPath({
       description: "Parámetros de consulta o paginación inválidos",
     },
     401: {
-      description: "No autenticado / sesión ausente o expirada",
+      description: "No autenticado o token JWT inválido",
     },
     403: {
-      description: "Acceso denegado. Se requiere permiso 'recuperacion:leer'",
+      description: "Acceso denegado. Se requiere permiso 'recuperacion:leer', 'misiones:leer', 'recuperacion:crear' o 'misiones:asignar'",
     },
     500: {
       description: "Error interno del servidor al procesar la consulta",
@@ -1988,11 +1986,13 @@ registry.registerPath({
   },
 });
 
-// GET /api/eventos-atp/recuperacion/{id} (H73 / H74)
+// 27. GET /api/eventos-atp/recuperacion/{id} (HU-32 / HU-73 / HU-74)
+registry.register("RecuperacionDetalleResponse", RecuperacionDetalleResponseSchema);
+
 registry.registerPath({
   method: "get",
   path: "/api/eventos-atp/recuperacion/{id}",
-  summary: "Obtener detalle completo de operativo de recuperación (H73 / H74)",
+  summary: "Obtener detalle completo de operativo de recuperación (HU-32 / HU-73 / HU-74)",
   description:
     "Retorna la información exhaustiva de un operativo de recuperación: recursos detallados asignados, misión táctica, patrulla en terreno, fecha estimada de término y la línea de tiempo unificada del historial.",
   tags: ["Eventos ATP / Recuperación"],
@@ -2007,7 +2007,7 @@ registry.registerPath({
       description: "Detalle del operativo de recuperación obtenido exitosamente",
       content: {
         "application/json": {
-          schema: ObtenerRecuperacionDetalleResponseSchema,
+          schema: RecuperacionDetalleResponseSchema,
         },
       },
     },

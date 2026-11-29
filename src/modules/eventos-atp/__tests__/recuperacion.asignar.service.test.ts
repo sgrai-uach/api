@@ -6,7 +6,7 @@ import {
 } from "../recuperacion.schema";
 import {
   asignarRecursosRecuperacionService,
-  obtenerDetalleRecuperacionEventoService,
+  obtenerDetalleRecuperacionService,
   PatrullaNoDisponibleError,
   StockInsuficienteError,
   RecursoNoDisponibleError,
@@ -501,7 +501,11 @@ describe("Módulo Eventos ATP - Asignación de Recursos a Recuperación (HU-32)"
         },
       ]);
 
-      const resultado = await obtenerDetalleRecuperacionEventoService("70000000-0000-4000-8000-000000000001");
+      vi.spyOn(repo, "obtenerRecuperacionDetallePorIdRepo").mockRejectedValueOnce(
+        new Error("Consulta directa no disponible en prueba unitaria de respaldo")
+      );
+
+      const resultado = await obtenerDetalleRecuperacionService("70000000-0000-4000-8000-000000000001");
       expect(resultado.codigo).toBe("REC-2026-0001");
       expect(resultado.delegacion?.codigo).toBe("DEL-SUR");
       expect(resultado.misiones).toHaveLength(1);
@@ -511,8 +515,9 @@ describe("Módulo Eventos ATP - Asignación de Recursos a Recuperación (HU-32)"
 
     it("debe lanzar NotFoundError si el evento no existe", async () => {
       vi.spyOn(repo, "buscarRecuperacionPorId").mockResolvedValueOnce(undefined);
+      vi.spyOn(repo, "obtenerRecuperacionDetallePorIdRepo").mockResolvedValueOnce(null);
       await expect(
-        obtenerDetalleRecuperacionEventoService("70000000-0000-4000-8000-000000000001")
+        obtenerDetalleRecuperacionService("70000000-0000-4000-8000-000000000001")
       ).rejects.toThrow(NotFoundError);
     });
   });

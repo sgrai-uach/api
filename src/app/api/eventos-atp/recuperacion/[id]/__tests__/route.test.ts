@@ -4,8 +4,9 @@ import { GET, PATCH } from "../route";
 import * as recuperacionService from "@/modules/eventos-atp/recuperacion.service";
 import type {
   EventoRecuperacionResponse,
-  RecuperacionDetalleResponse,
+  RecuperacionDetalleResponseData,
 } from "@/modules/eventos-atp/recuperacion.schema";
+import { NotFoundError } from "@/modules/eventos-atp/recuperacion.service";
 import * as authGuard from "@/modules/seguridad/auth.guard";
 import { seguridadService } from "@/modules/seguridad/service";
 import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/auth.errors";
@@ -70,10 +71,26 @@ describe("Route Handler GET /api/eventos-atp/recuperacion/[id] (HU-73 - Drawer)"
     expect(res.status).toBe(404);
   });
 
+  it("debe responder 404 si el operativo tiene baja lógica (eliminado_en no nulo) (BUG-H73-API-09)", async () => {
+    vi.spyOn(authGuard, "extraerUsuarioId").mockResolvedValueOnce(usuarioEncargadoId);
+    vi.spyOn(recuperacionService, "obtenerDetalleRecuperacionService").mockRejectedValueOnce(
+      new NotFoundError(`El evento de recuperación con ID '${operativoValidoId}' no fue encontrado.`)
+    );
+
+    const req = new NextRequest(`http://localhost:3000/api/eventos-atp/recuperacion/${operativoValidoId}`, {
+      headers: { authorization: "Bearer token-valido" },
+    });
+    const res = await GET(req, { params: Promise.resolve({ id: operativoValidoId }) });
+
+    expect(res.status).toBe(404);
+    const body = await res.json();
+    expect(body.message).toContain("no fue encontrado");
+  });
+
   it("debe responder 200 OK con el detalle consolidado del operativo", async () => {
     vi.spyOn(authGuard, "extraerUsuarioId").mockResolvedValueOnce(usuarioEncargadoId);
 
-    const detalleMock: RecuperacionDetalleResponse = {
+    const detalleMock: RecuperacionDetalleResponseData = {
       id: operativoValidoId,
       codigo: "REC-2026-0001",
       nombre: "Operativo Collico",
@@ -115,6 +132,8 @@ describe("Route Handler GET /api/eventos-atp/recuperacion/[id] (HU-73 - Drawer)"
           cantidadAsignada: 10,
         },
       ],
+      misiones: [],
+      recursosAsignados: [],
       cantidadInsumosAsignados: 10,
       totalTiposInsumos: 1,
       historial: [
@@ -154,7 +173,7 @@ describe("Route Handler GET /api/eventos-atp/recuperacion/[id] (HU-73 - Drawer)"
     vi.spyOn(authGuard, "extraerUsuarioId").mockResolvedValueOnce(usuarioEncargadoId);
 
     const operativoPlanificadoId = "73100000-0000-4000-8000-000000000003";
-    const detallePlanificadoMock: RecuperacionDetalleResponse = {
+    const detallePlanificadoMock: RecuperacionDetalleResponseData = {
       id: operativoPlanificadoId,
       codigo: "REC-2026-0013",
       nombre: "Distribución de víveres y kits de calefacción en campamento",
@@ -186,6 +205,8 @@ describe("Route Handler GET /api/eventos-atp/recuperacion/[id] (HU-73 - Drawer)"
           cantidadAsignada: 45,
         },
       ],
+      misiones: [],
+      recursosAsignados: [],
       cantidadInsumosAsignados: 45,
       totalTiposInsumos: 1,
       historial: [

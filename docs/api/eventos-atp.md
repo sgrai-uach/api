@@ -65,9 +65,9 @@ El módulo **Eventos ATP** gestiona los puntos críticos, sectores de alta vulne
 | `POST` | `/api/puntos-criticos` | Registrar un nuevo punto crítico con coordenadas PostGIS, código autogenerado y emisión en tiempo real vía Socket.io (HU-58). |
 | `GET` | `/api/puntos-criticos/{id}` | Obtener detalle de un punto crítico con delegación para precargar formulario de edición (HU-55). |
 | `PUT` | `/api/puntos-criticos/{id}` | Editar características, factores de riesgo y ubicación geográfica de un punto crítico con PostGIS y Socket.io (HU-55). |
+| `GET` | `/api/eventos-atp/recuperacion` | Listar operativos de recuperación post-desastre con paginación H34, filtros territoriales/temporales y desglose de insumos asignados (HU-73). |
 | `POST` | `/api/eventos-atp/recuperacion` | Registrar un nuevo evento de recuperación, reservar/descontar stock de bodega y despachar una patrulla verificadora a terreno sin incidente previo (HU-29). |
-| `GET` | `/api/eventos-atp/recuperacion` | Listar operativos de recuperación post-desastre con paginación H34, filtros territoriales/estado y desglose de insumos asignados (H73). |
-| `GET` | `/api/eventos-atp/recuperacion/{id}` | Obtener detalle consolidado de un operativo de recuperación con recursos, patrulla, misiones e historial (H32 / H73 / H74). |
+| `GET` | `/api/eventos-atp/recuperacion/{id}` | Obtener detalle consolidado de un operativo de recuperación para drawer lateral y seguimiento táctico con recursos e historial unificado (HU-32 / HU-73 / HU-74). |
 | `PATCH` | `/api/eventos-atp/recuperacion/{id}` | Modificar descripción de tareas, fecha estimada de término, dotación de insumos y/o patrulla asignada de un operativo de recuperación activo (HU-74). |
 | `POST` | `/api/eventos-atp/recuperacion/{id}/asignar` | Asignar patrulla verificadora y recursos de bodega a un evento de recuperación con bloqueo transaccional `FOR UPDATE` (§3.6) y RBAC `misiones:asignar` (HU-32). |
 | `GET` | `/api/eventos-atp/asistencia-social` | Listar eventos de asistencia social y casos pendientes de levantamiento FIBE con filtros territoriales y paginación (H28). |
@@ -582,10 +582,7 @@ Retorna una lista paginada y filtrable de todos los operativos de recuperación 
 
 | Cabecera | Tipo | Obligatorio | Descripción |
 |---|---|---|---|
-| `Authorization` | `string` | No | Token Bearer JWT de sesión institucional (`Bearer <token>`). |
-| `X-User-Id` | `UUID` | No | Identificador del usuario con permiso `recuperacion:leer` (Encargado, Administrador o Supervisor). |
-
-*(Se exige al menos una de las dos cabeceras para validar autenticación y control de acceso RBAC).*
+| `Authorization` | `string` | Sí | Token Bearer JWT de sesión institucional (`Bearer <token>`). El usuario debe contar con el permiso `recuperacion:leer`, `misiones:leer`, `recuperacion:crear` o `misiones:asignar`. |
 
 ### Parámetros de Consulta (Query Params)
 
@@ -670,7 +667,7 @@ Retorna una lista paginada y filtrable de todos los operativos de recuperación 
 #### `401 Unauthorized` — Sin autenticación
 ```json
 {
-  "message": "Se requiere cabecera de autenticación Authorization: Bearer <token> o X-User-Id."
+  "message": "Token de autenticación no proporcionado o inválido."
 }
 ```
 
@@ -686,6 +683,12 @@ Retorna una lista paginada y filtrable de todos los operativos de recuperación 
 ## 8.2 Detalle de Endpoint: `GET /api/eventos-atp/recuperacion/{id}` (H73 - Drawer)
 
 Consulta la información exhaustiva de un operativo de recuperación específico para desplegar en el drawer lateral de `sgrai-web`, incluyendo insumos asignados, misión, patrulla y la línea de tiempo unificada de historial.
+
+### Cabeceras Requeridas
+
+| Cabecera | Tipo | Obligatorio | Descripción |
+|---|---|---|---|
+| `Authorization` | `string` | Sí | Token Bearer JWT de sesión institucional (`Bearer <token>`). El usuario debe contar con el permiso `recuperacion:leer`, `misiones:leer`, `recuperacion:crear` o `misiones:asignar`. |
 
 ### Parámetros de Ruta (Path Params)
 
