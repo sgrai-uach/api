@@ -1115,7 +1115,7 @@ export const CerrarMisionCuadrillaBodySchema = z
     horas_hombre: z
       .number({ message: "Las horas hombre invertidas son obligatorias y deben ser un número válido." })
       .finite("Las horas hombre invertidas deben ser un número finito.")
-      .positive("Las horas hombre invertidas deben ser mayores a 0.")
+      .min(0.01, "Las horas hombre invertidas deben ser mayores o iguales a 0.01.")
       .max(1000, "Las horas hombre invertidas no pueden exceder las 1000 horas.")
       .openapi({
         description: "Horas hombre totales invertidas por la cuadrilla en la faena (admite decimales)",
@@ -1289,7 +1289,7 @@ export const CerrarMisionCuadrillaInputSchema = z
       }
     }
 
-    // 2. Validar horas_hombre (obligatorio, finito, > 0 y <= 1000)
+    // 2. Validar horas_hombre (obligatorio, finito, >= 0.01 efectivo tras redondeo a 2 decimales y <= 1000)
     const horasRaw = data.horas_hombre ?? data.horasHombre;
     if (typeof horasRaw !== "number" || !Number.isFinite(horasRaw)) {
       ctx.addIssue({
@@ -1297,11 +1297,11 @@ export const CerrarMisionCuadrillaInputSchema = z
         path: ["horas_hombre"],
         message: "Las horas hombre invertidas son obligatorias y deben ser un número válido.",
       });
-    } else if (horasRaw <= 0) {
+    } else if (horasRaw < 0.01 || Math.round(horasRaw * 100) / 100 <= 0) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["horas_hombre"],
-        message: "Las horas hombre invertidas deben ser mayores a 0.",
+        message: "Las horas hombre invertidas deben ser mayores o iguales a 0.01.",
       });
     } else if (horasRaw > 1000) {
       ctx.addIssue({
@@ -1323,11 +1323,11 @@ export const CerrarMisionCuadrillaInputSchema = z
       });
     }
 
-    // 4. Validar materiales_consumidos y prohibir recurso_id duplicados
+    // 4. Validar materiales_consumidos y prohibir recurso_id duplicados (case-insensitive)
     const materialesRaw = data.materiales_consumidos ?? data.materialesConsumidos ?? [];
     const recursosVistos = new Set<string>();
     materialesRaw.forEach((item, idx) => {
-      const recursoId = (item.recurso_id ?? item.recursoId ?? "").trim();
+      const recursoId = (item.recurso_id ?? item.recursoId ?? "").trim().toLowerCase();
       if (!uuidV4OrGenericSchema.safeParse(recursoId).success) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -1390,7 +1390,7 @@ export const CerrarMisionCuadrillaInputSchema = z
       data.estadoTerreno) as z.infer<typeof EstadoTerrenoCierreEnum>;
     const materialesRaw = data.materiales_consumidos ?? data.materialesConsumidos ?? [];
     const materialesConsumidos: MaterialConsumidoInput[] = materialesRaw.map((item) => ({
-      recursoId: String(item.recurso_id ?? item.recursoId).trim(),
+      recursoId: String(item.recurso_id ?? item.recursoId).trim().toLowerCase(),
       cantidad: Number(item.cantidad),
       unidad: typeof item.unidad === "string" && item.unidad.trim() ? item.unidad.trim() : null,
       observacion:

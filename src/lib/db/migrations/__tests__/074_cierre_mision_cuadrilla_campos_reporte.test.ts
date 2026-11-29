@@ -10,7 +10,7 @@ import {
   type Driver,
   type QueryResult,
 } from "kysely";
-import { up, down } from "../059_cierre_mision_cuadrilla_campos_reporte";
+import { up, down } from "../074_cierre_mision_cuadrilla_campos_reporte";
 
 class CapturingConnection implements DatabaseConnection {
   constructor(public queries: CompiledQuery[]) {}
@@ -58,7 +58,7 @@ function crearDbDePruebas() {
   return { db, sql: () => driver.queries.map((q) => q.sql).join("\n") };
 }
 
-describe("Migración 059 - Cierre de misión de cuadrilla y reporte técnico final (HU-68)", () => {
+describe("Migración 074 - Cierre de misión de cuadrilla y reporte técnico final (HU-68)", () => {
   it("debe agregar columnas horas_hombre y materiales_consumidos en reporte_terreno, restricción y permisos RBAC", async () => {
     const { db, sql } = crearDbDePruebas();
 

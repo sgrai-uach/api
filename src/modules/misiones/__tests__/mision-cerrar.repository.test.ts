@@ -171,6 +171,14 @@ describe("HU-68: mision.repository - cerrarMisionCuadrillaRepo", () => {
         fecha_cierre: fechaCierre,
         actualizado_en: fechaCierre,
       }) // UPDATE mision returningAll
+      .mockResolvedValueOnce({
+        id: cuadrillaId,
+        nombre: "Cuadrilla Vías y Canales 1",
+        estado: "EN_MISION",
+        activo: true,
+        eliminado_en: null,
+        delegacion_id: delegacionId,
+      }) // SELECT cuadrilla FOR UPDATE
       .mockResolvedValueOnce(undefined) // SELECT otra mision activa
       .mockResolvedValueOnce({
         id: cuadrillaId,
@@ -272,6 +280,14 @@ describe("HU-68: mision.repository - cerrarMisionCuadrillaRepo", () => {
         fecha_cierre: fechaCierre,
         actualizado_en: fechaCierre,
       }) // UPDATE mision
+      .mockResolvedValueOnce({
+        id: cuadrillaId,
+        nombre: "Cuadrilla Vías y Canales 1",
+        estado: "EN_MISION",
+        activo: true,
+        eliminado_en: null,
+        delegacion_id: delegacionId,
+      }) // SELECT cuadrilla FOR UPDATE
       .mockResolvedValueOnce(undefined) // otra mision activa
       .mockResolvedValueOnce({
         id: cuadrillaId,
@@ -292,11 +308,18 @@ describe("HU-68: mision.repository - cerrarMisionCuadrillaRepo", () => {
         rut: "12345678-9",
       });
 
-    // execute calls: update recurso, update cuadrilla_recurso, select reportesPrevios, update adjunto, liberarDotacion (2x), etc.
+    // execute calls: update recurso, update cuadrilla_recurso, select reportesPrevios, select adjuntosExistentes, update adjunto
     mockTrx.execute
       .mockResolvedValueOnce([]) // UPDATE recurso
       .mockResolvedValueOnce([]) // UPDATE cuadrilla_recurso
       .mockResolvedValueOnce([]) // SELECT reportesPrevios
+      .mockResolvedValueOnce([
+        {
+          id: adjuntoId1,
+          incidente_id: incidenteId,
+          reporte_terreno_id: null,
+        },
+      ]) // SELECT adjunto FOR UPDATE
       .mockResolvedValueOnce([
         {
           id: adjuntoId1,
@@ -401,6 +424,14 @@ describe("HU-68: mision.repository - cerrarMisionCuadrillaRepo", () => {
         fecha_cierre: fechaCierre,
         actualizado_en: fechaCierre,
       })
+      .mockResolvedValueOnce({
+        id: cuadrillaId,
+        nombre: "Cuadrilla Vías y Canales 1",
+        estado: "EN_MISION",
+        activo: true,
+        eliminado_en: null,
+        delegacion_id: delegacionId,
+      })
       .mockResolvedValueOnce(undefined)
       .mockResolvedValueOnce({
         id: cuadrillaId,
@@ -491,6 +522,14 @@ describe("HU-68: mision.repository - cerrarMisionCuadrillaRepo", () => {
         fecha_inicio: misionBaseEnCurso.fecha_inicio,
         fecha_cierre: fechaCierre,
         actualizado_en: fechaCierre,
+      })
+      .mockResolvedValueOnce({
+        id: cuadrillaId,
+        nombre: "Cuadrilla Vías y Canales 1",
+        estado: "EN_MISION",
+        activo: true,
+        eliminado_en: null,
+        delegacion_id: delegacionId,
       })
       .mockResolvedValueOnce(undefined)
       .mockResolvedValueOnce({
@@ -611,6 +650,14 @@ describe("HU-68: mision.repository - cerrarMisionCuadrillaRepo", () => {
         fecha_cierre: fechaCierre,
         actualizado_en: fechaCierre,
       })
+      .mockResolvedValueOnce({
+        id: cuadrillaId,
+        nombre: "Cuadrilla Vías y Canales 1",
+        estado: "EN_MISION",
+        activo: true,
+        eliminado_en: null,
+        delegacion_id: delegacionId,
+      })
       .mockResolvedValueOnce({ id: "otra-mision-id" }) // existe otra mision activa
       .mockResolvedValueOnce({
         id: incidenteId,
@@ -660,5 +707,142 @@ describe("HU-68: mision.repository - cerrarMisionCuadrillaRepo", () => {
 
     expect(resultado.cuadrilla.estado).toBe("EN_MISION");
     expect(mockTrx.updateTable).not.toHaveBeenCalledWith("cuadrilla");
+    expect(mockTrx.selectFrom).toHaveBeenCalledWith("cuadrilla");
+    expect(mockTrx.forUpdate).toHaveBeenCalled();
+  });
+
+  it("BUG-H68-API-04: debe lanzar ConflictError al intentar consumir un recurso en estado EN_MANTENCION", async () => {
+    mockTrx.executeTakeFirst
+      .mockResolvedValueOnce(misionBaseEnCurso)
+      .mockResolvedValueOnce({
+        id: recursoId1,
+        nombre: "Generador portátil 5kVA",
+        es_individual: false,
+        estado: "EN_MANTENCION",
+        cantidad_inventario: 20,
+        cantidad_en_uso: 0,
+        cantidad_minima: 2,
+        detalles: {},
+      });
+
+    await expect(
+      cerrarMisionCuadrillaRepo(misionId, delegadoId, false, {
+        ...baseInput,
+        materialesConsumidos: [{ recursoId: recursoId1, cantidad: 1 }],
+      })
+    ).rejects.toThrow(ConflictError);
+  });
+
+  it("BUG-H68-API-02: debe rechazar adjuntos de otro incidente (403), ya vinculados (409) o inexistentes (404)", async () => {
+    const fechaCierre = new Date("2026-11-18T19:40:00.000Z");
+    const mockReporteInsertado = {
+      id: "rep-idor",
+      mision_id: misionId,
+      resumen_tecnico: baseInput.resumenFaenas,
+      acciones_realizadas: baseInput.resumenFaenas,
+      requiere_apoyo_adicional: false,
+      danos_estimados: null,
+      observaciones: null,
+      personas_afectadas: 0,
+      estado_terreno: "CONTROLADO",
+      horas_hombre: 6.5,
+      creado_en: fechaCierre,
+      actualizado_en: fechaCierre,
+    };
+
+    // 1. Adjunto de otro incidente -> ForbiddenError (403)
+    mockTrx.executeTakeFirst.mockResolvedValueOnce(misionBaseEnCurso);
+    mockTrx.executeTakeFirstOrThrow.mockResolvedValueOnce(mockReporteInsertado);
+    mockTrx.execute
+      .mockResolvedValueOnce([]) // reportesPrevios
+      .mockResolvedValueOnce([
+        {
+          id: adjuntoId1,
+          incidente_id: "30000000-0000-4000-8000-000000000999",
+          reporte_terreno_id: null,
+        },
+      ]);
+
+    await expect(
+      cerrarMisionCuadrillaRepo(misionId, delegadoId, false, {
+        ...baseInput,
+        adjuntoIds: [adjuntoId1],
+      })
+    ).rejects.toThrow(ForbiddenError);
+
+    // 2. Misión sin incidente (preventiva/recuperación) intentando vincular adjunto de incidente ajeno -> ForbiddenError (403)
+    mockTrx.executeTakeFirst.mockResolvedValueOnce({
+      ...misionBaseEnCurso,
+      incidente_id: null,
+    });
+    mockTrx.executeTakeFirstOrThrow.mockResolvedValueOnce(mockReporteInsertado);
+    mockTrx.execute
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          id: adjuntoId1,
+          incidente_id: "30000000-0000-4000-8000-000000000999",
+          reporte_terreno_id: null,
+        },
+      ]);
+
+    await expect(
+      cerrarMisionCuadrillaRepo(misionId, delegadoId, false, {
+        ...baseInput,
+        adjuntoIds: [adjuntoId1],
+      })
+    ).rejects.toThrow(ForbiddenError);
+
+    // 3. Adjunto ya vinculado a otro reporte -> ConflictError (409)
+    mockTrx.executeTakeFirst.mockResolvedValueOnce(misionBaseEnCurso);
+    mockTrx.executeTakeFirstOrThrow.mockResolvedValueOnce(mockReporteInsertado);
+    mockTrx.execute
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([
+        {
+          id: adjuntoId1,
+          incidente_id: incidenteId,
+          reporte_terreno_id: "rep-previo",
+        },
+      ]);
+
+    await expect(
+      cerrarMisionCuadrillaRepo(misionId, delegadoId, false, {
+        ...baseInput,
+        adjuntoIds: [adjuntoId1],
+      })
+    ).rejects.toThrow(ConflictError);
+
+    // 4. Adjunto inexistente -> NotFoundError (404)
+    mockTrx.executeTakeFirst.mockResolvedValueOnce(misionBaseEnCurso);
+    mockTrx.executeTakeFirstOrThrow.mockResolvedValueOnce(mockReporteInsertado);
+    mockTrx.execute
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([]);
+
+    await expect(
+      cerrarMisionCuadrillaRepo(misionId, delegadoId, false, {
+        ...baseInput,
+        adjuntoIds: [adjuntoId1],
+      })
+    ).rejects.toThrow(NotFoundError);
+  });
+
+  it("BUG-H68-API-02: debe propagar errores SQL de adjunto dentro de trx sin silenciarlos", async () => {
+    mockTrx.executeTakeFirst.mockResolvedValueOnce(misionBaseEnCurso);
+    mockTrx.executeTakeFirstOrThrow.mockResolvedValueOnce({
+      id: "rep-err",
+      mision_id: misionId,
+    });
+    mockTrx.execute
+      .mockResolvedValueOnce([]) // reportesPrevios
+      .mockRejectedValueOnce(new Error("SQL error 25P02"));
+
+    await expect(
+      cerrarMisionCuadrillaRepo(misionId, delegadoId, false, {
+        ...baseInput,
+        adjuntoIds: [adjuntoId1],
+      })
+    ).rejects.toThrow("SQL error 25P02");
   });
 });

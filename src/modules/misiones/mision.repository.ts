@@ -3339,6 +3339,12 @@ export async function cerrarMisionCuadrillaRepo(
             );
           }
 
+          if (recurso.estado === "EN_MANTENCION") {
+            throw new ConflictError(
+              `El recurso '${recurso.nombre}' se encuentra en estado EN_MANTENCION y no puede consumirse en terreno.`
+            );
+          }
+
           const asignacion = await trx
             .selectFrom("cuadrilla_recurso")
             .select(["id", "cantidad_asignada"])
@@ -3445,17 +3451,12 @@ export async function cerrarMisionCuadrillaRepo(
       }
 
       // 6. Calcular versión correlativa e insertar informe técnico en `reporte_terreno`
-      let totalReportesPrevios = 0;
-      try {
-        const reportesPrevios = await trx
-          .selectFrom("reporte_terreno")
-          .select("id")
-          .where("mision_id", "=", misionExistente.id)
-          .execute();
-        totalReportesPrevios = reportesPrevios.length;
-      } catch {
-        totalReportesPrevios = 0;
-      }
+      const reportesPrevios = await trx
+        .selectFrom("reporte_terreno")
+        .select("id")
+        .where("mision_id", "=", misionExistente.id)
+        .execute();
+      const totalReportesPrevios = reportesPrevios.length;
 
       const versionReporte = totalReportesPrevios + 1;
       const prioridadSugeridaInc =
@@ -3503,111 +3504,120 @@ export async function cerrarMisionCuadrillaRepo(
         .returningAll()
         .executeTakeFirstOrThrow();
 
-      // 7. Vincular evidencia multimedia (HU-43)
+      // 7. Vincular evidencia multimedia (HU-43) con validación de existencia y propiedad anti-IDOR
       const adjuntosMapeados: CerrarMisionCuadrillaResult["reporteTerreno"]["adjuntos"] = [];
-      const adjuntoIds = input.adjuntoIds ?? [];
-      if (adjuntoIds.length > 0) {
-        try {
-          const adjuntosVinculados = await trx
-            .updateTable("adjunto")
-            .set({
-              reporte_terreno_id: reporteInsertado.id,
-              ...(misionExistente.incidente_id
-                ? { incidente_id: misionExistente.incidente_id }
-                : {}),
-            })
-            .where("id", "in", adjuntoIds)
-            .returningAll()
-            .execute();
+      const adjuntoIdsDirectos = input.adjuntoIds ?? [];
+      const adjuntoIdsDesdeObjetos = (input.adjuntos ?? [])
+        .map((a) => a.id)
+        .filter((id): id is string => Boolean(id));
+      const todosLosAdjuntoIds = Array.from(
+        new Set([...adjuntoIdsDirectos, ...adjuntoIdsDesdeObjetos])
+      );
 
-          for (const adj of adjuntosVinculados) {
-            adjuntosMapeados.push({
-              id: adj.id,
-              nombreArchivo: adj.nombre_archivo,
-              url: adj.url,
-              tipoMime: adj.tipo_mime,
-              tamanoBytes: Number(adj.tamano_bytes),
-              creadoEn: adj.creado_en
-                ? new Date(adj.creado_en).toISOString()
-                : new Date().toISOString(),
-            });
+      if (todosLosAdjuntoIds.length > 0) {
+        const adjuntosExistentes = await trx
+          .selectFrom("adjunto")
+          .select(["id", "incidente_id", "reporte_terreno_id"])
+          .where("id", "in", todosLosAdjuntoIds)
+          .forUpdate()
+          .execute();
+
+        const mapaExistentes = new Map(adjuntosExistentes.map((adj) => [adj.id, adj]));
+
+        for (const reqId of todosLosAdjuntoIds) {
+          const existente = mapaExistentes.get(reqId);
+          if (!existente) {
+            throw new NotFoundError(`El adjunto '${reqId}' no existe en el sistema.`);
           }
-        } catch {
-          // Tolerancia si la tabla adjunto no está mockeada en pruebas unitarias aisladas
+          if (existente.reporte_terreno_id !== null) {
+            throw new ConflictError(
+              `El adjunto '${reqId}' ya se encuentra vinculado a otro reporte de terreno.`
+            );
+          }
+          if (
+            existente.incidente_id !== null &&
+            existente.incidente_id !== (misionExistente.incidente_id ?? null)
+          ) {
+            throw new ForbiddenError(
+              `El adjunto '${reqId}' pertenece a otro incidente y no puede vincularse a esta misión.`
+            );
+          }
+        }
+
+        const adjuntosVinculados = await trx
+          .updateTable("adjunto")
+          .set({
+            reporte_terreno_id: reporteInsertado.id,
+            ...(misionExistente.incidente_id
+              ? { incidente_id: misionExistente.incidente_id }
+              : {}),
+          })
+          .where("id", "in", todosLosAdjuntoIds)
+          .where("reporte_terreno_id", "is", null)
+          .returningAll()
+          .execute();
+
+        if (adjuntosVinculados.length !== todosLosAdjuntoIds.length) {
+          throw new ConflictError(
+            "Uno o más adjuntos fueron vinculados concurrentemente a otro reporte."
+          );
+        }
+
+        for (const adj of adjuntosVinculados) {
+          adjuntosMapeados.push({
+            id: adj.id,
+            nombreArchivo: adj.nombre_archivo,
+            url: adj.url,
+            tipoMime: adj.tipo_mime,
+            tamanoBytes: Number(adj.tamano_bytes),
+            creadoEn: adj.creado_en
+              ? new Date(adj.creado_en).toISOString()
+              : new Date().toISOString(),
+          });
         }
       }
 
       if (input.adjuntos && input.adjuntos.length > 0) {
         for (const adjInput of input.adjuntos) {
-          const urlAdj = normalizarTextoOpcional(adjInput.url);
-          if (adjInput.id && !adjuntoIds.includes(adjInput.id)) {
-            try {
-              const adjVinc = await trx
-                .updateTable("adjunto")
-                .set({
-                  reporte_terreno_id: reporteInsertado.id,
-                  ...(misionExistente.incidente_id
-                    ? { incidente_id: misionExistente.incidente_id }
-                    : {}),
-                })
-                .where("id", "=", adjInput.id)
-                .returningAll()
-                .executeTakeFirst();
-
-              if (adjVinc) {
-                adjuntosMapeados.push({
-                  id: adjVinc.id,
-                  nombreArchivo: adjVinc.nombre_archivo,
-                  url: adjVinc.url,
-                  tipoMime: adjVinc.tipo_mime,
-                  tamanoBytes: Number(adjVinc.tamano_bytes),
-                  creadoEn: adjVinc.creado_en
-                    ? new Date(adjVinc.creado_en).toISOString()
-                    : new Date().toISOString(),
-                });
-              }
-            } catch {
-              // Ignorar en mocks parciales
-            }
-          } else if (!adjInput.id && urlAdj) {
-            try {
-              const nombreArchivo =
-                normalizarTextoOpcional(adjInput.nombreArchivo ?? adjInput.nombre_archivo) ??
-                "evidencia.jpg";
-              const tipoMime =
-                normalizarTextoOpcional(adjInput.tipoMime ?? adjInput.tipo_mime) ?? "image/jpeg";
-              const tamanoBytes = Number(adjInput.tamanoBytes ?? adjInput.tamano_bytes ?? 0);
-
-              const adjCreado = await trx
-                .insertInto("adjunto")
-                .values({
-                  nombre_archivo: nombreArchivo,
-                  url: urlAdj,
-                  tipo_mime: tipoMime,
-                  tamano_bytes: tamanoBytes,
-                  aviso_id: null,
-                  incidente_id: misionExistente.incidente_id ?? null,
-                  reporte_terreno_id: reporteInsertado.id,
-                })
-                .returningAll()
-                .executeTakeFirst();
-
-              if (adjCreado) {
-                adjuntosMapeados.push({
-                  id: adjCreado.id,
-                  nombreArchivo: adjCreado.nombre_archivo,
-                  url: adjCreado.url,
-                  tipoMime: adjCreado.tipo_mime,
-                  tamanoBytes: Number(adjCreado.tamano_bytes),
-                  creadoEn: adjCreado.creado_en
-                    ? new Date(adjCreado.creado_en).toISOString()
-                    : new Date().toISOString(),
-                });
-              }
-            } catch {
-              // Ignorar en mocks parciales
-            }
+          if (adjInput.id) {
+            continue;
           }
+          const urlAdj = normalizarTextoOpcional(adjInput.url);
+          if (!urlAdj) {
+            throw new BadRequestError("Cada adjunto nuevo debe incluir una URL válida.");
+          }
+
+          const nombreArchivo =
+            normalizarTextoOpcional(adjInput.nombreArchivo ?? adjInput.nombre_archivo) ??
+            "evidencia.jpg";
+          const tipoMime =
+            normalizarTextoOpcional(adjInput.tipoMime ?? adjInput.tipo_mime) ?? "image/jpeg";
+          const tamanoBytes = Number(adjInput.tamanoBytes ?? adjInput.tamano_bytes ?? 0);
+
+          const adjCreado = await trx
+            .insertInto("adjunto")
+            .values({
+              nombre_archivo: nombreArchivo,
+              url: urlAdj,
+              tipo_mime: tipoMime,
+              tamano_bytes: tamanoBytes,
+              aviso_id: null,
+              incidente_id: misionExistente.incidente_id ?? null,
+              reporte_terreno_id: reporteInsertado.id,
+            })
+            .returningAll()
+            .executeTakeFirstOrThrow();
+
+          adjuntosMapeados.push({
+            id: adjCreado.id,
+            nombreArchivo: adjCreado.nombre_archivo,
+            url: adjCreado.url,
+            tipoMime: adjCreado.tipo_mime,
+            tamanoBytes: Number(adjCreado.tamano_bytes),
+            creadoEn: adjCreado.creado_en
+              ? new Date(adjCreado.creado_en).toISOString()
+              : new Date().toISOString(),
+          });
         }
       }
 
@@ -3630,16 +3640,27 @@ export async function cerrarMisionCuadrillaRepo(
         );
       }
 
-      // 9. Transicionar `cuadrilla.estado = 'DISPONIBLE'` y liberar dotación humana si no hay otra misión activa
-      let cuadrillaNombre = misionExistente.cuadrilla_nombre ?? "Cuadrilla Operativa";
-      let cuadrillaEstado = misionExistente.cuadrilla_estado ?? "EN_MISION";
-      let cuadrillaDelegacionId = misionExistente.cuadrilla_delegacion_id ?? null;
+      // 9. Bloquear cuadrilla (mision -> recurso -> cuadrilla) y transicionar a DISPONIBLE si no hay otra misión activa
+      const cuadrillaBloqueada = await trx
+        .selectFrom("cuadrilla")
+        .select(["id", "nombre", "estado", "activo", "eliminado_en", "delegacion_id"])
+        .where("id", "=", misionExistente.cuadrilla_id)
+        .forUpdate()
+        .executeTakeFirst();
+
+      let cuadrillaNombre =
+        cuadrillaBloqueada?.nombre ?? misionExistente.cuadrilla_nombre ?? "Cuadrilla Operativa";
+      let cuadrillaEstado =
+        cuadrillaBloqueada?.estado ?? misionExistente.cuadrilla_estado ?? "EN_MISION";
+      let cuadrillaDelegacionId =
+        cuadrillaBloqueada?.delegacion_id ?? misionExistente.cuadrilla_delegacion_id ?? null;
       const cuadrillaDelegadoId = misionExistente.cuadrilla_delegado_id ?? null;
 
       if (
-        misionExistente.cuadrilla_activo !== false &&
-        !misionExistente.cuadrilla_eliminado_en &&
-        misionExistente.cuadrilla_estado !== "NO_DISPONIBLE"
+        cuadrillaBloqueada &&
+        cuadrillaBloqueada.activo !== false &&
+        !cuadrillaBloqueada.eliminado_en &&
+        cuadrillaBloqueada.estado !== "NO_DISPONIBLE"
       ) {
         const otraMisionActiva = await trx
           .selectFrom("mision")
@@ -3741,18 +3762,14 @@ export async function cerrarMisionCuadrillaRepo(
       let evaluadorEmail = "cuadrilla@valdivia.cl";
       let evaluadorRut: string | null = null;
 
-      try {
-        const usr = await trx
-          .selectFrom("usuario")
-          .select(["nombre", "email", "rut"])
-          .where("id", "=", usuarioId)
-          .executeTakeFirst();
-        if (usr?.nombre) evaluadorNombre = usr.nombre;
-        if (usr?.email) evaluadorEmail = usr.email;
-        if (usr?.rut) evaluadorRut = usr.rut;
-      } catch {
-        // Ignorar si usuario no está mockeado en pruebas unitarias aisladas
-      }
+      const usr = await trx
+        .selectFrom("usuario")
+        .select(["nombre", "email", "rut"])
+        .where("id", "=", usuarioId)
+        .executeTakeFirst();
+      if (usr?.nombre) evaluadorNombre = usr.nombre;
+      if (usr?.email) evaluadorEmail = usr.email;
+      if (usr?.rut) evaluadorRut = usr.rut;
 
       const fechaCierreIso = misionActualizada.fecha_cierre
         ? new Date(misionActualizada.fecha_cierre).toISOString()
