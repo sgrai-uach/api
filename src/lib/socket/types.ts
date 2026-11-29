@@ -14,6 +14,18 @@ export interface TelemetriaAckResponse {
   data?: PosicionUnidadActivaDTO;
 }
 
+export interface AdjuntoCreadoPayload {
+  id: string;
+  nombreArchivo: string;
+  url: string;
+  tipoMime: string;
+  tamanoBytes: number;
+  incidenteId: string | null;
+  reporteTerrenoId: string | null;
+  misionId?: string | null;
+  creadoEn: string;
+}
+
 export interface ServerToClientEvents {
   "aviso:nuevo": (aviso: AvisoItemDTO | Record<string, unknown>) => void;
   "aviso:verificado": (payload: { avisoId: string; incidenteId: string; folio: string }) => void;
@@ -78,6 +90,13 @@ export interface ServerToClientEvents {
     asignadoEn: string;
   }) => void;
   "mision:rechazada": (payload: MisionRechazadaPayload) => void;
+  "mision:reasignada": (payload: {
+    recuperacionId: string;
+    misionId: string;
+    codigoMision: string;
+    patrullaAnteriorId: string;
+    patrullaNuevaId: string;
+  }) => void;
   "mision:actualizada": (payload: {
     misionId: string;
     codigo: string;
@@ -110,6 +129,7 @@ export interface ServerToClientEvents {
     leidaAt?: string | null;
     actualizadoEn: string;
   }) => void;
+  "adjunto:creado": (payload: AdjuntoCreadoPayload) => void;
   "telemetria:posicion": (payload: PosicionUnidadActivaDTO | TelemetriaPosicionDTO) => void;
   "telemetria:inactiva": (payload: TelemetriaInactivaDTO) => void;
 }

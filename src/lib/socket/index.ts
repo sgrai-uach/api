@@ -8,6 +8,7 @@ import type {
   SocketData,
   RedisSocketMessage,
   MisionRechazadaPayload,
+  AdjuntoCreadoPayload,
 } from "./types";
 import type {
   PosicionUnidadActivaDTO,
@@ -442,8 +443,8 @@ export function emitirRecuperacionCreada(payload: unknown): void {
 }
 
 /**
- * Emite la notificación de evento de recuperación actualizado (asignación de patrullas/recursos)
- * a las vistas de Encargado y al mapa interactivo (HU-32).
+ * Emite la notificación de evento de recuperación actualizado (HU-32 / HU-74)
+ * a las vistas de Encargado y al mapa interactivo.
  */
 export function emitirRecuperacionActualizada(payload: unknown): void {
   if (ioInstance) {
@@ -472,6 +473,38 @@ export function emitirRecuperacionActualizada(payload: unknown): void {
         )
         .catch(() => {});
     }
+  }
+}
+
+/**
+ * Notifica a la patrulla liberada que su misión de recuperación fue reasignada a otra unidad (HU-74).
+ */
+export function emitirPatrullaLiberadaDeOperativo(payload: {
+  recuperacionId: string;
+  misionId: string;
+  codigoMision: string;
+  patrullaAnteriorId: string;
+  patrullaNuevaId: string;
+}): void {
+  const room = `patrulla:${payload.patrullaAnteriorId}`;
+  if (ioInstance) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (ioInstance.to(room) as any).emit("mision:reasignada", payload);
+    return;
+  }
+
+  const publisher = getRedisPublisher();
+  if (publisher) {
+    publisher
+      .publish(
+        REDIS_SOCKET_CHANNEL,
+        JSON.stringify({
+          room,
+          event: "mision:reasignada",
+          payload,
+        })
+      )
+      .catch(() => {});
   }
 }
 
@@ -1104,6 +1137,17 @@ export function notificarTelemetriaPosicion(posicion: PosicionUnidadActivaDTO): 
  */
 export function notificarTelemetriaInactiva(payload: TelemetriaInactivaDTO): void {
   emitirYPropagarPorRedis("mapa", "telemetria:inactiva", payload);
+}
+
+/**
+ * Emite una notificación en tiempo real hacia el Centro de Mando
+ * cuando se adjunta nueva evidencia multimedia (HU-43).
+ */
+export function notificarAdjuntoCreado(payload: AdjuntoCreadoPayload): void {
+  const rooms = ["encargado", "sala:encargados", "supervisor"];
+  for (const room of rooms) {
+    emitirEvento(room, "adjunto:creado", payload);
+  }
 }
 
 export * from "./types";
