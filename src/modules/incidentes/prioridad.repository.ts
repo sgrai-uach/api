@@ -630,4 +630,3 @@ export class PrioridadRepository {
 }
 
 export const prioridadRepository = new PrioridadRepository();
-

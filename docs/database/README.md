@@ -97,7 +97,7 @@ A diferencia de un sistema administrativo tradicional, el SGRAI fue modelado des
 | *(Dotación de Integrantes)* | `cuadrilla_personal` (vista `cuadrilla_integrante`) | Migración 031 / 032 / 042 | Operaciones | Asignación N:M de funcionarios a cuadrillas con índice de unicidad activa y auditoría. |
 | **Prevención (Puntos Críticos)**| `prevencion` | Migración 006 / 012 / 015 / 016 | Eventos ATP | Puntos críticos, factores de riesgo, edición (HU-55) y borrado lógico (HU-56). |
 | **Misión** | `mision` | Migración 006 | Operaciones | Despacho y seguimiento táctico en terreno. |
-| **Reporte Terreno** | `reporte_terreno` | Migración 011 | Evidencia / Misiones | Informe técnico estructurado y evolución tras intervención de patrulla/cuadrilla. |
+| **Reporte Terreno** | `reporte_terreno` | Migración 011 / 053 / 056 / 059 | Evidencia / Misiones | Informe técnico estructurado y evolución tras intervención de patrulla/cuadrilla. |
 | **Recuperación** | `recuperacion` | Migración 017 / 043 / 045 | Eventos ATP / Recuperación | Eventos e intervenciones territoriales de recuperación (HU-29), listado/drawer (HU-73) y edición/auditoría (HU-74). |
 | **Asistencia Social** | `evento_asistencia_social` | Migración 022 | Eventos ATP / Asistencia Social | Eventos excepcionales de vulnerabilidad social y requerimientos para levantamiento de ficha FIBE (HU-28). |
 | **Disponibilidad (enum)** | `estado_operativo` | Migración 002 / 025 | Operaciones | Enum de disponibilidad del funcionario (`disponible`, `en_mision`, `en_patrulla`, `descanso`, `licencia`, `inactivo`), normalizado a `usuario.estado_operativo` (H11). |
@@ -578,6 +578,8 @@ Informes técnicos y diagnósticos estructurados levantados por patrullas verifi
 | `prioridad_asignada` | `VARCHAR(20)` | SÍ | `NULL` | Prioridad confirmada o ajustada por la patrulla en este reporte (`BAJA`, `MEDIA`, `ALTA`, `CRITICA`). |
 | `justificacion_prioridad` | `TEXT` | SÍ | `NULL` | Justificación técnica registrada en este reporte ante discrepancia con la prioridad sugerida. |
 | `detalles_evaluacion` | `JSONB` | NO | `'{}'` | Desglose estructurado del formulario de evaluación en terreno (núcleo familiar, niños, adultos mayores, discapacitados, electrodependientes, mascotas, compromiso de vivienda, riesgos activos y puntaje). |
+| `horas_hombre` | `NUMERIC(6, 2)` | SÍ | `NULL` | Horas hombre invertidas por la cuadrilla operativa en la resolución de la emergencia (`CHECK >= 0`, `chk_reporte_terreno_horas_hombre` - HU-68 / Migración 059). |
+| `materiales_consumidos` | `JSONB` | NO | `'[]'` | Desglose de insumos y cantidades consumidas en la faena (`[{ recursoId, nombre, cantidad, unidad, observacion, stockAnterior, stockPosterior }]` - HU-68 / Migración 059). |
 | `creado_en` | `TIMESTAMPTZ` | NO | `CURRENT_TIMESTAMP` | Fecha y hora de emisión del informe. |
 | `actualizado_en` | `TIMESTAMPTZ` | NO | `CURRENT_TIMESTAMP` | Última modificación del informe. |
 
@@ -806,11 +808,11 @@ Para mantener la integridad referencial y permitir pruebas end-to-end homogénea
 ```bash
 npm run db:migrate
 ```
-El runner Kysely (`src/lib/db/migrator.ts`) detecta los archivos en `src/lib/db/migrations/` y los aplica en estricto orden correlativo (`001_...` a `071_indices_listado_cuadrillas.ts`; los correlativos intermedios pueden estar reservados por otras historias del equipo).
+El runner Kysely (`src/lib/db/migrator.ts`) detecta los archivos en `src/lib/db/migrations/` y los aplica en estricto orden correlativo (`001_...` a `074_cierre_mision_cuadrilla_campos_reporte.ts`; los correlativos intermedios pueden estar reservados por otras historias del equipo).
 
 ### 7.2 Sembrar Datos de Desarrollo y QA
 ```bash
-npm run seed
+npm run db:seed
 ```
 Ejecuta el orquestador `scripts/seed/index.ts`, que siembra de forma idempotente:
 - usuarios PATRULLA, personal, vehículos y patrullas verificadoras;
@@ -818,21 +820,24 @@ Ejecuta el orquestador `scripts/seed/index.ts`, que siembra de forma idempotente
 - incidentes y misiones adicionales en todos los estados operativos;
 - puntos críticos de prevención y misión preventiva;
 - eventos de recuperación, misiones e insumos asociados;
-- fixtures QA de HU-21 (cuadrillas) y HU-38 (prioridad en terreno);
-- fixture QA de HU-41 (cuadrillas con dotación y rechazo de misión).
+- eventos de prevención en puntos críticos (HU-76);
+- fixtures QA de HU-21 (cuadrillas), HU-38 (prioridad en terreno), HU-41 (rechazo de misión), HU-73 (operativos de recuperación) y HU-74 (edición de operativos).
+
+`npm run seed` se mantiene como alias del mismo orquestador.
 
 Opciones útiles:
 ```bash
-npm run seed -- --only=h38          # solo fixture HU-38
-npm run seed -- --only=h41          # solo fixture HU-41
-npm run seed -- --only=h21,h38      # fixtures QA
-npm run seed -- --skip=estados      # omitir un módulo
-npm run seed -- --clean             # limpiar y recrear fixtures QA
+npm run db:seed -- --only=h38          # solo fixture HU-38
+npm run db:seed -- --only=h41          # solo fixture HU-41
+npm run db:seed -- --only=h73,h74      # fixtures de recuperación
+npm run db:seed -- --only=h21,h38      # fixtures QA
+npm run db:seed -- --skip=estados      # omitir un módulo
+npm run db:seed -- --clean             # limpiar y recrear fixtures QA
 ```
 
 Para el sembrador REST aleatorio (requiere la API levantada):
 ```bash
-npx tsx scripts/seed.ts 5 --promover
+npm run seed:legacy -- 5 --promover
 ```
 
 ### 7.3 Reglas para Nuevas Migraciones
