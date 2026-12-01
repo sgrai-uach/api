@@ -9,6 +9,7 @@
 > **Servicio Backend Auditado:** `sgrai-api` (Next.js 16.3.4 Route Handlers + TypeScript + Kysely + PostgreSQL 16 + PostGIS + Zod + Socket.io + Redis + Vitest 3.2.7).  
 > **Rama Git Evaluada:** `feature/h33-asignar-recursos-prevencion`  
 > **Commits Evaluados en la Rama:**  
+> * `feat(eventos-atp): implementar edicion de eventos de prevencion activos (H77)`  
 > * `feat(db): agregar migracion 060 y tipo mision_id en evento_prevencion_recurso (HU-33)`  
 > * `feat(socket): emitir prevencion:actualizada y recurso:actualizado a salas encargado y mapa (HU-33)`  
 > * `feat(eventos-atp): definir esquemas zod y contratos openapi para detalle y asignacion preventiva (HU-33)`  
@@ -17,43 +18,48 @@
 > * `docs(api): documentar endpoints de detalle y asignacion preventiva y migracion 060 en diccionario de datos (HU-33)`  
 > * `fix(misiones,prevencion): permitir aceptar misiones preventivas, humanizar errores y desacoplar creacion de eventos`  
 > * `test(misiones,prevencion): actualizar pruebas de aceptacion preventiva y creacion/edicion de eventos`  
+> * `docs(qa): documentar casos de prueba para la HU-33`  
 > * `Merge branch 'develop' into feature/h33-asignar-recursos-prevencion`  
 > * `merge: integrar casos de prueba QA (docs/qa) en feature/h33-asignar-recursos-prevencion`  
 > * `fix(eventos-atp,misiones,socket): resolver observaciones QA de inventario, locks, notificaciones y contrato OpenAPI (HU-33)`  
 > * `test(eventos-atp,misiones): agregar pruebas de regresion para observaciones QA de HU-33`  
+> * `docs(qa): actualizar casos de prueba`  
+> * `merge: sincronizar origin/develop y armonizar socket y esquema de misiones (HU-33)`  
+> * `docs(qa): certificar aprobacion final de HU-33 tras sincronizacion con develop`  
 >  
 > **Fecha de Auditoría Inicial:** 30/11/2026 13:00.  
-> **Fecha de Re-Test QA:** 01/12/2026 15:07.  
-> **Estado de Certificación:** 🔴 **RECHAZADO EN CODE REVIEW (`CHANGES REQUESTED`) — 5 Defectos Subsanados en Re-Test y 1 Bloqueador de Integración Abierto (`BUG-H33-API-05`) por Conflictos con `origin/develop` tras PR #57**.
+> **Fecha de Re-Test Final y Certificación QA:** 01/12/2026 15:38.  
+> **Estado de Certificación:** 🟢 **APROBADO / CERTIFICADO (`APPROVED`) — 29/29 Casos Aprobados (6 Defectos Subsanados, 0 Defectos Abiertos, 0 Conflictos con `origin/develop`)**.
 
 ---
 
 ## 1. Resumen Ejecutivo de Auditoría Técnica y Re-Test
 
-Tras la publicación de los commits de corrección e integración sobre la rama `feature/h33-asignar-recursos-prevencion`, se ejecutó el ciclo integral de **Re-Test QA (`01/12/2026 15:00–15:07`)** mediante inspección forense de diferencias Git, verificación de migraciones Kysely (`npm run db:migrate`), compilación de producción Next.js (`npm run build`), chequeo estricto de tipos (`npx tsc --noEmit`), análisis estático ESLint (`npm run lint`), ejecución completa de la suite Vitest (`npm test`), pruebas en vivo HTTP/REST contra PostgreSQL 16 + PostGIS (`localhost:3099`), pruebas de concurrencia real simultánea, captura en tiempo real sobre el broker Redis Pub/Sub (`sgrai:socket-events`) y validación del contrato OpenAPI 3.0 (`GET /openapi.json`).
+Tras la publicación de los commits de corrección del desarrollador (`01/12/2026 15:00–15:07`) y la posterior sincronización de la rama `feature/h33-asignar-recursos-prevencion` contra `origin/develop` luego del merge de PR #57 (`01/12/2026 15:37–15:38`), se ejecutó el ciclo integral de **Re-Test Final QA** mediante inspección forense de diferencias Git, verificación de migraciones Kysely (`npm run db:migrate`), compilación de producción Next.js (`npm run build`), chequeo estricto de tipos (`npx tsc --noEmit`), análisis estático ESLint (`npm run lint`), ejecución completa de la suite Vitest (`npm test`), pruebas en vivo HTTP/REST contra PostgreSQL 16 + PostGIS (`localhost:3099`), pruebas de concurrencia real simultánea, captura en tiempo real sobre el broker Redis Pub/Sub (`sgrai:socket-events`) y validación del contrato OpenAPI 3.0 (`GET /openapi.json`).
 
-### Resultados del Re-Test (`01/12/2026`)
-1. **Subsanación Íntegra de 5 de los 6 Defectos (`BUG-H33-API-01`, `02`, `03`, `04`, `06` — `CORREGIDO`):**
+### Resultados del Re-Test Final (`01/12/2026`)
+1. **Subsanación Íntegra de las Observaciones Funcionales, de Inventario, Concurrencia y Tiempo Real (`BUG-H33-API-01`, `02`, `03`, `04`, `06` — `CORREGIDO`):**
    * **`BUG-H33-API-01`:** `validarDisponibilidadRecursosPrevencion` valida disponibilidad efectiva (`disponible < 1`) en activos individuales, bloquea insumos a granel en estado `NO_DISPONIBLE`, unifica el control §3.6 con `crearEventoPrevencionService` junto a `buscarPatrullaParaBloqueo` (`FOR UPDATE`) y mapea `400`/`409` en `POST /api/eventos-atp/prevencion`. Verificado en vivo con `HTTP 409` y `HTTP 400` sin alteraciones en `recurso`.
    * **`BUG-H33-API-02`:** `generarSiguienteCodigoMision` y `generarSiguienteCodigoPrevencion` adquieren `pg_advisory_xact_lock(hashtext(...))` dentro de la transacción. Verificado en vivo con 3 solicitudes `POST .../recursos` simultáneas (`3/3 HTTP 200 OK`) y 2 solicitudes `POST /api/eventos-atp/prevencion` simultáneas (`2/2 HTTP 201 Created`), sin errores `23505`.
    * **`BUG-H33-API-03`:** `despacharNotificacionMisionPrevencion` verifica `tieneConexionEnSala`, actualiza `notificaciones_mision` mediante `marcarNotificacionEnviadaRepo` cuando existe conexión activa y emite `notificarMisionAsignada` y `notificarTrazabilidadActualizada`. Verificado en vivo capturando `mision:asignada` en las 5 salas esperadas en `sgrai:socket-events`.
    * **`BUG-H33-API-04`:** El payload `recurso:actualizado` emitido desde `asignarRecursosPrevencionService` utiliza exclusivamente estructura `camelCase` (`id`, `recursoId`, `nombre`, `esIndividual`, `estado`, `cantidadInventario`, `cantidadEnUso`, `cantidadDisponible`, `cantidadMinima`, `actualizadoEn`), y se eliminó el broadcast global `(ioInstance as any).emit(...)` en `emitirRecursoActualizado` y `emitirEventoPrevencionActualizado`.
    * **`BUG-H33-API-06`:** `actualizarEstadoPatrulla` registra `actualizado_en: new Date()` con guarda `.where("estado", "=", "DISPONIBLE")` y `.returning(...)`, y `marcarIntegrantesPatrullaEnMision` actualiza a `en_mision` / `disponible_terreno = false` tanto al líder como a todos los integrantes registrados en `patrulla_personal`.
-2. **Bloqueador Remanente de Integración con `develop` (`BUG-H33-API-05` — `ABIERTO`):**
-   * Si bien el desarrollador sincronizó previamente la rama contra `develop` (`01/12/2026 00:04`), eliminó la migración duplicada `035_` y renumeró `072_evento_prevencion_edicion_auditoria.ts` a `081_evento_prevencion_edicion_auditoria.ts` (resolviendo la colisión con `072_evento_atp_base.ts`), posteriormente se integró en `origin/develop` el **PR #57** (`feature/H68-cierre-mision-cuadrilla`, `01/12/2026 12:59`).
-   * Al evaluar `git merge-tree --write-tree origin/develop HEAD`, la rama presenta **`16` commits de desfase** y **2 conflictos de contenido bloqueantes** (`src/lib/socket/index.ts` y `src/modules/misiones/mision.schema.ts`), incluyendo una incompatibilidad directa entre la aserción exacta de salas de `emitirRecursoActualizado` en `origin/develop:src/lib/socket/__tests__/socket-rooms.test.ts` (`["encargado", "supervisor"]`) y las salas requeridas por HU-33 (`["encargado", "sala:encargados", "supervisor", "mapa"]`).
+2. **Resolución Completa de Conflictos de Fusión e Integración con `origin/develop` (`BUG-H33-API-05` — `CORREGIDO`):**
+   * Se fusionó `origin/develop` (incluyendo PR #57 de HU-68 y la migración `074_cierre_mision_cuadrilla_campos_reporte`) sobre `feature/h33-asignar-recursos-prevencion` en el commit `merge: sincronizar origin/develop y armonizar socket y esquema de misiones (HU-33)`.
+   * Se resolvieron los conflictos en `src/modules/misiones/mision.schema.ts` (conservando `unidad` de HU-68 y `estadoRecurso` de HU-33 dentro de `RecursoAsignadoMisionSchema`), `src/lib/socket/index.ts` (preservando `getSocketServer()` y `emitirEventoASalas` con `SALAS_RECURSO_ACTUALIZADO = ["encargado", "sala:encargados", "supervisor", "mapa"]`, `emitirEventoPrevencionCreado` y `emitirEventoPrevencionActualizado`) y `src/lib/socket/__tests__/socket-rooms.test.ts` (armonizando la verificación estricta de salas de `recurso:actualizado` con cero emisiones globales).
+   * Verificado post-merge con `0` commits detrás de `origin/develop` (`0	16`), `MERGE_TREE_EXIT=0`, `npm run db:migrate` limpio, `npm run lint` (`exit 0`), `npx tsc --noEmit` (`exit 0`), `npm run build` (`53` rutas generadas), `106/106` pruebas dirigidas (`10` archivos), `1275/1275` pruebas globales (`124` archivos) y smoke test en vivo (`POST .../recursos` + Redis `sgrai:socket-events` + `GET /api/misiones/{id}` + `GET /openapi.json`).
 
-| Métrica de Calidad | Auditoría Inicial (30/11/2026) | Re-Test (01/12/2026) | Observaciones Técnicas |
+| Métrica de Calidad | Auditoría Inicial (30/11/2026) | Re-Test Final Certificado (01/12/2026) | Observaciones Técnicas |
 |---|:---:|:---:|---|
 | **Total de Casos de Prueba en Matriz** | **29** | **29** | 6 Defectos (`BUG-H33-API-01` a `06`) + 23 Casos de Contrato, RBAC, Concurrencia, BD, Compilación y Tiempo Real (`CP-H33-API-01` a `23`) |
-| **Casos Aprobados / Corregidos (Pass)** | **22** | **28** | 23 casos `APROBADO` + 5 defectos `CORREGIDO` en Re-Test (`BUG-H33-API-01`, `02`, `03`, `04`, `06`) |
-| **Defectos Abiertos / Fallidos (Failed)** | **6** | **1** | Permanece abierto `BUG-H33-API-05` por 2 conflictos bloqueantes de fusión contra `origin/develop` tras PR #57 |
+| **Casos Aprobados / Corregidos (Pass)** | **22** | **29** | 23 casos `APROBADO` + 6 defectos `CORREGIDO` en Re-Test (`BUG-H33-API-01` a `06`) |
+| **Defectos Abiertos / Fallidos (Failed)** | **6** | **0** | Todos los defectos y conflictos de integración subsanados al 100% |
 | **Casos Bloqueados (Blocked)** | **0** | **0** | Sin bloqueos de infraestructura local (PostgreSQL 16 + PostGIS y Redis 7 activos) |
-| **Tasa de Aprobación Global (% Pass)** | **75.9%** *(22/29)* | **96.6%** *(28/29)* | Merge bloqueado únicamente hasta sincronizar contra `origin/develop` y armonizar los 2 conflictos |
-| **Suite Directa HU-33 y Misiones (Vitest)** | **75/75 tests pass** | **102/102 tests pass** | 9 archivos (`recursos/route`, `[id]/route`, `prevencion/route`, `asignar.service`, `evento-prevencion`, `060`, `openapi`, `mision-aceptar`, `mision.service`) en `1.98s` |
-| **Suite Global del Repositorio (`npm test`)** | **900/900 tests pass** | **1237/1237 tests pass** | 118 archivos ejecutados en `12.10s` sobre la rama actual |
-| **Compilación, Tipado y Lint** | `lint` limpio | **0 errores** | `npm run build` (`52` rutas), `npx tsc --noEmit` (`exit 0`) y `npm run lint` (`exit 0`) limpios |
-| **Sincronización Git / Migraciones con `develop`** | 🔴 **158 detrás / 5 conflictos** | 🔴 **16 detrás / 2 conflictos** | Migraciones `060_` y `081_` limpias (`npm run db:migrate` `exit 0`); conflictos activos en `src/lib/socket/index.ts` y `src/modules/misiones/mision.schema.ts` |
+| **Tasa de Aprobación Global (% Pass)** | **75.9%** *(22/29)* | **100.0%** *(29/29)* | Rama certificada (`Approved`) y lista para Pull Request hacia `develop` |
+| **Suite Directa HU-33, Socket y Misiones (Vitest)** | **75/75 tests pass** | **106/106 tests pass** | 10 archivos (`recursos/route`, `[id]/route`, `prevencion/route`, `asignar.service`, `evento-prevencion`, `060`, `socket-rooms`, `openapi`, `mision-aceptar`, `mision.service`) en `1.28s` |
+| **Suite Global del Repositorio (`npm test`)** | **900/900 tests pass** | **1275/1275 tests pass** | 124 archivos ejecutados en `7.68s` sobre el merge final sin fallos ni omisiones |
+| **Compilación, Tipado y Lint** | `lint` limpio | **0 errores** | `npm run build` (`53` rutas: 1 estática + 52 dinámicas + Proxy), `npx tsc --noEmit` (`exit 0`) y `npm run lint` (`exit 0`) limpios |
+| **Sincronización Git / Migraciones con `develop`** | 🔴 **158 detrás / 5 conflictos** | 🟢 **0 detrás / 0 conflictos** | `git rev-list` `0	16`; `git merge-tree` `EXIT=0`; migraciones `060_`, `074_` y `081_` limpias (`npm run db:migrate` `exit 0`) |
 
 ---
 
@@ -115,16 +121,17 @@ Tras la publicación de los commits de corrección e integración sobre la rama 
 
 ### `BUG-H33-API-05`: Desfase con `develop` y Conflictos de Fusión Bloqueantes en `src/lib/socket/index.ts` y `src/modules/misiones/mision.schema.ts` tras Integración de PR #57
 * **Severidad:** **ALTA** (Bloqueo de Merge en GitHub hacia `develop` y Divergencia en Contrato de Salas WebSocket con `socket-rooms.test.ts`).
-* **Estado Actual (01/12/2026 15:01):** 🔴 **`ABIERTO`** *(Parcialmente subsanado en `dc23519`, reabierto tras avance de `origin/develop` con PR #57 — Pendiente — Rechazado en Code Review)*.
+* **Estado Actual (01/12/2026 15:38):** 🟢 **`CORREGIDO`** *(Verificado en Re-Test Final tras fusión con `origin/develop`)*.
 * **Archivos Afectados:**
-  * `src/lib/socket/index.ts` (conflicto de contenido con `origin/develop`: uso de `globalForSocket` / `getSocketServer()` y `SALAS_RECURSO_ACTUALIZADO = ["encargado", "supervisor"]` vs `["encargado", "sala:encargados", "supervisor", "mapa"]`).
-  * `src/modules/misiones/mision.schema.ts` (conflicto adyacente en `RecursoAsignadoMisionSchema` entre campo `unidad` de `origin/develop` y `estadoRecurso` de `feature/h33`).
-  * `src/lib/socket/__tests__/socket-rooms.test.ts` (presente en `origin/develop`, afirma igualdad estricta `toEqual(["encargado", "supervisor"])` para `emitirRecursoActualizado`).
-* **Avance Verificado vs Brecha Remanente:**
-  * **Resuelto en `dc23519`:** El desarrollador integró los `158` commits previos de `develop`, resolvió los 5 conflictos anteriores, eliminó la migración duplicada `035_permiso_misiones_terreno_verificar.ts` (adoptando `051_`) y renumeró `072_evento_prevencion_edicion_auditoria.ts` a `081_evento_prevencion_edicion_auditoria.ts` (evitando colisión con `072_evento_atp_base.ts` y `074_cierre_mision_cuadrilla_campos_reporte.ts`). `npm run db:migrate` ejecuta limpiamente (`exit 0`).
-  * **Brecha actual detectada en Re-Test:** Tras la integración de PR #57 (`c21bb26`, `01/12/2026 12:59`) en `origin/develop`, `feature/h33-asignar-recursos-prevencion` quedó `16` commits detrás de `origin/develop` y `git merge-tree --write-tree origin/develop HEAD` finaliza con **`EXIT=1`** reportando **`CONFLICTO (contenido)`** en `src/lib/socket/index.ts` y `src/modules/misiones/mision.schema.ts`. Además, al fusionar `origin/develop`, debe preservarse `getSocketServer()` (`globalForSocket.__sgraiSocketIo`) de `develop` y armonizar las salas de `emitirRecursoActualizado` entre `socket-rooms.test.ts` (`HU-68`) y `evento-prevencion.asignar.service.test.ts` (`HU-33`), conservando ambos campos (`unidad` y `estadoRecurso`) en `RecursoAsignadoMisionSchema`.
-* **Corrección Requerida:**
-  Integrar `origin/develop` actualizado (`c21bb26`) en `feature/h33-asignar-recursos-prevencion`, resolver los 2 conflictos preservando `getSocketServer()` y todos los campos de `RecursoAsignadoMisionSchema`, unificar el contrato y tests de salas de `emitirRecursoActualizado`, y verificar `npm run db:migrate`, `npm run lint`, `npm run build` y `npm test`.
+  * `src/lib/socket/index.ts` (Líneas 197, 286-288, 650-658 y 703-721: preservación de `getSocketServer()`, `emitirEventoASalas`, `SALAS_RECURSO_ACTUALIZADO = ["encargado", "sala:encargados", "supervisor", "mapa"]`, `emitirEventoPrevencionCreado` y `emitirEventoPrevencionActualizado`).
+  * `src/modules/misiones/mision.schema.ts` (Líneas 235-238: preservación conjunta de `unidad` de HU-68 y `estadoRecurso` de HU-33 en `RecursoAsignadoMisionSchema`).
+  * `src/lib/socket/__tests__/socket-rooms.test.ts` (Líneas 187 y 218: actualización de aserción estricta de salas para `emitirRecursoActualizado` a `["encargado", "sala:encargados", "supervisor", "mapa"]`).
+* **Descripción Técnica del Defecto Inicial y Brecha Intermedia:**
+  * Inicialmente la rama acumulaba `158` commits de desfase y `5` conflictos con `develop` (incluyendo prefijos duplicados `035_` y `072_`). Tras la primera sincronización del desarrollador, el merge posterior de PR #57 (`feature/H68-cierre-mision-cuadrilla`) en `origin/develop` dejó `16` commits de desfase y `2` conflictos bloqueantes en `src/lib/socket/index.ts` y `src/modules/misiones/mision.schema.ts`, además de divergencia de salas en `socket-rooms.test.ts`.
+* **Verificación de Corrección en Re-Test Final (01/12/2026 15:38):**
+  * Se ejecutó la fusión completa de `origin/develop` (`merge: sincronizar origin/develop y armonizar socket y esquema de misiones (HU-33)`), conservando las migraciones `060_evento_prevencion_recurso_mision_id.ts`, `074_cierre_mision_cuadrilla_campos_reporte.ts` y `081_evento_prevencion_edicion_auditoria.ts` sin colisiones.
+  * Se armonizó `RecursoAsignadoMisionSchema`, el despacho modular `emitirEventoASalas` en `src/lib/socket/index.ts` y las pruebas de salas sin broadcast global en `src/lib/socket/__tests__/socket-rooms.test.ts`.
+  * **Evidencia:** `git rev-list --left-right --count origin/develop...HEAD` retornó `0	16` (`0` commits detrás); `git merge-tree --write-tree origin/develop HEAD` finalizó con `EXIT=0`; `npm run db:migrate`, `npm run build` (`53` rutas), `npx tsc --noEmit`, `npm run lint`, `106/106` pruebas dirigidas (10 archivos) y `1275/1275` pruebas globales (124 archivos) finalizaron exitosamente, junto al smoke test en vivo `POST .../recursos` (`HTTP 200`, `MIS-2026-9104`) + Redis `sgrai:socket-events` y `GET /api/misiones/{id}` (`HTTP 200`).
 
 ---
 
@@ -151,7 +158,7 @@ Tras la publicación de los commits de corrección e integración sobre la rama 
 | `BUG-H33-API-02` | Condición de carrera en generarSiguienteCodigoMision y generarSiguienteCodigoPrevencion provocando HTTP 500 (23505) ante despachos concurrentes | Concurrencia / Base de Datos | Repositorio / Transacción | Alta | 3 eventos preventivos activos, 3 patrullas `DISPONIBLE` y 3 recursos con stock suficiente | 3 peticiones simultáneas (`Promise.all`) a `POST .../recursos` y 2 simultáneas a `POST /api/eventos-atp/prevencion` con JWT `ENCARGADO` | Todas las solicitudes finalizan con `HTTP 200`/`201` asignando correlativos únicos secuenciales | 3/3 `POST .../recursos` retornan `HTTP 200 OK` (`MIS-2026-9104..9106`) y 2/2 `POST /prevencion` retornan `HTTP 201 Created` (`PREV-2026-9006..9007`, `MIS-2026-9107..9108`) sin error `23505` | CORREGIDO | 30/11/2026 13:00 | 01/12/2026 15:05 | fix(eventos-atp,misiones,socket): resolver observaciones QA de inventario, locks, notificaciones y contrato OpenAPI (HU-33) |
 | `BUG-H33-API-03` | Omisión de emisión WebSocket mision:asignada y registro huérfano en notificaciones_mision (PENDIENTE_ENVIO) al despachar patrulla preventiva | Tiempo Real / Integración PWA | Servicio / Socket / BD | Alta | Evento `81000000-...-0002`, patrulla `e2100000-...-0002` `DISPONIBLE` y suscripción Redis `sgrai:socket-events` | `POST /api/eventos-atp/prevencion/81000000-0000-4000-8000-000000000002/recursos` con JWT `ENCARGADO` | Emisión de `mision:asignada` hacia `patrulla:{id}` y Centro de Mando con `notificacionId` y trazabilidad condicional vía `tieneConexionEnSala` | Canal `sgrai:socket-events` recibe `mision:asignada` en `encargado`, `sala:encargados`, `supervisor`, `mapa` y `patrulla:e2100000-...-0002` con `notificacionId` | CORREGIDO | 30/11/2026 12:59 | 01/12/2026 15:04 | fix(eventos-atp,misiones,socket): resolver observaciones QA de inventario, locks, notificaciones y contrato OpenAPI (HU-33) |
 | `BUG-H33-API-04` | Payload WebSocket recurso:actualizado emitido en columnas snake_case crudas de BD y broadcast global duplicado en emitirRecursoActualizado y emitirEventoPrevencionActualizado | Contrato Tiempo Real / Seguridad | Servicio / Socket.io | Alta | Suscripción Redis `sgrai:socket-events` e inspección de `src/lib/socket/index.ts` | `POST /api/eventos-atp/prevencion/81000000-...-0002/recursos` y prueba unitaria de `Socket.io` sin broadcast global | Payload `recurso:actualizado` en `camelCase` (`esIndividual`, `cantidadInventario`, `cantidadEnUso`, `cantidadDisponible`, `actualizadoEn`) y cero llamadas a `ioInstance.emit` global | Redis recibe payload `camelCase` completo (`cantidadDisponible: 980`, `actualizadoEn`) y `globalEmits` es `0` en `emitirRecursoActualizado` y `emitirEventoPrevencionActualizado` | CORREGIDO | 30/11/2026 12:59 | 01/12/2026 15:04 | fix(eventos-atp,misiones,socket): resolver observaciones QA de inventario, locks, notificaciones y contrato OpenAPI (HU-33) |
-| `BUG-H33-API-05` | Desfase con develop y conflictos de fusión bloqueantes en src/lib/socket/index.ts y src/modules/misiones/mision.schema.ts tras integración de PR #57 | Integración / Control de Versiones | Git / Migraciones Kysely | Alta | Rama `feature/h33-asignar-recursos-prevencion` comparada contra `origin/develop` (`c21bb26`) | `git rev-list --left-right --count origin/develop...HEAD` y `git merge-tree --write-tree origin/develop HEAD` | Rama sincronizada con `origin/develop`, `0` conflictos de fusión, prefijos de migración únicos y pruebas de salas compatibles | Migraciones `060_` y `081_` limpias (`npm run db:migrate` `exit 0`), pero tras PR #57 existen `16` commits de desfase, `EXIT=1` en `merge-tree` por 2 conflictos (`socket/index.ts`, `mision.schema.ts`) y divergencia en salas de `socket-rooms.test.ts` | ABIERTO | 30/11/2026 12:44 | (Pendiente) | Pendiente (Rechazado en Code Review) |
+| `BUG-H33-API-05` | Desfase con develop y conflictos de fusión bloqueantes en src/lib/socket/index.ts y src/modules/misiones/mision.schema.ts tras integración de PR #57 | Integración / Control de Versiones | Git / Migraciones Kysely | Alta | Rama `feature/h33-asignar-recursos-prevencion` comparada contra `origin/develop` (PR #57) | `git rev-list --left-right --count origin/develop...HEAD`, `git merge-tree --write-tree origin/develop HEAD`, `npm run db:migrate` y `npm test` | Rama sincronizada con `origin/develop` (`0` detrás), `0` conflictos de fusión, prefijos de migración únicos y pruebas de salas compatibles | `0` commits detrás (`0 16`), `merge-tree EXIT=0`, `db:migrate` limpio (`060_`, `074_`, `081_`), `RecursoAsignadoMisionSchema` con `unidad` y `estadoRecurso`, y `socket-rooms.test.ts` armonizado (`106/106` tests) | CORREGIDO | 30/11/2026 12:44 | 01/12/2026 15:38 | merge: sincronizar origin/develop y armonizar socket y esquema de misiones (HU-33) |
 | `BUG-H33-API-06` | Omisión de actualizado_en y guarda de estado en actualizarEstadoPatrulla y falta de actualización de integrantes en patrulla_personal | Integridad / Disponibilidad Personal | Repositorio / BD | Media | Patrulla `e2100000-...-0002` `DISPONIBLE` con 2 integrantes en `patrulla_personal` | `POST .../recursos` con `patrullaId: "e2100000-0000-4000-8000-000000000002"` y consulta SQL en `patrulla_verificadora`, `usuario` y `personal` | Actualización de `actualizado_en` con guarda `estado = 'DISPONIBLE'` y transición de toda la dotación en `patrulla_personal` a `en_mision` | `patrulla_verificadora.actualizado_en` actualizado (`2026-12-01 18:04:19.542+00`) y ambos integrantes (`patrullero3.h21` y `patrullero4.h21`) en `estado_operativo = 'en_mision'`, `disponible_terreno = f` | CORREGIDO | 30/11/2026 12:55 | 01/12/2026 15:04 | fix(eventos-atp,misiones,socket): resolver observaciones QA de inventario, locks, notificaciones y contrato OpenAPI (HU-33) |
 | `CP-H33-API-01` | Asignación exitosa de patrulla verificadora y mezcla de insumo a granel + activo individual a evento PLANIFICADA (200 OK) | Funcional / Positiva | Integración / Endpoint | Crítica | Evento `81000000-0000-4000-8000-000000000002` `PLANIFICADA`, patrulla `e2100000-0000-4000-8000-000000000002` `DISPONIBLE`, recursos disponibles | `POST /api/eventos-atp/prevencion/81000000-0000-4000-8000-000000000002/recursos` con JWT `ENCARGADO` y 20 sacos + 1 camioneta | HTTP 200 OK creando misión `PREVENCION` `DESPACHADA`, patrulla `EN_PREVENCION`, evento `EN_CURSO` e impacto atómico en inventario | HTTP 200 OK con `mision.tipoMision: "PREVENCION"`, `mision.estado: "DESPACHADA"`, `patrulla.estado: "EN_PREVENCION"`, `evento.estado: "EN_CURSO"`, `cantidadEnUso: 20` y `estadoRecurso: "ASIGNADO"` | APROBADO | 30/11/2026 12:59 | 01/12/2026 15:04 | feat(eventos-atp): implementar transaccion FOR UPDATE, detalle y endpoint POST /api/eventos-atp/prevencion/[id]/recursos (HU-33) |
 | `CP-H33-API-02` | Creación de misión táctica preventiva sin incidente previo (Regla §3.4) vinculada a evento_prevencion_id y patrulla_id | Regla de Negocio ICS §3.4 | Base de Datos / Repositorio | Crítica | Ejecución exitosa de `POST /api/eventos-atp/prevencion/{id}/recursos` | Consulta SQL sobre tabla `mision` y `GET /api/misiones/{misionId}` para `db18f1c8-0787-4875-a672-a6b06ad6428c` | Registro en `mision` con `tipo_mision = 'PREVENCION'`, `estado = 'DESPACHADA'`, `incidente_id IS NULL`, `evento_prevencion_id` y `patrulla_id` válidos | Fila persistida con `tipo_mision = 'PREVENCION'`, `incidente = null`, `eventoPrevencionId = 81000000-...-0002`, `patrulla.recursos` poblado e hito `DESPACHADA` | APROBADO | 30/11/2026 12:59 | 01/12/2026 15:04 | feat(eventos-atp): implementar transaccion FOR UPDATE, detalle y endpoint POST /api/eventos-atp/prevencion/[id]/recursos (HU-33) |
@@ -174,8 +181,8 @@ Tras la publicación de los commits de corrección e integración sobre la rama 
 | `CP-H33-API-19` | Compatibilidad de aceptación móvil de misión preventiva (POST /api/misiones/{id}/aceptar) con patrulla en estado EN_PREVENCION | Integración / Ciclo de Vida | Misiones / Endpoint | Alta | Misión preventiva `DESPACHADA` asignada a patrulla `e2100000-...-0002` en estado `EN_PREVENCION` | `POST /api/misiones/{misionId}/aceptar` con JWT del líder `b2100000-0000-4000-8000-000000000006` | HTTP 200 OK transicionando misión a `EN_CURSO`, conservando `patrulla.estado = "EN_PREVENCION"` y registrando hito `MISION_ACEPTADA` | HTTP 200 OK con `mision.tipoMision: "PREVENCION"`, `mision.estado: "EN_CURSO"`, `patrulla.estado: "EN_PREVENCION"` e hito `MISION_ACEPTADA` | APROBADO | 30/11/2026 12:59 | 01/12/2026 15:04 | fix(misiones,prevencion): permitir aceptar misiones preventivas, humanizar errores y desacoplar creacion de eventos |
 | `CP-H33-API-20` | Registro de contratos OpenAPI 3.0 para GET /api/eventos-atp/prevencion/{id} (incluyendo 403 con misiones:terreno:verificar) y POST .../recursos | Contrato API / OpenAPI | Especificación OpenAPI | Alta | Servidor API activo y `src/lib/openapi/index.ts` actualizado | `GET /openapi.json` y `npm test -- src/app/openapi.json/__tests__/route.test.ts` | Operaciones GET (200/400/401/403/404/500) con descripción `misiones:terreno:verificar` y POST (200/400/401/403/404/409/500) + esquemas registrados | `GET /openapi.json` expone ambas operaciones, 403 actualizado con `'misiones:terreno:verificar'` y esquemas completos; test OpenAPI aprobado | APROBADO | 30/11/2026 12:56 | 01/12/2026 15:03 | fix(eventos-atp,misiones,socket): resolver observaciones QA de inventario, locks, notificaciones y contrato OpenAPI (HU-33) |
 | `CP-H33-API-21` | Documentación técnica de endpoints preventivos, diagrama de secuencia, reglas §3.6 y Migración 060 en docs/api y docs/database | Documentación | Documentación Técnica | Media | Archivos `docs/api/eventos-atp.md` y `docs/database/README.md` | Revisión de secciones HU-33 en `docs/api/eventos-atp.md` y tablas `evento_prevencion` / `evento_prevencion_recurso` en `docs/database/README.md` | Diagrama de secuencia Mermaid, reglas §3.4 y §3.6, eventos WebSocket, tabla de errores y columna `mision_id` documentados | Documentación verificada en `docs/api/eventos-atp.md` y `docs/database/README.md` tras merge con `develop` | APROBADO | 30/11/2026 12:43 | 01/12/2026 15:01 | docs(api): documentar endpoints de detalle y asignacion preventiva y migracion 060 en diccionario de datos (HU-33) |
-| `CP-H33-API-22` | Ejecución completa de la suite de regresión HU-33 y suite global en Vitest | Automatización | Unit / Service / Route / Migration | Alta | Entorno Vitest 3.2.7 configurado en `sgrai-api` | `npm test` (suite dirigida de 9 archivos y suite global de 118 archivos) | 102/102 pruebas directas aprobadas y 1237/1237 en suite global sin fallos | 102/102 tests directos (9 archivos, `1.98s`) y 1237/1237 tests globales (118 archivos, `12.10s`) aprobados | APROBADO | 30/11/2026 12:49 | 01/12/2026 15:03 | test(eventos-atp,misiones): agregar pruebas de regresion para observaciones QA de HU-33 |
-| `CP-H33-API-23` | Compilación limpia de producción Next.js, chequeo estricto de tipos TypeScript y análisis estático ESLint | Compilación / Calidad Estática | Build / TSC / Lint | Alta | Rama con todos los fixes y pruebas de regresión aplicados | `npm run build && npx tsc --noEmit && npm run lint` | Código compilado sin errores de tipado ni reglas de lint en las 52 rutas API | `npm run build` (`52` rutas), `npx tsc --noEmit` (`exit 0`) y `npm run lint` (`exit 0`) aprobados sin errores | APROBADO | 01/12/2026 15:06 | 01/12/2026 15:06 | fix(eventos-atp,misiones,socket): resolver observaciones QA de inventario, locks, notificaciones y contrato OpenAPI (HU-33) |
+| `CP-H33-API-22` | Ejecución completa de la suite de regresión HU-33 y suite global en Vitest | Automatización | Unit / Service / Route / Migration | Alta | Entorno Vitest 3.2.7 configurado en `sgrai-api` | `npm test` (suite dirigida de 10 archivos y suite global de 124 archivos) | 106/106 pruebas directas aprobadas y 1275/1275 en suite global sin fallos | 106/106 tests directos (10 archivos, `1.28s`) y 1275/1275 tests globales (124 archivos, `7.68s`) aprobados | APROBADO | 30/11/2026 12:49 | 01/12/2026 15:38 | merge: sincronizar origin/develop y armonizar socket y esquema de misiones (HU-33) |
+| `CP-H33-API-23` | Compilación limpia de producción Next.js, chequeo estricto de tipos TypeScript y análisis estático ESLint | Compilación / Calidad Estática | Build / TSC / Lint | Alta | Rama sincronizada con `origin/develop` y pruebas de regresión aplicadas | `npm run build && npx tsc --noEmit && npm run lint` | Código compilado sin errores de tipado ni reglas de lint en todas las rutas API | `npm run build` (`53` rutas), `npx tsc --noEmit` (`exit 0`) y `npm run lint` (`exit 0`) aprobados sin errores | APROBADO | 01/12/2026 15:06 | 01/12/2026 15:38 | merge: sincronizar origin/develop y armonizar socket y esquema de misiones (HU-33) |
 
 ---
 
@@ -187,7 +194,7 @@ BUG-H33-API-01	Bypass de regla §3.6: asignación de activo individual con canti
 BUG-H33-API-02	Condición de carrera en generarSiguienteCodigoMision y generarSiguienteCodigoPrevencion provocando HTTP 500 (23505) ante despachos concurrentes	Concurrencia / Base de Datos	Repositorio / Transacción	Alta	3 eventos preventivos activos, 3 patrullas DISPONIBLE y 3 recursos con stock suficiente	3 peticiones simultáneas (Promise.all) a POST .../recursos y 2 simultáneas a POST /api/eventos-atp/prevencion con JWT ENCARGADO	Todas las solicitudes finalizan con HTTP 200/201 asignando correlativos únicos secuenciales	3/3 POST .../recursos retornan HTTP 200 OK (MIS-2026-9104..9106) y 2/2 POST /prevencion retornan HTTP 201 Created (PREV-2026-9006..9007, MIS-2026-9107..9108) sin error 23505	CORREGIDO	30/11/2026 13:00	01/12/2026 15:05	fix(eventos-atp,misiones,socket): resolver observaciones QA de inventario, locks, notificaciones y contrato OpenAPI (HU-33)
 BUG-H33-API-03	Omisión de emisión WebSocket mision:asignada y registro huérfano en notificaciones_mision (PENDIENTE_ENVIO) al despachar patrulla preventiva	Tiempo Real / Integración PWA	Servicio / Socket / BD	Alta	Evento 81000000-...-0002, patrulla e2100000-...-0002 DISPONIBLE y suscripción Redis sgrai:socket-events	POST /api/eventos-atp/prevencion/81000000-0000-4000-8000-000000000002/recursos con JWT ENCARGADO	Emisión de mision:asignada hacia patrulla:{id} y Centro de Mando con notificacionId y trazabilidad condicional vía tieneConexionEnSala	Canal sgrai:socket-events recibe mision:asignada en encargado, sala:encargados, supervisor, mapa y patrulla:e2100000-...-0002 con notificacionId	CORREGIDO	30/11/2026 12:59	01/12/2026 15:04	fix(eventos-atp,misiones,socket): resolver observaciones QA de inventario, locks, notificaciones y contrato OpenAPI (HU-33)
 BUG-H33-API-04	Payload WebSocket recurso:actualizado emitido en columnas snake_case crudas de BD y broadcast global duplicado en emitirRecursoActualizado y emitirEventoPrevencionActualizado	Contrato Tiempo Real / Seguridad	Servicio / Socket.io	Alta	Suscripción Redis sgrai:socket-events e inspección de src/lib/socket/index.ts	POST /api/eventos-atp/prevencion/81000000-...-0002/recursos y prueba unitaria de Socket.io sin broadcast global	Payload recurso:actualizado en camelCase (esIndividual, cantidadInventario, cantidadEnUso, cantidadDisponible, actualizadoEn) y cero llamadas a ioInstance.emit global	Redis recibe payload camelCase completo (cantidadDisponible: 980, actualizadoEn) y globalEmits es 0 en emitirRecursoActualizado y emitirEventoPrevencionActualizado	CORREGIDO	30/11/2026 12:59	01/12/2026 15:04	fix(eventos-atp,misiones,socket): resolver observaciones QA de inventario, locks, notificaciones y contrato OpenAPI (HU-33)
-BUG-H33-API-05	Desfase con develop y conflictos de fusión bloqueantes en src/lib/socket/index.ts y src/modules/misiones/mision.schema.ts tras integración de PR #57	Integración / Control de Versiones	Git / Migraciones Kysely	Alta	Rama feature/h33-asignar-recursos-prevencion comparada contra origin/develop (c21bb26)	git rev-list --left-right --count origin/develop...HEAD y git merge-tree --write-tree origin/develop HEAD	Rama sincronizada con origin/develop, 0 conflictos de fusión, prefijos de migración únicos y pruebas de salas compatibles	Migraciones 060_ y 081_ limpias (npm run db:migrate exit 0), pero tras PR #57 existen 16 commits de desfase, EXIT=1 en merge-tree por 2 conflictos (socket/index.ts, mision.schema.ts) y divergencia en salas de socket-rooms.test.ts	ABIERTO	30/11/2026 12:44	(Pendiente)	Pendiente (Rechazado en Code Review)
+BUG-H33-API-05	Desfase con develop y conflictos de fusión bloqueantes en src/lib/socket/index.ts y src/modules/misiones/mision.schema.ts tras integración de PR #57	Integración / Control de Versiones	Git / Migraciones Kysely	Alta	Rama feature/h33-asignar-recursos-prevencion comparada contra origin/develop (PR #57)	git rev-list --left-right --count origin/develop...HEAD, git merge-tree --write-tree origin/develop HEAD, npm run db:migrate y npm test	Rama sincronizada con origin/develop (0 detrás), 0 conflictos de fusión, prefijos de migración únicos y pruebas de salas compatibles	0 commits detrás (0 16), merge-tree EXIT=0, db:migrate limpio (060_, 074_, 081_), RecursoAsignadoMisionSchema con unidad y estadoRecurso, y socket-rooms.test.ts armonizado (106/106 tests)	CORREGIDO	30/11/2026 12:44	01/12/2026 15:38	merge: sincronizar origin/develop y armonizar socket y esquema de misiones (HU-33)
 BUG-H33-API-06	Omisión de actualizado_en y guarda de estado en actualizarEstadoPatrulla y falta de actualización de integrantes en patrulla_personal	Integridad / Disponibilidad Personal	Repositorio / BD	Media	Patrulla e2100000-...-0002 DISPONIBLE con 2 integrantes en patrulla_personal	POST .../recursos con patrullaId: "e2100000-0000-4000-8000-000000000002" y consulta SQL en patrulla_verificadora, usuario y personal	Actualización de actualizado_en con guarda estado = 'DISPONIBLE' y transición de toda la dotación en patrulla_personal a en_mision	patrulla_verificadora.actualizado_en actualizado (2026-12-01 18:04:19.542+00) y ambos integrantes (patrullero3.h21 y patrullero4.h21) en estado_operativo = 'en_mision', disponible_terreno = f	CORREGIDO	30/11/2026 12:55	01/12/2026 15:04	fix(eventos-atp,misiones,socket): resolver observaciones QA de inventario, locks, notificaciones y contrato OpenAPI (HU-33)
 CP-H33-API-01	Asignación exitosa de patrulla verificadora y mezcla de insumo a granel + activo individual a evento PLANIFICADA (200 OK)	Funcional / Positiva	Integración / Endpoint	Crítica	Evento 81000000-0000-4000-8000-000000000002 PLANIFICADA, patrulla e2100000-0000-4000-8000-000000000002 DISPONIBLE, recursos disponibles	POST /api/eventos-atp/prevencion/81000000-0000-4000-8000-000000000002/recursos con JWT ENCARGADO y 20 sacos + 1 camioneta	HTTP 200 OK creando misión PREVENCION DESPACHADA, patrulla EN_PREVENCION, evento EN_CURSO e impacto atómico en inventario	HTTP 200 OK con mision.tipoMision: "PREVENCION", mision.estado: "DESPACHADA", patrulla.estado: "EN_PREVENCION", evento.estado: "EN_CURSO", cantidadEnUso: 20 y estadoRecurso: "ASIGNADO"	APROBADO	30/11/2026 12:59	01/12/2026 15:04	feat(eventos-atp): implementar transaccion FOR UPDATE, detalle y endpoint POST /api/eventos-atp/prevencion/[id]/recursos (HU-33)
 CP-H33-API-02	Creación de misión táctica preventiva sin incidente previo (Regla §3.4) vinculada a evento_prevencion_id y patrulla_id	Regla de Negocio ICS §3.4	Base de Datos / Repositorio	Crítica	Ejecución exitosa de POST /api/eventos-atp/prevencion/{id}/recursos	Consulta SQL sobre tabla mision y GET /api/misiones/{misionId} para db18f1c8-0787-4875-a672-a6b06ad6428c	Registro en mision con tipo_mision = 'PREVENCION', estado = 'DESPACHADA', incidente_id IS NULL, evento_prevencion_id y patrulla_id válidos	Fila persistida con tipo_mision = 'PREVENCION', incidente = null, eventoPrevencionId = 81000000-...-0002, patrulla.recursos poblado e hito DESPACHADA	APROBADO	30/11/2026 12:59	01/12/2026 15:04	feat(eventos-atp): implementar transaccion FOR UPDATE, detalle y endpoint POST /api/eventos-atp/prevencion/[id]/recursos (HU-33)
@@ -210,8 +217,8 @@ CP-H33-API-18	Emisión en tiempo real de prevencion:actualizada, recurso:actuali
 CP-H33-API-19	Compatibilidad de aceptación móvil de misión preventiva (POST /api/misiones/{id}/aceptar) con patrulla en estado EN_PREVENCION	Integración / Ciclo de Vida	Misiones / Endpoint	Alta	Misión preventiva DESPACHADA asignada a patrulla e2100000-...-0002 en estado EN_PREVENCION	POST /api/misiones/{misionId}/aceptar con JWT del líder b2100000-0000-4000-8000-000000000006	HTTP 200 OK transicionando misión a EN_CURSO, conservando patrulla.estado = "EN_PREVENCION" y registrando hito MISION_ACEPTADA	HTTP 200 OK con mision.tipoMision: "PREVENCION", mision.estado: "EN_CURSO", patrulla.estado: "EN_PREVENCION" e hito MISION_ACEPTADA	APROBADO	30/11/2026 12:59	01/12/2026 15:04	fix(misiones,prevencion): permitir aceptar misiones preventivas, humanizar errores y desacoplar creacion de eventos
 CP-H33-API-20	Registro de contratos OpenAPI 3.0 para GET /api/eventos-atp/prevencion/{id} (incluyendo 403 con misiones:terreno:verificar) y POST .../recursos	Contrato API / OpenAPI	Especificación OpenAPI	Alta	Servidor API activo y src/lib/openapi/index.ts actualizado	GET /openapi.json y npm test -- src/app/openapi.json/__tests__/route.test.ts	Operaciones GET (200/400/401/403/404/500) con descripción misiones:terreno:verificar y POST (200/400/401/403/404/409/500) + esquemas registrados	GET /openapi.json expone ambas operaciones, 403 actualizado con 'misiones:terreno:verificar' y esquemas completos; test OpenAPI aprobado	APROBADO	30/11/2026 12:56	01/12/2026 15:03	fix(eventos-atp,misiones,socket): resolver observaciones QA de inventario, locks, notificaciones y contrato OpenAPI (HU-33)
 CP-H33-API-21	Documentación técnica de endpoints preventivos, diagrama de secuencia, reglas §3.6 y Migración 060 en docs/api y docs/database	Documentación	Documentación Técnica	Media	Archivos docs/api/eventos-atp.md y docs/database/README.md	Revisión de secciones HU-33 en docs/api/eventos-atp.md y tablas evento_prevencion / evento_prevencion_recurso en docs/database/README.md	Diagrama de secuencia Mermaid, reglas §3.4 y §3.6, eventos WebSocket, tabla de errores y columna mision_id documentados	Documentación verificada en docs/api/eventos-atp.md y docs/database/README.md tras merge con develop	APROBADO	30/11/2026 12:43	01/12/2026 15:01	docs(api): documentar endpoints de detalle y asignacion preventiva y migracion 060 en diccionario de datos (HU-33)
-CP-H33-API-22	Ejecución completa de la suite de regresión HU-33 y suite global en Vitest	Automatización	Unit / Service / Route / Migration	Alta	Entorno Vitest 3.2.7 configurado en sgrai-api	npm test (suite dirigida de 9 archivos y suite global de 118 archivos)	102/102 pruebas directas aprobadas y 1237/1237 en suite global sin fallos	102/102 tests directos (9 archivos, 1.98s) y 1237/1237 tests globales (118 archivos, 12.10s) aprobados	APROBADO	30/11/2026 12:49	01/12/2026 15:03	test(eventos-atp,misiones): agregar pruebas de regresion para observaciones QA de HU-33
-CP-H33-API-23	Compilación limpia de producción Next.js, chequeo estricto de tipos TypeScript y análisis estático ESLint	Compilación / Calidad Estática	Build / TSC / Lint	Alta	Rama con todos los fixes y pruebas de regresión aplicados	npm run build && npx tsc --noEmit && npm run lint	Código compilado sin errores de tipado ni reglas de lint en las 52 rutas API	npm run build (52 rutas), npx tsc --noEmit (exit 0) y npm run lint (exit 0) aprobados sin errores	APROBADO	01/12/2026 15:06	01/12/2026 15:06	fix(eventos-atp,misiones,socket): resolver observaciones QA de inventario, locks, notificaciones y contrato OpenAPI (HU-33)
+CP-H33-API-22	Ejecución completa de la suite de regresión HU-33 y suite global en Vitest	Automatización	Unit / Service / Route / Migration	Alta	Entorno Vitest 3.2.7 configurado en sgrai-api	npm test (suite dirigida de 10 archivos y suite global de 124 archivos)	106/106 pruebas directas aprobadas y 1275/1275 en suite global sin fallos	106/106 tests directos (10 archivos, 1.28s) y 1275/1275 tests globales (124 archivos, 7.68s) aprobados	APROBADO	30/11/2026 12:49	01/12/2026 15:38	merge: sincronizar origin/develop y armonizar socket y esquema de misiones (HU-33)
+CP-H33-API-23	Compilación limpia de producción Next.js, chequeo estricto de tipos TypeScript y análisis estático ESLint	Compilación / Calidad Estática	Build / TSC / Lint	Alta	Rama sincronizada con origin/develop y pruebas de regresión aplicadas	npm run build && npx tsc --noEmit && npm run lint	Código compilado sin errores de tipado ni reglas de lint en todas las rutas API	npm run build (53 rutas), npx tsc --noEmit (exit 0) y npm run lint (exit 0) aprobados sin errores	APROBADO	01/12/2026 15:06	01/12/2026 15:38	merge: sincronizar origin/develop y armonizar socket y esquema de misiones (HU-33)
 ```
 
 ---
@@ -220,26 +227,21 @@ CP-H33-API-23	Compilación limpia de producción Next.js, chequeo estricto de ti
 
 ### 5.1 Verificación de Migraciones Kysely, Compilación, Tipado, Lint y Vitest
 
-#### 5.1.1 Migraciones Kysely (`060_` y `081_`) y Auditoría Git contra `origin/develop`
+#### 5.1.1 Migraciones Kysely (`060_`, `074_` y `081_`) y Auditoría Git contra `origin/develop`
 ```bash
-npm run db:migrate
 git rev-list --left-right --count origin/develop...HEAD
-git merge-tree --write-tree origin/develop HEAD
+git merge-tree --write-tree origin/develop HEAD && echo "MERGE_TREE_EXIT=$?"
+npm run db:migrate
 ```
 
 **Salida de Consola:**
 ```text
-Ejecutando migraciones Kysely de base de datos...
-[RECONCILIACIÓN] Eliminada entrada huérfana en kysely_migration: "062_mision_hito_indice_compuesto" (archivo ausente en la rama actual)
-[OK] Migración Kysely ejecutada con éxito: "060_evento_prevencion_recurso_mision_id"
-[OK] Migración Kysely ejecutada con éxito: "081_evento_prevencion_edicion_auditoria"
-Todas las migraciones se completaron correctamente.
+0	16
+24caf941ac50715415586a9eb719e87eddafdc85
+MERGE_TREE_EXIT=0
 
-# Convergencia Git tras PR #57 (BUG-H33-API-05):
-16	14
-CONFLICTO (contenido): Conflicto de fusión en src/lib/socket/index.ts
-CONFLICTO (contenido): Conflicto de fusión en src/modules/misiones/mision.schema.ts
-EXIT=1
+Ejecutando migraciones Kysely de base de datos...
+Todas las migraciones se completaron correctamente.
 ```
 
 #### 5.1.2 Compilación Next.js, TypeScript, ESLint y Suite de Regresión Vitest
@@ -254,6 +256,7 @@ npm test -- \
   src/modules/eventos-atp/__tests__/evento-prevencion.asignar.service.test.ts \
   src/modules/eventos-atp/__tests__/evento-prevencion.test.ts \
   src/lib/db/migrations/__tests__/060_evento_prevencion_recurso_mision_id.test.ts \
+  src/lib/socket/__tests__/socket-rooms.test.ts \
   src/app/openapi.json/__tests__/route.test.ts \
   src/modules/misiones/__tests__/mision-aceptar.repository.test.ts \
   src/modules/misiones/__tests__/mision.service.test.ts
@@ -262,30 +265,32 @@ npm test
 
 **Salida de Consola:**
 ```text
-✓ Compiled successfully in 6.7s
-  Finished TypeScript in 25.7s ... (52 rutas API generadas)
+▲ Next.js 16.3.4 (Turbopack)
+✓ Compiled successfully in 315ms
+✓ Finished TypeScript in 1942ms (53 rutas generadas: 1 estática /_not-found + 52 dinámicas + Proxy)
 npx tsc --noEmit -> exit code 0
 npm run lint     -> exit code 0
 
-Suite dirigida HU-33:
- ✓ src/lib/db/migrations/__tests__/060_evento_prevencion_recurso_mision_id.test.ts (2 tests) 9ms
- ✓ src/modules/misiones/__tests__/mision-aceptar.repository.test.ts (8 tests) 24ms
- ✓ src/modules/misiones/__tests__/mision.service.test.ts (8 tests) 21ms
- ✓ src/modules/eventos-atp/__tests__/evento-prevencion.test.ts (19 tests) 43ms
- ✓ src/modules/eventos-atp/__tests__/evento-prevencion.asignar.service.test.ts (23 tests) 53ms
- ✓ src/app/api/eventos-atp/prevencion/[id]/recursos/__tests__/route.test.ts (9 tests) 53ms
- ✓ src/app/api/eventos-atp/prevencion/[id]/__tests__/route.test.ts (17 tests) 62ms
- ✓ src/app/api/eventos-atp/prevencion/__tests__/route.test.ts (15 tests) 68ms
- ✓ src/app/openapi.json/__tests__/route.test.ts (1 test) 318ms
+Suite dirigida HU-33, Socket y Misiones:
+ ✓ src/lib/socket/__tests__/socket-rooms.test.ts (4 tests) 10ms
+ ✓ src/lib/db/migrations/__tests__/060_evento_prevencion_recurso_mision_id.test.ts (2 tests) 5ms
+ ✓ src/modules/misiones/__tests__/mision-aceptar.repository.test.ts (8 tests) 15ms
+ ✓ src/modules/misiones/__tests__/mision.service.test.ts (8 tests) 10ms
+ ✓ src/modules/eventos-atp/__tests__/evento-prevencion.test.ts (19 tests) 27ms
+ ✓ src/modules/eventos-atp/__tests__/evento-prevencion.asignar.service.test.ts (23 tests) 29ms
+ ✓ src/app/api/eventos-atp/prevencion/[id]/recursos/__tests__/route.test.ts (9 tests) 30ms
+ ✓ src/app/api/eventos-atp/prevencion/[id]/__tests__/route.test.ts (17 tests) 40ms
+ ✓ src/app/api/eventos-atp/prevencion/__tests__/route.test.ts (15 tests) 44ms
+ ✓ src/app/openapi.json/__tests__/route.test.ts (1 test) 176ms
 
- Test Files  9 passed (9)
-      Tests  102 passed (102)
-   Duration  1.98s
+ Test Files  10 passed (10)
+      Tests  106 passed (106)
+   Duration  1.28s
 
 Suite global:
- Test Files  118 passed (118)
-      Tests  1237 passed (1237)
-   Duration  12.10s
+ Test Files  124 passed (124)
+      Tests  1275 passed (1275)
+   Duration  7.68s
 ```
 
 ---
@@ -375,6 +380,29 @@ GET  /api/misiones/db18f1c8-0787-4875-a672-a6b06ad6428c               (JWT ENCAR
 POST /api/misiones/db18f1c8-0787-4875-a672-a6b06ad6428c/aceptar       (JWT PATRULLA_VERIFICADORA) -> HTTP 200 OK (estado: EN_CURSO, patrulla: EN_PREVENCION)
 ```
 
+### 5.3 Smoke Test Post-Merge con `origin/develop` (`BUG-H33-API-05` y Regresión Cruzada HU-33 / HU-68)
+
+Tras resolver los conflictos con `origin/develop`, se verificó nuevamente el flujo completo en vivo contra `http://localhost:3099`, PostgreSQL 16 + PostGIS y Redis 7 (`sgrai:socket-events`):
+
+```text
+# Contrato OpenAPI 3.0 post-merge:
+GET /openapi.json -> paths["/api/eventos-atp/prevencion/{id}/recursos"].post === true
+                  -> paths["/api/misiones/{id}/cerrar"].post === true
+
+# Despacho preventivo integrado y consulta de misión:
+POST /api/eventos-atp/prevencion/81000000-0000-4000-8000-000000000002/recursos -> HTTP 200 OK
+     mision.id = "723020a1-572c-4028-afe8-bda36c77d4c5" | mision.codigo = "MIS-2026-9104"
+     patrulla.estado = "EN_PREVENCION" | evento.estado = "EN_CURSO"
+
+GET /api/misiones/723020a1-572c-4028-afe8-bda36c77d4c5 -> HTTP 200 OK (eventoPrevencionId y patrulla.recursos poblados)
+
+# Salas emitidas en Redis Pub/Sub (sgrai:socket-events):
+1) mision:asignada        -> ["encargado","sala:encargados","supervisor","mapa","patrulla:e2100000-0000-4000-8000-000000000002"]
+2) prevencion:actualizada -> ["sala:encargados","encargado","mapa","patrulla:e2100000-0000-4000-8000-000000000002","sala:patrulla:e2100000-0000-4000-8000-000000000002"]
+3) recurso:actualizado    -> ["encargado","sala:encargados","supervisor","mapa"]
+4) patrulla:actualizada   -> ["encargado","sala:encargados","supervisor","mapa","patrulla:e2100000-0000-4000-8000-000000000002"]
+```
+
 ---
 
 ## 6. Matriz de Trazabilidad de Criterios de Aceptación
@@ -385,6 +413,6 @@ POST /api/misiones/db18f1c8-0787-4875-a672-a6b06ad6428c/aceptar       (JWT PATRU
 | **CA-2:** Permite seleccionar una patrulla disponible; al confirmar, se crea una misión con `tipo_mision = 'PREVENCION'` vinculada a `evento_prevencion_id` y a la patrulla, transicionando su estado a `EN_PREVENCION`. | `CP-H33-API-01`, `CP-H33-API-02`, `CP-H33-API-06`, `CP-H33-API-15`, `CP-H33-API-19`, `BUG-H33-API-02`, `BUG-H33-API-03`, `BUG-H33-API-06` | 🟢 **CUMPLIDO** | `pg_advisory_xact_lock`, emisión de `mision:asignada`, guarda `DISPONIBLE` + `actualizado_en` y transición de toda la dotación `patrulla_personal` verificados en Re-Test. |
 | **CA-3:** Permite seleccionar insumos del inventario (ej. sacos de arena, motobombas) especificando la cantidad asignada. | `CP-H33-API-01`, `CP-H33-API-11`, `CP-H33-API-12`, `CP-H33-API-13` | 🟢 **CUMPLIDO** | Validación Zod de `recursos[]` con `recursoId` UUID, `cantidad >= 1` y consolidación por `recursoId`. |
 | **CA-4:** Aplica la regla de negocio §3.6 de inventario: bloqueo `SELECT FOR UPDATE` sobre la tabla `recurso`, validando disponibilidad efectiva (`cantidad_inventario - cantidad_en_uso >= cantidad_solicitada`) para insumos a granel y prohibiendo individuales en mantenimiento. | `CP-H33-API-05`, `CP-H33-API-12`, `CP-H33-API-16`, `CP-H33-API-17`, `BUG-H33-API-01` | 🟢 **CUMPLIDO** | `validarDisponibilidadRecursosPrevencion` exige `disponible >= 1` en individuales, bloquea `EN_MANTENCION` y `NO_DISPONIBLE` y unifica la regla §3.6 con `POST /api/eventos-atp/prevencion`. |
-| **CA-5:** La asignación de materiales se persiste en la tabla `evento_prevencion_recurso` y actualiza atómicamente `cantidad_en_uso` en la tabla `recurso`. | `CP-H33-API-03`, `CP-H33-API-05`, `BUG-H33-API-05` | 🟡 **PARCIAL / BLOQUEADO EN MERGE** | Persistencia atómica y migraciones `060_`/`081_` validadas; pendiente resolver los 2 conflictos de fusión de la rama contra `origin/develop` (`BUG-H33-API-05`). |
-| **CA-6:** Se debe emitir en tiempo real los eventos WebSocket `prevencion:actualizada` y `recurso:actualizado`. | `CP-H33-API-18`, `BUG-H33-API-03`, `BUG-H33-API-04` | 🟡 **PARCIAL / BLOQUEADO EN MERGE** | Emisión `camelCase`, `mision:asignada` y eliminación de broadcast global verificados en Re-Test; bloqueado por conflicto en `src/lib/socket/index.ts` e incompatibilidad con `socket-rooms.test.ts` de `origin/develop` (`BUG-H33-API-05`). |
+| **CA-5:** La asignación de materiales se persiste en la tabla `evento_prevencion_recurso` y actualiza atómicamente `cantidad_en_uso` en la tabla `recurso`. | `CP-H33-API-03`, `CP-H33-API-05`, `BUG-H33-API-05` | 🟢 **CUMPLIDO** | Persistencia atómica con `mision_id` y actualización de `cantidad_en_uso` verificadas en vivo; rama sincronizada con `origin/develop` (`0` detrás, `MERGE_TREE_EXIT=0`) y migraciones `060_`, `074_` y `081_` limpias. |
+| **CA-6:** Se debe emitir en tiempo real los eventos WebSocket `prevencion:actualizada` y `recurso:actualizado`. | `CP-H33-API-18`, `BUG-H33-API-03`, `BUG-H33-API-04`, `BUG-H33-API-05` | 🟢 **CUMPLIDO** | Emisión `camelCase`, `mision:asignada`, eliminación de broadcast global y armonización de salas en `src/lib/socket/index.ts` y `socket-rooms.test.ts` verificadas tras merge con `origin/develop`. |
 | **CA-7:** El endpoint debe requerir el permiso RBAC `misiones:asignar`. | `CP-H33-API-07`, `CP-H33-API-08`, `CP-H33-API-20` | 🟢 **CUMPLIDO** | `POST /api/eventos-atp/prevencion/[id]/recursos` valida estrictamente `PERMISO_ASIGNAR_MISION` (`misiones:asignar`), retornando `401` sin token y `403` sin permiso. |
