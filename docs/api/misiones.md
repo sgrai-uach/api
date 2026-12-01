@@ -43,6 +43,7 @@ El módulo de **Misiones** articula las acciones tácticas en terreno ejecutadas
 |---|---|---|---|
 | `GET` | `/api/misiones` | `misiones:leer` / Sesión válida | Listar misiones tácticas con paginación estándar, metadatos `meta` y filtros multicriterio (H34). |
 | `GET` | `/api/misiones/{id}` | `misiones:leer` | Consultar detalle exhaustivo de una misión por su ID (incidente, cuadrilla/patrulla, tiempos y reportes con adjuntos - HU-17). |
+| `GET` | `/api/misiones/{id}/hitos` | `misiones:leer` | Consultar la línea de tiempo cronológica de hitos (`mision_hito`) formateada en hora local chilena (`America/Santiago`), con responsable y coordenadas GPS (HU-23). |
 | `POST` | `/api/misiones` | `misiones:asignar` | Despacho y asignación de misión operativa a terreno: verificación primaria con patrulla (HU-20) o atención técnica con cuadrilla liberando la patrulla previa (HU-21 / Regla ICS §3.2). |
 | `POST` | `/api/misiones/{id}/rechazar` | `misiones:terreno:verificar` | Rechazo motivado de una misión de verificación desde terreno, liberando la patrulla a `DISPONIBLE` y revirtiendo el incidente a `REPORTADO` (HU-69). |
 | `POST` | `/api/misiones/{id}/aceptar` | `misiones:terreno:verificar` | Confirmar y aceptar misión asignada desde terreno (PWA), transicionando de `DESPACHADA` a `EN_CURSO`, registrando `fecha_inicio` y el hito `'Misión Aceptada por Patrulla'` en `mision_hito` (HU-36). |
@@ -789,13 +790,29 @@ Permite al **Delegado de Cuadrilla** (`misiones:terreno:ejecutar`) o a la **Patr
 
 ---
 
+### 3.12. `GET /api/misiones/{id}/hitos` (HU-23: Timeline Cronológico de Hitos de Misión)
+
+Permite al Encargado de Operaciones, Supervisor o Administrador consultar la bitácora cronológica de hitos de una misión específica desde la tabla `mision_hito`, para visualizar la trazabilidad desde la planificación/despacho hasta el cierre.
+
+- **Autenticación requerida:** `Authorization: Bearer <token_jwt>` (validación estricta mediante `exigirUsuarioId`).
+- **Permiso RBAC requerido:** `misiones:leer` (o perfil `Administrador`).
+
+#### Reglas de Negocio Aplicadas
+1. **Ordenamiento Determinista:** Los hitos se ordenan ascendentemente por `(creado_en ASC, id ASC)` aprovechando el índice compuesto `idx_mision_hito_mision_creado_id` (Migración `062`), garantizando estabilidad ante eventos concurrentes.
+2. **Hora Local Chilena (`America/Santiago`):** Además de `creadoEn` (ISO 8601 UTC canónico para orden/deduplicación en el cliente), cada elemento incluye `fechaLocal`, `horaLocal`, `fechaHoraChile` (`DD-MM-YYYY HH:mm:ss`) y `zonaHoraria: "America/Santiago"`.
+3. **Etiquetado y Responsable:** Mantiene códigos canónicos `UPPER_SNAKE_CASE` en `hito` y proyecta `etiqueta` legible en español (ej. `DESPACHADA` → `"Despacho"`, `MISION_ACEPTADA` → `"Misión Aceptada"`, `LLEGADA_TERRENO` → `"Llegada a Terreno"`), junto a `registradoPorId` y `registradoPor` (`{ id, nombre, email, rolNombre } | null`).
+4. **Georreferenciación Opcional:** Expone `latitud`, `longitud` y `tieneCoordenadas: boolean` para que `sgrai-web` muestre el enlace de ubicación en el mapa cuando el hito capture coordenadas (ej. aceptación o llegada a terreno).
+5. **Estado Vacío Fiel a BD:** Si la misión existe pero no registra filas en `mision_hito`, retorna `HTTP 200 OK` con `data: []` sin sintetizar hitos artificiales.
+
+---
+
 ## 4. Códigos de Estado y Errores Esperables
 
 - **`400 Bad Request`:**
   - En `GET /api/misiones`: Parámetros de consulta no conformes al esquema Zod (ej. `page < 1`, `limit > 100`, valores de enum desconocidos o `delegacionId` no UUID).
   - En `GET /api/misiones/{id}` y `POST /api/misiones/{id}/aceptar`: El parámetro `id` no cumple el estándar UUID versión 4 o se envía una coordenada GPS incompleta (`latitud` sin `longitud` o viceversa).
   - En `POST /api/misiones/{id}/rechazar`: Body vacío o no-objeto, `justificacion_rechazo` ausente, vacía, con menos de 5 caracteres útiles o más de 1000 caracteres (Regla §3.3), UUID no válido, JSON malformado o coordenadas GPS fuera de rango WGS84 / sin paridad.
-  - En `GET /api/misiones/{id}`: El parámetro `id` no cumple el estándar UUID versión 4.
+  - En `GET /api/misiones/{id}` y `GET /api/misiones/{id}/hitos`: El parámetro `id` no cumple el estándar UUID versión 4.
   - En `PATCH /api/terreno/notificaciones/{id}/estado`: El parámetro `id` no cumple el estándar UUID versión 4; el body no es JSON válido o el estado no es `"RECIBIDA"` ni `"LEIDA"`.
   - En `POST /api/misiones`: Body no es JSON válido o los identificadores no son UUIDs válidos.
 - **`401 Unauthorized`:**
@@ -804,7 +821,7 @@ Permite al **Delegado de Cuadrilla** (`misiones:terreno:ejecutar`) o a la **Patr
   - El usuario no cuenta con el permiso requerido (`misiones:leer` para consulta, `misiones:asignar` para despacho, `reportes:crear` para el envío de informe técnico en `POST /api/misiones/{id}/reporte`, `misiones:terreno:verificar` para aceptación/rechazo de patrulla y endpoints de terreno `PATCH /api/terreno/notificaciones/{id}/estado` y `GET /api/terreno/misiones/pendientes`, `misiones:terreno:ejecutar` para rechazo de cuadrilla en `POST /api/misiones/{id}/rechazar`), o intenta operar sobre una misión asignada a otra unidad.
   - Pertenencia a unidad ajena: En `POST /api/misiones/{id}/aceptar`, `POST /api/misiones/{id}/rechazar`, `POST /api/misiones/{id}/reporte` y `PATCH /api/terreno/notificaciones/{id}/estado`, si la misión o notificación pertenece a otra cuadrilla/patrulla y el usuario no es `ADMIN`.
 - **`404 Not Found`:**
-  - En `GET /api/misiones/{id}`, `POST /api/misiones/{id}/aceptar`, `POST /api/misiones/{id}/rechazar` y `POST /api/misiones/{id}/reporte`: No existe ninguna misión con el UUID proporcionado.
+  - En `GET /api/misiones/{id}`, `GET /api/misiones/{id}/hitos`, `POST /api/misiones/{id}/aceptar`, `POST /api/misiones/{id}/rechazar` y `POST /api/misiones/{id}/reporte`: No existe ninguna misión con el UUID proporcionado.
   - En `PATCH /api/terreno/notificaciones/{id}/estado`: No existe ninguna notificación con el UUID proporcionado.
   - En `POST /api/misiones`: El `incidenteId`, la `patrullaId` o la `cuadrillaId` proporcionada no existe en la base de datos o ha sido desactivada lógicamente.
 - **`409 Conflict`:**
@@ -908,6 +925,11 @@ Al confirmarse la asignación o rechazo de misiones operativas mediante `POST /a
      - `telemetria:posicion`: Posición validada enriquecida con `recibidoEn`.
      - `telemetria:inactiva`: `{ unidadId, tipoUnidad, motivo, detenidoEn }` indicando al mapa retirar el marcador activo.
    - **Resiliencia ante Conectividad:** Si el dispositivo móvil pierde señal, la PWA reintenta de forma transparente sin alertas bloqueantes; el backend descarta tramas malformadas u obsoletas sin interrumpir la conexión del socket.
+10. **`mision:hito_registrado` (HU-23: Actualización en Tiempo Real del Timeline de Misión)**:
+    - **Salas destino:** `encargado`, `sala:encargados`, `supervisor`, `administrador` y la sala granular protegida por JWT `mision:{misionId}`.
+    - **Propagación Multi-Instancia:** Emitido tras la confirmación de la transacción de base de datos mediante `emitirYPropagarPorRedis` (canal `sgrai:socket-events` con `originInstanceId`).
+    - **Payload (`MisionHitoTimelineItem`):** `{ id, misionId, hito, etiqueta, descripcion, registradoPorId, registradoPor, latitud, longitud, tieneCoordenadas, metadatos, creadoEn, fechaLocal, horaLocal, fechaHoraChile, zonaHoraria }`.
+    - **Propósito y Coexistencia:** Permite que `sgrai-web` agregue el nuevo hito al timeline vertical sin recargar la página ni consultar nuevamente la API REST. Coexiste sin reemplazar los eventos `mision:asignada`, `mision:actualizada` y `mision:rechazada`, y es emitido automáticamente en operaciones de despacho (`HU-20`, `HU-21`, `HU-29`, `HU-30`), aceptación (`HU-36`), reclasificación/priorización (`HU-37`, `HU-38`), cierre/reporte (`HU-39`), reasignación (`HU-74`) y rechazo (`HU-41`, `HU-69`).
 
 ---
 
