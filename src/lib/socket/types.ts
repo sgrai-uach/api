@@ -5,6 +5,9 @@ import type {
   DetenerTelemetriaDTO,
   TelemetriaInactivaDTO,
 } from "@/modules/geolocalizacion/telemetria.schema";
+import type { MisionHitoTimelineItem } from "@/modules/misiones/mision-hito.schema";
+
+export type MisionHitoRegistradoPayload = MisionHitoTimelineItem;
 
 export interface TelemetriaAckResponse {
   ok: boolean;
@@ -90,6 +93,7 @@ export interface ServerToClientEvents {
     asignadoEn: string;
   }) => void;
   "mision:rechazada": (payload: MisionRechazadaPayload) => void;
+  "mision:hito_registrado": (payload: MisionHitoRegistradoPayload) => void;
   "mision:reasignada": (payload: {
     recuperacionId: string;
     misionId: string;
@@ -184,7 +188,7 @@ export interface SocketData {
 }
 
 export interface RedisSocketMessage {
-  room: string;
+  room: string | string[];
   event: keyof ServerToClientEvents;
   payload: unknown;
   originInstanceId?: string;
