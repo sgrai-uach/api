@@ -17,25 +17,27 @@ import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/auth.erro
 
 /**
  * GET /api/eventos-atp/recuperacion
- * Listado paginado y filtrable de operativos de recuperación post-desastre (H73).
- * Autentica estrictamente vía JWT (extraerUsuarioId).
+ * Endpoint para listar operativos de recuperación territoriales con soporte de filtros y paginación H34 (HU-73).
+ * Autentica estrictamente vía JWT (extraerUsuarioId) y valida el permiso 'recuperacion:leer' en el servicio.
  */
 export async function GET(req: NextRequest) {
   try {
+    // 1. Extraer usuario autenticado mediante JWT Bearer obligatorio (BUG-H73-API-01: sin bypass por cabecera libre)
     const usuarioId = await extraerUsuarioId(req);
 
+    // 3. Extraer y validar parámetros de consulta con Zod (BUG-H73-API-02 / BUG-H73-API-03)
     const searchParams = req.nextUrl.searchParams;
-    const queryParams: Record<string, string> = {};
-    searchParams.forEach((value, key) => {
-      queryParams[key] = value;
+    const queryObj: Record<string, string> = {};
+    searchParams.forEach((val, key) => {
+      queryObj[key] = val;
     });
 
-    const resultadoValidacion = ListarRecuperacionesQuerySchema.safeParse(queryParams);
-    if (!resultadoValidacion.success) {
+    const validacion = ListarRecuperacionesQuerySchema.safeParse(queryObj);
+    if (!validacion.success) {
       return NextResponse.json(
         {
-          message: "Parámetros de consulta de listado inválidos.",
-          errors: resultadoValidacion.error.issues.map((issue) => ({
+          message: "Parámetros de consulta inválidos para el listado de operativos de recuperación.",
+          errors: validacion.error.issues.map((issue) => ({
             campo: issue.path.join("."),
             mensaje: issue.message,
           })),
@@ -44,12 +46,18 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const respuestaPaginada = await listarRecuperacionesService(
-      resultadoValidacion.data,
-      usuarioId
-    );
+    // 4. Ejecutar servicio de negocio
+    const resultado = await listarRecuperacionesService(validacion.data, usuarioId);
 
-    return NextResponse.json(respuestaPaginada, { status: 200 });
+    return NextResponse.json(
+      {
+        message: resultado.message ?? "Operativos de recuperación obtenidos exitosamente.",
+        total: resultado.total,
+        data: resultado.data,
+        meta: resultado.meta,
+      },
+      { status: 200 }
+    );
   } catch (error) {
     if (error instanceof UnauthorizedError) {
       return NextResponse.json({ message: error.message }, { status: 401 });
@@ -61,7 +69,7 @@ export async function GET(req: NextRequest) {
 
     console.error("Error al listar operativos de recuperación:", error);
     return NextResponse.json(
-      { message: "Error interno del servidor al procesar el listado de operativos de recuperación." },
+      { message: "Error interno del servidor al consultar operativos de recuperación." },
       { status: 500 }
     );
   }

@@ -9,7 +9,7 @@ describe("Endpoint GET /openapi.json", () => {
     const spec = await res.json();
     expect(spec.openapi).toBe("3.0.0");
     expect(spec.info.title).toContain("SGRAI API");
-    expect(spec.info.version).toBe("0.12.0");
+    expect(spec.info.version).toBe("0.13.0");
 
     // Esquemas de seguridad (BearerAuth)
     expect(spec.components.securitySchemes).toBeDefined();
@@ -17,6 +17,18 @@ describe("Endpoint GET /openapi.json", () => {
     expect(spec.components.securitySchemes.BearerAuth.type).toBe("http");
     expect(spec.components.securitySchemes.BearerAuth.scheme).toBe("bearer");
     expect(spec.components.securitySchemes.BearerAuth.bearerFormat).toBe("JWT");
+
+    // Rutas de Geolocalización y Telemetría (HU-70)
+    expect(spec.paths["/api/geolocalizacion/posiciones"]).toBeDefined();
+    expect(spec.paths["/api/geolocalizacion/posiciones"].get).toBeDefined();
+    expect(spec.paths["/api/geolocalizacion/posiciones"].get.security).toEqual([
+      { BearerAuth: [] },
+    ]);
+    expect(spec.paths["/api/geolocalizacion/posiciones"].get.responses["400"]).toBeDefined();
+    expect(spec.paths["/api/geolocalizacion/posiciones"].get.responses["403"]).toBeDefined();
+    expect(spec.components.schemas.TelemetriaPosicionPayload).toBeDefined();
+    expect(spec.components.schemas.PosicionUnidadActiva).toBeDefined();
+    expect(spec.components.schemas.PosicionesActivasResponse).toBeDefined();
 
     // Rutas de Patrullas Verificadoras (HU-16, HU-84, HU-85)
     expect(spec.paths["/api/patrullas"]).toBeDefined();
@@ -42,11 +54,14 @@ describe("Endpoint GET /openapi.json", () => {
     expect(spec.paths["/api/puntos-criticos/{id}"]).toBeDefined();
     expect(spec.paths["/api/puntos-criticos/{id}"].delete).toBeDefined();
 
-    // Rutas de Recuperación (Eventos ATP - HU-29, HU-32)
+    // Rutas de Recuperación (Eventos ATP - HU-29, HU-32, HU-73)
     expect(spec.paths["/api/eventos-atp/recuperacion"]).toBeDefined();
     expect(spec.paths["/api/eventos-atp/recuperacion"].post).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/recuperacion"].get).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/recuperacion"].get.security).toEqual([{ BearerAuth: [] }]);
     expect(spec.paths["/api/eventos-atp/recuperacion/{id}"]).toBeDefined();
     expect(spec.paths["/api/eventos-atp/recuperacion/{id}"].get).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/recuperacion/{id}"].get.security).toEqual([{ BearerAuth: [] }]);
     expect(spec.paths["/api/eventos-atp/recuperacion/{id}/asignar"]).toBeDefined();
     expect(spec.paths["/api/eventos-atp/recuperacion/{id}/asignar"].post).toBeDefined();
 

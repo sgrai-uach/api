@@ -177,10 +177,9 @@ import {
   ListarRecuperacionesQuerySchema,
   ListarRecuperacionesResponseSchema,
   OperativoRecuperacionItemSchema,
-  RecuperacionDetalleResponseSchema,
-  ObtenerRecuperacionDetalleResponseSchema,
   AsignarRecursosRecuperacionInputSchema,
   AsignarRecursosRecuperacionResponseSchema,
+  RecuperacionDetalleResponseSchema,
   RecuperacionIdParamSchema,
 } from "@/modules/eventos-atp/recuperacion.schema";
 
@@ -212,6 +211,8 @@ import {
 import {
   CrearEventoPrevencionInputSchema,
   CrearEventoPrevencionResponseSchema,
+  ListarEventosPrevencionQuerySchema,
+  ListarEventosPrevencionResponseSchema,
 } from "@/modules/eventos-atp/evento-prevencion.schema";
 
 import {
@@ -219,6 +220,14 @@ import {
   CrearEventoAtpResponseSchema,
   EventoAtpResponseSchema,
 } from "@/modules/eventos-atp/evento-atp.schema";
+
+import {
+  TelemetriaPosicionPayloadSchema,
+  PosicionUnidadActivaSchema,
+  PosicionesActivasResponseSchema,
+  ListarPosicionesQuerySchema,
+  TelemetriaInactivaPayloadSchema,
+} from "@/modules/geolocalizacion/telemetria.schema";
 
 extendZodWithOpenApi(z);
 
@@ -330,6 +339,13 @@ registry.register("CrearMisionVerificacionInput", CrearMisionVerificacionSchema)
 registry.register("CrearMisionResponse", CrearMisionResponseSchema);
 registry.register("AsignarCuadrillaMisionInput", AsignarCuadrillaMisionInputSchema);
 registry.register("AsignarCuadrillaMisionResponse", AsignarCuadrillaMisionResponseSchema);
+
+// Registrar esquemas de Geolocalización y Telemetría (HU-70)
+registry.register("TelemetriaPosicionPayload", TelemetriaPosicionPayloadSchema);
+registry.register("TelemetriaInactivaPayload", TelemetriaInactivaPayloadSchema);
+registry.register("ListarPosicionesQuery", ListarPosicionesQuerySchema);
+registry.register("PosicionUnidadActiva", PosicionUnidadActivaSchema);
+registry.register("PosicionesActivasResponse", PosicionesActivasResponseSchema);
 
 // ==========================================
 // RUTAS SISTEMA / SALUD
@@ -1896,8 +1912,6 @@ registry.register("EventoRecuperacion", EventoRecuperacionResponseSchema);
 registry.register("CrearEventoRecuperacionResponse", CrearEventoRecuperacionResponseSchema);
 registry.register("OperativoRecuperacionItem", OperativoRecuperacionItemSchema);
 registry.register("ListarRecuperacionesResponse", ListarRecuperacionesResponseSchema);
-registry.register("RecuperacionDetalleResponse", RecuperacionDetalleResponseSchema);
-registry.register("ObtenerRecuperacionDetalleResponse", ObtenerRecuperacionDetalleResponseSchema);
 
 registry.registerPath({
   method: "post",
@@ -1947,13 +1961,14 @@ registry.registerPath({
   },
 });
 
+// GET /api/eventos-atp/recuperacion (HU-73 / H34)
 // GET /api/eventos-atp/recuperacion (HU-73)
 registry.registerPath({
   method: "get",
   path: "/api/eventos-atp/recuperacion",
-  summary: "Listar operativos de recuperación post-desastre (H73)",
+  summary: "Listar operativos de recuperación post-desastre (H73 / H34)",
   description:
-    "Retorna una lista paginada y filtrable de todos los operativos de recuperación registrados para seguimiento del Encargado. Responde bajo el estándar de contratos H34 (page, limit, total, totalPages) e incluye el desglose de insumos asignados.",
+    "Retorna una lista paginada y filtrable de todos los operativos de recuperación registrados para seguimiento en el Centro de Incidentes bajo el estándar H34 (page, limit, total, totalPages), incluyendo desglose de insumos y recursos.",
   tags: ["Eventos ATP / Recuperación"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -1972,10 +1987,10 @@ registry.registerPath({
       description: "Parámetros de consulta o paginación inválidos",
     },
     401: {
-      description: "No autenticado / sesión ausente o expirada",
+      description: "No autenticado o token JWT inválido",
     },
     403: {
-      description: "Acceso denegado. Se requiere permiso 'recuperacion:leer'",
+      description: "Acceso denegado. Se requiere permiso 'recuperacion:leer', 'misiones:leer', 'recuperacion:crear' o 'misiones:asignar'",
     },
     500: {
       description: "Error interno del servidor al procesar la consulta",
@@ -1983,11 +1998,13 @@ registry.registerPath({
   },
 });
 
-// GET /api/eventos-atp/recuperacion/{id} (H73 / H74)
+// 27. GET /api/eventos-atp/recuperacion/{id} (HU-32 / HU-73 / HU-74)
+registry.register("RecuperacionDetalleResponse", RecuperacionDetalleResponseSchema);
+
 registry.registerPath({
   method: "get",
   path: "/api/eventos-atp/recuperacion/{id}",
-  summary: "Obtener detalle completo de operativo de recuperación (H73 / H74)",
+  summary: "Obtener detalle completo de operativo de recuperación (HU-32 / HU-73 / HU-74)",
   description:
     "Retorna la información exhaustiva de un operativo de recuperación: recursos detallados asignados, misión táctica, patrulla en terreno, fecha estimada de término y la línea de tiempo unificada del historial.",
   tags: ["Eventos ATP / Recuperación"],
@@ -2002,7 +2019,7 @@ registry.registerPath({
       description: "Detalle del operativo de recuperación obtenido exitosamente",
       content: {
         "application/json": {
-          schema: ObtenerRecuperacionDetalleResponseSchema,
+          schema: RecuperacionDetalleResponseSchema,
         },
       },
     },
@@ -2260,6 +2277,45 @@ registry.registerPath({
     },
     409: {
       description: "Conflicto: la patrulla verificadora no está disponible o stock insuficiente",
+    },
+    500: {
+      description: "Error interno del servidor",
+    },
+  },
+});
+
+// 27b. GET /api/eventos-atp/prevencion (H76 / Estándar H34)
+registry.register("ListarEventosPrevencionQuery", ListarEventosPrevencionQuerySchema);
+registry.register("ListarEventosPrevencionResponse", ListarEventosPrevencionResponseSchema);
+
+registry.registerPath({
+  method: "get",
+  path: "/api/eventos-atp/prevencion",
+  summary: "Listar eventos y misiones de prevención con paginación y filtros (H76 / H34)",
+  description:
+    "Retorna el listado paginado de eventos de prevención desplegados en puntos críticos comunales bajo el estándar H34, incluyendo delegación, estado, misión, patrulla o cuadrilla a cargo, recursos asignados y detalle georreferenciado PostGIS del punto crítico.",
+  tags: ["Eventos ATP"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    query: ListarEventosPrevencionQuerySchema,
+  },
+  responses: {
+    200: {
+      description: "Listado paginado de eventos de prevención obtenido exitosamente",
+      content: {
+        "application/json": {
+          schema: ListarEventosPrevencionResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Parámetros de consulta inválidos (delegacionId, estado o paginación)",
+    },
+    401: {
+      description: "No autenticado o token de sesión inválido",
+    },
+    403: {
+      description: "Acceso denegado. Se requiere permiso 'prevencion:eventos:leer'",
     },
     500: {
       description: "Error interno del servidor",
@@ -3302,13 +3358,49 @@ registry.registerPath({
   },
 });
 
+// GET /api/geolocalizacion/posiciones (HU-70: Consulta de posiciones activas de telemetría)
+registry.registerPath({
+  method: "get",
+  path: "/api/geolocalizacion/posiciones",
+  summary: "Obtener posiciones GPS activas de unidades en terreno (HU-70)",
+  description:
+    "Retorna la lista de últimas posiciones GPS conocidas de todas las unidades operativas (patrullas y cuadrillas) vigentes en la caché de telemetría de Redis (TTL 300s). Requiere permiso 'misiones:leer' o perfil Administrador. Permite hidratar de forma instantánea el mapa interactivo del Centro de Mando en sgrai-web.",
+  tags: ["Geolocalizacion"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    query: ListarPosicionesQuerySchema,
+  },
+  responses: {
+    200: {
+      description: "Posiciones activas obtenidas exitosamente",
+      content: {
+        "application/json": {
+          schema: PosicionesActivasResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Parámetros de consulta inválidos (tipoUnidad o unidadId)",
+    },
+    401: {
+      description: "No autenticado, token inválido/expirado o usuario inactivo",
+    },
+    403: {
+      description: "Acceso denegado. Se requiere permiso 'misiones:leer' o perfil Administrador.",
+    },
+    500: {
+      description: "Error interno del servidor al consultar posiciones activas",
+    },
+  },
+});
+
 export function generarOpenAPISpec() {
   const generator = new OpenApiGeneratorV3(registry.definitions);
 
   return generator.generateDocument({
     openapi: "3.0.0",
     info: {
-      version: "0.12.0",
+      version: "0.13.0",
       title: "SGRAI API",
       description:
         "Documentación técnica de la API del Sistema de Gestión de Recursos para Atención de Incidentes (SGRAI).",
