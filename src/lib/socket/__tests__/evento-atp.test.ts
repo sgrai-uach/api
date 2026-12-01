@@ -60,12 +60,14 @@ describe("emitirEventoAtpVinculado (H60)", () => {
 
     emitirEventoAtpVinculado(payload);
 
-    expect(to).toHaveBeenCalledTimes(4);
-    expect(to).toHaveBeenNthCalledWith(1, "encargado");
-    expect(to).toHaveBeenNthCalledWith(2, "sala:encargados");
-    expect(to).toHaveBeenNthCalledWith(3, "supervisor");
-    expect(to).toHaveBeenNthCalledWith(4, "mapa");
-    expect(emit).toHaveBeenCalledTimes(4);
+    expect(to).toHaveBeenCalledTimes(1);
+    expect(to).toHaveBeenCalledWith([
+      "encargado",
+      "sala:encargados",
+      "supervisor",
+      "mapa",
+    ]);
+    expect(emit).toHaveBeenCalledTimes(1);
     expect(emit).toHaveBeenCalledWith("evento_atp:vinculado", payload);
   });
 });

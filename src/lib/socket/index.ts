@@ -396,18 +396,16 @@ export function emitirEventoAtpCreado(payload: unknown): void {
 
   const publisher = getRedisPublisher();
   if (publisher) {
-    for (const sala of salas) {
-      publisher
-        .publish(
-          REDIS_SOCKET_CHANNEL,
-          JSON.stringify({
-            room: sala,
-            event: "evento_atp:creado",
-            payload,
-          })
-        )
-        .catch(() => {});
-    }
+    publisher
+      .publish(
+        REDIS_SOCKET_CHANNEL,
+        JSON.stringify({
+          room: salas,
+          event: "evento_atp:creado",
+          payload,
+        })
+      )
+      .catch(() => {});
   }
 }
 
@@ -419,27 +417,25 @@ export function emitirEventoAtpVinculado(payload: unknown): void {
   const salas = ["encargado", "sala:encargados", "supervisor", "mapa"];
 
   if (ioInstance) {
-    for (const sala of salas) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (ioInstance.to(sala) as any).emit("evento_atp:vinculado", payload);
-    }
+    // Una sola emisión multi-sala: Socket.io deduplica los sockets presentes
+    // en más de una sala y evita notificaciones repetidas al mismo cliente.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (ioInstance.to(salas) as any).emit("evento_atp:vinculado", payload);
     return;
   }
 
   const publisher = getRedisPublisher();
   if (publisher) {
-    for (const sala of salas) {
-      publisher
-        .publish(
-          REDIS_SOCKET_CHANNEL,
-          JSON.stringify({
-            room: sala,
-            event: "evento_atp:vinculado",
-            payload,
-          })
-        )
-        .catch(() => {});
-    }
+    publisher
+      .publish(
+        REDIS_SOCKET_CHANNEL,
+        JSON.stringify({
+          room: salas,
+          event: "evento_atp:vinculado",
+          payload,
+        })
+      )
+      .catch(() => {});
   }
 }
 
