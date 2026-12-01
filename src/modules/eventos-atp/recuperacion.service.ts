@@ -29,6 +29,7 @@ import {
   PERMISO_LEER_MISION,
   PERMISO_CREAR_RECUPERACION,
   PERMISO_ASIGNAR_MISION,
+  PERMISO_VINCULAR_EVENTO_ATP,
 } from "@/modules/seguridad/permisos.constants";
 import { ForbiddenError } from "@/modules/seguridad/auth.errors";
 
@@ -599,34 +600,33 @@ export async function asignarRecursosRecuperacionService(
   return resultado;
 }
 
+const PERMISOS_LECTURA_RECUPERACION = [
+  PERMISO_LEER_RECUPERACION,
+  PERMISO_LEER_MISION,
+  PERMISO_CREAR_RECUPERACION,
+  PERMISO_ASIGNAR_MISION,
+  PERMISO_VINCULAR_EVENTO_ATP,
+];
+
 /**
- * Helper para verificar autorización en lectura de recuperación.
- * Acepta 'recuperacion:leer', 'misiones:leer', 'recuperacion:crear' o 'misiones:asignar'.
+ * Helper para verificar autorización en lectura y listado de recuperación.
+ * Acepta 'recuperacion:leer', 'misiones:leer', 'recuperacion:crear', 'misiones:asignar' o 'eventos_atp:vincular'.
  */
 export async function verificarAutorizacionLecturaRecuperacion(usuarioId?: string | null) {
-  try {
-    await verificarPermiso(usuarioId, PERMISO_LEER_RECUPERACION);
-  } catch (err) {
-    if (err instanceof ForbiddenError) {
-      try {
-        await verificarPermiso(usuarioId, PERMISO_LEER_MISION);
-      } catch {
-        try {
-          await verificarPermiso(usuarioId, PERMISO_CREAR_RECUPERACION);
-        } catch {
-          try {
-            await verificarPermiso(usuarioId, PERMISO_ASIGNAR_MISION);
-          } catch {
-            throw new ForbiddenError(
-              "No cuenta con el permiso requerido: recuperacion:leer"
-            );
-          }
-        }
+  for (const permiso of PERMISOS_LECTURA_RECUPERACION) {
+    try {
+      await verificarPermiso(usuarioId, permiso);
+      return;
+    } catch (err) {
+      if (!(err instanceof ForbiddenError)) {
+        throw err;
       }
-    } else {
-      throw err;
     }
   }
+
+  throw new ForbiddenError(
+    "Acceso denegado. Se requiere el permiso 'recuperacion:leer', 'misiones:leer', 'recuperacion:crear', 'misiones:asignar' o 'eventos_atp:vincular'."
+  );
 }
 
 /**
@@ -637,8 +637,8 @@ export async function listarRecuperacionesService(
   filtros?: ListarRecuperacionesInput,
   usuarioId?: string | null
 ): Promise<ListarRecuperacionesResponse> {
-  // 1. Control de Acceso RBAC estricto (recuperacion:leer)
-  await verificarPermiso(usuarioId, PERMISO_LEER_RECUPERACION);
+  // 1. Control de Acceso RBAC alineado con listado/detalle y módulo Eventos ATP
+  await verificarAutorizacionLecturaRecuperacion(usuarioId);
 
   // 2. Validar y normalizar parámetros
   const queryValidada = ListarRecuperacionesQuerySchema.parse(filtros ?? {});

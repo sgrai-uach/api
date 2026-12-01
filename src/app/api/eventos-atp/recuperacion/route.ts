@@ -50,7 +50,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    // 3. Ejecutar servicio de negocio (valida recuperacion:leer)
+    // 3. Ejecutar servicio de negocio (valida permisos de lectura de recuperación o Eventos ATP)
     const resultado = await listarRecuperacionesService(validacion.data, usuarioId);
 
     return NextResponse.json(

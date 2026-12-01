@@ -247,9 +247,35 @@ describe("Endpoint GET /openapi.json", () => {
     expect(spec.paths["/api/eventos-atp/prevencion"].get.security).toEqual([
       { BearerAuth: [] },
     ]);
+    expect(spec.paths["/api/eventos-atp/prevencion"].get.summary).toContain(
+      "H76 / H34"
+    );
+    expect(
+      spec.paths["/api/eventos-atp/prevencion"].get.responses["403"].description
+    ).toContain("prevencion:eventos:leer");
+    expect(
+      spec.paths["/api/eventos-atp/prevencion"].get.responses["403"].description
+    ).toContain("eventos_atp:vincular");
     expect(
       spec.paths["/api/eventos-atp/recuperacion"].get.parameters
     ).toBeDefined();
+    expect(
+      spec.paths["/api/eventos-atp/recuperacion"].get.responses["403"]
+        .description
+    ).toContain("eventos_atp:vincular");
+    expect(
+      spec.paths["/api/eventos-atp/recuperacion/{id}"].get.responses["403"]
+        .description
+    ).toContain("eventos_atp:vincular");
+    expect(spec.paths["/api/misiones"].get.security).toEqual([
+      { BearerAuth: [] },
+    ]);
+    expect(spec.paths["/api/eventos-atp/asistencia-social"].get.security).toEqual(
+      [{ BearerAuth: [] }]
+    );
+    expect(
+      spec.paths["/api/eventos-atp/asistencia-social"].post.security
+    ).toEqual([{ BearerAuth: [] }]);
     expect(
       spec.paths["/api/eventos-atp/asistencia-social"].post.responses["404"]
     ).toBeDefined();

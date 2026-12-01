@@ -1,9 +1,7 @@
 import { db } from "@/lib/db";
 import { seguridadService } from "@/modules/seguridad/service";
 import {
-  PERMISO_CREAR_EVENTO_PREVENCION,
   PERMISO_LEER_EVENTOS_PREVENCION,
-  PERMISO_LEER_MISION,
   PERMISO_VINCULAR_EVENTO_ATP,
 } from "@/modules/seguridad/permisos.constants";
 import { buildPaginationMeta } from "@/lib/shared/pagination.schema";
@@ -304,12 +302,7 @@ export async function listarEventosPrevencionService(
 ): Promise<ListarEventosPrevencionResponse> {
   await seguridadService.validarAccesoRoles(
     usuarioId,
-    [
-      PERMISO_VINCULAR_EVENTO_ATP,
-      PERMISO_LEER_EVENTOS_PREVENCION,
-      PERMISO_CREAR_EVENTO_PREVENCION,
-      PERMISO_LEER_MISION,
-    ],
+    [PERMISO_LEER_EVENTOS_PREVENCION, PERMISO_VINCULAR_EVENTO_ATP],
     "Acceso denegado. Se requiere el permiso 'prevencion:eventos:leer' o 'eventos_atp:vincular' para consultar eventos de prevención."
   );
 
