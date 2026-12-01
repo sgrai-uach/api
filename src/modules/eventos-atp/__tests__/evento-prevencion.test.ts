@@ -10,6 +10,7 @@ import {
   listarEventosPrevencionService,
   PatrullaNoDisponibleError,
   NotFoundError,
+  RecursoNoDisponibleError,
   StockInsuficienteError,
 } from "../evento-prevencion.service";
 import * as repo from "../evento-prevencion.repository";
@@ -181,7 +182,7 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
         }),
       } as any);
 
-      vi.spyOn(repo, "buscarPatrullaPorId").mockResolvedValue(undefined);
+      vi.spyOn(repo, "buscarPatrullaParaBloqueo").mockResolvedValue(undefined);
 
       await expect(
         crearEventoPrevencionService(inputValido, usuarioId)
@@ -195,7 +196,7 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
         }),
       } as any);
 
-      vi.spyOn(repo, "buscarPatrullaPorId").mockResolvedValue({
+      vi.spyOn(repo, "buscarPatrullaParaBloqueo").mockResolvedValue({
         id: inputValido.patrullaId,
         nombre: "Patrulla Alfa",
         estado: "EN_VERIFICACION" as any,
@@ -215,7 +216,7 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
         }),
       } as any);
 
-      vi.spyOn(repo, "buscarPatrullaPorId").mockResolvedValue({
+      vi.spyOn(repo, "buscarPatrullaParaBloqueo").mockResolvedValue({
         id: inputValido.patrullaId,
         nombre: "Patrulla Alfa",
         estado: "DISPONIBLE" as any,
@@ -237,7 +238,7 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
         }),
       } as any);
 
-      vi.spyOn(repo, "buscarPatrullaPorId").mockResolvedValue({
+      vi.spyOn(repo, "buscarPatrullaParaBloqueo").mockResolvedValue({
         id: inputValido.patrullaId,
         nombre: "Patrulla Alfa",
         estado: "DISPONIBLE" as any,
@@ -265,7 +266,7 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
         }),
       } as any);
 
-      vi.spyOn(repo, "buscarPatrullaPorId").mockResolvedValue({
+      vi.spyOn(repo, "buscarPatrullaParaBloqueo").mockResolvedValue({
         id: inputValido.patrullaId,
         nombre: "Patrulla Alfa",
         estado: "DISPONIBLE" as any,
@@ -308,7 +309,7 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
         }),
       } as any);
 
-      vi.spyOn(repo, "buscarPatrullaPorId").mockResolvedValue({
+      vi.spyOn(repo, "buscarPatrullaParaBloqueo").mockResolvedValue({
         id: inputValido.patrullaId,
         nombre: "Patrulla Alfa",
         estado: "DISPONIBLE" as any,
@@ -370,10 +371,27 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
 
       vi.spyOn(repo, "insertarRecursosPrevencionConMision").mockResolvedValue(undefined as any);
       vi.spyOn(repo, "actualizarRecursoGranelUso").mockResolvedValue({} as any);
-      vi.spyOn(repo, "actualizarEstadoPatrulla").mockResolvedValue(undefined as any);
+      vi.spyOn(repo, "actualizarEstadoPatrulla").mockResolvedValue({
+        id: inputValido.patrullaId!,
+      } as any);
+      vi.spyOn(repo, "listarIntegrantesPatrullaIds").mockResolvedValue([]);
       vi.spyOn(repo, "actualizarEstadoPersonalLider").mockResolvedValue(undefined as any);
       vi.spyOn(repo, "insertarHitoDespachoMisionPrevencion").mockResolvedValue(undefined as any);
-      vi.spyOn(notificacionRepo, "crearNotificacionMisionRepo").mockResolvedValue({} as any);
+      vi.spyOn(notificacionRepo, "crearNotificacionMisionRepo").mockResolvedValue({
+        id: "notif-creacion-1",
+        misionId: "mision-uuid-1",
+        patrullaId: inputValido.patrullaId!,
+        estado: "PENDIENTE_ENVIO",
+        intentosEnvio: 0,
+        creadaAt: "2026-11-19T10:00:00.000Z",
+        enviadaAt: null,
+        recibidaAt: null,
+        leidaAt: null,
+      });
+      vi.spyOn(socketModule, "tieneConexionEnSala").mockResolvedValue(false);
+      const spyNotificarAsignada = vi
+        .spyOn(socketModule, "notificarMisionAsignada")
+        .mockImplementation(() => {});
 
       const spyEmitirSocket = vi
         .spyOn(socketModule, "emitirEventoPrevencionCreado")
@@ -399,6 +417,65 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
         "en_mision"
       );
       expect(spyEmitirSocket).toHaveBeenCalledWith(resultado);
+      expect(spyNotificarAsignada).toHaveBeenCalledWith(
+        expect.objectContaining({
+          notificacionId: "notif-creacion-1",
+          misionId: "mision-uuid-1",
+          patrullaId: inputValido.patrullaId,
+          tipoMision: "PREVENCION",
+        })
+      );
+    });
+
+    it("debe lanzar RecursoNoDisponibleError si se intenta crear evento con activo individual EN_MANTENCION (BUG-H33-API-01)", async () => {
+      vi.spyOn(db, "transaction").mockReturnValue({
+        execute: vi.fn().mockImplementation(async (callback) => {
+          return await callback({} as any);
+        }),
+      } as any);
+
+      vi.spyOn(repo, "buscarPatrullaParaBloqueo").mockResolvedValue({
+        id: inputValido.patrullaId,
+        nombre: "Patrulla Alfa",
+        estado: "DISPONIBLE" as any,
+        delegacion_id: inputValido.delegacionId,
+        usuario_lider_id: null,
+      });
+
+      vi.spyOn(repo, "buscarDelegacionPorId").mockResolvedValue({
+        id: inputValido.delegacionId,
+        codigo_delegacion: "DEL-SUR",
+        nombre_delegacion: "Delegación Sur",
+      } as any);
+
+      vi.spyOn(repo, "buscarPuntoCriticoPorId").mockResolvedValue({
+        id: inputValido.puntoCriticoId!,
+        codigo: "PC-COL-01",
+        nombre: "Punto Crítico Collico",
+        activo: true,
+      } as any);
+
+      vi.spyOn(repo, "obtenerRecursosParaBloqueo").mockResolvedValue([
+        {
+          id: inputValido.recursos[0].recursoId,
+          nombre: "Motobomba 4 pulgadas",
+          cantidad_inventario: 1,
+          cantidad_en_uso: 0,
+          es_individual: true,
+          estado: "EN_MANTENCION",
+          activo: true,
+        } as any,
+      ]);
+
+      await expect(
+        crearEventoPrevencionService(
+          {
+            ...inputValido,
+            recursos: [{ recursoId: inputValido.recursos[0].recursoId, cantidad: 1 }],
+          },
+          usuarioId
+        )
+      ).rejects.toThrow(RecursoNoDisponibleError);
     });
   });
 

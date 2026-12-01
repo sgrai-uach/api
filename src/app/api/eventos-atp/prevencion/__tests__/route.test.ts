@@ -10,8 +10,10 @@ import {
   ForbiddenError,
 } from "@/modules/seguridad/errors";
 import {
+  BadRequestError,
   PatrullaNoDisponibleError,
   NotFoundError,
+  RecursoNoDisponibleError,
   StockInsuficienteError,
 } from "@/modules/eventos-atp/evento-prevencion.service";
 
@@ -270,6 +272,30 @@ describe("Route Handlers /api/eventos-atp/prevencion (HU-30)", () => {
     expect(res.status).toBe(500);
     const body = await res.json();
     expect(body.message).toContain("Error interno del servidor");
+  });
+
+  it("debe retornar 409 cuando el servicio lanza RecursoNoDisponibleError y 400 ante BadRequestError (BUG-H33-API-01)", async () => {
+    vi.spyOn(authGuard, "extraerUsuarioId").mockResolvedValue("00000000-0000-4000-8000-000000000001");
+    vi.spyOn(seguridadService, "validarAccesoRoles").mockResolvedValue({} as any);
+    vi.spyOn(eventoPrevencionService, "crearEventoPrevencionService")
+      .mockRejectedValueOnce(new RecursoNoDisponibleError("Activo en mantención."))
+      .mockRejectedValueOnce(new BadRequestError("Cantidad inválida para activo individual."));
+
+    const req409 = new NextRequest("http://localhost:3000/api/eventos-atp/prevencion", {
+      method: "POST",
+      headers: { authorization: "Bearer valid-token" },
+      body: JSON.stringify(payloadValido),
+    });
+    const res409 = await POST(req409);
+    expect(res409.status).toBe(409);
+
+    const req400 = new NextRequest("http://localhost:3000/api/eventos-atp/prevencion", {
+      method: "POST",
+      headers: { authorization: "Bearer valid-token" },
+      body: JSON.stringify(payloadValido),
+    });
+    const res400 = await POST(req400);
+    expect(res400.status).toBe(400);
   });
 });
 

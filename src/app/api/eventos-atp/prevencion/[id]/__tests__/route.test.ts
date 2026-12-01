@@ -21,6 +21,7 @@ import {
   PERMISO_CREAR_EVENTO_PREVENCION,
   PERMISO_LEER_EVENTOS_PREVENCION,
   PERMISO_LEER_MISION,
+  PERMISO_VERIFICAR_MISION_TERRENO,
 } from "@/modules/seguridad/permisos.constants";
 import { db } from "@/lib/db";
 import * as socketModule from "@/lib/socket";
@@ -499,6 +500,7 @@ describe("Route Handler GET /api/eventos-atp/prevencion/[id] (HU-33)", () => {
         PERMISO_CREAR_EVENTO_PREVENCION,
         PERMISO_LEER_MISION,
         PERMISO_ASIGNAR_MISION,
+        PERMISO_VERIFICAR_MISION_TERRENO,
       ],
       expect.any(String)
     );

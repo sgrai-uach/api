@@ -209,16 +209,47 @@ describe("Módulo Eventos ATP - Asignación de Recursos a Prevención (HU-33)", 
 
       const spyActualizarPatrulla = vi
         .spyOn(repo, "actualizarEstadoPatrulla")
-        .mockResolvedValueOnce([] as any);
+        .mockResolvedValueOnce({ id: mockPatrulla.id } as any);
+      vi.spyOn(repo, "listarIntegrantesPatrullaIds").mockResolvedValueOnce([
+        "00000000-0000-4000-8000-000000000005",
+      ]);
       const spyActualizarLider = vi
         .spyOn(repo, "actualizarEstadoPersonalLider")
-        .mockResolvedValueOnce(undefined);
+        .mockResolvedValue(undefined);
       const spyActualizarEventoEnCurso = vi
         .spyOn(repo, "actualizarEstadoEventoPrevencionEnCurso")
         .mockResolvedValueOnce([] as any);
       vi.spyOn(repo, "marcarActualizacionEventoPrevencion").mockResolvedValueOnce([] as any);
       vi.spyOn(repo, "insertarHitoDespachoMisionPrevencion").mockResolvedValueOnce([] as any);
-      vi.spyOn(notificacionRepo, "crearNotificacionMisionRepo").mockResolvedValueOnce({} as any);
+      vi.spyOn(notificacionRepo, "crearNotificacionMisionRepo").mockResolvedValueOnce({
+        id: "notif-1",
+        misionId: "60000000-0000-4000-8000-000000000099",
+        patrullaId: mockPatrulla.id,
+        estado: "PENDIENTE_ENVIO",
+        intentosEnvio: 0,
+        creadaAt: "2026-11-19T10:00:00.000Z",
+        enviadaAt: null,
+        recibidaAt: null,
+        leidaAt: null,
+      });
+      vi.spyOn(socketModule, "tieneConexionEnSala").mockResolvedValueOnce(true);
+      vi.spyOn(notificacionRepo, "marcarNotificacionEnviadaRepo").mockResolvedValueOnce({
+        id: "notif-1",
+        misionId: "60000000-0000-4000-8000-000000000099",
+        patrullaId: mockPatrulla.id,
+        estado: "ENVIADA",
+        intentosEnvio: 1,
+        creadaAt: "2026-11-19T10:00:00.000Z",
+        enviadaAt: "2026-11-19T10:00:01.000Z",
+        recibidaAt: null,
+        leidaAt: null,
+      });
+      const spyNotificarMisionAsignada = vi
+        .spyOn(socketModule, "notificarMisionAsignada")
+        .mockImplementation(() => {});
+      const spyNotificarTrazabilidad = vi
+        .spyOn(socketModule, "notificarTrazabilidadActualizada")
+        .mockImplementation(() => {});
 
       const spyEmitirPrevencion = vi
         .spyOn(socketModule, "emitirEventoPrevencionActualizado")
@@ -273,6 +304,11 @@ describe("Módulo Eventos ATP - Asignación de Recursos a Prevención (HU-33)", 
       );
       expect(spyActualizarLider).toHaveBeenCalledWith(
         mockTrx,
+        "00000000-0000-4000-8000-000000000005",
+        "en_mision"
+      );
+      expect(spyActualizarLider).toHaveBeenCalledWith(
+        mockTrx,
         mockPatrulla.usuario_lider_id,
         "en_mision"
       );
@@ -285,6 +321,21 @@ describe("Módulo Eventos ATP - Asignación de Recursos a Prevención (HU-33)", 
       expect(resultado.recursos[0].cantidadEnUso).toBe(15);
       expect(resultado.recursos[1].estadoRecurso).toBe("ASIGNADO");
 
+      expect(spyNotificarMisionAsignada).toHaveBeenCalledWith(
+        expect.objectContaining({
+          notificacionId: "notif-1",
+          misionId: "60000000-0000-4000-8000-000000000099",
+          codigo: "MIS-2026-0099",
+          tipoMision: "PREVENCION",
+          patrullaId: mockPatrulla.id,
+        })
+      );
+      expect(spyNotificarTrazabilidad).toHaveBeenCalledWith(
+        expect.objectContaining({
+          notificacionId: "notif-1",
+          estado: "ENVIADA",
+        })
+      );
       expect(spyEmitirPrevencion).toHaveBeenCalledWith(
         expect.objectContaining({
           id: eventoId,
@@ -293,6 +344,18 @@ describe("Módulo Eventos ATP - Asignación de Recursos a Prevención (HU-33)", 
         })
       );
       expect(spyEmitirRecurso).toHaveBeenCalledTimes(2);
+      expect(spyEmitirRecurso).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: recursoGranelId,
+          recursoId: recursoGranelId,
+          esIndividual: false,
+          cantidadInventario: 50,
+          cantidadEnUso: 15,
+          cantidadDisponible: 35,
+          cantidadMinima: 10,
+          actualizadoEn: expect.any(String),
+        })
+      );
       expect(spyEmitirPatrulla).toHaveBeenCalledWith(
         expect.objectContaining({
           patrullaId: mockPatrulla.id,
@@ -518,6 +581,98 @@ describe("Módulo Eventos ATP - Asignación de Recursos a Prevención (HU-33)", 
         )
       ).rejects.toThrow(StockInsuficienteError);
     });
+
+    it("debe rechazar con RecursoNoDisponibleError un activo individual con cantidad_inventario = 0 y un granel NO_DISPONIBLE (BUG-H33-API-01)", async () => {
+      vi.spyOn(db, "transaction").mockReturnValue({
+        execute: vi.fn().mockImplementation(async (cb) => cb({} as Trx)),
+      } as any);
+
+      vi.spyOn(repo, "buscarEventoPrevencionParaEdicion").mockResolvedValueOnce(mockEvento as any);
+      vi.spyOn(repo, "buscarPatrullaParaBloqueo").mockResolvedValueOnce(mockPatrulla);
+      vi.spyOn(repo, "obtenerRecursosParaBloqueo").mockResolvedValueOnce([
+        {
+          ...mockRecursosBloqueados[1],
+          cantidad_inventario: 0,
+          cantidad_en_uso: 0,
+          estado: "DISPONIBLE",
+        } as any,
+      ]);
+
+      await expect(
+        asignarRecursosPrevencionService(
+          eventoId,
+          {
+            patrullaId: mockPatrulla.id,
+            recursos: [{ recursoId: recursoIndividualId, cantidad: 1 }],
+          },
+          usuarioId
+        )
+      ).rejects.toThrow(RecursoNoDisponibleError);
+
+      vi.spyOn(repo, "buscarEventoPrevencionParaEdicion").mockResolvedValueOnce(mockEvento as any);
+      vi.spyOn(repo, "buscarPatrullaParaBloqueo").mockResolvedValueOnce(mockPatrulla);
+      vi.spyOn(repo, "obtenerRecursosParaBloqueo").mockResolvedValueOnce([
+        {
+          ...mockRecursosBloqueados[0],
+          cantidad_inventario: 50,
+          cantidad_en_uso: 0,
+          estado: "NO_DISPONIBLE",
+        } as any,
+      ]);
+
+      await expect(
+        asignarRecursosPrevencionService(
+          eventoId,
+          {
+            patrullaId: mockPatrulla.id,
+            recursos: [{ recursoId: recursoGranelId, cantidad: 5 }],
+          },
+          usuarioId
+        )
+      ).rejects.toThrow(RecursoNoDisponibleError);
+    });
+
+    it("debe lanzar PatrullaNoDisponibleError si actualizarEstadoPatrulla no encuentra la patrulla en DISPONIBLE (BUG-H33-API-06)", async () => {
+      vi.spyOn(db, "transaction").mockReturnValue({
+        execute: vi.fn().mockImplementation(async (cb) => cb({} as Trx)),
+      } as any);
+
+      vi.spyOn(repo, "buscarEventoPrevencionParaEdicion").mockResolvedValueOnce(mockEvento as any);
+      vi.spyOn(repo, "buscarPatrullaParaBloqueo").mockResolvedValueOnce(mockPatrulla);
+      vi.spyOn(repo, "obtenerRecursosParaBloqueo").mockResolvedValueOnce([
+        mockRecursosBloqueados[0] as any,
+      ]);
+      vi.spyOn(repo, "generarSiguienteCodigoMision").mockResolvedValueOnce("MIS-2026-0100");
+      vi.spyOn(repo, "insertarMisionPrevencion").mockResolvedValueOnce({
+        id: "60000000-0000-4000-8000-000000000100",
+        codigo: "MIS-2026-0100",
+        titulo: "Despacho",
+        estado: "DESPACHADA",
+        tipo_mision: "PREVENCION",
+      });
+      vi.spyOn(repo, "insertarRecursosPrevencionConMision").mockResolvedValueOnce(undefined as any);
+      vi.spyOn(repo, "actualizarRecursoGranelUso").mockResolvedValueOnce({
+        id: recursoGranelId,
+        nombre: "Sacos de Arena 25kg",
+        es_individual: false,
+        estado: "DISPONIBLE",
+        cantidad_inventario: 50,
+        cantidad_en_uso: 15,
+        cantidad_minima: 10,
+      });
+      vi.spyOn(repo, "actualizarEstadoPatrulla").mockResolvedValueOnce(undefined);
+
+      await expect(
+        asignarRecursosPrevencionService(
+          eventoId,
+          {
+            patrullaId: mockPatrulla.id,
+            recursos: [{ recursoId: recursoGranelId, cantidad: 10 }],
+          },
+          usuarioId
+        )
+      ).rejects.toThrow(PatrullaNoDisponibleError);
+    });
   });
 
   describe("3. Servicio obtenerDetalleEventoPrevencionService", () => {
@@ -606,15 +761,18 @@ describe("Módulo Eventos ATP - Asignación de Recursos a Prevención (HU-33)", 
   });
 
   describe("4. Emisiones WebSocket a salas encargado y mapa y transición de stock", () => {
-    it("debe emitir prevencion:actualizada y recurso:actualizado hacia salas encargado, sala:encargados y mapa", () => {
+    it("debe emitir prevencion:actualizada y recurso:actualizado solo a salas autorizadas sin broadcast global (BUG-H33-API-04)", () => {
       const emittedByRoom: Array<{ room: string; event: string; payload: unknown }> = [];
+      const globalEmits: Array<{ event: string; payload: unknown }> = [];
       const fakeIo = {
         to: (room: string) => ({
           emit: (event: string, payload: unknown) => {
             emittedByRoom.push({ room, event, payload });
           },
         }),
-        emit: () => {},
+        emit: (event: string, payload: unknown) => {
+          globalEmits.push({ event, payload });
+        },
       };
 
       socketModule.setSocketServer(fakeIo as any);
@@ -632,9 +790,18 @@ describe("Módulo Eventos ATP - Asignación de Recursos a Prevención (HU-33)", 
 
         socketModule.emitirRecursoActualizado({
           id: "80000000-0000-4000-8000-000000000001",
+          recursoId: "80000000-0000-4000-8000-000000000001",
           nombre: "Sacos de Arena 25kg",
-          cantidad_en_uso: 15,
+          esIndividual: false,
+          estado: "DISPONIBLE",
+          cantidadInventario: 50,
+          cantidadEnUso: 15,
+          cantidadDisponible: 35,
+          cantidadMinima: 10,
+          actualizadoEn: "2026-11-19T10:00:00.000Z",
         });
+
+        expect(globalEmits).toHaveLength(0);
 
         const roomsPrevencion = emittedByRoom
           .filter((e) => e.event === "prevencion:actualizada")
@@ -657,6 +824,39 @@ describe("Módulo Eventos ATP - Asignación de Recursos a Prevención (HU-33)", 
       } finally {
         socketModule.setSocketServer(null as any);
       }
+    });
+
+    it("debe adquirir advisory lock transaccional en generarSiguienteCodigoMision y generarSiguienteCodigoPrevencion (BUG-H33-API-02)", async () => {
+      const executedQueries: string[] = [];
+      const mockTrx = {
+        getExecutor: () => ({
+          transformQuery: (node: unknown) => node,
+          compileQuery: (node: any) => ({
+            sql: JSON.stringify(node),
+            parameters: [],
+          }),
+          executeQuery: async (compiled: any) => {
+            executedQueries.push(compiled.sql);
+            return { rows: [] };
+          },
+        }),
+        selectFrom: () => ({
+          select: () => ({
+            where: () => ({
+              execute: async () => [],
+              executeTakeFirst: async () => undefined,
+            }),
+          }),
+        }),
+      } as unknown as Trx;
+
+      const codMision = await repo.generarSiguienteCodigoMision(mockTrx);
+      const codPrev = await repo.generarSiguienteCodigoPrevencion(mockTrx);
+
+      expect(codMision).toMatch(/^MIS-\d{4}-0001$/);
+      expect(codPrev).toMatch(/^PREV-\d{4}-0001$/);
+      expect(executedQueries.some((q) => q.includes("mision_codigo_"))).toBe(true);
+      expect(executedQueries.some((q) => q.includes("prevencion_codigo_"))).toBe(true);
     });
 
     it("debe recalcular estado a BAJO_STOCK y NO_DISPONIBLE al incrementar cantidad_en_uso en actualizarRecursoGranelUso", async () => {
