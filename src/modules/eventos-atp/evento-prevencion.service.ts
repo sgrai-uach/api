@@ -814,7 +814,7 @@ export async function asignarRecursosPrevencionService(
         });
       }
 
-      // 9. Transicionar patrulla a EN_PREVENCION, evento a EN_CURSO y registrar hito + notificación móvil
+      // 9. Transicionar patrulla a EN_PREVENCION, evento a EN_EJECUCION y registrar hito + notificación móvil
       const patrullaActualizada = await repo.actualizarEstadoPatrulla(
         trx,
         patrulla.id,
@@ -836,7 +836,7 @@ export async function asignarRecursosPrevencionService(
       const notificacionCreada = await crearNotificacionMisionRepo(nuevaMision.id, patrulla.id, trx);
 
       const estadoEventoActualizado =
-        evento.estado === "PLANIFICADA" ? "EN_CURSO" : evento.estado;
+        evento.estado === "PLANIFICADA" ? "EN_EJECUCION" : evento.estado;
 
       const patrullaPayload = {
         patrullaId: patrulla.id,

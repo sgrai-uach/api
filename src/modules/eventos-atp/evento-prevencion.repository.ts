@@ -326,7 +326,7 @@ export async function actualizarEstadoEventoPrevencionEnCurso(
   return await trx
     .updateTable("evento_prevencion")
     .set({
-      estado: "EN_CURSO",
+      estado: "EN_EJECUCION",
       actualizado_en: new Date(),
       actualizado_por_id: usuarioId,
     })

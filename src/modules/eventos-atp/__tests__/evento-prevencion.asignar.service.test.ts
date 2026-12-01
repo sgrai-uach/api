@@ -315,6 +315,7 @@ describe("Módulo Eventos ATP - Asignación de Recursos a Prevención (HU-33)", 
       expect(spyActualizarEventoEnCurso).toHaveBeenCalledWith(mockTrx, eventoId, usuarioId);
 
       expect(resultado.evento.id).toBe(eventoId);
+      expect(resultado.evento.estado).toBe("EN_EJECUCION");
       expect(resultado.mision.tipoMision).toBe("PREVENCION");
       expect(resultado.patrulla.estado).toBe("EN_PREVENCION");
       expect(resultado.recursos).toHaveLength(2);
@@ -340,6 +341,7 @@ describe("Módulo Eventos ATP - Asignación de Recursos a Prevención (HU-33)", 
         expect.objectContaining({
           id: eventoId,
           codigo: "PREV-2026-0001",
+          evento: expect.objectContaining({ estado: "EN_EJECUCION" }),
           patrulla: expect.objectContaining({ estado: "EN_PREVENCION" }),
         })
       );
@@ -906,6 +908,39 @@ describe("Módulo Eventos ATP - Asignación de Recursos a Prevención (HU-33)", 
       expect(resAgotado.cantidad_en_uso).toBe(10);
       expect(resAgotado.estado).toBe("NO_DISPONIBLE");
       expect(setPayloads).toHaveLength(2);
+    });
+
+    it("debe persistir estado EN_EJECUCION (no EN_CURSO) al transicionar evento PLANIFICADA en actualizarEstadoEventoPrevencionEnCurso (BUG-H33-API-01)", async () => {
+      const setPayloads: Array<Record<string, unknown>> = [];
+      const whereCalls: Array<[string, string, unknown]> = [];
+      const mockTrx = {
+        updateTable: (table: string) => {
+          expect(table).toBe("evento_prevencion");
+          return {
+            set: (values: Record<string, unknown>) => {
+              setPayloads.push(values);
+              const builder = {
+                where: (col: string, op: string, val: unknown) => {
+                  whereCalls.push([col, op, val]);
+                  return builder;
+                },
+                execute: async () => [],
+              };
+              return builder;
+            },
+          };
+        },
+      } as unknown as Trx;
+
+      await repo.actualizarEstadoEventoPrevencionEnCurso(mockTrx, "ev-1", "usr-1");
+
+      expect(setPayloads).toHaveLength(1);
+      expect(setPayloads[0].estado).toBe("EN_EJECUCION");
+      expect(setPayloads[0].actualizado_por_id).toBe("usr-1");
+      expect(whereCalls).toEqual([
+        ["id", "=", "ev-1"],
+        ["estado", "=", "PLANIFICADA"],
+      ]);
     });
   });
 });
