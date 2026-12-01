@@ -86,16 +86,18 @@ El módulo **Eventos ATP** gestiona los puntos críticos, sectores de alta vulne
 | `GET` | `/api/eventos-atp/{id}` | Obtener el detalle de un Evento ATP y sus entidades vinculadas agrupadas por tipo (H60). |
 | `POST` | `/api/eventos-atp/{id}/vinculos` | Vincular o reasignar entidades a un Evento ATP ACTIVO (H60). |
 | `DELETE` | `/api/eventos-atp/{id}/vinculos` | Desvincular entidades de un Evento ATP sin eliminar sus registros (H60). |
-| `GET` | `/api/eventos-atp/prevencion` | Listar eventos de prevención con filtro `eventoAtpId`, estado y delegación (H60). |
-| `GET` | `/api/eventos-atp/recuperacion` | Listar operativos de recuperación; admite filtros `eventoAtpId`, estado, delegación y `limite` (H60). |
+| `GET` | `/api/eventos-atp/prevencion` | Listar eventos de prevención con filtro `eventoAtpId`, estado, delegación y paginación `page`/`limit` (H76 / H60). |
+| `GET` | `/api/eventos-atp/recuperacion` | Listar operativos de recuperación; admite filtros `eventoAtpId`, estado, delegación y paginación `page`/`limit` (aliases `pagina`/`limite`) (H73 / H60). |
 
 > Nota: Los contratos OpenAPI 3.0 se autogeneran a partir de los esquemas Zod y están expuestos públicamente en `GET /openapi.json`.
 
 ### Permisos de consulta y vinculación (H60)
 
 - `POST` y `DELETE /api/eventos-atp/{id}/vinculos` requieren exclusivamente `eventos_atp:vincular`.
-- Los `GET` de Eventos ATP, prevención y recuperación aceptan `eventos_atp:vincular` o permisos de consulta del módulo (`misiones:leer`, `incidentes:kanban`, `asistencia_social:leer`, `prevencion:eventos:crear`, `recuperacion:crear`), de modo que perfiles como **SUPERVISOR** puedan consultar sin recibir `403`.
-- Cuando falta autorización, el mensaje cita explícitamente el permiso requerido (`eventos_atp:vincular`).
+- `GET /api/eventos-atp` y `GET /api/eventos-atp/{id}` aceptan `eventos_atp:vincular` o permisos de lectura del módulo (`misiones:leer`, `incidentes:kanban`, `prevencion:eventos:leer`, `recuperacion:leer`, `asistencia_social:leer`, `eventos_atp:crear`), habilitando a perfiles como **SUPERVISOR**, **Encargado** o **Asistente Social**.
+- `GET /api/eventos-atp/prevencion` requiere `prevencion:eventos:leer` o `eventos_atp:vincular`.
+- `GET /api/eventos-atp/recuperacion` y `GET /api/eventos-atp/recuperacion/{id}` aceptan `recuperacion:leer`, `misiones:leer`, `recuperacion:crear`, `misiones:asignar` o `eventos_atp:vincular`.
+- Cuando falta autorización en `/vinculos`, el mensaje cita explícitamente el permiso requerido (`eventos_atp:vincular`).
 
 ---
 
@@ -1444,7 +1446,7 @@ Permite consultar la ficha completa y consolidada de un evento de recuperación 
 
 | Cabecera | Tipo | Obligatorio | Descripción |
 |---|---|---|---|
-| `Authorization` | `string` | Sí | Token Bearer JWT (`Bearer <token>`). Requiere permiso `misiones:leer`, `recuperacion:crear` o `misiones:asignar` (Encargado, Administrador o Supervisor). |
+| `Authorization` | `string` | Sí | Token Bearer JWT (`Bearer <token>`). Requiere permiso `recuperacion:leer`, `misiones:leer`, `recuperacion:crear`, `misiones:asignar` o `eventos_atp:vincular` (Encargado, Administrador o Supervisor). |
 
 ### Respuestas HTTP
 
@@ -1465,6 +1467,7 @@ Permite consultar la ficha completa y consolidada de un evento de recuperación 
     "latitud": -39.8142,
     "longitud": -73.2459,
     "estado": "PLANIFICADA",
+    "eventoAtpId": "50000000-0000-4000-8000-000000000001",
     "familiasAfectadas": 4,
     "delegacion": {
       "id": "30000000-0000-4000-8000-000000000001",
@@ -1658,7 +1661,7 @@ Permite al **Encargado de Operaciones** asignar una patrulla verificadora dispon
 
 ---
 
-## 12. Detalle de Endpoints de Vinculación (H60)
+## 14. Detalle de Endpoints de Vinculación (H60)
 
 ### `POST /api/eventos-atp/{id}/vinculos`
 
@@ -1743,23 +1746,27 @@ Solamente se emite `evento_atp:vinculado` cuando al menos una fila fue modificad
 
 ---
 
-## 13. Filtros por Evento ATP en Prevención y Recuperación (H60)
+## 15. Filtros por Evento ATP en Centro de Mando y Operativos (H60)
 
-| Endpoint | Parámetros | Respuesta |
+| Endpoint | Parámetros principales | Respuesta |
 |---|---|---|
-| `GET /api/eventos-atp/prevencion` | `eventoAtpId`, `estado`, `delegacionId`, `pagina`, `limite` | Listado paginado con `eventoAtpId` por fila. |
-| `GET /api/eventos-atp/recuperacion` | `eventoAtpId`, `estado`, `delegacionId`, `pagina`, `limite` | Listado de operativos con sus misiones, patrulla, recursos y `eventoAtpId`. |
+| `GET /api/incidentes` | `eventoAtpId`, `estado`, `prioridad`, `delegacionId`, `page`, `limit` | Listado paginado H34 con `eventoAtpId` por fila. |
+| `GET /api/misiones` | `eventoAtpId`, `estado`, `tipoMision`, `prioridad`, `delegacionId`, `page`, `limit` | Misiones cuya entidad de origen (`incidente`, `evento_prevencion` o `recuperacion`) está vinculada al Evento ATP. |
+| `GET /api/eventos-atp/prevencion` | `eventoAtpId`, `estado`, `delegacionId`, `busqueda`, `page`, `limit` | Listado paginado H34 con `eventoAtpId` por fila. |
+| `GET /api/eventos-atp/recuperacion` | `eventoAtpId`, `estado`, `prioridad`, `delegacionId`, `page`, `limit` (`pagina`/`limite`) | Listado paginado H34 de operativos con insumos, delegación y `eventoAtpId`. |
+| `GET /api/eventos-atp/asistencia-social` | `eventoAtpId`, `estado`, `delegacionId`, `prioridad`, `pagina`, `limite` | Listado paginado de casos vigentes con `eventoAtpId` por fila. |
 
 El filtro `eventoAtpId` se combina con el resto de criterios mediante `AND`. Si no se envía, se retornan todos los registros permitidos por el rol.
+
 ---
 
-## 13. Detalle de Endpoint: `GET /api/eventos-atp/prevencion` (H76 — Estándar H34)
+## 16. Detalle de Endpoint: `GET /api/eventos-atp/prevencion` (H76 — Estándar H34)
 
-Retorna el listado paginado de eventos y misiones preventivas activas (excluyendo registros con borrado lógico `activo = false` o `eliminado_en IS NOT NULL`), incluyendo delegación municipal, estado, unidad a cargo (patrulla verificadora o cuadrilla), fechas operativas, recursos asignados y detalle georreferenciado PostGIS del punto crítico asociado.
+Retorna el listado paginado de eventos y misiones preventivas activas (excluyendo registros con borrado lógico `activo = false` o `eliminado_en IS NOT NULL`), incluyendo delegación municipal, estado, `eventoAtpId` vinculado, unidad a cargo (patrulla verificadora o cuadrilla), fechas operativas, recursos asignados y detalle georreferenciado PostGIS del punto crítico asociado.
 
 ### Reglas de Negocio Aplicadas
 - **Despacho preventivo sin incidente previo** (`GEMINI.md` §6): Los eventos preventivos pueden existir vinculados a un punto crítico (`prevencion`) o mediante coordenadas libres sin incidente formal previo.
-- **Control de Acceso (RBAC):** Requiere permiso `prevencion:eventos:leer` (asignado a `Administrador`, `Encargado` y `Supervisor`).
+- **Control de Acceso (RBAC):** Requiere permiso `prevencion:eventos:leer` o `eventos_atp:vincular` (asignado a `Administrador`, `Encargado` y `Supervisor`).
 - **Estándar H34 (`docs/api/estandar-filtros-listados.md`):** Paginación mediante `page` (default `1`) y `limit` (default `20`, máximo `100`), devolviendo `data` y `meta`.
 - **Lista vacía:** Si no hay registros coincidentes, responde `200 OK` con `data: []` y `meta.total: 0`.
 
@@ -1771,9 +1778,10 @@ Retorna el listado paginado de eventos y misiones preventivas activas (excluyend
 | `limit` | `number` | No | `20` | Cantidad de elementos por página (máximo `100`). |
 | `delegacionId` | `UUID` | No | - | Filtra por UUID de la delegación municipal asignada. |
 | `estado` | `string` | No | - | Filtra por estado operativo (`PLANIFICADA`, `EN_EJECUCION`, `COMPLETADA`, `CANCELADA`). |
+| `eventoAtpId` | `UUID` | No | - | Filtra eventos de prevención vinculados al Evento ATP especificado (H60). |
 | `busqueda` | `string` | No | - | Búsqueda case-insensitive sobre código, nombre, sector o código/nombre del punto crítico asociado. |
 
 ### Errores Esperables
-- `400 Bad Request`: `delegacionId` no es un UUID válido, `estado` fuera del enum permitido, o parámetros de paginación fuera de rango.
+- `400 Bad Request`: `delegacionId` o `eventoAtpId` no es un UUID válido, `estado` fuera del enum permitido, o parámetros de paginación fuera de rango.
 - `401 Unauthorized`: Cabecera de autenticación ausente o token inválido.
-- `403 Forbidden`: El usuario autenticado no posee el permiso `prevencion:eventos:leer`.
+- `403 Forbidden`: El usuario autenticado no posee el permiso `prevencion:eventos:leer` ni `eventos_atp:vincular`.
