@@ -10,7 +10,7 @@ import {
   type Driver,
   type QueryResult,
 } from "kysely";
-import { up, down } from "../073_evento_atp_vinculacion";
+import { up, down } from "../075_evento_atp_vinculacion";
 
 class CapturingConnection implements DatabaseConnection {
   constructor(public queries: CompiledQuery[]) {}
@@ -59,7 +59,7 @@ function crearDbDePruebas() {
   return { db, sql: () => driver.queries.map((q) => q.sql).join("\n") };
 }
 
-describe("Migración 073 - Vinculación a Eventos ATP (H60)", () => {
+describe("Migración 075 - Vinculación a Eventos ATP (H60)", () => {
   it("debe migrar el estado CERRADO a FINALIZADO", async () => {
     const { db, sql } = crearDbDePruebas();
 

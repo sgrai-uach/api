@@ -105,6 +105,7 @@ export interface ServerToClientEvents {
     tipoMision: string;
     patrullaId?: string | null;
     cuadrillaId?: string | null;
+    cuadrillaNombre?: string | null;
     incidenteId?: string | null;
     fechaInicio: string | null;
     fechaCierre?: string | null;

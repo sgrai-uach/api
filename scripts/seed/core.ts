@@ -1,6 +1,7 @@
 import { loadEnvConfig } from "@next/env";
 loadEnvConfig(process.cwd());
 
+import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import { db } from "../../src/lib/db";
 
@@ -135,6 +136,110 @@ export async function resolverUsuario(email: string): Promise<{ id: string }> {
     );
   }
   return usuario;
+}
+
+export interface UsuarioSeed {
+  /** ID preferido; si ya pertenece a otra identidad se generará un UUID nuevo. */
+  id: string;
+  rut: string;
+  nombres: string;
+  apellidos: string;
+  email: string;
+  rolId: string;
+  delegacionId: string | null;
+  passwordHash?: string | null;
+  telefono?: string | null;
+  activo?: boolean;
+  estadoOperativo?: string;
+}
+
+/**
+ * Upsert idempotente de un usuario de seed.
+ *
+ * Resuelve primero por email y luego por RUT para no duplicar personas cuando
+ * distintos módulos usan IDs fijos diferentes. Si el ID preferido ya pertenece
+ * a otra identidad, genera un UUID nuevo para evitar colisiones de clave primaria.
+ */
+export async function upsertUsuarioSeed(usuario: UsuarioSeed): Promise<string> {
+  const porEmail = await db
+    .selectFrom("usuario")
+    .select(["id", "email", "rut"])
+    .where("email", "=", usuario.email)
+    .executeTakeFirst();
+
+  const porRut = await db
+    .selectFrom("usuario")
+    .select(["id", "email", "rut"])
+    .where("rut", "=", usuario.rut)
+    .executeTakeFirst();
+
+  if (porEmail && porRut && porEmail.id !== porRut.id) {
+    throw new Error(
+      `Identidad de seed inconsistente: el email '${usuario.email}' y el RUT '${usuario.rut}' ` +
+        `pertenecen a usuarios distintos (${porEmail.id} y ${porRut.id}).`
+    );
+  }
+
+  const existente = porEmail ?? porRut;
+
+  if (existente) {
+    await sql`
+      UPDATE usuario SET
+        rut = ${usuario.rut},
+        nombres = ${usuario.nombres},
+        apellidos = ${usuario.apellidos},
+        email = ${usuario.email},
+        rol_id = ${usuario.rolId},
+        delegacion_id = ${usuario.delegacionId},
+        password_hash = COALESCE(${usuario.passwordHash ?? null}, password_hash),
+        telefono = COALESCE(${usuario.telefono ?? null}, telefono),
+        activo = ${usuario.activo ?? true},
+        estado_operativo = ${usuario.estadoOperativo ?? "disponible"}
+      WHERE id = ${existente.id}::uuid
+    `.execute(db);
+    return existente.id;
+  }
+
+  const porId = await db
+    .selectFrom("usuario")
+    .select(["id"])
+    .where("id", "=", usuario.id)
+    .executeTakeFirst();
+
+  const idFinal = porId ? randomUUID() : usuario.id;
+
+  await sql`
+    INSERT INTO usuario (
+      id, rut, nombres, apellidos, email, rol_id, delegacion_id,
+      password_hash, telefono, activo, estado_operativo
+    )
+    VALUES (
+      ${idFinal}::uuid,
+      ${usuario.rut},
+      ${usuario.nombres},
+      ${usuario.apellidos},
+      ${usuario.email},
+      ${usuario.rolId}::uuid,
+      ${usuario.delegacionId}::uuid,
+      ${usuario.passwordHash ?? HASH_VALDIVIA_2026},
+      ${usuario.telefono ?? null},
+      ${usuario.activo ?? true},
+      ${usuario.estadoOperativo ?? "disponible"}
+    )
+    ON CONFLICT (id) DO UPDATE SET
+      rut = EXCLUDED.rut,
+      nombres = EXCLUDED.nombres,
+      apellidos = EXCLUDED.apellidos,
+      email = EXCLUDED.email,
+      rol_id = EXCLUDED.rol_id,
+      delegacion_id = EXCLUDED.delegacion_id,
+      password_hash = COALESCE(EXCLUDED.password_hash, usuario.password_hash),
+      telefono = COALESCE(EXCLUDED.telefono, usuario.telefono),
+      activo = EXCLUDED.activo,
+      estado_operativo = EXCLUDED.estado_operativo
+  `.execute(db);
+
+  return idFinal;
 }
 
 /** Resuelve un tipo de incidente por coincidencia parcial de nombre. */
