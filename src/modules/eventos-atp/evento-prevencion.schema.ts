@@ -98,6 +98,10 @@ export const CrearEventoPrevencionInputSchema = z.object({
   recursos: z.array(ItemRecursoPrevencionSchema).default([]).openapi({
     description: "Listado de insumos o herramientas asignadas para la misión preventiva",
   }),
+  eventoAtpId: z.string().uuid("El UUID de Evento ATP debe ser válido").optional().nullable().openapi({
+    description: "Evento ATP al que se vincula el evento de prevención (H60)",
+    example: "50000000-0000-4000-8000-000000000001",
+  }),
 });
 
 export type CrearEventoPrevencionInput = z.infer<typeof CrearEventoPrevencionInputSchema>;
@@ -164,6 +168,7 @@ export const EventoPrevencionResponseSchema = z.object({
   mision: MisionPrevencionResumenSchema.openapi({ description: "Misión táctica despachada a la patrulla" }),
   patrulla: PatrullaAsignadaPrevencionResumenSchema.openapi({ description: "Patrulla asignada en estado EN_PREVENCION" }),
   recursos: z.array(RecursoAsignadoPrevencionResponseSchema).openapi({ description: "Recursos asignados al evento" }),
+  eventoAtpId: z.string().uuid().nullable().openapi({ description: "Evento ATP vinculado (H60)" }),
   creadoPorId: z.string().uuid().openapi({ description: "Identificador del Encargado que creó el evento" }),
   creadoEn: z.string().openapi({ description: "Fecha de registro ISO 8601" }),
   actualizadoEn: z.string().openapi({ description: "Fecha de actualización ISO 8601" }),
@@ -196,6 +201,10 @@ export const ListarEventosPrevencionQuerySchema = PaginationQuerySchema.extend({
   busqueda: z.string().trim().optional().openapi({
     description: "Búsqueda textual insensible a mayúsculas por código, nombre, sector o punto crítico asociado",
     example: "Angachilla",
+  }),
+  eventoAtpId: z.string().uuid("El UUID de Evento ATP es inválido").optional().openapi({
+    description: "Filtrar eventos de prevención vinculados a un Evento ATP",
+    example: "50000000-0000-4000-8000-000000000001",
   }),
 });
 
@@ -280,6 +289,7 @@ export const EventoPrevencionListadoItemSchema = z.object({
   patrulla: PatrullaAsignadaPrevencionResumenSchema.nullable(),
   cuadrilla: CuadrillaAsignadaPrevencionResumenSchema.nullable(),
   recursos: z.array(RecursoAsignadoPrevencionResponseSchema),
+  eventoAtpId: z.string().uuid().nullable().optional().openapi({ description: "Evento ATP vinculado" }),
   creadoPorId: z.string().uuid(),
   creadoEn: z.string(),
   actualizadoEn: z.string(),

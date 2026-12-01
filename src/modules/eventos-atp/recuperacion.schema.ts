@@ -110,6 +110,10 @@ export const CrearEventoRecuperacionInputSchema = z.object({
   recursos: z.array(ItemRecursoSolicitadoSchema).min(1, "Debe asignar al menos un recurso al evento de recuperación").openapi({
     description: "Listado de insumos y recursos logísticos a entregar",
   }),
+  eventoAtpId: z.string().uuid("El UUID de Evento ATP debe ser válido").optional().nullable().openapi({
+    description: "Evento ATP al que se vincula el operativo de recuperación (H60)",
+    example: "50000000-0000-4000-8000-000000000001",
+  }),
 });
 
 export type CrearEventoRecuperacionInput = z.infer<typeof CrearEventoRecuperacionInputSchema>;
@@ -239,6 +243,7 @@ export const EventoRecuperacionResponseSchema = z.object({
   mision: MisionRecuperacionResumenSchema.nullable().openapi({ description: "Misión táctica despachada a terreno" }),
   patrulla: PatrullaAsignadaResumenSchema.nullable().openapi({ description: "Patrulla asignada a la operación" }),
   recursos: z.array(RecursoAsignadoItemResponseSchema).openapi({ description: "Recursos reservados o descontados para la entrega" }),
+  eventoAtpId: z.string().uuid().nullable().optional().openapi({ description: "Evento ATP vinculado (H60)" }),
   creadoPorId: z.string().uuid().openapi({ description: "Identificador del Encargado que creó el evento" }),
   fechaEstimadaFin: z.string().nullable().optional().openapi({ description: "Fecha estimada de término ISO 8601" }),
   actualizadoPorId: z.string().uuid().nullable().optional().openapi({ description: "Identificador del usuario que realizó la última edición" }),
@@ -365,6 +370,10 @@ export const ListarRecuperacionesQuerySchema = z
       description: "Búsqueda textual insensible a mayúsculas por código (REC-XXXX), título o sector",
       example: "Collico",
     }),
+    eventoAtpId: z.string().uuid("El UUID de Evento ATP es inválido").optional().openapi({
+      description: "Filtrar operativos de recuperación vinculados a un Evento ATP",
+      example: "50000000-0000-4000-8000-000000000001",
+    }),
     fechaDesde: FechaFiltroSchema.optional().openapi({
       description: "Fecha mínima de registro (filtro temporal ISO 8601)",
       example: "2026-11-01T00:00:00.000Z",
@@ -415,6 +424,7 @@ export const OperativoRecuperacionItemSchema = z.object({
   direccionTexto: z.string().nullable().openapi({ example: "Calle Balmaceda 1245 con Las Palmeras" }),
   prioridad: PrioridadRecuperacionSchema.openapi({ example: "ALTA" }),
   estado: EstadoRecuperacionSchema.openapi({ example: "PLANIFICADA" }),
+  eventoAtpId: z.string().uuid().nullable().optional().openapi({ description: "Evento ATP vinculado" }),
   familiasAfectadas: z.number().int().openapi({ example: 4 }),
   delegacion: z.object({
     id: z.string().uuid(),
@@ -501,6 +511,7 @@ export const RecuperacionDetalleResponseDataSchema = z.object({
   latitud: z.number().openapi({ example: -39.8142 }),
   longitud: z.number().openapi({ example: -73.2459 }),
   estado: EstadoRecuperacionSchema.openapi({ example: "PLANIFICADA" }),
+  eventoAtpId: z.string().uuid().nullable().optional().openapi({ description: "Evento ATP vinculado" }),
   familiasAfectadas: z.number().openapi({ example: 4 }),
   delegacion: z.object({
     id: z.string().uuid(),

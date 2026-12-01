@@ -29,6 +29,7 @@ import {
   PERMISO_LEER_MISION,
   PERMISO_CREAR_RECUPERACION,
   PERMISO_ASIGNAR_MISION,
+  PERMISO_VINCULAR_EVENTO_ATP,
 } from "@/modules/seguridad/permisos.constants";
 import { ForbiddenError } from "@/modules/seguridad/auth.errors";
 
@@ -88,6 +89,13 @@ export class FechaEstimadaInvalidaError extends Error {
   }
 }
 
+export class EventoAtpNoActivoError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "EventoAtpNoActivoError";
+  }
+}
+
 /**
  * Servicio para registrar un evento de recuperación en terreno y despachar patrulla (HU-29).
  */
@@ -96,6 +104,26 @@ export async function crearEventoRecuperacionService(
   usuarioId: string
 ): Promise<EventoRecuperacionResponse> {
   const { resultado, socketPayloads } = await db.transaction().execute(async (trx) => {
+    // 0. Validar Evento ATP dentro de la transacción y compartir su bloqueo (H60)
+    if (input.eventoAtpId) {
+      const eventoAtp = await trx
+        .selectFrom("evento_atp")
+        .select(["id", "codigo", "estado"])
+        .where("id", "=", input.eventoAtpId)
+        .forShare()
+        .executeTakeFirst();
+
+      if (!eventoAtp) {
+        throw new NotFoundError("El Evento ATP indicado no fue encontrado.");
+      }
+
+      if (eventoAtp.estado !== "ACTIVO") {
+        throw new EventoAtpNoActivoError(
+          `El Evento ATP '${eventoAtp.codigo}' no está ACTIVO y no admite vinculaciones.`
+        );
+      }
+    }
+
     // 1. Validar existencia y disponibilidad de la patrulla verificadora
     const patrulla = await repo.buscarPatrullaPorId(trx, input.patrullaId, true);
     if (!patrulla) {
@@ -215,6 +243,7 @@ export async function crearEventoRecuperacionService(
       longitud: input.longitud,
       familiasAfectadas: input.familiasAfectadas,
       delegacionId: delegacionIdEfectiva,
+      eventoAtpId: input.eventoAtpId ?? null,
       creadoPorId: usuarioId,
     });
 
@@ -295,6 +324,7 @@ export async function crearEventoRecuperacionService(
         estado: (patrullaActualizada?.estado ?? "EN_RECUPERACION") as string,
       },
       recursos: recursosDescontadosParaRespuesta,
+      eventoAtpId: recuperacionCreada.evento_atp_id ?? null,
       creadoPorId: recuperacionCreada.creado_por_id,
       creadoEn: recuperacionCreada.creado_en instanceof Date ? recuperacionCreada.creado_en.toISOString() : String(recuperacionCreada.creado_en),
       actualizadoEn: recuperacionCreada.actualizado_en instanceof Date ? recuperacionCreada.actualizado_en.toISOString() : String(recuperacionCreada.actualizado_en),
@@ -570,34 +600,33 @@ export async function asignarRecursosRecuperacionService(
   return resultado;
 }
 
+const PERMISOS_LECTURA_RECUPERACION = [
+  PERMISO_LEER_RECUPERACION,
+  PERMISO_LEER_MISION,
+  PERMISO_CREAR_RECUPERACION,
+  PERMISO_ASIGNAR_MISION,
+  PERMISO_VINCULAR_EVENTO_ATP,
+];
+
 /**
- * Helper para verificar autorización en lectura de recuperación.
- * Acepta 'recuperacion:leer', 'misiones:leer', 'recuperacion:crear' o 'misiones:asignar'.
+ * Helper para verificar autorización en lectura y listado de recuperación.
+ * Acepta 'recuperacion:leer', 'misiones:leer', 'recuperacion:crear', 'misiones:asignar' o 'eventos_atp:vincular'.
  */
 export async function verificarAutorizacionLecturaRecuperacion(usuarioId?: string | null) {
-  try {
-    await verificarPermiso(usuarioId, PERMISO_LEER_RECUPERACION);
-  } catch (err) {
-    if (err instanceof ForbiddenError) {
-      try {
-        await verificarPermiso(usuarioId, PERMISO_LEER_MISION);
-      } catch {
-        try {
-          await verificarPermiso(usuarioId, PERMISO_CREAR_RECUPERACION);
-        } catch {
-          try {
-            await verificarPermiso(usuarioId, PERMISO_ASIGNAR_MISION);
-          } catch {
-            throw new ForbiddenError(
-              "No cuenta con el permiso requerido: recuperacion:leer"
-            );
-          }
-        }
+  for (const permiso of PERMISOS_LECTURA_RECUPERACION) {
+    try {
+      await verificarPermiso(usuarioId, permiso);
+      return;
+    } catch (err) {
+      if (!(err instanceof ForbiddenError)) {
+        throw err;
       }
-    } else {
-      throw err;
     }
   }
+
+  throw new ForbiddenError(
+    "Acceso denegado. Se requiere el permiso 'recuperacion:leer', 'misiones:leer', 'recuperacion:crear', 'misiones:asignar' o 'eventos_atp:vincular'."
+  );
 }
 
 /**
@@ -608,8 +637,8 @@ export async function listarRecuperacionesService(
   filtros?: ListarRecuperacionesInput,
   usuarioId?: string | null
 ): Promise<ListarRecuperacionesResponse> {
-  // 1. Control de Acceso RBAC estricto (recuperacion:leer)
-  await verificarPermiso(usuarioId, PERMISO_LEER_RECUPERACION);
+  // 1. Control de Acceso RBAC alineado con listado/detalle y módulo Eventos ATP
+  await verificarAutorizacionLecturaRecuperacion(usuarioId);
 
   // 2. Validar y normalizar parámetros
   const queryValidada = ListarRecuperacionesQuerySchema.parse(filtros ?? {});
@@ -695,6 +724,7 @@ export async function obtenerDetalleRecuperacionService(
     latitud: Number(eventoExistente.latitud),
     longitud: Number(eventoExistente.longitud),
     estado: eventoExistente.estado,
+    eventoAtpId: eventoExistente.evento_atp_id ?? null,
     familiasAfectadas: Number(eventoExistente.familias_afectadas),
     delegacion: delegacionData,
     misiones: misionesDb.map((m) => ({
@@ -801,6 +831,7 @@ async function construirRespuestaRecuperacion(
         }
       : null,
     recursos: recursosRespuesta,
+    eventoAtpId: registro.evento_atp_id ?? null,
     creadoPorId: registro.creado_por_id,
     fechaEstimadaFin: registro.fecha_estimada_fin
       ? registro.fecha_estimada_fin instanceof Date

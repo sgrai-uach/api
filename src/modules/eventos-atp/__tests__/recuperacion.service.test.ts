@@ -1139,14 +1139,45 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
       expect(respuesta.meta.hasNext).toBe(false);
     });
 
-    it("debe lanzar ForbiddenError si el usuario no tiene permiso recuperacion:leer", async () => {
+    it("debe lanzar ForbiddenError si el usuario no tiene permisos de lectura de recuperación ni eventos_atp:vincular", async () => {
       vi.spyOn(authService, "verificarPermiso").mockRejectedValue(
-        new ForbiddenError("No cuenta con el permiso requerido: recuperacion:leer")
+        new ForbiddenError("No cuenta con el permiso requerido")
       );
 
       await expect(
         listarRecuperacionesService({ page: 1, limit: 10 }, usuarioId)
       ).rejects.toThrow(ForbiddenError);
+    });
+
+    it("debe permitir listar operativos si el usuario posee eventos_atp:vincular aunque no tenga recuperacion:leer", async () => {
+      vi.spyOn(authService, "verificarPermiso").mockImplementation(
+        async (_id, permiso) => {
+          if (permiso === "eventos_atp:vincular") {
+            return {
+              id: usuarioId,
+              nombre: "Vinculador ATP",
+              rol: "ENCARGADO",
+            };
+          }
+          throw new ForbiddenError(`Falta ${permiso}`);
+        }
+      );
+
+      vi.spyOn(repo, "listarRecuperacionesPaginadoRepo").mockResolvedValueOnce({
+        filas: [],
+        total: 0,
+      });
+
+      const respuesta = await listarRecuperacionesService(
+        { page: 1, limit: 10 },
+        usuarioId
+      );
+
+      expect(respuesta.data).toEqual([]);
+      expect(authService.verificarPermiso).toHaveBeenCalledWith(
+        usuarioId,
+        "eventos_atp:vincular"
+      );
     });
   });
 

@@ -7,6 +7,7 @@ import type {
 } from "@/modules/eventos-atp/recuperacion.schema";
 import * as authGuard from "@/modules/seguridad/auth.guard";
 import * as authService from "@/modules/seguridad/auth.service";
+import { seguridadService } from "@/modules/seguridad/service";
 import type { UsuarioAutenticado } from "@/modules/seguridad/auth.service";
 import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/auth.errors";
 
@@ -182,6 +183,7 @@ describe("Route Handler POST /api/eventos-atp/recuperacion (HU-29)", () => {
       latitud: payloadValido.latitud,
       longitud: payloadValido.longitud,
       estado: "PLANIFICADA" as const,
+      eventoAtpId: null,
       familiasAfectadas: payloadValido.familiasAfectadas,
       delegacion: null,
       mision: {
@@ -354,5 +356,63 @@ describe("Route Handler GET /api/eventos-atp/recuperacion (HU-73 / HU-32)", () =
     expect(body.data[0].cantidadInsumosAsignados).toBe(15);
     expect(body.meta.totalPages).toBe(1);
     expect(body.total).toBe(1);
+  });
+
+  it("debe validar el filtro eventoAtpId y los parámetros de paginación", async () => {
+    vi.spyOn(authGuard, "extraerUsuarioId").mockResolvedValueOnce(
+      "00000000-0000-4000-8000-000000000010"
+    );
+    const spyListar = vi
+      .spyOn(recuperacionService, "listarRecuperacionesService")
+      .mockResolvedValueOnce({
+        message: "Operativos de recuperación obtenidos exitosamente.",
+        data: [],
+        total: 0,
+        meta: {
+          total: 0,
+          page: 1,
+          limit: 100,
+          totalPages: 0,
+          hasNext: false,
+          hasPrev: false,
+        },
+      });
+
+    const req = new NextRequest(
+      "http://localhost:3000/api/eventos-atp/recuperacion?eventoAtpId=50000000-0000-4000-8000-000000000001&pagina=1&limite=100",
+      { method: "GET" }
+    );
+    const res = await GET(req);
+
+    expect(res.status).toBe(200);
+    expect(spyListar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventoAtpId: "50000000-0000-4000-8000-000000000001",
+        pagina: 1,
+        limite: 100,
+      }),
+      "00000000-0000-4000-8000-000000000010"
+    );
+  });
+
+  it("debe responder 400 si los parámetros de consulta son inválidos", async () => {
+    vi.spyOn(authGuard, "extraerUsuarioId").mockResolvedValueOnce(
+      "00000000-0000-4000-8000-000000000003"
+    );
+    vi.spyOn(seguridadService, "validarAccesoRoles").mockResolvedValueOnce({
+      id: "00000000-0000-4000-8000-000000000003",
+      nombre: "Encargado",
+      rolNombre: "Encargado",
+    } as never);
+
+    const req = new NextRequest(
+      "http://localhost:3000/api/eventos-atp/recuperacion?eventoAtpId=no-es-uuid",
+      { method: "GET" }
+    );
+    const res = await GET(req);
+    const body = await res.json();
+
+    expect(res.status).toBe(400);
+    expect(body.errors).toBeDefined();
   });
 });

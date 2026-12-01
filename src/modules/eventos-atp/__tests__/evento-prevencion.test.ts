@@ -14,11 +14,13 @@ import {
 } from "../evento-prevencion.service";
 import * as repo from "../evento-prevencion.repository";
 import * as socketModule from "@/lib/socket";
+import { seguridadService } from "@/modules/seguridad/service";
 import { db } from "@/lib/db";
 
 describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.spyOn(seguridadService, "validarAccesoRoles").mockResolvedValue({} as never);
   });
 
   describe("1. Validación de Esquemas Zod", () => {
@@ -140,6 +142,7 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
             cantidadAsignada: 5,
           },
         ],
+        eventoAtpId: null,
         creadoPorId: "00000000-0000-4000-8000-000000000001",
         creadoEn: new Date().toISOString(),
         actualizadoEn: new Date().toISOString(),
@@ -354,6 +357,7 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
         delegacion_id: inputValido.delegacionId,
         latitud: inputValido.latitud,
         longitud: inputValido.longitud,
+        evento_atp_id: null,
         creado_por_id: usuarioId,
         creado_en: new Date(),
         actualizado_en: new Date(),
@@ -484,7 +488,7 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
         ]),
       });
 
-      const res = await listarEventosPrevencionService({ page: 2, limit: 10 });
+      const res = await listarEventosPrevencionService({ page: 2, limit: 10 }, "00000000-0000-4000-8000-000000000003");
 
       expect(res.data).toHaveLength(1);
       expect(res.data[0].codigo).toBe("PREV-2026-0005");
@@ -515,7 +519,7 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
         recursosPorEvento: new Map(),
       });
 
-      const res = await listarEventosPrevencionService({ page: 1, limit: 20 });
+      const res = await listarEventosPrevencionService({ page: 1, limit: 20 }, "00000000-0000-4000-8000-000000000003");
 
       expect(res.data).toEqual([]);
       expect(res.meta).toEqual({
