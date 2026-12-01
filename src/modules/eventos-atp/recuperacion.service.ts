@@ -10,7 +10,6 @@ import type {
   RecuperacionDetalleResponseData,
   PrioridadRecuperacion,
   EstadoRecuperacion,
-  ListarRecuperacionesQuery,
 } from "./recuperacion.schema";
 import { ListarRecuperacionesQuerySchema } from "./recuperacion.schema";
 import * as repo from "./recuperacion.repository";
