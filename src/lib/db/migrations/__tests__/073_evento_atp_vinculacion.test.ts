@@ -72,6 +72,20 @@ describe("Migración 073 - Vinculación a Eventos ATP (H60)", () => {
     expect(sqlEjecutado).toContain("where estado = 'cerrado'");
   });
 
+  it("debe eliminar la restricción CHECK antes de renombrar CERRADO (BUG-H60-API-08)", async () => {
+    const { db, sql } = crearDbDePruebas();
+
+    await up(db);
+
+    const sqlEjecutado = sql().toLowerCase();
+    const posicionDrop = sqlEjecutado.indexOf("drop constraint");
+    const posicionUpdate = sqlEjecutado.indexOf("update evento_atp");
+
+    expect(posicionDrop).toBeGreaterThanOrEqual(0);
+    expect(posicionUpdate).toBeGreaterThanOrEqual(0);
+    expect(posicionDrop).toBeLessThan(posicionUpdate);
+  });
+
   it("debe reemplazar la restricción de estado por ACTIVO/FINALIZADO/CANCELADO", async () => {
     const { db, sql } = crearDbDePruebas();
 

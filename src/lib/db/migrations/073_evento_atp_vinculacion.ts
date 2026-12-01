@@ -12,16 +12,18 @@ import { sql, type Kysely } from "kysely";
  * las cuatro entidades vinculables desde H61.
  */
 export async function up(db: Kysely<unknown>): Promise<void> {
-  // 1. Renombrar CERRADO -> FINALIZADO
+  // 1. Renombrar CERRADO -> FINALIZADO.
+  // El DROP CONSTRAINT debe ejecutarse antes del UPDATE para permitir el
+  // nuevo valor en bases con registros históricos en estado CERRADO.
+  await sql`
+    ALTER TABLE evento_atp
+    DROP CONSTRAINT IF EXISTS evento_atp_estado_valido;
+  `.execute(db);
+
   await sql`
     UPDATE evento_atp
     SET estado = 'FINALIZADO'
     WHERE estado = 'CERRADO';
-  `.execute(db);
-
-  await sql`
-    ALTER TABLE evento_atp
-    DROP CONSTRAINT IF EXISTS evento_atp_estado_valido;
   `.execute(db);
 
   await sql`
