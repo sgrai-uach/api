@@ -768,7 +768,7 @@ El runner Kysely (`src/lib/db/migrator.ts`) detecta los archivos en `src/lib/db/
 
 ### 7.2 Sembrar Datos de Desarrollo y QA
 ```bash
-npm run seed
+npm run db:seed
 ```
 Ejecuta el orquestador `scripts/seed/index.ts`, que siembra de forma idempotente:
 - usuarios PATRULLA, personal, vehículos y patrullas verificadoras;
@@ -776,21 +776,24 @@ Ejecuta el orquestador `scripts/seed/index.ts`, que siembra de forma idempotente
 - incidentes y misiones adicionales en todos los estados operativos;
 - puntos críticos de prevención y misión preventiva;
 - eventos de recuperación, misiones e insumos asociados;
-- fixtures QA de HU-21 (cuadrillas) y HU-38 (prioridad en terreno);
-- fixture QA de HU-41 (cuadrillas con dotación y rechazo de misión).
+- eventos de prevención en puntos críticos (HU-76);
+- fixtures QA de HU-21 (cuadrillas), HU-38 (prioridad en terreno), HU-41 (rechazo de misión), HU-73 (operativos de recuperación) y HU-74 (edición de operativos).
+
+`npm run seed` se mantiene como alias del mismo orquestador.
 
 Opciones útiles:
 ```bash
-npm run seed -- --only=h38          # solo fixture HU-38
-npm run seed -- --only=h41          # solo fixture HU-41
-npm run seed -- --only=h21,h38      # fixtures QA
-npm run seed -- --skip=estados      # omitir un módulo
-npm run seed -- --clean             # limpiar y recrear fixtures QA
+npm run db:seed -- --only=h38          # solo fixture HU-38
+npm run db:seed -- --only=h41          # solo fixture HU-41
+npm run db:seed -- --only=h73,h74      # fixtures de recuperación
+npm run db:seed -- --only=h21,h38      # fixtures QA
+npm run db:seed -- --skip=estados      # omitir un módulo
+npm run db:seed -- --clean             # limpiar y recrear fixtures QA
 ```
 
 Para el sembrador REST aleatorio (requiere la API levantada):
 ```bash
-npx tsx scripts/seed.ts 5 --promover
+npm run seed:legacy -- 5 --promover
 ```
 
 ### 7.3 Reglas para Nuevas Migraciones

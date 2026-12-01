@@ -1,5 +1,6 @@
 import { db } from "./index";
 import { sql } from "kysely";
+import { upsertUsuarioSeed } from "../../../scripts/seed/core";
 
 export async function sembrarDatosKanban() {
   console.log("Iniciando inserción de datos de prueba para el Tablero Kanban...");
@@ -175,24 +176,75 @@ export async function sembrarDatosKanban() {
   const patrullaCostaLiderId = "00000000-0000-4000-8000-000000000017";
   const patrullaSurLiderId = "00000000-0000-4000-8000-000000000018";
 
-  await sql`
-    INSERT INTO usuario (id, rut, nombres, apellidos, email, rol_id, delegacion_id, activo, estado_operativo)
-    VALUES
-      (${delegadoSurId}, '15.111.222-3', 'Carlos', 'Delegado', 'delegado@valdivia.cl', ${rolDelegadoId}, ${delSur ?? null}, true, 'disponible'),
-      (${delegadoNorteId}, '16.789.012-3', 'Andrés', 'Morales Ríos', 'delegado.norte@valdivia.cl', ${rolDelegadoId}, ${delNorte ?? null}, true, 'disponible'),
-      (${delegadoCostaId}, '18.123.789-4', 'Matías', 'Oyarzún Vera', 'delegado.costa@valdivia.cl', ${rolDelegadoId}, ${delCosta ?? null}, true, 'disponible'),
-      (${brigadista1Id}, '16.222.333-4', 'Pedro', 'Obrero', 'brigadista1@valdivia.cl', ${rolBrigadistaId}, ${delNorte ?? null}, true, 'disponible'),
-      (${brigadista2Id}, '17.333.444-5', 'Jorge', 'Almonacid', 'brigadista2@valdivia.cl', ${rolBrigadistaId}, ${delSur ?? null}, true, 'disponible'),
-      (${patrullaCostaLiderId}, '19.111.222-3', 'Matías', 'Alarcón', 'patrulla.costa@valdivia.cl', ${rolPatrullaId}, ${delCosta ?? null}, true, 'disponible'),
-      (${patrullaSurLiderId}, '18.999.000-2', 'Loreto', 'Sánchez', 'patrulla.sur@valdivia.cl', ${rolPatrullaId}, ${delSur ?? null}, true, 'disponible')
-    ON CONFLICT (email) DO UPDATE SET
-      nombres = EXCLUDED.nombres,
-      apellidos = EXCLUDED.apellidos,
-      rol_id = EXCLUDED.rol_id,
-      delegacion_id = EXCLUDED.delegacion_id,
-      activo = true,
-      estado_operativo = 'disponible';
-  `.execute(db);
+  const usuariosOperativos = [
+    {
+      id: delegadoSurId,
+      rut: "15.111.222-3",
+      nombres: "Carlos",
+      apellidos: "Delegado",
+      email: "delegado@valdivia.cl",
+      rolId: rolDelegadoId,
+      delegacionId: delSur ?? null,
+    },
+    {
+      id: delegadoNorteId,
+      rut: "16.789.012-3",
+      nombres: "Andrés",
+      apellidos: "Morales Ríos",
+      email: "delegado.norte@valdivia.cl",
+      rolId: rolDelegadoId,
+      delegacionId: delNorte ?? null,
+    },
+    {
+      id: delegadoCostaId,
+      rut: "18.123.789-4",
+      nombres: "Matías",
+      apellidos: "Oyarzún Vera",
+      email: "delegado.costa@valdivia.cl",
+      rolId: rolDelegadoId,
+      delegacionId: delCosta ?? null,
+    },
+    {
+      id: brigadista1Id,
+      rut: "16.222.333-4",
+      nombres: "Pedro",
+      apellidos: "Obrero",
+      email: "brigadista1@valdivia.cl",
+      rolId: rolBrigadistaId,
+      delegacionId: delNorte ?? null,
+    },
+    {
+      id: brigadista2Id,
+      rut: "17.333.444-5",
+      nombres: "Jorge",
+      apellidos: "Almonacid",
+      email: "brigadista2@valdivia.cl",
+      rolId: rolBrigadistaId,
+      delegacionId: delSur ?? null,
+    },
+    {
+      id: patrullaCostaLiderId,
+      rut: "19.111.222-3",
+      nombres: "Matías",
+      apellidos: "Alarcón",
+      email: "patrulla.costa@valdivia.cl",
+      rolId: rolPatrullaId,
+      delegacionId: delCosta ?? null,
+    },
+    {
+      id: patrullaSurLiderId,
+      rut: "18.999.000-2",
+      nombres: "Loreto",
+      apellidos: "Sánchez",
+      email: "patrulla.sur@valdivia.cl",
+      rolId: rolPatrullaId,
+      delegacionId: delSur ?? null,
+    },
+  ];
+
+  for (const usuario of usuariosOperativos) {
+    await upsertUsuarioSeed(usuario);
+  }
 
   // Obtener los IDs reales de los usuarios por email (por si algún usuario preexistía con otro ID)
   const usuariosTerreno = await db
