@@ -60,6 +60,7 @@ describe("Mision Repository - aceptarMisionPatrullaRepo (HU-36)", () => {
         chain.returningAll = vi.fn(() => chain);
         chain.execute = vi.fn(async () => []);
         chain.executeTakeFirst = vi.fn(async () => config.misionActualizada);
+        chain.execute = vi.fn(async () => []);
         return chain;
       }),
       insertInto: vi.fn(() => {

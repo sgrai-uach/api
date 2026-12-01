@@ -213,7 +213,7 @@ describe("Route Handler PATCH /api/eventos-atp/prevencion/[id] (H77)", () => {
       sector: "Humedal Angachilla",
       direccionTexto: "Pasaje Los Robles s/n",
       prioridad: "CRITICA" as const,
-      estado: "EN_CURSO" as const,
+      estado: "EN_EJECUCION" as const,
       latitud: -39.8456,
       longitud: -73.2389,
       puntoCritico: null,
