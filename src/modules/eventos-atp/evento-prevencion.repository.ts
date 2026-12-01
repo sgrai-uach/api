@@ -2,6 +2,7 @@ import { sql, type Transaction } from "kysely";
 import { db } from "@/lib/db";
 import type { Database, EstadoOperativo } from "@/lib/db/types";
 import type { ListarEventosPrevencionQuery } from "./evento-prevencion.schema";
+import { registrarHitoMisionEnTrx } from "@/modules/misiones/mision-hito.repository";
 
 export type Trx = Transaction<Database>;
 
@@ -233,6 +234,26 @@ export async function insertarMisionPrevencion(trx: Trx, data: InsertarMisionPre
     })
     .returning(["id", "codigo", "titulo", "estado", "tipo_mision"])
     .executeTakeFirstOrThrow();
+}
+
+export async function registrarHitoMisionPrevencion(
+  trx: Trx,
+  datos: {
+    misionId: string;
+    descripcion: string;
+    registradoPorId: string;
+    latitud?: number | null;
+    longitud?: number | null;
+  }
+) {
+  return registrarHitoMisionEnTrx(trx, {
+    misionId: datos.misionId,
+    hito: "DESPACHADA",
+    descripcion: datos.descripcion,
+    registradoPorId: datos.registradoPorId,
+    latitud: datos.latitud ?? null,
+    longitud: datos.longitud ?? null,
+  });
 }
 
 export interface AsignacionRecursoData {

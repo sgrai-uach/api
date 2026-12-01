@@ -31,6 +31,8 @@ import {
   PERMISO_ASIGNAR_MISION,
 } from "@/modules/seguridad/permisos.constants";
 import { ForbiddenError } from "@/modules/seguridad/auth.errors";
+import type { MisionHitoFilaConUsuario } from "@/modules/misiones/mision-hito.repository";
+import { emitirMisionHitoRegistrado } from "@/modules/misiones/mision-hito.service";
 
 export class PatrullaNoDisponibleError extends Error {
   constructor(message: string) {
@@ -95,7 +97,7 @@ export async function crearEventoRecuperacionService(
   input: CrearEventoRecuperacionInput,
   usuarioId: string
 ): Promise<EventoRecuperacionResponse> {
-  const { resultado, socketPayloads } = await db.transaction().execute(async (trx) => {
+  const { resultado, socketPayloads, hitoInicial } = await db.transaction().execute(async (trx) => {
     // 1. Validar existencia y disponibilidad de la patrulla verificadora
     const patrulla = await repo.buscarPatrullaPorId(trx, input.patrullaId, true);
     if (!patrulla) {
@@ -231,7 +233,7 @@ export async function crearEventoRecuperacionService(
     });
 
     // 9. Registrar hito inicial de despacho
-    await repo.registrarHitoMisionInicial(
+    const hitoInicialRow = await repo.registrarHitoMisionInicial(
       trx,
       misionCreada.id,
       usuarioId,
@@ -302,6 +304,7 @@ export async function crearEventoRecuperacionService(
 
     return {
       resultado: respuesta,
+      hitoInicial: hitoInicialRow,
       socketPayloads: {
         recursos: recursosParaSocket,
         patrulla: {
@@ -342,6 +345,20 @@ export async function crearEventoRecuperacionService(
     console.error("Error al emitir evento socket patrulla:actualizada:", err);
   }
 
+  if (hitoInicial?.id) {
+    await emitirMisionHitoRegistrado({
+      id: hitoInicial.id,
+      misionId: hitoInicial.mision_id,
+      hito: hitoInicial.hito,
+      descripcion: hitoInicial.descripcion,
+      registradoPorId: hitoInicial.registrado_por_id,
+      latitud: hitoInicial.latitud,
+      longitud: hitoInicial.longitud,
+      metadatos: hitoInicial.metadatos,
+      creadoEn: hitoInicial.creado_en,
+    });
+  }
+
   return resultado;
 }
 
@@ -353,7 +370,7 @@ export async function asignarRecursosRecuperacionService(
   input: AsignarRecursosRecuperacionInput,
   usuarioId: string
 ): Promise<AsignarRecursosRecuperacionResponseData> {
-  const { resultado, recursosParaSocket, patrullaPayload } = await db.transaction().execute(async (trx) => {
+  const { resultado, recursosParaSocket, patrullaPayload, hitoInicial } = await db.transaction().execute(async (trx) => {
     const evento = await repo.buscarRecuperacionPorId(trx, recuperacionId, true);
     if (!evento) {
       throw new NotFoundError("El evento de recuperación indicado no fue encontrado.");
@@ -477,7 +494,7 @@ export async function asignarRecursosRecuperacionService(
       creadoPorId: usuarioId,
     });
 
-    await repo.registrarHitoMisionInicial(
+    const hitoInicialRow = await repo.registrarHitoMisionInicial(
       trx,
       misionCreada.id,
       usuarioId,
@@ -524,6 +541,7 @@ export async function asignarRecursosRecuperacionService(
 
     return {
       resultado: payloadRespuesta,
+      hitoInicial: hitoInicialRow,
       recursosParaSocket: recursosSocket,
       patrullaPayload: {
         patrullaId: patrulla.id,
@@ -565,6 +583,20 @@ export async function asignarRecursosRecuperacionService(
     emitirPatrullaActualizada(patrullaPayload);
   } catch (err) {
     console.error("Error al emitir evento socket patrulla:actualizada:", err);
+  }
+
+  if (hitoInicial?.id) {
+    await emitirMisionHitoRegistrado({
+      id: hitoInicial.id,
+      misionId: hitoInicial.mision_id,
+      hito: hitoInicial.hito,
+      descripcion: hitoInicial.descripcion,
+      registradoPorId: hitoInicial.registrado_por_id,
+      latitud: hitoInicial.latitud,
+      longitud: hitoInicial.longitud,
+      metadatos: hitoInicial.metadatos,
+      creadoEn: hitoInicial.creado_en,
+    });
   }
 
   return resultado;
@@ -881,7 +913,8 @@ export async function editarEventoRecuperacionService(
     misionActivaId?: string | null;
   }> = [];
 
-  const { eventoActualizado, patrullaReasignadaInfo } = await db.transaction().execute(async (trx) => {
+  let hitoPatrullaReasignada: MisionHitoFilaConUsuario | null = null;
+  const { eventoActualizado, patrullaReasignadaInfo, hitoRegistrado } = await db.transaction().execute(async (trx) => {
     // 1. Verificar existencia del operativo con bloqueo pesimista FOR UPDATE (BUG-H74-API-01)
     const actual = await repo.buscarRecuperacionPorId(trx, recuperacionId, true);
     if (!actual) {
@@ -1132,7 +1165,7 @@ export async function editarEventoRecuperacionService(
             encargadoId: usuarioId,
             creadoPorId: usuarioId,
           });
-          await repo.registrarHitoMisionInicial(
+          hitoPatrullaReasignada = await repo.registrarHitoMisionInicial(
             trx,
             misionActual.id,
             usuarioId,
@@ -1144,13 +1177,14 @@ export async function editarEventoRecuperacionService(
             misionActual.id,
             nuevaPatrulla.id
           );
-          await repo.registrarHitoReasignacionMision(trx, {
+          const hitoReasignacion = await repo.registrarHitoReasignacionMision(trx, {
             misionId: misionActual.id,
             descripcion: `Patrulla reasignada a "${nuevaPatrulla.nombre}" durante edición de operativo ${actual.codigo}.`,
             registradoPorId: usuarioId,
             latitud: Number(actual.latitud),
             longitud: Number(actual.longitud),
           });
+          hitoPatrullaReasignada = hitoReasignacion ?? null;
         }
 
         const notif = await repo.insertarNotificacionMisionRecuperacion(
@@ -1207,6 +1241,7 @@ export async function editarEventoRecuperacionService(
     return {
       eventoActualizado: respuesta,
       patrullaReasignadaInfo: patrullaReasignadaData,
+      hitoRegistrado: hitoPatrullaReasignada,
     };
   });
 
@@ -1262,6 +1297,20 @@ export async function editarEventoRecuperacionService(
           patrullaNuevaId: patrullaReasignadaInfo.patrullaNuevaId,
         });
       }
+    }
+
+    if (hitoRegistrado?.id) {
+      await emitirMisionHitoRegistrado({
+        id: hitoRegistrado.id,
+        misionId: hitoRegistrado.mision_id,
+        hito: hitoRegistrado.hito,
+        descripcion: hitoRegistrado.descripcion,
+        registradoPorId: hitoRegistrado.registrado_por_id,
+        latitud: hitoRegistrado.latitud,
+        longitud: hitoRegistrado.longitud,
+        metadatos: hitoRegistrado.metadatos,
+        creadoEn: hitoRegistrado.creado_en,
+      });
     }
   } catch (err) {
     console.error("Error al emitir notificación Socket.io de actualización de recuperación:", err);

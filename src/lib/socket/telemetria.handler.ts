@@ -32,7 +32,7 @@ const SALAS_OPERATIVAS_EXACTAS = new Set([
   "administrador",
 ]);
 
-const PREFIJOS_SALAS_OPERATIVAS = ["patrulla:", "cuadrilla:", "sala:"];
+const PREFIJOS_SALAS_OPERATIVAS = ["patrulla:", "cuadrilla:", "mision:", "sala:"];
 
 /**
  * Determina si una sala de Socket.io corresponde a información operativa restringida

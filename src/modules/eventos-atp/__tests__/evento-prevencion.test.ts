@@ -366,6 +366,20 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
         estado: "DESPACHADA",
         tipo_mision: "PREVENCION",
       });
+      vi.spyOn(repo, "registrarHitoMisionPrevencion").mockResolvedValue({
+        id: "hito-prev-1",
+        mision_id: "mision-uuid-1",
+        hito: "DESPACHADA",
+        descripcion: 'Misión preventiva despachada a terreno con la patrulla "Patrulla Alfa".',
+        registrado_por_id: usuarioId,
+        latitud: inputValido.latitud,
+        longitud: inputValido.longitud,
+        metadatos: null,
+        creado_en: new Date("2026-11-30T18:00:00.000Z"),
+        registrador_nombre: null,
+        registrador_email: null,
+        registrador_rol_nombre: null,
+      });
 
       vi.spyOn(repo, "insertarRecursosPrevencion").mockResolvedValue(undefined as any);
       vi.spyOn(repo, "descontarStockRecurso").mockResolvedValue(undefined as any);
@@ -374,6 +388,9 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
 
       const spyEmitirSocket = vi
         .spyOn(socketModule, "emitirEventoPrevencionCreado")
+        .mockImplementation(() => {});
+      const spyEmitirHito = vi
+        .spyOn(socketModule, "notificarMisionHitoRegistrado")
         .mockImplementation(() => {});
 
       const resultado = await crearEventoPrevencionService(inputValido, usuarioId);
@@ -395,7 +412,9 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
         "user-lider-uuid",
         "en_mision"
       );
+      expect(repo.registrarHitoMisionPrevencion).toHaveBeenCalledTimes(1);
       expect(spyEmitirSocket).toHaveBeenCalledWith(resultado);
+      expect(spyEmitirHito).toHaveBeenCalledTimes(1);
     });
   });
 
