@@ -14,11 +14,13 @@ import {
 } from "../evento-prevencion.service";
 import * as repo from "../evento-prevencion.repository";
 import * as socketModule from "@/lib/socket";
+import { seguridadService } from "@/modules/seguridad/service";
 import { db } from "@/lib/db";
 
 describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.spyOn(seguridadService, "validarAccesoRoles").mockResolvedValue({} as never);
   });
 
   describe("1. Validación de Esquemas Zod", () => {
@@ -486,7 +488,7 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
         ]),
       });
 
-      const res = await listarEventosPrevencionService({ page: 2, limit: 10 });
+      const res = await listarEventosPrevencionService({ page: 2, limit: 10 }, "00000000-0000-4000-8000-000000000003");
 
       expect(res.data).toHaveLength(1);
       expect(res.data[0].codigo).toBe("PREV-2026-0005");
@@ -517,7 +519,7 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
         recursosPorEvento: new Map(),
       });
 
-      const res = await listarEventosPrevencionService({ page: 1, limit: 20 });
+      const res = await listarEventosPrevencionService({ page: 1, limit: 20 }, "00000000-0000-4000-8000-000000000003");
 
       expect(res.data).toEqual([]);
       expect(res.meta).toEqual({
