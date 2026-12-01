@@ -110,6 +110,10 @@ describe("vinculacion.repository - bloqueos y auditoría (H60)", () => {
       expect(consultas[tabla].orderBy).toHaveBeenCalledWith("id", "asc");
       expect(consultas[tabla].forUpdate).toHaveBeenCalled();
     }
+    expect(consultas.evento_prevencion.where).toHaveBeenCalledWith("activo", "=", true);
+    expect(consultas.evento_prevencion.where).toHaveBeenCalledWith("eliminado_en", "is", null);
+    expect(consultas.recuperacion.where).toHaveBeenCalledWith("eliminado_en", "is", null);
+    expect(consultas.evento_asistencia_social.where).toHaveBeenCalledWith("eliminado_en", "is", null);
   });
 
   it("actualiza evento_atp_id y actualizado_en con RETURNING", async () => {

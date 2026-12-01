@@ -446,6 +446,8 @@ export async function contarVinculosPorEventoAtp(
           sql<number>`count(*)::int`.as("total"),
         ])
         .where("evento_atp_id", "in", eventoAtpIds)
+        .where("activo", "=", true)
+        .where("eliminado_en", "is", null)
         .groupBy("evento_atp_id")
         .execute(),
       db
@@ -455,6 +457,7 @@ export async function contarVinculosPorEventoAtp(
           sql<number>`count(*)::int`.as("total"),
         ])
         .where("evento_atp_id", "in", eventoAtpIds)
+        .where("eliminado_en", "is", null)
         .groupBy("evento_atp_id")
         .execute(),
       db
@@ -513,12 +516,15 @@ export async function obtenerVinculosEventoAtp(
         .selectFrom("evento_prevencion")
         .select(["id", "codigo", "nombre", "estado", "creado_en"])
         .where("evento_atp_id", "=", eventoAtpId)
+        .where("activo", "=", true)
+        .where("eliminado_en", "is", null)
         .orderBy("creado_en", "desc")
         .execute(),
       db
         .selectFrom("recuperacion")
         .select(["id", "codigo", "nombre", "estado", "creado_en"])
         .where("evento_atp_id", "=", eventoAtpId)
+        .where("eliminado_en", "is", null)
         .orderBy("creado_en", "desc")
         .execute(),
       db

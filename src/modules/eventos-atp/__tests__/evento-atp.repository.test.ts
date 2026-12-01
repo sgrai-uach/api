@@ -375,11 +375,17 @@ describe("evento-atp.repository - Conteo agrupado de vínculos (H60)", () => {
     ];
     let indice = 0;
 
+    const registrosWhere: Array<Array<unknown[]>> = [[], [], [], []];
+
     vi.mocked(db.selectFrom).mockImplementation((() => {
-      const filas = respuestas[indice++] ?? [];
+      const idxActual = indice++;
+      const filas = respuestas[idxActual] ?? [];
       const cadena = {
         select: () => cadena,
-        where: () => cadena,
+        where: (...args: unknown[]) => {
+          registrosWhere[idxActual]?.push(args);
+          return cadena;
+        },
         groupBy: () => cadena,
         execute: async () => filas,
       };
@@ -391,6 +397,10 @@ describe("evento-atp.repository - Conteo agrupado de vínculos (H60)", () => {
     expect(db.selectFrom).toHaveBeenCalledTimes(4);
     expect(conteos.get("atp-a")).toBe(4);
     expect(conteos.get("atp-b")).toBe(4);
+    expect(registrosWhere[1]).toContainEqual(["activo", "=", true]);
+    expect(registrosWhere[1]).toContainEqual(["eliminado_en", "is", null]);
+    expect(registrosWhere[2]).toContainEqual(["eliminado_en", "is", null]);
+    expect(registrosWhere[3]).toContainEqual(["eliminado_en", "is", null]);
   });
 
   it("retorna un mapa vacío sin consultar si no hay eventos", async () => {

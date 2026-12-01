@@ -71,6 +71,8 @@ async function obtenerEventosPrevencion(
     .selectFrom("evento_prevencion")
     .select(["id", "codigo", "nombre", "evento_atp_id"])
     .where("id", "in", ids)
+    .where("activo", "=", true)
+    .where("eliminado_en", "is", null)
     .orderBy("id", "asc")
     .forUpdate()
     .execute();
@@ -93,6 +95,7 @@ async function obtenerRecuperaciones(
     .selectFrom("recuperacion")
     .select(["id", "codigo", "nombre", "evento_atp_id"])
     .where("id", "in", ids)
+    .where("eliminado_en", "is", null)
     .orderBy("id", "asc")
     .forUpdate()
     .execute();
@@ -195,6 +198,8 @@ export async function actualizarEventoAtpDeEntidades(
       .updateTable("evento_prevencion")
       .set({ evento_atp_id: eventoAtpId, actualizado_en: actualizadoEn })
       .where("id", "in", grupos.eventoPrevencionIds)
+      .where("activo", "=", true)
+      .where("eliminado_en", "is", null)
       .returning(["id", "codigo", "nombre", "evento_atp_id"])
       .execute();
 
@@ -214,6 +219,7 @@ export async function actualizarEventoAtpDeEntidades(
       .updateTable("recuperacion")
       .set({ evento_atp_id: eventoAtpId, actualizado_en: actualizadoEn })
       .where("id", "in", grupos.recuperacionIds)
+      .where("eliminado_en", "is", null)
       .returning(["id", "codigo", "nombre", "evento_atp_id"])
       .execute();
 
@@ -289,6 +295,8 @@ export async function desvincularEntidadesDelEvento(
       .set({ evento_atp_id: null, actualizado_en: actualizadoEn })
       .where("id", "in", grupos.eventoPrevencionIds)
       .where("evento_atp_id", "=", eventoAtpId)
+      .where("activo", "=", true)
+      .where("eliminado_en", "is", null)
       .returning(["id", "codigo", "nombre", "evento_atp_id"])
       .execute();
 
@@ -309,6 +317,7 @@ export async function desvincularEntidadesDelEvento(
       .set({ evento_atp_id: null, actualizado_en: actualizadoEn })
       .where("id", "in", grupos.recuperacionIds)
       .where("evento_atp_id", "=", eventoAtpId)
+      .where("eliminado_en", "is", null)
       .returning(["id", "codigo", "nombre", "evento_atp_id"])
       .execute();
 
