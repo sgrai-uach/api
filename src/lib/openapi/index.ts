@@ -2401,7 +2401,8 @@ registry.registerPath({
       description: "No autenticado o token de sesión inválido",
     },
     403: {
-      description: "Acceso denegado. Se requiere permiso 'prevencion:eventos:leer', 'prevencion:eventos:crear', 'misiones:leer' o 'misiones:asignar'",
+      description:
+        "Acceso denegado. Se requiere permiso 'prevencion:eventos:leer', 'prevencion:eventos:crear', 'misiones:leer', 'misiones:asignar' o 'misiones:terreno:verificar'",
     },
     404: {
       description: "Evento de prevención no encontrado",

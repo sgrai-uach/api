@@ -418,6 +418,7 @@ export async function obtenerDetalleMisionService(
     tipoMision: mision.tipo_mision as MisionDetalleCompleto["tipoMision"],
     estado: mision.estado as MisionDetalleCompleto["estado"],
     prioridad: mision.prioridad as MisionDetalleCompleto["prioridad"],
+    eventoPrevencionId: mision.evento_prevencion_id ?? null,
     justificacionRechazo: mision.justificacion_rechazo,
     ...(mision.trazabilidad_notificacion
       ? {

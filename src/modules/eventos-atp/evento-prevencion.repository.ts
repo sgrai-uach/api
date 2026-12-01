@@ -29,13 +29,43 @@ export async function buscarPatrullaParaBloqueo(trx: Trx, patrullaId: string) {
 export async function actualizarEstadoPatrulla(
   trx: Trx,
   patrullaId: string,
-  nuevoEstado: "DISPONIBLE" | "EN_VERIFICACION" | "EN_PREVENCION" | "NO_DISPONIBLE"
+  nuevoEstado: "DISPONIBLE" | "EN_VERIFICACION" | "EN_PREVENCION" | "NO_DISPONIBLE",
+  estadoEsperado: "DISPONIBLE" | null = "DISPONIBLE"
 ) {
-  return await trx
+  let query = trx
     .updateTable("patrulla_verificadora")
-    .set({ estado: nuevoEstado })
+    .set({
+      estado: nuevoEstado,
+      actualizado_en: new Date(),
+    })
     .where("id", "=", patrullaId)
+    .where("eliminado_en", "is", null)
+    .where("activo", "=", true);
+
+  if (estadoEsperado) {
+    query = query.where("estado", "=", estadoEsperado);
+  }
+
+  return await query
+    .returning(["id", "nombre", "estado", "delegacion_id", "usuario_lider_id"])
+    .executeTakeFirst();
+}
+
+export async function listarIntegrantesPatrullaIds(
+  trx: Trx,
+  patrullaId: string
+): Promise<string[]> {
+  const filas = await trx
+    .selectFrom("patrulla_personal as pp")
+    .innerJoin("personal as p", "p.id", "pp.personal_id")
+    .select("p.usuario_id")
+    .where("pp.patrulla_id", "=", patrullaId)
+    .where("p.usuario_id", "is not", null)
     .execute();
+
+  return filas
+    .map((f) => f.usuario_id)
+    .filter((id): id is string => Boolean(id));
 }
 
 export async function actualizarEstadoPersonalLider(
@@ -48,6 +78,7 @@ export async function actualizarEstadoPersonalLider(
     .updateTable("usuario")
     .set({ estado_operativo: estadoOperativo })
     .where("id", "=", usuarioId)
+    .where("activo", "=", true)
     .execute();
 
   if (estadoOperativo === "en_mision") {
@@ -123,6 +154,8 @@ export async function generarSiguienteCodigoPrevencion(trx: Trx): Promise<string
   const anio = new Date().getFullYear();
   const prefijo = `PREV-${anio}-`;
 
+  await sql`SELECT pg_advisory_xact_lock(hashtext('prevencion_codigo_' || ${anio}))`.execute(trx);
+
   const eventos = await trx
     .selectFrom("evento_prevencion")
     .select("codigo")
@@ -160,6 +193,8 @@ export async function generarSiguienteCodigoPrevencion(trx: Trx): Promise<string
 export async function generarSiguienteCodigoMision(trx: Trx): Promise<string> {
   const anio = new Date().getFullYear();
   const prefijo = `MIS-${anio}-`;
+
+  await sql`SELECT pg_advisory_xact_lock(hashtext('mision_codigo_' || ${anio}))`.execute(trx);
 
   const misiones = await trx
     .selectFrom("mision")

@@ -39,6 +39,7 @@ export interface MisionDetalleQueryResult {
     trazabilidad_notificacion?: string | null;
     incidente_id: string | null;
     prevencion_id: string | null;
+    evento_prevencion_id?: string | null;
     cuadrilla_id: string | null;
     patrulla_id: string | null;
     encargado_id: string | null;
@@ -110,6 +111,8 @@ export interface MisionDetalleQueryResult {
     nombre: string;
     tipo: string;
     cantidadAsignada: number;
+    esIndividual?: boolean;
+    estadoRecurso?: string | null;
   }>;
   reportesTerreno: Array<{
     id: string;
@@ -210,6 +213,7 @@ export async function obtenerMisionDetallePorIdRepo(
         )`.as("trazabilidad_notificacion"),
         "mision.incidente_id",
         "mision.prevencion_id",
+        "mision.evento_prevencion_id",
         "mision.cuadrilla_id",
         "mision.patrulla_id",
         "mision.encargado_id",
@@ -314,6 +318,8 @@ export async function obtenerMisionDetallePorIdRepo(
     nombre: string;
     tipo: string;
     cantidadAsignada: number;
+    esIndividual: boolean;
+    estadoRecurso: string | null;
   }> = [];
 
   if (mision.patrulla_id) {
@@ -325,6 +331,7 @@ export async function obtenerMisionDetallePorIdRepo(
           "r.id",
           "r.nombre",
           "r.es_individual",
+          "r.estado",
           "epr.cantidad_asignada",
         ])
         .where("epr.mision_id", "=", mision.id)
@@ -335,6 +342,8 @@ export async function obtenerMisionDetallePorIdRepo(
         nombre: r.nombre,
         tipo: r.es_individual ? "INDIVIDUAL" : "GRUPAL",
         cantidadAsignada: Number(r.cantidad_asignada),
+        esIndividual: Boolean(r.es_individual),
+        estadoRecurso: r.estado ?? null,
       }));
     } catch {
       recursosPatrulla = [];

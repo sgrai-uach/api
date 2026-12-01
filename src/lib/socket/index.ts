@@ -286,8 +286,6 @@ export function emitirRecursoActualizado(recurso: Record<string, unknown>): void
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (ioInstance.to(room) as any).emit("recurso:actualizado", recurso);
     }
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (ioInstance as any).emit("recurso:actualizado", recurso);
     return;
   }
 
@@ -696,8 +694,6 @@ export function emitirEventoPrevencionActualizado(payload: {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (ioInstance.to(room) as any).emit("prevencion:actualizada", payload);
     }
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (ioInstance as any).emit("prevencion:actualizada", payload);
     return;
   }
 

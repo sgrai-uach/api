@@ -161,12 +161,14 @@ export const PrevencionMisionResumenSchema = z.object({
 
 export type PrevencionMisionResumen = z.infer<typeof PrevencionMisionResumenSchema>;
 
-// Recursos logísticos asignados a la cuadrilla
+// Recursos logísticos asignados a la cuadrilla o patrulla
 export const RecursoAsignadoMisionSchema = z.object({
   id: z.string().uuid().openapi({ description: "Identificador del recurso" }),
   nombre: z.string().openapi({ description: "Nombre o descripción del recurso o vehículo" }),
   tipo: z.string().openapi({ description: "Categoría del recurso (HERRAMIENTA, VEHICULO, EQUIPO, etc.)" }),
-  cantidadAsignada: z.number().openapi({ description: "Cantidad física asignada a la cuadrilla" }),
+  cantidadAsignada: z.number().openapi({ description: "Cantidad física asignada a la unidad" }),
+  esIndividual: z.boolean().optional().openapi({ description: "Indica si es un activo individual o insumo a granel" }),
+  estadoRecurso: z.string().nullable().optional().openapi({ description: "Estado actual del recurso en inventario" }),
 });
 
 export type RecursoAsignadoMision = z.infer<typeof RecursoAsignadoMisionSchema>;
@@ -212,6 +214,9 @@ export const MisionDetalleCompletoSchema = z.object({
   tipoMision: TipoMisionEnum.openapi({ description: "Clasificación de la misión" }),
   estado: EstadoMisionEnum.openapi({ description: "Estado de ejecución actual de la misión" }),
   prioridad: PrioridadMisionEnum.openapi({ description: "Nivel de prioridad o urgencia" }),
+  eventoPrevencionId: z.string().uuid().nullable().optional().openapi({
+    description: "UUID del evento de prevención asociado cuando tipoMision es PREVENCION",
+  }),
   justificacionRechazo: z.string().nullable().openapi({ description: "Motivo documentado en caso de rechazo por la cuadrilla" }),
   trazabilidadNotificacion: EstadoNotificacionMisionEnum.optional().openapi({
     description: "Estado actual de entrega y lectura de la notificación de esta misión (HU-35)",

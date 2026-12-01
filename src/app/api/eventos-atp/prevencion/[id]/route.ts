@@ -20,6 +20,7 @@ import {
   PERMISO_CREAR_EVENTO_PREVENCION,
   PERMISO_LEER_EVENTOS_PREVENCION,
   PERMISO_LEER_MISION,
+  PERMISO_VERIFICAR_MISION_TERRENO,
 } from "@/modules/seguridad/permisos.constants";
 import { seguridadService } from "@/modules/seguridad/service";
 
@@ -44,8 +45,9 @@ export async function GET(req: NextRequest, context: RouteContext) {
         PERMISO_CREAR_EVENTO_PREVENCION,
         PERMISO_LEER_MISION,
         PERMISO_ASIGNAR_MISION,
+        PERMISO_VERIFICAR_MISION_TERRENO,
       ],
-      "Acceso denegado. Se requiere permiso 'prevencion:eventos:leer', 'prevencion:eventos:crear', 'misiones:leer' o 'misiones:asignar'."
+      "Acceso denegado. Se requiere permiso 'prevencion:eventos:leer', 'prevencion:eventos:crear', 'misiones:leer', 'misiones:asignar' o 'misiones:terreno:verificar'."
     );
 
     const params = await context.params;
