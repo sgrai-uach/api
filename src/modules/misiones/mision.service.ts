@@ -34,6 +34,7 @@ import {
   notificarMisionRechazada,
 } from "@/lib/socket";
 import { marcarNotificacionEnviadaRepo } from "./notificacion-mision.repository";
+import { detenerTelemetriaUnidadService } from "@/modules/geolocalizacion/telemetria.service";
 
 function formatearFechaIso(fecha: Date | string | null | undefined): string | null {
   if (!fecha) return null;
@@ -95,7 +96,22 @@ export async function obtenerDetalleMisionService(
     return null;
   }
 
-  const { mision, recursosCuadrilla, reportesTerreno: reportesRaw, hitos = [] } = resultado;
+  const {
+    mision,
+    recursosCuadrilla,
+    reportesTerreno: reportesRaw,
+    hitos = [],
+    adjuntosIncidente = [],
+  } = resultado as typeof resultado & {
+    adjuntosIncidente?: Array<{
+      id: string;
+      nombre_archivo: string;
+      url: string;
+      tipo_mime: string;
+      tamano_bytes: number | string | bigint;
+      creado_en: Date | string;
+    }>;
+  };
 
   // 1. Bitácora de tiempos (incorporando hitos reales de mision_hito o fallback a timestamps)
   const bitacoraTiempos: MisionBitacoraHito[] = [];
@@ -356,6 +372,37 @@ export async function obtenerDetalleMisionService(
     .sort((a, b) => new Date(b.creadoEn).getTime() - new Date(a.creadoEn).getTime());
   const reporteVerificacion = reportesCierre[0] ?? null;
 
+  // Consolidar adjuntos directos del incidente y adjuntos de reportes de terreno (deduplicados por id)
+  const normalizarUrlMisionAdjunto = (url: string): string =>
+    url.startsWith("http://") || url.startsWith("https://") || url.startsWith("/")
+      ? url
+      : `/${url}`;
+
+  const mapaAdjuntosMision = new Map<string, AdjuntoEvidencia>();
+  for (const adj of adjuntosIncidente) {
+    mapaAdjuntosMision.set(adj.id, {
+      id: adj.id,
+      nombreArchivo: adj.nombre_archivo,
+      url: normalizarUrlMisionAdjunto(adj.url),
+      tipoMime: adj.tipo_mime,
+      tamanoBytes: Number(adj.tamano_bytes),
+      creadoEn: formatearFechaIso(adj.creado_en) || new Date().toISOString(),
+    });
+  }
+  for (const rep of reportesMapeados) {
+    for (const adj of rep.adjuntos) {
+      if (!mapaAdjuntosMision.has(adj.id)) {
+        mapaAdjuntosMision.set(adj.id, {
+          ...adj,
+          url: normalizarUrlMisionAdjunto(adj.url),
+        });
+      }
+    }
+  }
+  const adjuntosConsolidados = Array.from(mapaAdjuntosMision.values()).sort(
+    (a, b) => new Date(a.creadoEn).getTime() - new Date(b.creadoEn).getTime()
+  );
+
   return {
     id: mision.id,
     codigo: mision.codigo,
@@ -388,6 +435,7 @@ export async function obtenerDetalleMisionService(
     patrulla,
     bitacoraTiempos,
     reportesTerreno: reportesMapeados,
+    adjuntos: adjuntosConsolidados,
     evaluaciones: {
       tipologiaEvaluada: hitosTipologia.length > 0,
       tipologiaEvaluadaEn: ultimoHitoTipologia
@@ -458,6 +506,12 @@ export async function asignarCuadrillaMisionService(
         incidenteId: null,
         actualizadoEn: new Date().toISOString(),
       });
+
+      await detenerTelemetriaUnidadService(
+        "PATRULLA",
+        resultado.patrullaLiberada.id,
+        "UNIDAD_DISPONIBLE"
+      ).catch(() => {});
     }
 
     // c) Notificar actualización de estado del incidente al Centro de Mando
@@ -855,6 +909,14 @@ export async function rechazarMisionService(
         incidenteId: null,
         actualizadoEn: resultado.mision.actualizadoEn,
       });
+
+      if (patrullaRes.estado === "DISPONIBLE") {
+        await detenerTelemetriaUnidadService(
+          "PATRULLA",
+          patrullaRes.id,
+          "MISION_RECHAZADA"
+        ).catch(() => {});
+      }
     }
   } catch (error) {
     console.error("Error al emitir eventos WebSocket tras rechazar misión:", error);

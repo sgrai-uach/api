@@ -2,14 +2,19 @@ import { db } from "@/lib/db";
 import { seguridadService } from "@/modules/seguridad/service";
 import {
   PERMISO_CREAR_EVENTO_PREVENCION,
+  PERMISO_LEER_EVENTOS_PREVENCION,
   PERMISO_LEER_MISION,
   PERMISO_VINCULAR_EVENTO_ATP,
 } from "@/modules/seguridad/permisos.constants";
+import { buildPaginationMeta } from "@/lib/shared/pagination.schema";
 import type {
   CrearEventoPrevencionInput,
+  EstadoEventoPrevencion,
+  EventoPrevencionListadoItem,
   EventoPrevencionResponse,
   ListarEventosPrevencionQuery,
   ListarEventosPrevencionResponse,
+  PrioridadEventoPrevencion,
 } from "./evento-prevencion.schema";
 import * as repo from "./evento-prevencion.repository";
 import { emitirEventoPrevencionCreado } from "@/lib/socket";
@@ -260,50 +265,132 @@ export async function crearEventoPrevencionService(
 }
 
 /* ==========================================================================
-   H60 - Listado de eventos de prevención
+   Listado de eventos de prevención con filtros H34 y Evento ATP
    ========================================================================== */
 
-function aISOString(valor: Date | string): string {
-  return valor instanceof Date ? valor.toISOString() : new Date(valor).toISOString();
+function toIsoString(fecha: Date | string | null | undefined): string | null {
+  if (!fecha) return null;
+  return fecha instanceof Date ? fecha.toISOString() : String(fecha);
 }
 
+type GeoJsonPoint = { type: "Point"; coordinates: [number, number] };
+
+function toGeoJsonPoint(raw: unknown): GeoJsonPoint | null {
+  if (
+    raw &&
+    typeof raw === "object" &&
+    "type" in raw &&
+    (raw as { type: unknown }).type === "Point" &&
+    "coordinates" in raw &&
+    Array.isArray((raw as { coordinates: unknown }).coordinates) &&
+    (raw as { coordinates: unknown[] }).coordinates.length >= 2
+  ) {
+    const coords = (raw as { coordinates: unknown[] }).coordinates;
+    return {
+      type: "Point",
+      coordinates: [Number(coords[0]), Number(coords[1])],
+    };
+  }
+  return null;
+}
+
+/**
+ * Servicio de negocio para listar eventos de prevención paginados con filtros H34 (H76)
+ * y filtro opcional por Evento ATP (H60).
+ */
 export async function listarEventosPrevencionService(
-  query: ListarEventosPrevencionQuery,
+  filtros: ListarEventosPrevencionQuery,
   usuarioId: string
 ): Promise<ListarEventosPrevencionResponse> {
   await seguridadService.validarAccesoRoles(
     usuarioId,
     [
       PERMISO_VINCULAR_EVENTO_ATP,
-      PERMISO_LEER_MISION,
+      PERMISO_LEER_EVENTOS_PREVENCION,
       PERMISO_CREAR_EVENTO_PREVENCION,
+      PERMISO_LEER_MISION,
     ],
-    "Acceso denegado. Se requiere el permiso 'eventos_atp:vincular' o un permiso de consulta del módulo Eventos ATP."
+    "Acceso denegado. Se requiere el permiso 'prevencion:eventos:leer' o 'eventos_atp:vincular' para consultar eventos de prevención."
   );
 
-  const { pagina, limite, ...filtros } = query;
-  const { filas, total } = await repo.listarEventosPrevencionPaginados(filtros, {
-    pagina,
-    limite,
+  const { total, eventos, misionesPorEvento, recursosPorEvento } =
+    await repo.listarEventosPrevencionPaginados(filtros);
+
+  const data: EventoPrevencionListadoItem[] = eventos.map((row) => {
+    const misionRow = misionesPorEvento.get(row.ep_id);
+    const recursos = recursosPorEvento.get(row.ep_id) ?? [];
+
+    return {
+      id: row.ep_id,
+      codigo: row.ep_codigo,
+      nombre: row.ep_nombre,
+      descripcion: row.ep_descripcion,
+      sector: row.ep_sector,
+      direccionTexto: row.ep_direccion_texto,
+      prioridad: row.ep_prioridad as PrioridadEventoPrevencion,
+      estado: row.ep_estado as EstadoEventoPrevencion,
+      latitud: Number(row.ep_latitud),
+      longitud: Number(row.ep_longitud),
+      ubicacionGeoJson: toGeoJsonPoint(row.ep_ubicacion_geojson),
+      puntoCritico: row.pc_id
+        ? {
+            id: row.pc_id,
+            codigo: row.pc_codigo!,
+            nombre: row.pc_nombre!,
+            descripcion: row.pc_descripcion ?? null,
+            tipoRiesgo: row.pc_tipo_riesgo ?? null,
+            prioridad: (row.pc_prioridad ?? "MEDIA") as PrioridadEventoPrevencion,
+            latitud: Number(row.pc_latitud),
+            longitud: Number(row.pc_longitud),
+            ubicacionGeoJson: toGeoJsonPoint(row.pc_ubicacion_geojson),
+          }
+        : null,
+      delegacion: row.del_id
+        ? {
+            id: row.del_id,
+            codigo: row.del_codigo ?? "",
+            nombre: row.del_nombre ?? "",
+          }
+        : null,
+      mision: misionRow
+        ? {
+            id: misionRow.m_id,
+            codigo: misionRow.m_codigo,
+            titulo: misionRow.m_titulo,
+            estado: misionRow.m_estado,
+            tipoMision: misionRow.m_tipo_mision,
+            fechaInicio: toIsoString(misionRow.m_fecha_inicio),
+            fechaCierre: toIsoString(misionRow.m_fecha_cierre),
+          }
+        : null,
+      patrulla: misionRow?.pv_id
+        ? {
+            id: misionRow.pv_id,
+            nombre: misionRow.pv_nombre!,
+            estado: misionRow.pv_estado!,
+          }
+        : null,
+      cuadrilla: misionRow?.c_id
+        ? {
+            id: misionRow.c_id,
+            nombre: misionRow.c_nombre!,
+            estado: misionRow.c_estado!,
+          }
+        : null,
+      recursos,
+      eventoAtpId: row.ep_evento_atp_id ?? null,
+      creadoPorId: row.ep_creado_por_id,
+      creadoEn: toIsoString(row.ep_creado_en)!,
+      actualizadoEn: toIsoString(row.ep_actualizado_en)!,
+    };
   });
 
+  const page = filtros.page ?? 1;
+  const limit = filtros.limit ?? 10;
+
   return {
-    message: "Listado de eventos de prevención obtenido exitosamente.",
-    data: filas.map((fila) => ({
-      id: fila.id,
-      codigo: fila.codigo,
-      nombre: fila.nombre,
-      descripcion: fila.descripcion,
-      sector: fila.sector ?? null,
-      prioridad: fila.prioridad as ListarEventosPrevencionResponse["data"][number]["prioridad"],
-      estado: fila.estado as ListarEventosPrevencionResponse["data"][number]["estado"],
-      delegacionId: fila.delegacion_id ?? null,
-      eventoAtpId: fila.evento_atp_id ?? null,
-      creadoEn: aISOString(fila.creado_en),
-    })),
-    total,
-    pagina,
-    limite,
-    totalPaginas: Math.ceil(total / limite) || 1,
+    message: "Eventos de prevención obtenidos exitosamente.",
+    data,
+    meta: buildPaginationMeta(total, page, limit),
   };
 }

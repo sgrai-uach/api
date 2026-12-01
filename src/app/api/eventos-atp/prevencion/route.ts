@@ -17,35 +17,48 @@ import {
 } from "@/modules/seguridad/errors";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import { seguridadService } from "@/modules/seguridad/service";
-import { PERMISO_CREAR_EVENTO_PREVENCION } from "@/modules/seguridad/permisos.constants";
+import {
+  PERMISO_CREAR_EVENTO_PREVENCION,
+  PERMISO_LEER_EVENTOS_PREVENCION,
+  PERMISO_VINCULAR_EVENTO_ATP,
+} from "@/modules/seguridad/permisos.constants";
 
 /**
  * GET /api/eventos-atp/prevencion
- * Lista eventos de prevención con filtro por Evento ATP (H60).
+ * Listado paginado de eventos y misiones preventivas desplegadas en puntos críticos
+ * bajo estándar H34 (H76), con filtro opcional por Evento ATP (H60).
  */
 export async function GET(req: NextRequest) {
   try {
     const usuarioId = await extraerUsuarioId(req);
 
     if (!usuarioId) {
-      return NextResponse.json(
-        { message: "Se requiere autenticación para consultar los eventos de prevención." },
-        { status: 401 }
+      throw new UnauthorizedError(
+        "Se requiere cabecera de autenticación Authorization: Bearer <token>."
       );
     }
 
+    // Perfiles operativos de prevención y del módulo Eventos ATP pueden consultar.
+    await seguridadService.validarAccesoRoles(
+      usuarioId,
+      [PERMISO_LEER_EVENTOS_PREVENCION, PERMISO_VINCULAR_EVENTO_ATP],
+      "Acceso denegado. Se requiere el permiso 'prevencion:eventos:leer' o 'eventos_atp:vincular' para consultar eventos de prevención."
+    );
+
     const queryParams: Record<string, string> = {};
-    req.nextUrl.searchParams.forEach((valor, clave) => {
-      queryParams[clave] = valor;
+    req.nextUrl.searchParams.forEach((value, key) => {
+      if (value.trim() !== "") {
+        queryParams[key] = value;
+      }
     });
 
-    const validacion = ListarEventosPrevencionQuerySchema.safeParse(queryParams);
-
-    if (!validacion.success) {
+    const resultadoValidacion =
+      ListarEventosPrevencionQuerySchema.safeParse(queryParams);
+    if (!resultadoValidacion.success) {
       return NextResponse.json(
         {
-          message: "Parámetros de consulta inválidos.",
-          errors: validacion.error.issues.map((issue) => ({
+          message: "Parámetros de consulta inválidos para listar eventos de prevención.",
+          errors: resultadoValidacion.error.issues.map((issue) => ({
             campo: issue.path.join("."),
             mensaje: issue.message,
           })),
@@ -54,12 +67,12 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const respuesta = await listarEventosPrevencionService(
-      validacion.data,
+    const resultado = await listarEventosPrevencionService(
+      resultadoValidacion.data,
       usuarioId
     );
 
-    return NextResponse.json(respuesta, { status: 200 });
+    return NextResponse.json(resultado, { status: 200 });
   } catch (error) {
     if (error instanceof UnauthorizedError) {
       return NextResponse.json({ message: error.message }, { status: 401 });
@@ -71,7 +84,10 @@ export async function GET(req: NextRequest) {
 
     console.error("Error al listar eventos de prevención:", error);
     return NextResponse.json(
-      { message: "Error interno del servidor al listar los eventos de prevención." },
+      {
+        message:
+          "Error interno del servidor al consultar eventos de prevención.",
+      },
       { status: 500 }
     );
   }
