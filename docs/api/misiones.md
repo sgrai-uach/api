@@ -734,7 +734,7 @@ Permite al Centro de Mando (`sgrai-web`) consultar de forma instantánea el snap
 
 ### 3.10. `POST /api/misiones/{id}/reporte` (HU-39 / HU-86: Enviar Informe Técnico de Verificación y Cerrar Misión)
 
-Permite a la patrulla verificadora enviar el informe técnico consolidado de verificación en terreno y cerrar su misión inicial de patrullaje. Absorbe la declaración fundada de no abordabilidad (fusión H39/H86).
+Permite a la patrulla verificadora enviar el informe técnico consolidado de verificación en terreno y cerrar su misión inicial de patrullaje. Absorbe la declaración fundada de no abordabilidad (H39); la resolución formal posterior del incidente se realiza mediante H86 (`PATCH /api/incidentes/{id}`).
 
 - **Autenticación requerida:** `Authorization: Bearer <token_jwt>`
 - **Permiso RBAC requerido:** `reportes:crear`
@@ -814,7 +814,7 @@ Permite al **Delegado de Cuadrilla** completar y enviar desde la aplicación de 
    - Inserta en `reporte_terreno` (`tipo_reporte = 'REPORTE_CUADRILLA'`, `horas_hombre`, `materiales_consumidos`) y vincula adjuntos opcionales (`adjunto_ids` / `adjuntos`, HU-43).
    - Actualiza `mision.estado = 'COMPLETADA'` con `fecha_cierre = CURRENT_TIMESTAMP`.
    - Transiciona `cuadrilla.estado = 'DISPONIBLE'` y restaura `usuario.estado_operativo = 'disponible'` para su dotación (si no posee otra misión activa).
-   - **El incidente no se cierra automáticamente:** permanece en su estado vigente (`EN_ATENCION`) para evaluación final del Encargado (H86); únicamente actualiza `actualizado_en` y marca `requiere_asistencia_social = true` si se solicitó Ficha FIBE.
+   - **El incidente no se cierra automáticamente:** permanece en su estado vigente (`EN_ATENCION`) para evaluación final del Encargado (H86); únicamente actualiza `actualizado_en` y marca `requiere_asistencia_social = true` si se solicitó Ficha FIBE. El cierre definitivo se realiza mediante `PATCH /api/incidentes/{id}` con body `{ "estado": "RESUELTO" }`, documentado en `docs/api/incidentes.md`, y exige que todas las misiones tácticas estén `COMPLETADA` o `CANCELADA`.
    - Registra el hito `'MISION_COMPLETADA'` en `mision_hito`.
 
 #### Cuerpo de la Petición (Request Body)

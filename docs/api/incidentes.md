@@ -14,7 +14,7 @@ Documentación técnica de los endpoints, eventos en tiempo real y lógica de ne
   - Todo reporte ingresado al sistema se registra con estado inicial **`REPORTADO`**.
   - Al asignarse una patrulla verificadora en terreno, el estado avanza a **`VERIFICANDO`**.
   - Al confirmarse la emergencia y despacharse cuadrillas o recursos logísticos, avanza a **`EN_ATENCION`**.
-  - Si la situación fue mitigada satisfactoriamente, culmina en **`RESUELTO`**.
+  - Si la situación fue mitigada satisfactoriamente, culmina en **`RESUELTO`** mediante la acción formal del Encargado del Centro de Mando (HU-86), no de forma automática al cerrar la misión de cuadrilla.
   - Si tras la verificación se constata que no corresponde al ámbito municipal o fue una falsa alarma, se clasifica como **`NO_ABORDABLE`**.
 
 - **Priorización y Tiempos de Espera (HU-52 / HU-54):**
@@ -53,7 +53,15 @@ Documentación técnica de los endpoints, eventos en tiempo real y lógica de ne
     - **Puntaje acumulativo:** Núcleo familiar (`1-3`: +5, `4-7`: +12, `>=8`: +20), Niños (+6 c/u, máx 24), Adultos mayores (+7 c/u, máx 28), Discapacitados (+12 c/u, máx 36), Mascotas (`1-3`: +2 c/u, `>=4`: +5 a +10), Compromiso vivienda (`LEVE`: +8, `MODERADO`: +22, `GRAVE_INHABITABLE`: +45), Múltiples viviendas (`3-5`: +10, `>=6`: +20), Evacuación (+35), Riesgo estructural (+25), Riesgo eléctrico (+20), Riesgo químico/sanitario (+15), Aislamiento vial (+15).
     - **Umbrales:** `0-14 pts` = `BAJA` | `15-34 pts` = `MEDIA` | `35-59 pts` = `ALTA` | `>= 60 pts` = `CRITICA`.
   - **Discrepancia y Justificación Obligatoria:** Si la patrulla decide asignar una prioridad distinta de `prioridad_sugerida`, debe ingresar obligatoriamente `justificacion_prioridad` de al menos 5 caracteres (`400 Bad Request` en caso contrario).
-  - **Reenvío y Versionado de Reportes:** Si las condiciones cambian en terreno, la patrulla puede modificar y reenviar el reporte; cada envío inserta un nuevo registro en `reporte_terreno` con correlativo `version_reporte` (`1`, `2`, `3`...) y `es_rectificacion` (`true` para envíos $\ge 2$), quedando registro explícito en el Centro de Mando de que se trata de un reporte distinto (`PRIORIDAD_ASIGNADA` en el envío #1 y `PRIORIDAD_RECTIFICADA` en envíos posteriores).
+  - **Reenvío y Versionado de Reportes:** Si las condiciones cambian en terreno, la patrulla puede modificar y reenviar el reporte; cada envío inserta un nuevo registro en `reporte_terreno` con correlativo `version_reporte` (`1`, `2`, `3`...) y `es_rectificacion` (`true` para envíos $\ge 2$), quedando registro explícito en el Centro de Mando de que se trata un reporte distinto (`PRIORIDAD_ASIGNADA` en el envío #1 y `PRIORIDAD_RECTIFICADA` en envíos posteriores).
+
+- **Resolución Formal del Incidente (HU-86):**
+  - El cierre definitivo del ciclo operativo es una acción explícita del Encargado sobre el tablero Kanban (`PATCH /api/incidentes/{id}` con body `{ "estado": "RESUELTO" }`).
+  - **Precondición de estado:** el incidente debe encontrarse en `EN_ATENCION`.
+  - **Precondición operativa:** todas las misiones tácticas asignadas (patrullas y cuadrillas) deben estar en estado `COMPLETADA` o `CANCELADA`. Si existe una misión `PLANIFICADA`, `DESPACHADA`, `EN_CURSO` o `RECHAZADA`, la API rechaza la operación con `409 Conflict` y detalla las misiones abiertas en `details.misionesAbiertas`.
+  - **Persistencia atómica:** actualiza `incidente.estado = 'RESUELTO'`, `incidente.fecha_cierre = CURRENT_TIMESTAMP` y `incidente.actualizado_en = CURRENT_TIMESTAMP`.
+  - **Notificación en tiempo real:** emite `incidente:actualizado` con `nuevoEstado: 'RESUELTO'` hacia las salas operativas (`sala:encargados`, `encargado`, `mapa`).
+  - El cierre de la misión de cuadrilla (HU-68) **no** resuelve automáticamente el incidente: lo deja en `EN_ATENCION` hasta esta acción formal.
 
 ---
 
@@ -76,12 +84,14 @@ Documentación técnica de los endpoints, eventos en tiempo real y lógica de ne
 | `GET` | `/api/incidentes/kpis` | `incidentes:kanban` | Contadores numéricos de incidentes del día agrupados por estado para el panel del Encargado (HU-18). |
 | `GET` | `/api/incidentes` | `incidentes:kanban` | Listado paginado de incidentes con filtros para el tablero Kanban del Encargado. Admite: `estado`, `prioridad`, `tipoAfectacion`, `delegacionId` (UUID), `fuenteOrigen` (`CHATBOT`, `LLAMADA_TELEFONICA`, `FUNCIONARIO_TERRENO`, `WEB`), `fecha` (YYYY-MM-DD), `soloHoy`, `busqueda`, `page`, `limit`. Retorna `data` y `meta` (estándar H34 / HU-18), proyecta `trazabilidadNotificacion` desde `notificaciones_mision` (HU-35) e incluye los indicadores persistentes de cierre de cuadrilla (`faenasCuadrillaCompletadas`, `estadoTerrenoFinal`, `horasHombreRegistradas`, `dictamenTerreno`, `totalReportesTerreno`) prioritarios en `EN_ATENCION` (HU-68). |
 | `GET` | `/api/incidentes/{id}` | `incidentes:kanban` | Detalle exhaustivo de incidente para puesto de mando (informante, misiones, cuadrillas y resumen de cierre `faenasCuadrillaCompletadas`, `estadoTerrenoFinal`, `horasHombreRegistradas`, `dictamenTerreno`). Cada elemento de `data.misiones` proyecta `trazabilidadNotificacion` (`PENDIENTE_ENVIO` \| `ENVIADA` \| `RECIBIDA` \| `LEIDA` \| `null`) desde `notificaciones_mision` (HU-35). |
+| `PATCH` | `/api/incidentes/{id}` | `incidentes:kanban` | Declarar formalmente el incidente como `RESUELTO` (HU-86). Requiere que el incidente esté en `EN_ATENCION` y que todas las misiones tácticas estén en `COMPLETADA` o `CANCELADA`. Si existen misiones abiertas responde `409 Conflict` con `details.misionesAbiertas`. Persiste `estado = 'RESUELTO'`, `fecha_cierre = CURRENT_TIMESTAMP` y emite `incidente:actualizado`. |
 
 ---
 
 ## 3. Códigos de Estado y Errores Esperables
 
 - **`409 Conflict`:**
+  - En `PATCH /api/incidentes/{id}` (HU-86): El incidente no está en `EN_ATENCION`, ya fue resuelto como `RESUELTO` o `NO_ABORDABLE`, existe una resolución concurrente, o mantiene misiones tácticas abiertas (`PLANIFICADA`, `DESPACHADA`, `EN_CURSO` o `RECHAZADA`). La respuesta incluye `codigo` y, para misiones abiertas, `details.misionesAbiertas`.
   - En `POST /api/incidentes/manual`: Se detectaron reportes similares en la zona (requiere confirmación `forzarCreacion: true`).
   - En `POST /api/incidentes/avisos/{id}/verificar` o `descartar`: El aviso ya fue gestionado concurrentemente por otro operador.
   - En `PATCH /api/incidentes/{id}/tipologia`: La patrulla debe haber aceptado la misión previamente (`estado = EN_CURSO`). Si la misión está en `DESPACHADA` o no existe misión de verificación para el incidente, se rechaza la operación.
@@ -111,7 +121,7 @@ Documentación técnica de los endpoints, eventos en tiempo real y lógica de ne
   - `aviso:descartado`: Notifica descarte del aviso `{ avisoId, motivoDescarte }`.
 - **`sala:encargados`:**
   - `incidente:creado`: Nueva tarjeta para la columna "Reportado" en el tablero Kanban. Invalida la caché del dashboard y gatilla el refresco automático de `GET /api/incidentes/kpis`.
-  - `incidente:actualizado`: Notifica cambio de estado o reclasificación tipológica en tiempo real (`REPORTADO`, `VERIFICANDO`, `EN_ATENCION`, etc.). Incluye `{ id, codigo, nuevoEstado, prioridad, tipoIncidenteId, tipoAfectacion, justificacion, actualizadoEn }` para actualizar reactivamente la tarjeta en el tablero Kanban.
+  - `incidente:actualizado`: Notifica cambio de estado o reclasificación tipológica en tiempo real (`REPORTADO`, `VERIFICANDO`, `EN_ATENCION`, etc.). Incluye `{ id, codigo, nuevoEstado, prioridad, tipoIncidenteId, tipoAfectacion, justificacion, actualizadoEn }` para actualizar reactivamente la tarjeta en el tablero Kanban. En la resolución formal HU-86 se emite con `nuevoEstado: 'RESUELTO'` y `fechaCierre` en formato ISO 8601 hacia las salas `sala:encargados`, `encargado` y `mapa`.
 - **Campos enriquecidos en `GET /api/incidentes/{id}`:**
   - `reclasificacionTipologia`: `{ hitoId, misionId, misionCodigo, tipoAnterior, tipoNuevo, justificacion, registradoPor, creadoEn } | null` con la trazabilidad del último cambio de afectación en terreno.
   - `ultimoReporte`: `{ origen, reporteId, misionId, misionCodigo, evaluadorNombre, creadoEn, resumen, prioridadAsignada, versionReporte, esRectificacion } | null` con el reporte o constatación más reciente enviado por alguna misión del incidente.
@@ -141,4 +151,54 @@ Documentación técnica de los endpoints, eventos en tiempo real y lógica de ne
       -H "Authorization: Bearer <token_patrulla>" \
       -H "Content-Type: application/json" \
       -d '{"prioridad":"ALTA","justificacion_prioridad":"Se estabilizó suministro de respaldo para paciente electrodependiente.","familias":[{"nucleoFamiliarTotal":3,"personasElectrodependientes":1}]}'
+    ```
+
+15. **Resolución formal de incidente (`200 OK` / `409 Conflict` - HU-86):**
+
+    ```bash
+    # Éxito: todas las misiones tácticas están COMPLETADA o CANCELADA
+    curl -i -X PATCH "http://localhost:3000/api/incidentes/{id}" \
+      -H "Authorization: Bearer <token_encargado>" \
+      -H "Content-Type: application/json" \
+      -d '{"estado":"RESUELTO"}'
+    ```
+
+    *Respuesta esperada `200 OK`:*
+    ```json
+    {
+      "message": "Incidente declarado RESUELTO exitosamente.",
+      "data": {
+        "id": "a1e10000-0000-4000-8000-000000000004",
+        "codigo": "INC-EST-0004",
+        "estado": "RESUELTO",
+        "fechaCierre": "2026-12-01T17:25:00.000Z",
+        "actualizadoEn": "2026-12-01T17:25:00.000Z"
+      }
+    }
+    ```
+
+    ```bash
+    # Rechazo: existe al menos una misión abierta
+    curl -i -X PATCH "http://localhost:3000/api/incidentes/{id}" \
+      -H "Authorization: Bearer <token_encargado>" \
+      -H "Content-Type: application/json" \
+      -d '{"estado":"RESUELTO"}'
+    ```
+
+    *Respuesta esperada `409 Conflict`:*
+    ```json
+    {
+      "message": "No es posible declarar el incidente como RESUELTO: existen misiones tácticas abiertas (MIS-EST-0002 (EN_CURSO)). Todas las misiones deben estar COMPLETADA o CANCELADA.",
+      "codigo": "MISIONES_ABIERTAS",
+      "details": {
+        "misionesAbiertas": [
+          {
+            "id": "d1e10000-0000-4000-8000-000000000002",
+            "codigo": "MIS-EST-0002",
+            "estado": "EN_CURSO",
+            "tipoMision": "ATENCION_CUADRILLA"
+          }
+        ]
+      }
+    }
     ```
