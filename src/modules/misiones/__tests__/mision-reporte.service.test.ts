@@ -21,6 +21,7 @@ vi.mock("@/lib/socket", () => ({
   notificarPatrullaActualizada: vi.fn(),
   notificarPatrullaLiberada: vi.fn(),
   emitirCuadrillaActualizada: vi.fn(),
+  notificarMisionHitoRegistrado: vi.fn(),
 }));
 
 describe("Mision Service - enviarReporteVerificacionService y detalle de evaluaciones (HU-39 / HU-86)", () => {

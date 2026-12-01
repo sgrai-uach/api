@@ -11,6 +11,7 @@ import type {
 } from "./evento-prevencion.schema";
 import * as repo from "./evento-prevencion.repository";
 import { emitirEventoPrevencionCreado } from "@/lib/socket";
+import { emitirMisionHitoRegistrado } from "@/modules/misiones/mision-hito.service";
 
 export class PatrullaNoDisponibleError extends Error {
   constructor(message: string) {
@@ -42,7 +43,7 @@ export async function crearEventoPrevencionService(
   input: CrearEventoPrevencionInput,
   usuarioId: string
 ): Promise<EventoPrevencionResponse> {
-  const eventoCreado = await db.transaction().execute(async (trx) => {
+  const { eventoCreado, hitoInicial } = await db.transaction().execute(async (trx) => {
     // 1. Validar existencia y disponibilidad de la patrulla verificadora
     const patrulla = await repo.buscarPatrullaPorId(trx, input.patrullaId);
     if (!patrulla) {
@@ -131,7 +132,7 @@ export async function crearEventoPrevencionService(
       creadoPorId: usuarioId,
     });
 
-    // 7. Insertar misión táctica preventiva vinculada
+    // 7. Insertar misión táctica preventiva vinculada e hito inicial en mision_hito
     const nuevaMision = await repo.insertarMisionPrevencion(trx, {
       codigo: codigoMision,
       titulo: input.nombre,
@@ -142,6 +143,14 @@ export async function crearEventoPrevencionService(
       patrullaId: patrulla.id,
       encargadoId: usuarioId,
       creadoPorId: usuarioId,
+    });
+
+    const hitoInicialRow = await repo.registrarHitoMisionPrevencion(trx, {
+      misionId: nuevaMision.id,
+      descripcion: `Misión preventiva despachada a terreno con la patrulla "${patrulla.nombre}".`,
+      registradoPorId: usuarioId,
+      latitud: input.latitud,
+      longitud: input.longitud,
     });
 
     // 8. Asignar recursos si aplica
@@ -215,7 +224,7 @@ export async function crearEventoPrevencionService(
         : String(nuevoEvento.actualizado_en),
     };
 
-    return respuesta;
+    return { eventoCreado: respuesta, hitoInicial: hitoInicialRow };
   });
 
   // 12. Notificar en tiempo real vía Socket.io
@@ -223,6 +232,20 @@ export async function crearEventoPrevencionService(
     emitirEventoPrevencionCreado(eventoCreado);
   } catch (err) {
     console.error("Error al emitir notificación Socket.io de evento de prevención:", err);
+  }
+
+  if (hitoInicial?.id) {
+    await emitirMisionHitoRegistrado({
+      id: hitoInicial.id,
+      misionId: hitoInicial.mision_id,
+      hito: hitoInicial.hito,
+      descripcion: hitoInicial.descripcion,
+      registradoPorId: hitoInicial.registrado_por_id,
+      latitud: hitoInicial.latitud,
+      longitud: hitoInicial.longitud,
+      metadatos: hitoInicial.metadatos,
+      creadoEn: hitoInicial.creado_en,
+    });
   }
 
   return eventoCreado;

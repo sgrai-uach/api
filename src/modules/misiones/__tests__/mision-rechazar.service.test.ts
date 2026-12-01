@@ -25,6 +25,7 @@ vi.mock("@/lib/socket", () => ({
   notificarTrazabilidadActualizada: vi.fn(),
   tieneConexionEnSala: vi.fn(),
   notificarPatrullaLiberada: vi.fn(),
+  notificarMisionHitoRegistrado: vi.fn(),
 }));
 
 describe("HU-41 / HU-69: Servicio de Negocio rechazarMisionService", () => {

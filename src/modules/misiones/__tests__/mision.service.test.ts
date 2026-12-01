@@ -33,6 +33,7 @@ vi.mock("@/lib/socket", () => ({
   notificarPatrullaActualizada: vi.fn(),
   notificarTrazabilidadActualizada: vi.fn(),
   tieneConexionEnSala: vi.fn().mockResolvedValue(true),
+  notificarMisionHitoRegistrado: vi.fn(),
 }));
 
 describe("Mision Service - obtenerDetalleMisionService (HU-17)", () => {

@@ -19,9 +19,9 @@ export interface MisionHitoFilaConUsuario {
   longitud: number | string | null;
   metadatos?: Record<string, unknown> | string | null;
   creado_en: Date | string;
-  registrador_nombre: string | null;
-  registrador_email: string | null;
-  registrador_rol_nombre: string | null;
+  registrador_nombre?: string | null;
+  registrador_email?: string | null;
+  registrador_rol_nombre?: string | null;
 }
 
 /**

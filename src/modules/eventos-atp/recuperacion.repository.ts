@@ -1,6 +1,7 @@
 import { sql, type Transaction } from "kysely";
 import { db } from "@/lib/db";
 import type { Database, EstadoRecurso, EstadoPatrulla, EstadoOperativo, PrioridadIncidente } from "@/lib/db/types";
+import { registrarHitoMisionEnTrx, type MisionHitoFilaConUsuario } from "@/modules/misiones/mision-hito.repository";
 import type {
   ListarRecuperacionesQuery,
   OperativoRecuperacionItem,
@@ -170,18 +171,12 @@ export async function registrarHitoMisionInicial(
   usuarioId: string,
   descripcion: string
 ) {
-  return trx
-    .insertInto("mision_hito")
-    .values({
-      mision_id: misionId,
-      hito: "DESPACHADA",
-      descripcion,
-      registrado_por_id: usuarioId,
-      latitud: null,
-      longitud: null,
-    })
-    .returningAll()
-    .executeTakeFirstOrThrow();
+  return registrarHitoMisionEnTrx(trx, {
+    misionId,
+    hito: "DESPACHADA",
+    descripcion,
+    registradoPorId: usuarioId,
+  });
 }
 
 export async function insertarRecursosRecuperacion(
@@ -575,18 +570,15 @@ export async function registrarHitoReasignacionMision(
     latitud?: number | null;
     longitud?: number | null;
   }
-) {
-  await trx
-    .insertInto("mision_hito")
-    .values({
-      mision_id: datos.misionId,
-      hito: "REASIGNACION_PATRULLA",
-      descripcion: datos.descripcion,
-      registrado_por_id: datos.registradoPorId,
-      latitud: datos.latitud ?? null,
-      longitud: datos.longitud ?? null,
-    })
-    .execute();
+): Promise<MisionHitoFilaConUsuario | void> {
+  return registrarHitoMisionEnTrx(trx, {
+    misionId: datos.misionId,
+    hito: "REASIGNACION_PATRULLA",
+    descripcion: datos.descripcion,
+    registradoPorId: datos.registradoPorId,
+    latitud: datos.latitud ?? null,
+    longitud: datos.longitud ?? null,
+  });
 }
 
 export async function buscarRecuperacionPorId(
