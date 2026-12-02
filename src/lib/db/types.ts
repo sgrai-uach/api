@@ -265,7 +265,12 @@ export interface RecuperacionTable {
   familias_afectadas: ColumnType<number, number | undefined, number>;
   delegacion_id: string | null;
   evento_atp_id: string | null;
+  fecha_estimada_fin: Date | null;
+  fecha_cierre?: Date | null;
+  observaciones_cierre?: string | null;
+  eliminado_en?: Date | null;
   creado_por_id: string;
+  actualizado_por_id: string | null;
   creado_en: Generated<Date>;
   actualizado_en: Generated<Date>;
 }
@@ -274,6 +279,7 @@ export interface RecuperacionRecursoTable {
   id: Generated<string>;
   recuperacion_id: string;
   recurso_id: string;
+  mision_id?: string | null;
   cantidad_asignada: number;
   creado_en: Generated<Date>;
 }
@@ -336,7 +342,7 @@ export type TipoAmenazaEventoAtp =
 
 export type NivelAlertaEventoAtp = "VERDE" | "AMARILLA" | "ROJA";
 
-export type EstadoEventoAtp = "ACTIVO" | "CERRADO" | "CANCELADO";
+export type EstadoEventoAtp = "ACTIVO" | "FINALIZADO" | "CANCELADO";
 
 export interface EventoAtpTable {
   id: Generated<string>;
@@ -570,6 +576,7 @@ export interface AdjuntoTable {
   aviso_id: string | null;
   incidente_id: string | null;
   reporte_terreno_id?: string | null;
+  sha256_hash?: string | null;
   creado_en: Generated<Date>;
 }
 
@@ -633,6 +640,16 @@ export interface ReporteTerrenoTable {
     Record<string, unknown> | string | undefined,
     Record<string, unknown> | string
   >;
+  horas_hombre?: ColumnType<
+    number | string | null,
+    number | string | null | undefined,
+    number | string | null
+  >;
+  materiales_consumidos?: ColumnType<
+    unknown,
+    unknown | string | undefined,
+    unknown | string
+  >;
   creado_en: Generated<Date>;
   actualizado_en: Generated<Date>;
 }
@@ -655,6 +672,9 @@ export interface EventoPrevencionTable {
   creado_por_id: string;
   creado_en: Generated<Date>;
   actualizado_en: Generated<Date>;
+  activo: ColumnType<boolean, boolean | undefined, boolean>;
+  eliminado_en: Date | null;
+  eliminado_por_id: string | null;
 }
 
 export interface EventoPrevencionRecursoTable {

@@ -1,3 +1,4 @@
+import { db } from "@/lib/db";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
 import {
   PERMISO_CREAR_ASISTENCIA_SOCIAL,
@@ -17,6 +18,7 @@ import {
   type FilaEventoAsistenciaSocialConRelaciones,
   type DatosInsertarEventoAsistenciaSocialRepo,
 } from "./asistencia-social.repository";
+import { obtenerEstadoEventoAtp } from "./evento-atp.repository";
 import {
   CrearEventoAsistenciaSocialInputSchema,
   ListarEventosAsistenciaSocialQuerySchema,
@@ -226,9 +228,21 @@ export function consolidarEvaluacionSocialParaPersistencia(
 }
 
 /**
- * Mapea una fila de base de datos relacional al formato canónico de respuesta de la API.
+ * Error de negocio cuando el Evento ATP solicitado no existe o no está ACTIVO (H60).
  */
-export function mapearFilaEventoAsistenciaSocial(
+export class EventoAtpVinculacionError extends Error {
+  constructor(
+    message: string,
+    public readonly statusCode: 404 | 409
+  ) {
+    super(message);
+    this.name = "EventoAtpVinculacionError";
+  }
+}
+
+/**
+ * Mapea una fila de base de datos relacional al formato canónico de respuesta de la API.
+ */export function mapearFilaEventoAsistenciaSocial(
   fila: FilaEventoAsistenciaSocialConRelaciones
 ): EventoAsistenciaSocialResponse {
   return {
@@ -249,6 +263,7 @@ export function mapearFilaEventoAsistenciaSocial(
     delegacionId: fila.delegacion_id ?? null,
     delegacionNombre: fila.delegacion_nombre ?? null,
     incidenteId: fila.incidente_id ?? null,
+    eventoAtpId: fila.evento_atp_id ?? null,
     asistenteSocialId: fila.asistente_social_id ?? null,
     asistenteSocialNombre: fila.asistente_social_nombre ?? null,
     detallesEvaluacion: parsearDetallesEvaluacionFila(fila.detalles_evaluacion),
@@ -293,10 +308,7 @@ export async function crearEventoAsistenciaSocialService(
     datosValidados.detallesEvaluacion
   );
 
-  // 4. Generar código correlativo oficial (AS-YYYY-XXXX)
-  const codigo = await generarSiguienteCodigoAsistenciaSocial();
-
-  // 5. Preparar payload de inserción (si hay familias, descartar contacto general aproximado y sincronizar raíz desde primera familia con contacto)
+  // 4. Preparar datos base (si hay familias, descartar contacto general aproximado y sincronizar raíz desde primera familia con contacto)
   const tieneFamiliasDesglosadas =
     (evaluacionConsolidada.detallesEvaluacion?.familias?.length ?? 0) > 0;
   const contactoDesdeFamilias = tieneFamiliasDesglosadas
@@ -305,36 +317,67 @@ export async function crearEventoAsistenciaSocialService(
       )
     : null;
 
-  const datosParaInsertar: DatosInsertarEventoAsistenciaSocialRepo = {
-    codigo,
-    descripcion: datosValidados.descripcion,
-    tipoAfectacion: datosValidados.tipoAfectacion,
-    personasAfectadas: evaluacionConsolidada.personasAfectadas,
-    familiasAfectadas: evaluacionConsolidada.familiasAfectadas,
-    direccionTexto: datosValidados.direccionTexto,
-    latitud: datosValidados.latitud,
-    longitud: datosValidados.longitud,
-    prioridad: datosValidados.prioridad,
-    contactoNombre: tieneFamiliasDesglosadas
-      ? contactoDesdeFamilias!.contactoNombre
-      : datosValidados.contactoNombre,
-    contactoTelefono: tieneFamiliasDesglosadas
-      ? contactoDesdeFamilias!.contactoTelefono
-      : datosValidados.contactoTelefono,
-    contactoRut: tieneFamiliasDesglosadas
-      ? contactoDesdeFamilias!.contactoRut
-      : datosValidados.contactoRut,
-    delegacionId: datosValidados.delegacionId,
-    incidenteId: datosValidados.incidenteId ?? null,
-    asistenteSocialId: datosValidados.asistenteSocialId ?? null,
-    detallesEvaluacion: evaluacionConsolidada.detallesEvaluacion,
-    creadoPorId: usuario.id,
-  };
-
-  // 6. Insertar en base de datos relacional con geometría PostGIS
-  let filaInsertada: FilaEventoAsistenciaSocialConRelaciones;
+  // 5. Validar Evento ATP, asignar código y persistir dentro de una única transacción (H60 + H31)
+  let respuesta: EventoAsistenciaSocialResponse;
   try {
-    filaInsertada = await insertarEventoAsistenciaSocial(datosParaInsertar);
+    respuesta = await db.transaction().execute(async (trx) => {
+      if (datosValidados.eventoAtpId) {
+        const eventoAtp = await obtenerEstadoEventoAtp(
+          datosValidados.eventoAtpId,
+          trx
+        );
+
+        if (!eventoAtp) {
+          throw new EventoAtpVinculacionError(
+            "El Evento ATP indicado no fue encontrado.",
+            404
+          );
+        }
+
+        if (eventoAtp.estado !== "ACTIVO") {
+          throw new EventoAtpVinculacionError(
+            `El Evento ATP '${eventoAtp.codigo}' no está ACTIVO y no admite vinculaciones.`,
+            409
+          );
+        }
+      }
+
+      const codigo = await generarSiguienteCodigoAsistenciaSocial(trx);
+
+      const datosParaInsertar: DatosInsertarEventoAsistenciaSocialRepo = {
+        codigo,
+        descripcion: datosValidados.descripcion,
+        tipoAfectacion: datosValidados.tipoAfectacion,
+        personasAfectadas: evaluacionConsolidada.personasAfectadas,
+        familiasAfectadas: evaluacionConsolidada.familiasAfectadas,
+        direccionTexto: datosValidados.direccionTexto,
+        latitud: datosValidados.latitud,
+        longitud: datosValidados.longitud,
+        prioridad: datosValidados.prioridad,
+        contactoNombre: tieneFamiliasDesglosadas
+          ? contactoDesdeFamilias!.contactoNombre
+          : datosValidados.contactoNombre,
+        contactoTelefono: tieneFamiliasDesglosadas
+          ? contactoDesdeFamilias!.contactoTelefono
+          : datosValidados.contactoTelefono,
+        contactoRut: tieneFamiliasDesglosadas
+          ? contactoDesdeFamilias!.contactoRut
+          : datosValidados.contactoRut,
+        delegacionId: datosValidados.delegacionId,
+        incidenteId: datosValidados.incidenteId ?? null,
+        eventoAtpId: datosValidados.eventoAtpId ?? null,
+        asistenteSocialId: datosValidados.asistenteSocialId ?? null,
+        detallesEvaluacion: evaluacionConsolidada.detallesEvaluacion,
+        creadoPorId: usuario.id,
+      };
+
+      const filaInsertada = await insertarEventoAsistenciaSocial(
+        datosParaInsertar,
+        trx
+      );
+
+      return mapearFilaEventoAsistenciaSocial(filaInsertada);
+    });
   } catch (err) {
     if (err instanceof AsistenteSocialRepoError) {
       if (err.motivo === "ASISTENTE_NO_ENCONTRADO") {
@@ -344,8 +387,6 @@ export async function crearEventoAsistenciaSocialService(
     }
     throw err;
   }
-
-  const respuesta = mapearFilaEventoAsistenciaSocial(filaInsertada);
 
   // 7. Notificar en tiempo real al panel de eventos pendientes y salas operativas
   emitirAsistenciaSocialCreada(respuesta);

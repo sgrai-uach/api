@@ -29,6 +29,7 @@ describe("Route Handler PATCH /api/eventos-atp/asistencia-social/[id] (H31)", ()
     delegacionId: "30000000-0000-4000-8000-000000000001",
     delegacionNombre: "Delegación Municipal Costa",
     incidenteId: null,
+    eventoAtpId: null,
     asistenteSocialId,
     asistenteSocialNombre: "Claudia Rojas",
     detallesEvaluacion: null,
