@@ -1099,7 +1099,7 @@ Al completar exitosamente la transacción de creación del evento preventivo, el
 Al registrar exitosamente un evento excepcional de asistencia social (H28) o al derivar un incidente resuelto hacia Asistencia Social (HU-25), el backend emite:
 
 * **Evento:** `asistencia_social:creada`
-* **Salas:** `"asistente_social"`, `"encargado"`, `"sala:encargados"`, `"centro_mando"`, `"administrador"` y difusión general (tanto en Socket.io como en Redis Pub/Sub).
+* **Salas:** `"asistente_social"`, `"encargado"`, `"sala:encargados"`, `"centro_mando"`, `"administrador"` mediante emisión única multi-sala deduplicada en Socket.io y por sala en Redis Pub/Sub (sin difusión global para proteger PII ciudadana).
 * **Payload:** Objeto completo del evento social (`EventoAsistenciaSocialResponse`, incluyendo `incidenteId` e `incidenteCodigo` si proviene de HU-25).
 * **Propósito en Frontend (`sgrai-web`):**
   - Incorporar de forma inmediata el nuevo caso asignado o pendiente en las bandejas de `encargado` y `asistente_social`.
@@ -1120,7 +1120,7 @@ Permite al rol **Encargado** (o Administrador) registrar un caso excepcional que
 #### Cabeceras Requeridas
 | Cabecera | Tipo | Obligatorio | Descripción |
 |---|---|---|---|
-| `Authorization` | `Bearer <token>` o `X-User-Id: <UUID>` | Sí | Identificador del Encargado o Administrador con permiso `asistencia_social:crear`. |
+| `Authorization` | `Bearer <token>` | Sí | Token Bearer del Encargado o Administrador con permiso `asistencia_social:crear`. |
 
 #### Cuerpo de la Petición (Request Body)
 ```json

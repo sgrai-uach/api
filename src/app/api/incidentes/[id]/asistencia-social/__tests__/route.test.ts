@@ -65,7 +65,7 @@ describe("Route Handler POST /api/incidentes/[id]/asistencia-social (HU-25)", ()
       "Content-Type": "application/json",
     };
     if (withAuth) {
-      headers["X-User-Id"] = usuarioEncargadoId;
+      headers["Authorization"] = `Bearer token-${usuarioEncargadoId}`;
     }
 
     return new NextRequest(
@@ -78,7 +78,7 @@ describe("Route Handler POST /api/incidentes/[id]/asistencia-social (HU-25)", ()
     );
   }
 
-  it("debe responder 401 si no viene cabecera de autenticación", async () => {
+  it("debe responder 401 si no viene cabecera de autenticación (solo BearerAuth, sin X-User-Id)", async () => {
     vi.spyOn(authGuard, "extraerUsuarioId").mockResolvedValueOnce(null);
 
     const res = await POST(crearRequest({ asistenteSocialId }, false), {
@@ -86,6 +86,9 @@ describe("Route Handler POST /api/incidentes/[id]/asistencia-social (HU-25)", ()
     });
 
     expect(res.status).toBe(401);
+    const json = await res.json();
+    expect(json.message).toContain("Authorization: Bearer <token>");
+    expect(json.message).not.toContain("X-User-Id");
   });
 
   it("debe responder 400 si el identificador de incidente o el body es inválido", async () => {

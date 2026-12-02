@@ -374,6 +374,14 @@ describe("Endpoint GET /openapi.json", () => {
     expect(spec.paths["/api/incidentes/{id}/asistencia-social"].post.security).toEqual([
       { BearerAuth: [] },
     ]);
+    expect(spec.paths["/api/incidentes/{id}/asistencia-social"].post.requestBody?.required).toBe(true);
+    const paramsAsocPost = spec.paths["/api/incidentes/{id}/asistencia-social"].post.parameters ?? [];
+    expect(
+      paramsAsocPost.some(
+        (p: { in?: string; name?: string }) =>
+          p.in === "header" && p.name?.toLowerCase() === "x-user-id"
+      )
+    ).toBe(false);
     expect(spec.paths["/api/incidentes/{id}/asistencia-social"].post.responses["200"]).toBeDefined();
     expect(spec.paths["/api/incidentes/{id}/asistencia-social"].post.responses["201"]).toBeDefined();
     expect(spec.paths["/api/incidentes/{id}/asistencia-social"].post.responses["400"]).toBeDefined();

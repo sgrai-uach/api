@@ -2301,14 +2301,10 @@ registry.registerPath({
         .string()
         .optional()
         .openapi({ description: "Token Bearer del usuario con permiso 'asistencia_social:crear'" }),
-      "x-user-id": z
-        .string()
-        .uuid()
-        .optional()
-        .openapi({ description: "UUID del usuario autenticado (Encargado o Administrador)" }),
     }),
     params: IncidenteAsistenciaSocialParamSchema,
     body: {
+      required: true,
       description:
         "UUID del asistente social disponible a asignar y observaciones/prioridad opcionales",
       content: {

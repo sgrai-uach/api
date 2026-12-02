@@ -30,7 +30,7 @@ export async function POST(
       return NextResponse.json(
         {
           message:
-            "Se requiere cabecera de autenticación Authorization: Bearer <token> o X-User-Id.",
+            "Se requiere cabecera de autenticación Authorization: Bearer <token>.",
         },
         { status: 401 }
       );
