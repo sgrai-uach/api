@@ -1,9 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { GET } from "../route";
+import { GET, PATCH } from "../route";
 import { NextRequest } from "next/server";
 import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/auth.errors";
+import { ConflictError, NotFoundError } from "@/modules/seguridad/errors";
 import * as authService from "@/modules/seguridad/auth.service";
 import * as kanbanService from "@/modules/incidentes/incidente-kanban.service";
+import * as resolucionServiceModule from "@/modules/incidentes/resolucion-incidente.service";
 
 vi.mock("@/modules/seguridad/auth.service", () => ({
   verificarPermiso: vi.fn(),
@@ -11,6 +13,12 @@ vi.mock("@/modules/seguridad/auth.service", () => ({
 
 vi.mock("@/modules/incidentes/incidente-kanban.service", () => ({
   obtenerDetalleIncidenteService: vi.fn(),
+}));
+
+vi.mock("@/modules/incidentes/resolucion-incidente.service", () => ({
+  resolucionIncidenteService: {
+    resolver: vi.fn(),
+  },
 }));
 
 describe("Route Handler GET /api/incidentes/[id]", () => {
@@ -146,5 +154,179 @@ describe("Route Handler GET /api/incidentes/[id]", () => {
     const json = await res.json();
     expect(json.data.codigo).toBe("INC-58291045");
     expect(json.data.informante.nombre).toBe("Juan Perez");
+  });
+
+  describe("PATCH /api/incidentes/[id] (HU-86)", () => {
+    const incidenteId = "a1e10000-0000-4000-8000-000000000004";
+
+    const crearRequest = (body: unknown = { estado: "RESUELTO" }) =>
+      new NextRequest(
+        `http://localhost:3001/api/incidentes/${incidenteId}`,
+        {
+          method: "PATCH",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(body),
+        }
+      );
+
+    it("debe retornar 401 si falta autenticación", async () => {
+      vi.mocked(authService.verificarPermiso).mockRejectedValueOnce(
+        new UnauthorizedError("Se requiere cabecera de autenticación Authorization: Bearer <token>.")
+      );
+
+      const res = await PATCH(crearRequest(), {
+        params: Promise.resolve({ id: incidenteId }),
+      });
+
+      expect(res.status).toBe(401);
+    });
+
+    it("debe retornar 403 si el rol no posee el permiso incidentes:kanban", async () => {
+      vi.mocked(authService.verificarPermiso).mockRejectedValueOnce(
+        new ForbiddenError("No cuenta con el permiso requerido: incidentes:kanban")
+      );
+
+      const res = await PATCH(crearRequest(), {
+        params: Promise.resolve({ id: incidenteId }),
+      });
+
+      expect(res.status).toBe(403);
+    });
+
+    it("debe retornar 400 si el id no es un UUID válido", async () => {
+      vi.mocked(authService.verificarPermiso).mockResolvedValueOnce({
+        id: "00000000-0000-4000-8000-000000000003",
+        nombre: "Encargado",
+        rol: "Encargado",
+      });
+
+      const res = await PATCH(crearRequest(), {
+        params: Promise.resolve({ id: "codigo-invalido" }),
+      });
+
+      expect(res.status).toBe(400);
+      const json = await res.json();
+      expect(json.message).toContain("no es un UUID válido");
+    });
+
+    it("debe retornar 400 si el body no declara estado RESUELTO", async () => {
+      vi.mocked(authService.verificarPermiso).mockResolvedValueOnce({
+        id: "00000000-0000-4000-8000-000000000003",
+        nombre: "Encargado",
+        rol: "Encargado",
+      });
+
+      const res = await PATCH(crearRequest({ estado: "EN_ATENCION" }), {
+        params: Promise.resolve({ id: incidenteId }),
+      });
+
+      expect(res.status).toBe(400);
+      const json = await res.json();
+      expect(json.message).toContain("Datos de entrada inválidos");
+      expect(json.errors.length).toBeGreaterThan(0);
+    });
+
+    it("debe retornar 404 si el incidente no existe", async () => {
+      vi.mocked(authService.verificarPermiso).mockResolvedValueOnce({
+        id: "00000000-0000-4000-8000-000000000003",
+        nombre: "Encargado",
+        rol: "Encargado",
+      });
+      vi.mocked(resolucionServiceModule.resolucionIncidenteService.resolver)
+        .mockRejectedValueOnce(
+          new NotFoundError("No se encontró ningún incidente con el identificador proporcionado.")
+        );
+
+      const res = await PATCH(crearRequest(), {
+        params: Promise.resolve({ id: incidenteId }),
+      });
+
+      expect(res.status).toBe(404);
+    });
+
+    it("debe retornar 409 con el detalle de misiones abiertas", async () => {
+      vi.mocked(authService.verificarPermiso).mockResolvedValueOnce({
+        id: "00000000-0000-4000-8000-000000000003",
+        nombre: "Encargado",
+        rol: "Encargado",
+      });
+      vi.mocked(resolucionServiceModule.resolucionIncidenteService.resolver)
+        .mockRejectedValueOnce(
+          new ConflictError(
+            "No es posible declarar el incidente como RESUELTO: existen misiones tácticas abiertas.",
+            "MISIONES_ABIERTAS",
+            {
+              misionesAbiertas: [
+                {
+                  id: "d1e10000-0000-4000-8000-000000000002",
+                  codigo: "MIS-EST-0002",
+                  estado: "EN_CURSO",
+                  tipoMision: "ATENCION_CUADRILLA",
+                },
+              ],
+            }
+          )
+        );
+
+      const res = await PATCH(crearRequest(), {
+        params: Promise.resolve({ id: incidenteId }),
+      });
+
+      expect(res.status).toBe(409);
+      const json = await res.json();
+      expect(json.codigo).toBe("MISIONES_ABIERTAS");
+      expect(json.details.misionesAbiertas[0].codigo).toBe("MIS-EST-0002");
+    });
+
+    it("debe retornar 409 si el incidente no tiene misiones tácticas asignadas", async () => {
+      vi.mocked(authService.verificarPermiso).mockResolvedValueOnce({
+        id: "00000000-0000-4000-8000-000000000003",
+        nombre: "Encargado",
+        rol: "Encargado",
+      });
+      vi.mocked(resolucionServiceModule.resolucionIncidenteService.resolver)
+        .mockRejectedValueOnce(
+          new ConflictError(
+            "No es posible declarar el incidente como RESUELTO: no tiene misiones tácticas asignadas.",
+            "INCIDENTE_SIN_MISIONES"
+          )
+        );
+
+      const res = await PATCH(crearRequest(), {
+        params: Promise.resolve({ id: incidenteId }),
+      });
+
+      expect(res.status).toBe(409);
+      const json = await res.json();
+      expect(json.codigo).toBe("INCIDENTE_SIN_MISIONES");
+    });
+
+    it("debe retornar 200 y el incidente resuelto cuando todas las misiones están cerradas", async () => {
+      vi.mocked(authService.verificarPermiso).mockResolvedValueOnce({
+        id: "00000000-0000-4000-8000-000000000003",
+        nombre: "Encargado",
+        rol: "Encargado",
+      });
+      vi.mocked(resolucionServiceModule.resolucionIncidenteService.resolver)
+        .mockResolvedValueOnce({
+          message: "Incidente declarado RESUELTO exitosamente.",
+          data: {
+            id: incidenteId,
+            codigo: "INC-EST-0004",
+            estado: "RESUELTO",
+            fechaCierre: "2026-12-01T17:25:00.000Z",
+            actualizadoEn: "2026-12-01T17:25:00.000Z",
+          },
+        });
+
+      const res = await PATCH(crearRequest(), {
+        params: Promise.resolve({ id: incidenteId }),
+      });
+
+      expect(res.status).toBe(200);
+      const json = await res.json();
+      expect(json.data.estado).toBe("RESUELTO");
+      expect(json.data.fechaCierre).toBe("2026-12-01T17:25:00.000Z");
+    });
   });
 });

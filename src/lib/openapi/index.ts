@@ -107,6 +107,13 @@ import {
 } from "@/modules/incidentes/incidente-kanban.schema";
 
 import {
+  ResolverIncidenteInputSchema,
+  ResolverIncidenteResponseSchema,
+  ResolverIncidenteConflictoSchema,
+  MisionResolucionEstadoSchema,
+} from "@/modules/incidentes/resolucion-incidente.schema";
+
+import {
   TipoIncidenteCatalogoItemSchema,
   ListarTiposIncidenteResponseSchema,
   ReclasificarTipologiaInputSchema,
@@ -1065,6 +1072,59 @@ registry.registerPath({
     401: { description: "No autenticado" },
     403: { description: "No autorizado / falta permiso incidentes:kanban" },
     404: { description: "Incidente no encontrado" },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// 15a. PATCH /api/incidentes/{id} (HU-86: Resolución formal del incidente)
+registry.register("ResolverIncidenteInput", ResolverIncidenteInputSchema);
+registry.register("ResolverIncidenteResponse", ResolverIncidenteResponseSchema);
+registry.register("ResolverIncidenteConflicto", ResolverIncidenteConflictoSchema);
+registry.register("MisionResolucionEstado", MisionResolucionEstadoSchema);
+
+registry.registerPath({
+  method: "patch",
+  path: "/api/incidentes/{id}",
+  summary: "Declarar formalmente un incidente como RESUELTO (HU-86)",
+  description:
+    "Permite al Encargado del Centro de Mando declarar formalmente un incidente como RESUELTO, cerrando su ciclo operativo. Requiere que el incidente se encuentre en estado EN_ATENCION, que tenga al menos una misión táctica registrada y que todas sus misiones (patrullas y cuadrillas) estén en estado COMPLETADA o CANCELADA. Si no tiene misiones registradas o existe alguna misión abierta (PLANIFICADA, DESPACHADA, EN_CURSO o RECHAZADA), responde 409 Conflict con el detalle correspondiente. Persiste atómicamente incidente.estado = 'RESUELTO' y fecha_cierre = CURRENT_TIMESTAMP, y emite el evento WebSocket 'incidente:actualizado' con nuevoEstado = 'RESUELTO' a las salas operativas del Centro de Mando. Requiere el permiso RBAC 'incidentes:kanban'.",
+  tags: ["Incidentes"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: z.string().uuid().describe("Identificador UUID del incidente"),
+    }),
+    body: {
+      description: "Estado terminal al que se desea transicionar el incidente",
+      content: {
+        "application/json": {
+          schema: ResolverIncidenteInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Incidente declarado RESUELTO exitosamente",
+      content: {
+        "application/json": {
+          schema: ResolverIncidenteResponseSchema,
+        },
+      },
+    },
+    400: { description: "Identificador UUID o cuerpo de petición inválido" },
+    401: { description: "No autenticado / token Bearer ausente o inválido" },
+    403: { description: "No autorizado / falta permiso incidentes:kanban" },
+    404: { description: "Incidente no encontrado" },
+    409: {
+      description:
+        "Conflicto: el incidente no está EN_ATENCION, ya fue resuelto, no tiene misiones tácticas registradas, o existen misiones tácticas abiertas",
+      content: {
+        "application/json": {
+          schema: ResolverIncidenteConflictoSchema,
+        },
+      },
+    },
     500: { description: "Error interno del servidor" },
   },
 });
