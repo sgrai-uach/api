@@ -215,6 +215,28 @@ describe("Route Handlers /api/eventos-atp/asistencia-social (H28)", () => {
       const res = await POST(req);
       expect(res.status).toBe(409);
     });
+
+    it("BUG-H25-API-02: debe responder 409 Conflict cuando el incidente ya tiene un evento de asistencia social activo", async () => {
+      vi.spyOn(authGuard, "extraerUsuarioId").mockResolvedValueOnce(usuarioEncargadoId);
+      vi.spyOn(asistenciaSocialService, "crearEventoAsistenciaSocialService").mockRejectedValueOnce(
+        new asistenciaSocialService.EventoAsistenciaSocialIncidenteDuplicadoError(
+          "El incidente ya cuenta con un evento de asistencia social activo (AS-2026-1000, estado ASIGNADO)."
+        )
+      );
+
+      const req = new NextRequest("http://localhost:3000/api/eventos-atp/asistencia-social", {
+        method: "POST",
+        body: JSON.stringify({
+          ...payloadValido,
+          incidenteId: "a1000000-0000-4000-8000-000000000006",
+        }),
+      });
+
+      const res = await POST(req);
+      expect(res.status).toBe(409);
+      const json = await res.json();
+      expect(json.message).toContain("AS-2026-1000");
+    });
   });
 
   describe("GET /api/eventos-atp/asistencia-social", () => {

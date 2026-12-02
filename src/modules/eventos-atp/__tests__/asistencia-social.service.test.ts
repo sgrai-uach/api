@@ -9,6 +9,7 @@ import {
   AsistenteSocialNotFoundError,
   EstadoEventoAsistenciaSocialInvalidoError,
   AsistenteSocialNoDisponibleError,
+  EventoAsistenciaSocialIncidenteDuplicadoError,
   IncidenteNoEncontradoError,
   IncidenteNoElegibleAsistenciaSocialError,
   EventoAsistenciaSocialEnProcesoError,
@@ -256,6 +257,37 @@ describe("asistencia-social.service - Lógica de Negocio y RBAC (H28)", () => {
       await expect(
         crearEventoAsistenciaSocialService({ ...inputCrear, asistenteSocialId: asistenteId }, usuarioEncargado.id)
       ).rejects.toThrow(AsistenteSocialNoDisponibleError);
+    });
+
+    it("BUG-H25-API-02: debe generar código dentro de la transacción y mapear incidente duplicado o SQLSTATE 23505 a EventoAsistenciaSocialIncidenteDuplicadoError (409)", async () => {
+      const incidenteId = "a1000000-0000-4000-8000-000000000006";
+      vi.spyOn(authService, "verificarPermiso").mockResolvedValue(usuarioEncargado);
+      const genCodigoSpy = vi
+        .spyOn(repository, "generarSiguienteCodigoAsistenciaSocial")
+        .mockResolvedValue("AS-2026-0012");
+
+      vi.spyOn(repository, "insertarEventoAsistenciaSocial").mockRejectedValueOnce(
+        new repository.AsistenteSocialRepoError(
+          "INCIDENTE_YA_TIENE_EVENTO_ACTIVO",
+          "El incidente ya cuenta con un evento de asistencia social activo."
+        )
+      );
+
+      await expect(
+        crearEventoAsistenciaSocialService({ ...inputCrear, incidenteId }, usuarioEncargado.id)
+      ).rejects.toThrow(EventoAsistenciaSocialIncidenteDuplicadoError);
+
+      expect(genCodigoSpy).toHaveBeenCalledWith(expect.anything());
+
+      const pgUniqueError = Object.assign(
+        new Error('duplicate key value violates unique constraint "uq_evento_asistencia_social_incidente_activo"'),
+        { code: "23505", constraint: "uq_evento_asistencia_social_incidente_activo" }
+      );
+      vi.spyOn(repository, "insertarEventoAsistenciaSocial").mockRejectedValueOnce(pgUniqueError);
+
+      await expect(
+        crearEventoAsistenciaSocialService({ ...inputCrear, incidenteId }, usuarioEncargado.id)
+      ).rejects.toThrow(EventoAsistenciaSocialIncidenteDuplicadoError);
     });
   });
 

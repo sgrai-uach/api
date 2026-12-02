@@ -94,6 +94,27 @@ export class EventoAsistenciaSocialEnProcesoError extends Error {
   }
 }
 
+export class EventoAsistenciaSocialIncidenteDuplicadoError extends Error {
+  constructor(
+    message = "El incidente especificado ya cuenta con un evento de asistencia social activo."
+  ) {
+    super(message);
+    this.name = "EventoAsistenciaSocialIncidenteDuplicadoError";
+  }
+}
+
+function esViolacionUnicidadIncidenteAsistenciaSocial(err: unknown): boolean {
+  if (typeof err !== "object" || err === null) return false;
+  const e = err as { code?: unknown; constraint?: unknown; message?: unknown };
+  if (e.code !== "23505") return false;
+  const constraint = typeof e.constraint === "string" ? e.constraint : "";
+  const message = typeof e.message === "string" ? e.message : "";
+  return (
+    constraint.includes("uq_evento_asistencia_social_incidente_activo") ||
+    message.includes("uq_evento_asistencia_social_incidente_activo")
+  );
+}
+
 /**
  * Deserializa defensivamente la columna JSONB `detalles_evaluacion` desde PostgreSQL.
  * Retorna null cuando el evento fue registrado en modo aproximado o el objeto está vacío.
@@ -351,72 +372,77 @@ export async function crearEventoAsistenciaSocialService(
     : null;
 
   // 5. Validar Evento ATP, generar código y persistir dentro de una única transacción (H60 / H31 / HU-25)
-  const respuesta = await db.transaction().execute(async (trx) => {
-    if (datosValidados.eventoAtpId) {
-      const eventoAtp = await obtenerEstadoEventoAtp(
-        datosValidados.eventoAtpId,
-        trx
-      );
-
-      if (!eventoAtp) {
-        throw new EventoAtpVinculacionError(
-          "El Evento ATP indicado no fue encontrado.",
-          404
+  let respuesta: EventoAsistenciaSocialResponse;
+  try {
+    respuesta = await db.transaction().execute(async (trx) => {
+      if (datosValidados.eventoAtpId) {
+        const eventoAtp = await obtenerEstadoEventoAtp(
+          datosValidados.eventoAtpId,
+          trx
         );
-      }
 
-      if (eventoAtp.estado !== "ACTIVO") {
-        throw new EventoAtpVinculacionError(
-          `El Evento ATP '${eventoAtp.codigo}' no está ACTIVO y no admite vinculaciones.`,
-          409
-        );
-      }
-    }
-
-    const codigo = await generarSiguienteCodigoAsistenciaSocial(trx);
-
-    const datosParaInsertar: DatosInsertarEventoAsistenciaSocialRepo = {
-      codigo,
-      descripcion: datosValidados.descripcion,
-      tipoAfectacion: datosValidados.tipoAfectacion,
-      personasAfectadas: evaluacionConsolidada.personasAfectadas,
-      familiasAfectadas: evaluacionConsolidada.familiasAfectadas,
-      direccionTexto: datosValidados.direccionTexto,
-      latitud: datosValidados.latitud,
-      longitud: datosValidados.longitud,
-      prioridad: datosValidados.prioridad,
-      contactoNombre: tieneFamiliasDesglosadas
-        ? contactoDesdeFamilias!.contactoNombre
-        : datosValidados.contactoNombre,
-      contactoTelefono: tieneFamiliasDesglosadas
-        ? contactoDesdeFamilias!.contactoTelefono
-        : datosValidados.contactoTelefono,
-      contactoRut: tieneFamiliasDesglosadas
-        ? contactoDesdeFamilias!.contactoRut
-        : datosValidados.contactoRut,
-      delegacionId: datosValidados.delegacionId,
-      incidenteId: datosValidados.incidenteId ?? null,
-      eventoAtpId: datosValidados.eventoAtpId ?? null,
-      asistenteSocialId: datosValidados.asistenteSocialId ?? null,
-      detallesEvaluacion: evaluacionConsolidada.detallesEvaluacion,
-      creadoPorId: usuario.id,
-    };
-
-    let filaInsertada: FilaEventoAsistenciaSocialConRelaciones;
-    try {
-      filaInsertada = await insertarEventoAsistenciaSocial(datosParaInsertar, trx);
-    } catch (err) {
-      if (err instanceof AsistenteSocialRepoError) {
-        if (err.motivo === "ASISTENTE_NO_ENCONTRADO") {
-          throw new AsistenteSocialNotFoundError(err.message);
+        if (!eventoAtp) {
+          throw new EventoAtpVinculacionError(
+            "El Evento ATP indicado no fue encontrado.",
+            404
+          );
         }
-        throw new AsistenteSocialNoDisponibleError(err.message);
-      }
-      throw err;
-    }
 
-    return mapearFilaEventoAsistenciaSocial(filaInsertada);
-  });
+        if (eventoAtp.estado !== "ACTIVO") {
+          throw new EventoAtpVinculacionError(
+            `El Evento ATP '${eventoAtp.codigo}' no está ACTIVO y no admite vinculaciones.`,
+            409
+          );
+        }
+      }
+
+      const codigo = await generarSiguienteCodigoAsistenciaSocial(trx);
+
+      const datosParaInsertar: DatosInsertarEventoAsistenciaSocialRepo = {
+        codigo,
+        descripcion: datosValidados.descripcion,
+        tipoAfectacion: datosValidados.tipoAfectacion,
+        personasAfectadas: evaluacionConsolidada.personasAfectadas,
+        familiasAfectadas: evaluacionConsolidada.familiasAfectadas,
+        direccionTexto: datosValidados.direccionTexto,
+        latitud: datosValidados.latitud,
+        longitud: datosValidados.longitud,
+        prioridad: datosValidados.prioridad,
+        contactoNombre: tieneFamiliasDesglosadas
+          ? contactoDesdeFamilias!.contactoNombre
+          : datosValidados.contactoNombre,
+        contactoTelefono: tieneFamiliasDesglosadas
+          ? contactoDesdeFamilias!.contactoTelefono
+          : datosValidados.contactoTelefono,
+        contactoRut: tieneFamiliasDesglosadas
+          ? contactoDesdeFamilias!.contactoRut
+          : datosValidados.contactoRut,
+        delegacionId: datosValidados.delegacionId,
+        incidenteId: datosValidados.incidenteId ?? null,
+        eventoAtpId: datosValidados.eventoAtpId ?? null,
+        asistenteSocialId: datosValidados.asistenteSocialId ?? null,
+        detallesEvaluacion: evaluacionConsolidada.detallesEvaluacion,
+        creadoPorId: usuario.id,
+      };
+
+      const filaInsertada = await insertarEventoAsistenciaSocial(datosParaInsertar, trx);
+      return mapearFilaEventoAsistenciaSocial(filaInsertada);
+    });
+  } catch (err) {
+    if (err instanceof AsistenteSocialRepoError) {
+      if (err.motivo === "INCIDENTE_YA_TIENE_EVENTO_ACTIVO") {
+        throw new EventoAsistenciaSocialIncidenteDuplicadoError(err.message);
+      }
+      if (err.motivo === "ASISTENTE_NO_ENCONTRADO") {
+        throw new AsistenteSocialNotFoundError(err.message);
+      }
+      throw new AsistenteSocialNoDisponibleError(err.message);
+    }
+    if (esViolacionUnicidadIncidenteAsistenciaSocial(err)) {
+      throw new EventoAsistenciaSocialIncidenteDuplicadoError();
+    }
+    throw err;
+  }
 
   // 7. Notificar en tiempo real al panel de eventos pendientes y salas operativas
   emitirAsistenciaSocialCreada(respuesta);

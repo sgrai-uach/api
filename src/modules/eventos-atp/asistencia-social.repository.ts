@@ -14,7 +14,10 @@ import {
 
 export class AsistenteSocialRepoError extends Error {
   constructor(
-    public readonly motivo: "ASISTENTE_NO_ENCONTRADO" | "ASISTENTE_NO_ELEGIBLE",
+    public readonly motivo:
+      | "ASISTENTE_NO_ENCONTRADO"
+      | "ASISTENTE_NO_ELEGIBLE"
+      | "INCIDENTE_YA_TIENE_EVENTO_ACTIVO",
     message: string
   ) {
     super(message);
@@ -227,6 +230,23 @@ export async function insertarEventoAsistenciaSocial(
   const ejecutarInsercion = async (
     trx: DbExecutor
   ): Promise<FilaEventoAsistenciaSocialConRelaciones> => {
+    if (datos.incidenteId) {
+      const eventoExistente = await trx
+        .selectFrom("evento_asistencia_social")
+        .select(["id", "codigo", "estado"])
+        .where("incidente_id", "=", datos.incidenteId)
+        .where("eliminado_en", "is", null)
+        .where("estado", "<>", "DESCARTADO")
+        .executeTakeFirst();
+
+      if (eventoExistente) {
+        throw new AsistenteSocialRepoError(
+          "INCIDENTE_YA_TIENE_EVENTO_ACTIVO",
+          `El incidente ya cuenta con un evento de asistencia social activo (${eventoExistente.codigo}, estado ${eventoExistente.estado}).`
+        );
+      }
+    }
+
     if (asistenteIdLimpio) {
       const validacionAsistente = await validarAsistenteSocialElegibleEnTrx(
         trx as Transaction<Database>,
