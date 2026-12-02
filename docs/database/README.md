@@ -779,7 +779,7 @@ Ejecuta el orquestador `scripts/seed/index.ts`, que siembra de forma idempotente
 - puntos críticos de prevención y misión preventiva;
 - eventos de recuperación, misiones e insumos asociados;
 - eventos de prevención en puntos críticos (HU-76);
-- fixtures QA de HU-21 (cuadrillas), HU-38 (prioridad en terreno), HU-41 (rechazo de misión), HU-73 (operativos de recuperación) y HU-74 (edición de operativos).
+- fixtures QA de HU-21 (cuadrillas), HU-38 (prioridad en terreno), HU-41 (rechazo de misión), HU-72 (casos sociales FIBE), HU-73 (operativos de recuperación) y HU-74 (edición de operativos).
 
 `npm run seed` se mantiene como alias del mismo orquestador.
 
@@ -787,6 +787,7 @@ Opciones útiles:
 ```bash
 npm run db:seed -- --only=h38          # solo fixture HU-38
 npm run db:seed -- --only=h41          # solo fixture HU-41
+npm run db:seed -- --only=h72          # fixture de casos sociales FIBE (HU-72)
 npm run db:seed -- --only=h73,h74      # fixtures de recuperación
 npm run db:seed -- --only=h21,h38      # fixtures QA
 npm run db:seed -- --skip=estados      # omitir un módulo

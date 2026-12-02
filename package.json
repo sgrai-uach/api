@@ -19,7 +19,8 @@
     "seed:patrullas": "tsx scripts/seed/index.ts --only=patrullas",
     "seed:h21": "tsx scripts/seed/index.ts --only=h21",
     "seed:h73": "tsx scripts/seed/index.ts --only=h73",
-    "seed:h74": "tsx scripts/seed/index.ts --only=h74"
+    "seed:h74": "tsx scripts/seed/index.ts --only=h74",
+    "seed:h72": "tsx scripts/seed/index.ts --only=h72"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^9.1.0",

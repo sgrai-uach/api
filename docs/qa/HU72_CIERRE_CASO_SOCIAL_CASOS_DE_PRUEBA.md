@@ -43,6 +43,7 @@
 | `CP-H72-API-18` | Migración | Infraestructura | Base sin migración 077 | `npm run db:migrate` | Columnas y permiso creados; `down` reversible | APROBADO |
 | `CP-H72-API-19` | Contrato OpenAPI | Documentación | — | `GET /openapi.json` | Path `PATCH`, schema y respuestas `400/401/403/404/409` documentados | APROBADO |
 | `CP-H72-API-20` | Regresión de listado | Regresión | Caso finalizado | `GET /api/eventos-atp/asistencia-social?estado=FINALIZADO` | El caso aparece con `fechaCierre` y dictamen | APROBADO |
+| `CP-H72-API-21` | Fixture de seed | Infraestructura | Base migrada | `npm run seed:h72` (dos veces) | 6 casos `AS-QA-H72-*` sin duplicados; `EN_EVALUACION_FIBE` restaurados | APROBADO |
 
 ## 3. Trazabilidad de Criterios de Aceptación
 
@@ -65,3 +66,30 @@
 | `src/modules/eventos-atp/__tests__/asistencia-social.finalizar.repository.test.ts` | Transacción, `FOR UPDATE`, estados y soft delete |
 | `src/app/api/eventos-atp/asistencia-social/[id]/__tests__/route.test.ts` | Códigos HTTP y contrato de error |
 | `src/lib/db/migrations/__tests__/077_cierre_caso_social.test.ts` | Columnas, permiso, asignaciones y `down` |
+
+## 5. Fixture de seed (`npm run seed:h72`)
+
+El módulo `h72` del orquestador siembra seis casos sociales con códigos fijos y un usuario Asistente Social dedicado.
+
+```bash
+npm run db:migrate
+npm run seed:h72        # o npm run seed
+```
+
+**Usuario de prueba:**
+
+- Email: `asistente.social.h72@valdivia.cl`
+- Contraseña: `Valdivia2026!`
+
+**Casos sembrados:**
+
+| Código | Estado | Uso en QA |
+|---|---|---|
+| `AS-QA-H72-01` | `EN_EVALUACION_FIBE` | Cierre exitoso; vinculado a un incidente `EN_ATENCION` si existe |
+| `AS-QA-H72-02` | `EN_EVALUACION_FIBE` | Cierre de un caso independiente |
+| `AS-QA-H72-03` | `PENDIENTE` | La acción de cierre no debe mostrarse |
+| `AS-QA-H72-04` | `ASIGNADO` | La acción de cierre no debe mostrarse |
+| `AS-QA-H72-05` | `FINALIZADO` | Archivo de lectura con fecha y dictamen |
+| `AS-QA-H72-06` | `DESCARTADO` | Archivo de lectura |
+
+**Reset idempotente:** cada ejecución elimina los códigos `AS-QA-H72-*` y los vuelve a insertar. Después de cerrar `AS-QA-H72-01` durante una prueba, `npm run seed:h72` lo devuelve a `EN_EVALUACION_FIBE`.
