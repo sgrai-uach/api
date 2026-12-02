@@ -3,6 +3,7 @@ import { sembrarPatrullasVerificadoras } from "../seed-patrullas";
 import { sembrarDatosKanban } from "../../src/lib/db/seed-kanban";
 import { sembrarEstadosIncidentes } from "../seed-estados-incidentes";
 import { sembrarPuntosCriticos } from "../seed-puntos-criticos";
+import { sembrarEventosAtp } from "./eventos-atp";
 import { sembrarEventosRecuperacion } from "../seed-recuperacion";
 import { sembrarEventosPrevencion } from "../seed-eventos-prevencion";
 import { sembrarFixtureH21 } from "../seed-h21";
@@ -51,6 +52,11 @@ const MODULES: SeedModule[] = [
     id: "puntos-criticos",
     descripcion: "Puntos críticos de prevención y misión preventiva activa",
     run: () => sembrarPuntosCriticos(),
+  },
+  {
+    id: "eventos-atp",
+    descripcion: "Eventos ATP presente y pasado para el catálogo H62",
+    run: () => sembrarEventosAtp(),
   },
   {
     id: "recuperacion",
