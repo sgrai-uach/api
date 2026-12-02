@@ -112,6 +112,10 @@ export const CrearEventoPrevencionInputSchema = z.object({
       description: "Fecha y hora estimada de finalización de las tareas preventivas (ISO 8601)",
       example: "2026-11-25T18:00:00.000Z",
     }),
+  eventoAtpId: z.string().uuid("El UUID de Evento ATP debe ser válido").optional().nullable().openapi({
+    description: "Evento ATP al que se vincula el evento de prevención (H60)",
+    example: "50000000-0000-4000-8000-000000000001",
+  }),
 });
 
 export type CrearEventoPrevencionInput = z.infer<typeof CrearEventoPrevencionInputSchema>;
@@ -179,6 +183,7 @@ export const EventoPrevencionResponseSchema = z.object({
   patrulla: PatrullaAsignadaPrevencionResumenSchema.nullable().openapi({ description: "Patrulla asignada en estado EN_PREVENCION (null si aún no hay despacho)" }),
   recursos: z.array(RecursoAsignadoPrevencionResponseSchema).openapi({ description: "Recursos asignados al evento" }),
   fechaEstimadaFin: z.string().nullable().optional().openapi({ description: "Fecha estimada de finalización ISO 8601" }),
+  eventoAtpId: z.string().uuid().nullable().openapi({ description: "Evento ATP vinculado (H60)" }),
   creadoPorId: z.string().uuid().openapi({ description: "Identificador del Encargado que creó el evento" }),
   actualizadoPorId: z.string().uuid().nullable().optional().openapi({ description: "Identificador del usuario que realizó la última edición" }),
   creadoEn: z.string().openapi({ description: "Fecha de registro ISO 8601" }),
@@ -212,6 +217,10 @@ export const ListarEventosPrevencionQuerySchema = PaginationQuerySchema.extend({
   busqueda: z.string().trim().optional().openapi({
     description: "Búsqueda textual insensible a mayúsculas por código, nombre, sector o punto crítico asociado",
     example: "Angachilla",
+  }),
+  eventoAtpId: z.string().uuid("El UUID de Evento ATP es inválido").optional().openapi({
+    description: "Filtrar eventos de prevención vinculados a un Evento ATP",
+    example: "50000000-0000-4000-8000-000000000001",
   }),
 });
 
@@ -297,6 +306,7 @@ export const EventoPrevencionListadoItemSchema = z.object({
   cuadrilla: CuadrillaAsignadaPrevencionResumenSchema.nullable(),
   recursos: z.array(RecursoAsignadoPrevencionResponseSchema),
   fechaEstimadaFin: z.string().nullable().optional(),
+  eventoAtpId: z.string().uuid().nullable().optional().openapi({ description: "Evento ATP vinculado" }),
   creadoPorId: z.string().uuid(),
   actualizadoPorId: z.string().uuid().nullable().optional(),
   creadoEn: z.string(),

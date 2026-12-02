@@ -1,4 +1,9 @@
 import { db } from "@/lib/db";
+import { seguridadService } from "@/modules/seguridad/service";
+import {
+  PERMISO_LEER_EVENTOS_PREVENCION,
+  PERMISO_VINCULAR_EVENTO_ATP,
+} from "@/modules/seguridad/permisos.constants";
 import { buildPaginationMeta } from "@/lib/shared/pagination.schema";
 import type {
   AsignarRecursosPrevencionInput,
@@ -76,6 +81,13 @@ export class EventoPrevencionNoEditableError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "EventoPrevencionNoEditableError";
+  }
+}
+
+export class EventoAtpNoActivoError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "EventoAtpNoActivoError";
   }
 }
 
@@ -278,6 +290,26 @@ export async function crearEventoPrevencionService(
     // 5. Generar correlativos institucionales
     const codigoPrevencion = await repo.generarSiguienteCodigoPrevencion(trx);
 
+    // 5.b Validar Evento ATP si se solicitó vincular (H60)
+    if (input.eventoAtpId) {
+      const eventoAtp = await trx
+        .selectFrom("evento_atp")
+        .select(["id", "codigo", "estado"])
+        .where("id", "=", input.eventoAtpId)
+        .forShare()
+        .executeTakeFirst();
+
+      if (!eventoAtp) {
+        throw new NotFoundError("El Evento ATP indicado no fue encontrado.");
+      }
+
+      if (eventoAtp.estado !== "ACTIVO") {
+        throw new EventoAtpNoActivoError(
+          `El Evento ATP '${eventoAtp.codigo}' no está ACTIVO y no admite vinculaciones.`
+        );
+      }
+    }
+
     // 6. Insertar evento de prevención con coordenadas PostGIS
     const nuevoEvento = await repo.insertarEventoPrevencion(trx, {
       codigo: codigoPrevencion,
@@ -291,6 +323,7 @@ export async function crearEventoPrevencionService(
       latitud: input.latitud,
       longitud: input.longitud,
       fechaEstimadaFin: input.fechaEstimadaFin ? new Date(input.fechaEstimadaFin) : null,
+      eventoAtpId: input.eventoAtpId ?? null,
       creadoPorId: usuarioId,
     });
 
@@ -404,6 +437,7 @@ export async function crearEventoPrevencionService(
       patrulla: patrullaResumen,
       recursos: recursosRespuesta,
       fechaEstimadaFin: toIsoString(nuevoEvento.fecha_estimada_fin),
+      eventoAtpId: nuevoEvento.evento_atp_id ?? null,
       creadoPorId: usuarioId,
       actualizadoPorId: nuevoEvento.actualizado_por_id ?? null,
       creadoEn: nuevoEvento.creado_en instanceof Date
@@ -438,6 +472,10 @@ export async function crearEventoPrevencionService(
   return eventoCreado;
 }
 
+/* ==========================================================================
+   Listado de eventos de prevención con filtros H34 y Evento ATP
+   ========================================================================== */
+
 function toIsoString(fecha: Date | string | null | undefined): string | null {
   if (!fecha) return null;
   return fecha instanceof Date ? fecha.toISOString() : String(fecha);
@@ -465,11 +503,19 @@ function toGeoJsonPoint(raw: unknown): GeoJsonPoint | null {
 }
 
 /**
- * Servicio de negocio para listar eventos de prevención paginados con filtros H34 (H76).
+ * Servicio de negocio para listar eventos de prevención paginados con filtros H34 (H76)
+ * y filtro opcional por Evento ATP (H60).
  */
 export async function listarEventosPrevencionService(
-  filtros: ListarEventosPrevencionQuery
+  filtros: ListarEventosPrevencionQuery,
+  usuarioId: string
 ): Promise<ListarEventosPrevencionResponse> {
+  await seguridadService.validarAccesoRoles(
+    usuarioId,
+    [PERMISO_LEER_EVENTOS_PREVENCION, PERMISO_VINCULAR_EVENTO_ATP],
+    "Acceso denegado. Se requiere el permiso 'prevencion:eventos:leer' o 'eventos_atp:vincular' para consultar eventos de prevención."
+  );
+
   const { total, eventos, misionesPorEvento, recursosPorEvento } =
     await repo.listarEventosPrevencionPaginados(filtros);
 
@@ -536,6 +582,7 @@ export async function listarEventosPrevencionService(
         : null,
       recursos,
       fechaEstimadaFin: toIsoString(row.ep_fecha_estimada_fin),
+      eventoAtpId: row.ep_evento_atp_id ?? null,
       creadoPorId: row.ep_creado_por_id,
       actualizadoPorId: row.ep_actualizado_por_id ?? null,
       creadoEn: toIsoString(row.ep_creado_en)!,
@@ -543,10 +590,13 @@ export async function listarEventosPrevencionService(
     };
   });
 
+  const page = filtros.page ?? 1;
+  const limit = filtros.limit ?? 10;
+
   return {
     message: "Eventos de prevención obtenidos exitosamente.",
     data,
-    meta: buildPaginationMeta(total, filtros.page, filtros.limit),
+    meta: buildPaginationMeta(total, page, limit),
   };
 }
 
@@ -666,6 +716,7 @@ export async function editarEventoPrevencionService(
         : null,
       recursos: recursosRespuesta,
       fechaEstimadaFin: toIsoString(actualizado.fecha_estimada_fin),
+      eventoAtpId: actualizado.evento_atp_id ?? null,
       creadoPorId: actualizado.creado_por_id,
       actualizadoPorId: actualizado.actualizado_por_id ?? usuarioId,
       creadoEn: toIsoString(actualizado.creado_en)!,

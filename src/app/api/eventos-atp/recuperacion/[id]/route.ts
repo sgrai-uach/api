@@ -27,7 +27,7 @@ interface RouteContext {
 /**
  * GET /api/eventos-atp/recuperacion/[id]
  * Consulta el detalle estructurado de un operativo de recuperación post-desastre (H73 / H74).
- * Autentica estrictamente vía JWT (extraerUsuarioId) y requiere permiso 'recuperacion:leer'.
+ * Autentica vía JWT (extraerUsuarioId) y valida permisos de lectura de recuperación o Eventos ATP.
  */
 export async function GET(req: NextRequest, context: RouteContext) {
   try {

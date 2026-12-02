@@ -243,6 +243,7 @@ describe("Route Handler PATCH /api/eventos-atp/prevencion/[id] (H77)", () => {
         },
       ],
       fechaEstimadaFin: payloadValido.fechaEstimadaFin,
+      eventoAtpId: null,
       creadoPorId: USUARIO_ID,
       actualizadoPorId: USUARIO_ID,
       creadoEn: "2026-11-19T12:00:00.000Z",
@@ -403,6 +404,7 @@ describe("Servicio editarEventoPrevencionService — Restricciones de estado y a
       descripcion: "Descripción actualizada por alerta",
       prioridad: "CRITICA",
       fecha_estimada_fin: new Date("2026-11-26T20:00:00.000Z"),
+      evento_atp_id: null,
       actualizado_por_id: USUARIO_ID,
       actualizado_en: new Date("2026-11-19T17:00:00.000Z"),
     } as any);
