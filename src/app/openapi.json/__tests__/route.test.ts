@@ -312,6 +312,21 @@ describe("Endpoint GET /openapi.json", () => {
     ]);
     expect(spec.components.schemas.AdjuntoCreadoResponse).toBeDefined();
     expect(spec.components.schemas.ListarAdjuntosResponse).toBeDefined();
+
+    // Rutas y esquemas de Capas Cartográficas (HU-49)
+    expect(spec.paths["/api/incidentes/mapa"]?.get).toBeDefined();
+    expect(spec.paths["/api/incidentes/mapa"].get.security).toEqual([{ BearerAuth: [] }]);
+    expect(spec.paths["/api/puntos-criticos/mapa"]?.get).toBeDefined();
+    expect(spec.paths["/api/puntos-criticos/mapa"].get.security).toEqual([{ BearerAuth: [] }]);
+    expect(spec.paths["/api/recursos/mapa"]?.get).toBeDefined();
+    expect(spec.paths["/api/recursos/mapa"].get.security).toEqual([{ BearerAuth: [] }]);
+    expect(spec.paths["/api/delegaciones/limites"]?.get).toBeDefined();
+    expect(spec.paths["/api/delegaciones/limites"].get.security).toEqual([{ BearerAuth: [] }]);
+    expect(spec.components.schemas.MapaCapaMeta).toBeDefined();
+    expect(spec.components.schemas.IncidenteMapaItem).toBeDefined();
+    expect(spec.components.schemas.PuntoCriticoMapaItem).toBeDefined();
+    expect(spec.components.schemas.RecursoMapaItem).toBeDefined();
+    expect(spec.components.schemas.DelegacionLimiteItem).toBeDefined();
   });
 });
 
