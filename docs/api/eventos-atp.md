@@ -82,7 +82,8 @@ El módulo **Eventos ATP** gestiona los puntos críticos, sectores de alta vulne
 | `GET` | `/api/eventos-atp/asistencia-social` | Listar eventos de asistencia social y casos pendientes de levantamiento FIBE con filtros territoriales y paginación (H28). |
 | `POST` | `/api/eventos-atp/asistencia-social` | Registrar un nuevo evento excepcional de asistencia social para levantamiento de FIBE sin vincular a un incidente formal (H28). |
 | `POST` | `/api/eventos-atp` | Registrar el marco oficial de un Evento de Alerta Temprana Preventiva con alcance territorial, estado `ACTIVO` y notificación Socket.io (H61). |
-| `GET` | `/api/eventos-atp` | Listar Eventos ATP con filtros por estado, delegación y búsqueda, incluyendo el total de entidades vinculadas (H60). |
+| `GET` | `/api/eventos-atp` | Listar Eventos ATP con paginación H34, filtros por estado, tipo de amenaza, rango de vigencia, delegación y búsqueda, incluyendo el total de entidades vinculadas (H60 / H62). |
+| `GET` | `/api/eventos-atp/{id}/resumen` | Obtener el resumen técnico del Evento ATP y los contadores agregados por tipo de entidad (H62). |
 | `GET` | `/api/eventos-atp/{id}` | Obtener el detalle de un Evento ATP y sus entidades vinculadas agrupadas por tipo (H60). |
 | `POST` | `/api/eventos-atp/{id}/vinculos` | Vincular o reasignar entidades a un Evento ATP ACTIVO (H60). |
 | `DELETE` | `/api/eventos-atp/{id}/vinculos` | Desvincular entidades de un Evento ATP sin eliminar sus registros (H60). |
@@ -91,13 +92,102 @@ El módulo **Eventos ATP** gestiona los puntos críticos, sectores de alta vulne
 
 > Nota: Los contratos OpenAPI 3.0 se autogeneran a partir de los esquemas Zod y están expuestos públicamente en `GET /openapi.json`.
 
-### Permisos de consulta y vinculación (H60)
+### Permisos de consulta y vinculación (H60 / H62)
 
 - `POST` y `DELETE /api/eventos-atp/{id}/vinculos` requieren exclusivamente `eventos_atp:vincular`.
-- `GET /api/eventos-atp` y `GET /api/eventos-atp/{id}` aceptan `eventos_atp:vincular` o permisos de lectura del módulo (`misiones:leer`, `incidentes:kanban`, `prevencion:eventos:leer`, `recuperacion:leer`, `asistencia_social:leer`, `eventos_atp:crear`), habilitando a perfiles como **SUPERVISOR**, **Encargado** o **Asistente Social**.
+- `GET /api/eventos-atp`, `GET /api/eventos-atp/{id}` y `GET /api/eventos-atp/{id}/resumen` requieren `eventos_atp:leer` o el rol Administrador. La migración `076_evento_atp_lectura.ts` crea el permiso y lo asigna a los roles **Administrador** y **Encargado del Centro de Mando**.
 - `GET /api/eventos-atp/prevencion` requiere `prevencion:eventos:leer` o `eventos_atp:vincular`.
 - `GET /api/eventos-atp/recuperacion` y `GET /api/eventos-atp/recuperacion/{id}` aceptan `recuperacion:leer`, `misiones:leer`, `recuperacion:crear`, `misiones:asignar` o `eventos_atp:vincular`.
 - Cuando falta autorización en `/vinculos`, el mensaje cita explícitamente el permiso requerido (`eventos_atp:vincular`).
+- Cuando falta autorización de lectura, el mensaje cita `eventos_atp:leer`.
+
+### Detalle de Endpoint: `GET /api/eventos-atp` (H62)
+
+Lista paginada de Eventos ATP bajo el estándar H34. Incluye `page`, `limit`, `meta` y los alias raíz `total` y `totalPages`. Si no hay coincidencias responde **HTTP 200** con `data: []` y `total: 0`.
+
+**Parámetros de consulta:**
+
+| Parámetro | Tipo | Requerido | Descripción |
+|---|---|---|---|
+| `page` | number | No | Página, inicia en 1. Default 1. |
+| `limit` | number | No | Elementos por página, máximo 100. Default 20. |
+| `estado` | string | No | `ACTIVO`, `FINALIZADO`, `CANCELADO` o `TODOS` (equivale a omitir). |
+| `tipoAmenaza` | string | No | Enum homologado H61. |
+| `fechaDesde` | string | No | Inicio del rango de vigencia. Acepta `YYYY-MM-DD` o ISO 8601. |
+| `fechaHasta` | string | No | Fin del rango de vigencia. Acepta `YYYY-MM-DD` o ISO 8601. |
+| `delegacionId` | UUID | No | Delegación afectada. |
+| `busqueda` | string | No | Código o nombre del evento, insensible a mayúsculas. |
+
+**Semántica del rango de fechas:** se aplica por **superposición de vigencia**. Un evento coincide si `fecha_inicio <= fechaHasta` y `fecha_termino >= fechaDesde`, aunque haya comenzado antes del rango o finalice después.
+
+**Respuesta 200:**
+
+```json
+{
+  "message": "Listado de Eventos ATP obtenido exitosamente.",
+  "data": [
+    {
+      "id": "50000000-0000-4000-8000-000000000001",
+      "codigo": "ATP-2026-0001",
+      "nombre": "Sistema Frontal Mayo 2026",
+      "descripcion": "Sistema frontal con precipitaciones intensas.",
+      "tipoAmenaza": "METEOROLOGICA",
+      "nivelAlerta": "AMARILLA",
+      "fechaInicio": "2026-05-01T10:00:00.000Z",
+      "fechaTermino": "2026-05-03T18:00:00.000Z",
+      "estado": "ACTIVO",
+      "delegaciones": [],
+      "totalVinculados": 14,
+      "creadoPorId": "00000000-0000-4000-8000-000000000001",
+      "creadoEn": "2026-05-01T09:55:00.000Z",
+      "actualizadoEn": "2026-05-01T09:55:00.000Z"
+    }
+  ],
+  "meta": {
+    "total": 1,
+    "page": 1,
+    "limit": 20,
+    "totalPages": 1,
+    "hasNext": false,
+    "hasPrev": false
+  },
+  "total": 1,
+  "totalPages": 1
+}
+```
+
+### Detalle de Endpoint: `GET /api/eventos-atp/{id}/resumen` (H62)
+
+Resumen liviano para el drawer administrativo. No carga las entidades completas; solo contadores agregados.
+
+**Respuesta 200:**
+
+```json
+{
+  "message": "Resumen de Evento ATP obtenido exitosamente.",
+  "data": {
+    "id": "50000000-0000-4000-8000-000000000001",
+    "codigo": "ATP-2026-0001",
+    "nombre": "Sistema Frontal Mayo 2026",
+    "descripcion": "Sistema frontal con precipitaciones intensas.",
+    "tipoAmenaza": "METEOROLOGICA",
+    "nivelAlerta": "AMARILLA",
+    "fechaInicio": "2026-05-01T10:00:00.000Z",
+    "fechaTermino": "2026-05-03T18:00:00.000Z",
+    "estado": "ACTIVO",
+    "delegaciones": [],
+    "contadores": {
+      "incidentes": 8,
+      "eventosPrevencion": 3,
+      "recuperaciones": 2,
+      "eventosAsistenciaSocial": 1,
+      "total": 14
+    }
+  }
+}
+```
+
+Los contadores se calculan con una consulta de agregación fija por tabla, filtrando registros activos y no eliminados lógicamente. No se consulta una vez por entidad.
 
 ---
 
@@ -1740,9 +1830,10 @@ Solamente se emite `evento_atp:vinculado` cuando al menos una fila fue modificad
 
 ### `GET /api/eventos-atp` y `GET /api/eventos-atp/{id}`
 
-- El listado admite `estado`, `delegacionId`, `busqueda`, `page` y `limit`. Cada elemento incluye `totalVinculados`, calculado con una consulta agrupada por tabla para evitar N+1.
+- El listado admite `estado`, `tipoAmenaza`, `fechaDesde`, `fechaHasta`, `delegacionId`, `busqueda`, `page` y `limit`. Cada elemento incluye `totalVinculados`, calculado con una consulta agrupada por tabla para evitar N+1.
 - El detalle devuelve `vinculos` agrupados en `incidentes`, `eventosPrevencion`, `recuperaciones` y `eventosAsistenciaSocial`, además de `totalVinculados`.
-- Ambos endpoints aceptan `eventos_atp:vincular` o un permiso de consulta del módulo.
+- El resumen devuelve los contadores agregados por tipo en `contadores`.
+- Los tres endpoints de lectura aceptan `eventos_atp:leer` o el rol Administrador. El permiso se asigna además al Encargado del Centro de Mando mediante la migración `076`.
 
 ---
 
