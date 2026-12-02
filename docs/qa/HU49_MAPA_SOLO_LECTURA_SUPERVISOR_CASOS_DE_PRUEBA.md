@@ -39,3 +39,4 @@
 | `TC-H49-14` | `supervisor-mapa-readonly.test.ts` | Verificación end-to-end con JWT `SUPERVISOR`: `200 OK` en las 5 capas cartográficas y `403 Forbidden` en 9 rutas de escritura/despacho (`POST /api/misiones`, `aceptar`, `rechazar`, `cerrar`, `PUT/DELETE` de puntos críticos y recursos, `asignar` recuperación) | Solo lectura garantizado en backend | Aprobado |
 | `TC-H49-15` | `telemetria.test.ts` / `socket-rooms.test.ts` | Bloqueo de `join("mapa")` sin permiso `geolocalizacion:mapa:leer` y emisión simétrica (memoria + Redis Pub/Sub) hacia `"mapa"` en `punto_critico:creado/actualizado/eliminado` y `recurso:eliminado` | Sala `mapa` protegida y reactiva | Aprobado |
 | `TC-H49-16` | `openapi.json/__tests__/route.test.ts` | Inclusión de `/api/incidentes/mapa`, `/api/puntos-criticos/mapa`, `/api/recursos/mapa`, `/api/delegaciones/limites` y esquemas `MapaCapaMeta` / items en `GET /openapi.json` (`0.14.0`) | Contrato OpenAPI 3.0 completo | Aprobado |
+
