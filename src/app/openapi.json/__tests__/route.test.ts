@@ -9,7 +9,7 @@ describe("Endpoint GET /openapi.json", () => {
     const spec = await res.json();
     expect(spec.openapi).toBe("3.0.0");
     expect(spec.info.title).toContain("SGRAI API");
-    expect(spec.info.version).toBe("0.13.0");
+    expect(spec.info.version).toBe("0.14.0");
 
     // Esquemas de seguridad (BearerAuth)
     expect(spec.components.securitySchemes).toBeDefined();
