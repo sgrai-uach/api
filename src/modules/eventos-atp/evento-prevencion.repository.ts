@@ -163,6 +163,7 @@ export interface InsertarEventoPrevencionData {
   delegacionId: string;
   latitud: number;
   longitud: number;
+  eventoAtpId?: string | null;
   creadoPorId: string;
 }
 
@@ -170,16 +171,17 @@ export async function insertarEventoPrevencion(trx: Trx, data: InsertarEventoPre
   const query = sql`
     INSERT INTO evento_prevencion (
       codigo, nombre, descripcion, prioridad, estado, sector, direccion_texto,
-      punto_critico_id, delegacion_id, latitud, longitud, ubicacion, creado_por_id
+      punto_critico_id, delegacion_id, latitud, longitud, ubicacion, evento_atp_id, creado_por_id
     ) VALUES (
       ${data.codigo}, ${data.nombre}, ${data.descripcion}, ${data.prioridad}, 'PLANIFICADA',
       ${data.sector ?? null}, ${data.direccionTexto ?? null}, ${data.puntoCriticoId ?? null},
       ${data.delegacionId}, ${data.latitud}, ${data.longitud},
       ST_SetSRID(ST_MakePoint(${data.longitud}, ${data.latitud}), 4326),
+      ${data.eventoAtpId ?? null},
       ${data.creadoPorId}
     )
     RETURNING id, codigo, nombre, descripcion, prioridad, estado, sector, direccion_texto,
-              punto_critico_id, delegacion_id, latitud, longitud, creado_por_id, creado_en, actualizado_en
+              punto_critico_id, delegacion_id, latitud, longitud, evento_atp_id, creado_por_id, creado_en, actualizado_en
   `;
 
   const result = await query.execute(trx);
@@ -196,6 +198,7 @@ export async function insertarEventoPrevencion(trx: Trx, data: InsertarEventoPre
     delegacion_id: string;
     latitud: number | string;
     longitud: number | string;
+    evento_atp_id: string | null;
     creado_por_id: string;
     creado_en: Date;
     actualizado_en: Date;
@@ -265,7 +268,7 @@ function escaparPatronIlike(valor: string): string {
 export async function listarEventosPrevencionPaginados(
   filtros: ListarEventosPrevencionQuery
 ) {
-  const { page, limit, delegacionId, estado, busqueda } = filtros;
+  const { page, limit, delegacionId, estado, busqueda, eventoAtpId } = filtros;
   const offset = (page - 1) * limit;
 
   let baseQuery = db
@@ -281,6 +284,10 @@ export async function listarEventosPrevencionPaginados(
 
   if (estado) {
     baseQuery = baseQuery.where("ep.estado", "=", estado);
+  }
+
+  if (eventoAtpId) {
+    baseQuery = baseQuery.where("ep.evento_atp_id", "=", eventoAtpId);
   }
 
   if (busqueda && busqueda.length > 0) {
@@ -324,6 +331,7 @@ export async function listarEventosPrevencionPaginados(
       "ep.latitud as ep_latitud",
       "ep.longitud as ep_longitud",
       sql<unknown>`ST_AsGeoJSON(ep.ubicacion)::json`.as("ep_ubicacion_geojson"),
+      "ep.evento_atp_id as ep_evento_atp_id",
       "ep.creado_por_id as ep_creado_por_id",
       "ep.creado_en as ep_creado_en",
       "ep.actualizado_en as ep_actualizado_en",

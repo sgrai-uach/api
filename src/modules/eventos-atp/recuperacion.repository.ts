@@ -23,6 +23,7 @@ export interface DatosInsertarRecuperacionRepo {
   longitud: number;
   familiasAfectadas: number;
   delegacionId?: string | null;
+  eventoAtpId?: string | null;
   creadoPorId: string;
 }
 
@@ -138,6 +139,7 @@ export async function insertarRecuperacion(trx: KyselyTrx, datos: DatosInsertarR
       estado: "PLANIFICADA",
       familias_afectadas: datos.familiasAfectadas,
       delegacion_id: datos.delegacionId ?? null,
+      evento_atp_id: datos.eventoAtpId ?? null,
       creado_por_id: datos.creadoPorId,
     })
     .returningAll()
@@ -824,10 +826,55 @@ export async function buscarRecursosAsignadosPorRecuperacionId(recuperacionId: s
   }
 }
 
-export async function listarRecuperacionesRepo(trx: KyselyTrx | typeof db = db) {
-  return trx
+export interface FiltrosListarRecuperaciones {
+  estado?: string;
+  delegacionId?: string;
+  eventoAtpId?: string;
+  pagina?: number;
+  limite?: number;
+}
+
+export async function listarRecuperacionesRepo(
+  trx: KyselyTrx | typeof db = db,
+  filtros: FiltrosListarRecuperaciones = {}
+) {
+  let consulta = trx
     .selectFrom("recuperacion")
-    .leftJoin("delegacion", "delegacion.id", "recuperacion.delegacion_id")
+    .leftJoin("delegacion", "delegacion.id", "recuperacion.delegacion_id");
+
+  if (filtros.estado) {
+    consulta = consulta.where(
+      "recuperacion.estado",
+      "=",
+      filtros.estado as never
+    );
+  }
+
+  if (filtros.delegacionId) {
+    consulta = consulta.where(
+      "recuperacion.delegacion_id",
+      "=",
+      filtros.delegacionId
+    );
+  }
+
+  if (filtros.eventoAtpId) {
+    consulta = consulta.where(
+      "recuperacion.evento_atp_id",
+      "=",
+      filtros.eventoAtpId
+    );
+  }
+
+  if (filtros.limite) {
+    consulta = consulta.limit(filtros.limite);
+  }
+
+  if (filtros.pagina && filtros.limite) {
+    consulta = consulta.offset((filtros.pagina - 1) * filtros.limite);
+  }
+
+  return consulta
     .select([
       "recuperacion.id",
       "recuperacion.codigo",
@@ -843,6 +890,7 @@ export async function listarRecuperacionesRepo(trx: KyselyTrx | typeof db = db) 
       "recuperacion.estado",
       "recuperacion.familias_afectadas",
       "recuperacion.delegacion_id",
+      "recuperacion.evento_atp_id",
       "recuperacion.creado_por_id",
       "recuperacion.creado_en",
       "recuperacion.actualizado_en",
@@ -928,6 +976,10 @@ export async function listarRecuperacionesPaginadoRepo(
     baseQuery = baseQuery.where("recuperacion.prioridad", "=", filtros.prioridad);
   }
 
+  if (filtros.eventoAtpId) {
+    baseQuery = baseQuery.where("recuperacion.evento_atp_id", "=", filtros.eventoAtpId);
+  }
+
   // BUG-H73-API-02: Manejo de fechas seguro
   if (filtros.fechaDesde && filtros.fechaDesde.trim() !== "") {
     baseQuery = baseQuery.where("recuperacion.creado_en", ">=", new Date(filtros.fechaDesde));
@@ -994,6 +1046,7 @@ export async function listarRecuperacionesPaginadoRepo(
       "recuperacion.estado",
       "recuperacion.familias_afectadas",
       "recuperacion.delegacion_id",
+      "recuperacion.evento_atp_id",
       sql<string | null>`COALESCE(delegacion.codigo, delegacion.codigo_delegacion)`.as("delegacion_codigo"),
       sql<string | null>`COALESCE(delegacion.nombre, delegacion.nombre_delegacion)`.as("delegacion_nombre"),
       "recuperacion.fecha_cierre",
@@ -1058,6 +1111,7 @@ export async function listarRecuperacionesPaginadoRepo(
       direccionTexto: fila.direccion_texto,
       prioridad: fila.prioridad as OperativoRecuperacionItem["prioridad"],
       estado: fila.estado as OperativoRecuperacionItem["estado"],
+      eventoAtpId: fila.evento_atp_id ?? null,
       familiasAfectadas: Number(fila.familias_afectadas ?? 0),
       delegacion: fila.delegacion_id
         ? {
@@ -1115,6 +1169,7 @@ export async function obtenerRecuperacionDetallePorIdRepo(
       "recuperacion.estado",
       "recuperacion.familias_afectadas",
       "recuperacion.delegacion_id",
+      "recuperacion.evento_atp_id",
       sql<string | null>`COALESCE(delegacion.codigo, delegacion.codigo_delegacion)`.as("delegacion_codigo"),
       sql<string | null>`COALESCE(delegacion.nombre, delegacion.nombre_delegacion)`.as("delegacion_nombre"),
       "recuperacion.creado_por_id",
@@ -1340,6 +1395,7 @@ export async function obtenerRecuperacionDetallePorIdRepo(
     latitud: Number(recuperacion.latitud),
     longitud: Number(recuperacion.longitud),
     estado: recuperacion.estado as RecuperacionDetalleResponseData["estado"],
+    eventoAtpId: recuperacion.evento_atp_id ?? null,
     familiasAfectadas: Number(recuperacion.familias_afectadas ?? 0),
     delegacion: recuperacion.delegacion_id
       ? {
