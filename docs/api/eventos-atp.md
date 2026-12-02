@@ -81,6 +81,7 @@ El módulo **Eventos ATP** gestiona los puntos críticos, sectores de alta vulne
 | `POST` | `/api/eventos-atp/recuperacion/{id}/asignar` | Asignar patrulla verificadora y recursos de bodega a un evento de recuperación con bloqueo transaccional `FOR UPDATE` (§3.6) y RBAC `misiones:asignar` (HU-32). |
 | `GET` | `/api/eventos-atp/asistencia-social` | Listar eventos de asistencia social y casos pendientes de levantamiento FIBE con filtros territoriales y paginación (H28). |
 | `POST` | `/api/eventos-atp/asistencia-social` | Registrar un nuevo evento excepcional de asistencia social para levantamiento de FIBE sin vincular a un incidente formal (H28). |
+| `PATCH` | `/api/eventos-atp/asistencia-social/{id}` | Cerrar formalmente un caso social en `EN_EVALUACION_FIBE`, registrando fecha de cierre y dictamen final (H72). |
 | `POST` | `/api/eventos-atp` | Registrar el marco oficial de un Evento de Alerta Temprana Preventiva con alcance territorial, estado `ACTIVO` y notificación Socket.io (H61). |
 | `GET` | `/api/eventos-atp` | Listar Eventos ATP con filtros por estado, delegación y búsqueda, incluyendo el total de entidades vinculadas (H60). |
 | `GET` | `/api/eventos-atp/{id}` | Obtener el detalle de un Evento ATP y sus entidades vinculadas agrupadas por tipo (H60). |
@@ -1103,6 +1104,17 @@ Al registrar exitosamente un evento de asistencia social excepcional, el backend
   - Incorporar de forma inmediata el nuevo registro en el panel de eventos pendientes para la asignación de asistentes sociales.
   - Notificar en tiempo real al Encargado y a los Asistentes Sociales sin necesidad de recargar la página.
 
+### Evento: `asistencia_social:actualizada`
+
+Al cerrar formalmente un caso de asistencia social (`PATCH /api/eventos-atp/asistencia-social/{id}`), el backend emite:
+
+* **Evento:** `asistencia_social:actualizada`
+* **Salas:** `"sala:encargados"`, `"encargado"`, `"asistente_social"`, `"administrador"` y difusión general.
+* **Payload:** Objeto del caso actualizado (idéntico a la propiedad `data` del `PATCH`), incluyendo `estado: "FINALIZADO"`, `fechaCierre` y `observacionesCierre`.
+* **Propósito en Frontend (`sgrai-web`):**
+  - Actualizar el indicador visual del caso a **FINALIZADO** en la tabla sin recargar.
+  - Reflejar el cierre en el Centro de Mando y en las vistas de Asistencia Social abiertas.
+
 ---
 
 ## 9. Detalle de Endpoints: Asistencia Social y FIBE (H28)
@@ -1206,6 +1218,8 @@ Consulta los eventos de asistencia social con filtros de estado, delegación, pr
       "longitud": -73.2189,
       "prioridad": "ALTA",
       "estado": "PENDIENTE",
+      "fechaCierre": null,
+      "observacionesCierre": null,
       "contactoNombre": "María González",
       "contactoTelefono": "+56912345678",
       "contactoRut": "12.345.678-9",
@@ -1226,6 +1240,72 @@ Consulta los eventos de asistencia social con filtros de estado, delegación, pr
   "pagina": 1,
   "limite": 10,
   "totalPaginas": 1
+}
+```
+
+---
+
+### 9.3 `PATCH /api/eventos-atp/asistencia-social/{id}` (H72)
+
+Cierra formalmente un caso de asistencia social que se encuentra en evaluación FIBE. La finalización consolida el expediente social y **no modifica** el estado de los incidentes operativos vinculados.
+
+#### Reglas de Negocio
+
+1. **Control de acceso:** requiere el permiso **`asistencia_social:fibe:gestionar`** (asignado a Administrador, Encargado y Asistente Social).
+2. **Transición única:** solo se permite `EN_EVALUACION_FIBE` → `FINALIZADO`. Cualquier otro estado responde `409 Conflict` con `codigo: "ESTADO_NO_FINALIZABLE"` y `detalles.estadoActual`.
+3. **Persistencia atómica:** actualiza `estado = 'FINALIZADO'`, `fecha_cierre = CURRENT_TIMESTAMP`, `observaciones_cierre` (opcional) y `actualizado_en = CURRENT_TIMESTAMP` dentro de una transacción con bloqueo `FOR UPDATE`.
+4. **Registro inexistente:** si el caso no existe o fue eliminado lógicamente responde `404 Not Found`.
+5. **Tiempo real:** tras el commit emite `asistencia_social:actualizada` hacia `sala:encargados`, `encargado`, `asistente_social`, `administrador` y difusión general.
+
+#### Cabeceras Requeridas
+
+| Cabecera | Tipo | Obligatorio | Descripción |
+|---|---|---|---|
+| `Authorization` | `Bearer <token>` | Sí | Token del usuario con permiso `asistencia_social:fibe:gestionar`. |
+
+#### Cuerpo de la Petición (JSON Body)
+
+| Campo | Tipo | Obligatorio | Descripción |
+|---|---|---|---|
+| `estado` | `"FINALIZADO"` | Sí | Estado objetivo del cierre. |
+| `observacionesCierre` | `string` | No | Resumen del dictamen final. Máximo 2000 caracteres. |
+
+```json
+{
+  "estado": "FINALIZADO",
+  "observacionesCierre": "Se entrega kit de emergencia y se deriva a DIDECO para seguimiento habitacional."
+}
+```
+
+#### Respuestas HTTP
+
+* **`200 OK`:**
+```json
+{
+  "message": "Caso de asistencia social finalizado exitosamente.",
+  "data": {
+    "id": "70000000-0000-4000-8000-000000000001",
+    "codigo": "AS-2026-0001",
+    "estado": "FINALIZADO",
+    "fechaCierre": "2026-11-20T15:30:00.000Z",
+    "observacionesCierre": "Se entrega kit de emergencia y se deriva a DIDECO para seguimiento habitacional.",
+    "actualizadoEn": "2026-11-20T15:30:00.000Z"
+  }
+}
+```
+
+* **`400 Bad Request`:** UUID inválido, JSON inválido, `estado` distinto de `FINALIZADO` u `observacionesCierre` superior a 2000 caracteres.
+* **`401 Unauthorized`:** sin autenticación.
+* **`403 Forbidden`:** sin permiso `asistencia_social:fibe:gestionar`.
+* **`404 Not Found`:** caso inexistente o eliminado lógicamente.
+* **`409 Conflict`:** el caso no está en `EN_EVALUACION_FIBE`.
+```json
+{
+  "statusCode": 409,
+  "error": "Conflict",
+  "codigo": "ESTADO_NO_FINALIZABLE",
+  "message": "El caso social 'AS-2026-0001' se encuentra en estado 'PENDIENTE' y no puede finalizarse. Solo se permite el cierre desde 'EN_EVALUACION_FIBE'.",
+  "detalles": { "estadoActual": "PENDIENTE" }
 }
 ```
 

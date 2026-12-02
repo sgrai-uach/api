@@ -225,6 +225,21 @@ export const EventoAsistenciaSocialResponseSchema = z.object({
   longitud: z.number().openapi({ example: -73.2189 }),
   prioridad: PrioridadEventoAsistenciaSocialSchema.openapi({ example: "ALTA" }),
   estado: EstadoEventoAsistenciaSocialSchema.openapi({ example: "PENDIENTE" }),
+  fechaCierre: z
+    .string()
+    .datetime()
+    .nullable()
+    .openapi({
+      description: "Fecha y hora del cierre formal del caso social (HU-72)",
+      example: "2026-11-20T15:30:00.000Z",
+    }),
+  observacionesCierre: z
+    .string()
+    .nullable()
+    .openapi({
+      description: "Resumen opcional del dictamen final registrado al cierre (HU-72)",
+      example: "Se entrega kit de emergencia y se deriva a DIDECO para seguimiento habitacional.",
+    }),
   contactoNombre: z.string().nullable().openapi({ example: "María González" }),
   contactoTelefono: z.string().nullable().openapi({ example: "+56912345678" }),
   contactoRut: z.string().nullable().openapi({ example: "12.345.678-9" }),
@@ -261,4 +276,49 @@ export const ListarEventosAsistenciaSocialResponseSchema = z.object({
 
 export type ListarEventosAsistenciaSocialResponse = z.infer<
   typeof ListarEventosAsistenciaSocialResponseSchema
+>;
+
+/**
+ * Identificador de ruta para las operaciones sobre un caso social específico (HU-72).
+ */
+export const CasoSocialIdParamSchema = z
+  .string()
+  .uuid("El identificador del caso social no es un UUID válido.");
+
+/**
+ * Esquema de entrada para el cierre oficial de un caso de asistencia social (HU-72).
+ * Solo admite la transición EN_EVALUACION_FIBE -> FINALIZADO.
+ */
+export const FinalizarCasoSocialInputSchema = z.object({
+  estado: z.literal("FINALIZADO", {
+    message: "Solo se admite el estado 'FINALIZADO' para cerrar un caso social.",
+  }),
+  observacionesCierre: z
+    .string()
+    .trim()
+    .max(2000, "El resumen de dictamen final no puede superar los 2000 caracteres")
+    .optional()
+    .nullable()
+    .openapi({
+      description: "Resumen opcional del dictamen final de la evaluación social",
+      example: "Se entrega kit de emergencia y se deriva a DIDECO para seguimiento habitacional.",
+    }),
+});
+
+export type FinalizarCasoSocialInput = z.infer<
+  typeof FinalizarCasoSocialInputSchema
+>;
+
+/**
+ * Esquema de respuesta para el cierre oficial de un caso social (HU-72).
+ */
+export const FinalizarCasoSocialResponseSchema = z.object({
+  message: z.string().openapi({
+    example: "Caso de asistencia social finalizado exitosamente.",
+  }),
+  data: EventoAsistenciaSocialResponseSchema,
+});
+
+export type FinalizarCasoSocialResponse = z.infer<
+  typeof FinalizarCasoSocialResponseSchema
 >;

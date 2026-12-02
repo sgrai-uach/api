@@ -626,6 +626,8 @@ Gestiona el levantamiento de casos excepcionales de vulnerabilidad social y requ
 | `contacto_rut` | `VARCHAR(20)` | SÍ | `NULL` | RUT de contacto del jefe de hogar o informante. |
 | `prioridad` | `VARCHAR(20)` | NO | `'MEDIA'` | Prioridad o severidad asignada (`BAJA`, `MEDIA`, `ALTA`, `CRITICA`). |
 | `estado` | `VARCHAR(30)` | NO | `'PENDIENTE'` | Estado operativo del caso (`PENDIENTE`, `ASIGNADO`, `EN_EVALUACION_FIBE`, `FINALIZADO`, `DESCARTADO`). |
+| `fecha_cierre` | `TIMESTAMPTZ` | SÍ | `NULL` | Fecha y hora del cierre formal del caso (H72). Se completa al pasar a `FINALIZADO`. |
+| `observaciones_cierre` | `TEXT` | SÍ | `NULL` | Resumen opcional del dictamen final registrado al cierre (H72). |
 | `incidente_id` | `UUID` | SÍ | `NULL` | FK a `incidente.id` (ON DELETE SET NULL). Nullable si es generado de manera autónoma. |
 | `delegacion_id` | `UUID` | SÍ | `NULL` | FK a `delegacion.id` territorial (ON DELETE SET NULL). |
 | `asistente_social_id` | `UUID` | SÍ | `NULL` | FK a `usuario.id` (ON DELETE SET NULL). Profesional asistente social asignado al caso. |

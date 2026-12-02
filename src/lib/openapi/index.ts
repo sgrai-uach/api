@@ -206,6 +206,8 @@ import {
   ListarEventosAsistenciaSocialQuerySchema,
   EventoAsistenciaSocialResponseSchema,
   ListarEventosAsistenciaSocialResponseSchema,
+  FinalizarCasoSocialInputSchema,
+  FinalizarCasoSocialResponseSchema,
 } from "@/modules/eventos-atp/asistencia-social.schema";
 
 import {
@@ -2214,6 +2216,58 @@ registry.registerPath({
     409: {
       description:
         "El Evento ATP indicado no está ACTIVO y no admite nuevas vinculaciones",
+    },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// PATCH /api/eventos-atp/asistencia-social/{id} (H72)
+registry.register("FinalizarCasoSocialInput", FinalizarCasoSocialInputSchema);
+registry.register("FinalizarCasoSocialResponse", FinalizarCasoSocialResponseSchema);
+
+registry.registerPath({
+  method: "patch",
+  path: "/api/eventos-atp/asistencia-social/{id}",
+  summary: "Finalizar caso de asistencia social (H72)",
+  description:
+    "Cierra formalmente un caso de asistencia social en estado EN_EVALUACION_FIBE, persistiendo la fecha de cierre y un resumen opcional de dictamen final. La operación es transaccional y emite el evento WebSocket 'asistencia_social:actualizada' hacia el Centro de Mando. No modifica el estado de incidentes operativos vinculados.",
+  tags: ["Eventos ATP - Asistencia Social"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: z.string().uuid().openapi({ description: "UUID del caso de asistencia social" }),
+    }),
+    body: {
+      description: "Estado objetivo y resumen opcional del dictamen final",
+      content: {
+        "application/json": {
+          schema: FinalizarCasoSocialInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Caso de asistencia social finalizado exitosamente",
+      content: {
+        "application/json": {
+          schema: FinalizarCasoSocialResponseSchema,
+        },
+      },
+    },
+    400: {
+      description:
+        "UUID o cuerpo inválido, o resumen de dictamen superior a 2000 caracteres",
+    },
+    401: { description: "No autenticado" },
+    403: {
+      description:
+        "Acceso denegado. Se requiere permiso 'asistencia_social:fibe:gestionar'",
+    },
+    404: { description: "Caso social inexistente o eliminado lógicamente" },
+    409: {
+      description:
+        "Conflicto de estado: solo se permite finalizar casos en EN_EVALUACION_FIBE (codigo ESTADO_NO_FINALIZABLE)",
     },
     500: { description: "Error interno del servidor" },
   },

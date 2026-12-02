@@ -557,6 +557,43 @@ export function emitirAsistenciaSocialCreada(payload: unknown): void {
 }
 
 /**
+ * Emite la notificación de caso de asistencia social actualizado (H72), por ejemplo
+ * al finalizar formalmente una evaluación FIBE. Se difunde al Centro de Mando,
+ * Encargados y Asistentes Sociales.
+ */
+export function emitirAsistenciaSocialActualizada(payload: unknown): void {
+  const io = getSocketServer();
+  if (io) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (io.to("sala:encargados") as any).emit("asistencia_social:actualizada", payload);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (io.to("encargado") as any).emit("asistencia_social:actualizada", payload);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (io.to("asistente_social") as any).emit("asistencia_social:actualizada", payload);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (io.to("administrador") as any).emit("asistencia_social:actualizada", payload);
+    // Difusión general para mantener sincronizadas las vistas abiertas
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (io as any).emit("asistencia_social:actualizada", payload);
+    return;
+  }
+
+  const publisher = getRedisPublisher();
+  if (publisher) {
+    publisher
+      .publish(
+        REDIS_SOCKET_CHANNEL,
+        JSON.stringify({
+          room: "sala:encargados",
+          event: "asistencia_social:actualizada",
+          payload,
+        })
+      )
+      .catch(() => {});
+  }
+}
+
+/**
  * Emite la notificación de punto crítico actualizado a las vistas de Encargado, Supervisor y Administrador (HU-55).
  * Permite reflejar inmediatamente los cambios geoespaciales y atributos en el módulo cartográfico.
  */

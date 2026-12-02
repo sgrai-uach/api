@@ -319,6 +319,8 @@ export interface EventoAsistenciaSocialTable {
   delegacion_id: string | null;
   asistente_social_id: string | null;
   evento_atp_id: string | null;
+  fecha_cierre: Date | null;
+  observaciones_cierre: string | null;
   creado_por_id: string;
   creado_en: Generated<Date>;
   actualizado_en: Generated<Date>;

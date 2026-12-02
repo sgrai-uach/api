@@ -48,6 +48,8 @@ describe("asistencia-social.service - Lógica de Negocio y RBAC (H28)", () => {
     longitud: inputCrear.longitud,
     prioridad: "ALTA",
     estado: "PENDIENTE",
+    fecha_cierre: null,
+    observaciones_cierre: null,
     contacto_nombre: inputCrear.contactoNombre,
     contacto_telefono: inputCrear.contactoTelefono,
     contacto_rut: inputCrear.contactoRut,

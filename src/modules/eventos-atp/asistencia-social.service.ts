@@ -2,22 +2,30 @@ import { db } from "@/lib/db";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
 import {
   PERMISO_CREAR_ASISTENCIA_SOCIAL,
+  PERMISO_GESTIONAR_FIBE,
   PERMISO_LEER_ASISTENCIA_SOCIAL,
 } from "@/modules/seguridad/permisos.constants";
-import { emitirAsistenciaSocialCreada } from "@/lib/socket";
+import {
+  emitirAsistenciaSocialCreada,
+  emitirAsistenciaSocialActualizada,
+} from "@/lib/socket";
 import {
   generarSiguienteCodigoAsistenciaSocial,
   insertarEventoAsistenciaSocial,
   listarEventosAsistenciaSocialPaginados,
   contarEventosAsistenciaSocial,
+  finalizarCasoSocialRepo,
   type FilaEventoAsistenciaSocialConRelaciones,
   type DatosInsertarEventoAsistenciaSocialRepo,
 } from "./asistencia-social.repository";
 import { obtenerEstadoEventoAtp } from "./evento-atp.repository";
 import {
+  CasoSocialIdParamSchema,
   CrearEventoAsistenciaSocialInputSchema,
+  FinalizarCasoSocialInputSchema,
   ListarEventosAsistenciaSocialQuerySchema,
   type CrearEventoAsistenciaSocialInput,
+  type FinalizarCasoSocialInput,
   type ListarEventosAsistenciaSocialQuery,
   type EventoAsistenciaSocialResponse,
   type ListarEventosAsistenciaSocialResponse,
@@ -55,6 +63,12 @@ export class EventoAtpVinculacionError extends Error {
     longitud: Number(fila.longitud),
     prioridad: fila.prioridad as PrioridadEventoAsistenciaSocial,
     estado: fila.estado as EstadoEventoAsistenciaSocial,
+    fechaCierre: fila.fecha_cierre
+      ? fila.fecha_cierre instanceof Date
+        ? fila.fecha_cierre.toISOString()
+        : new Date(fila.fecha_cierre).toISOString()
+      : null,
+    observacionesCierre: fila.observaciones_cierre ?? null,
     contactoNombre: fila.contacto_nombre ?? null,
     contactoTelefono: fila.contacto_telefono ?? null,
     contactoRut: fila.contacto_rut ?? null,
@@ -188,4 +202,34 @@ export async function listarEventosAsistenciaSocialService(
     limite,
     totalPaginas,
   };
+}
+
+/**
+ * Cierra oficialmente un caso de asistencia social en evaluación FIBE (HU-72).
+ *
+ * - Restringido al permiso `asistencia_social:fibe:gestionar`.
+ * - Solo permite la transición EN_EVALUACION_FIBE -> FINALIZADO.
+ * - Persiste `fecha_cierre`, el resumen opcional de dictamen y emite el evento
+ *   `asistencia_social:actualizada` hacia el Centro de Mando.
+ */
+export async function finalizarCasoSocialService(
+  id: string,
+  input: FinalizarCasoSocialInput,
+  usuarioId: string
+): Promise<EventoAsistenciaSocialResponse> {
+  await verificarPermiso(usuarioId, PERMISO_GESTIONAR_FIBE);
+
+  const idValidado = CasoSocialIdParamSchema.parse(id);
+  const datosValidados = FinalizarCasoSocialInputSchema.parse(input);
+  const observaciones =
+    datosValidados.observacionesCierre && datosValidados.observacionesCierre.length > 0
+      ? datosValidados.observacionesCierre
+      : null;
+
+  const filaActualizada = await finalizarCasoSocialRepo(idValidado, observaciones);
+  const respuesta = mapearFilaEventoAsistenciaSocial(filaActualizada);
+
+  emitirAsistenciaSocialActualizada(respuesta);
+
+  return respuesta;
 }

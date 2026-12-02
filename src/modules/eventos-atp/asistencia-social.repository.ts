@@ -1,6 +1,7 @@
 import { sql, type Kysely } from "kysely";
 import { db } from "@/lib/db";
 import type { Database } from "@/lib/db/types";
+import { ConflictError, NotFoundError } from "@/modules/seguridad/errors";
 import type { PrioridadEventoAsistenciaSocial, EstadoEventoAsistenciaSocial } from "./asistencia-social.schema";
 
 type DbExecutor = Kysely<Database>;
@@ -43,6 +44,8 @@ export interface FilaEventoAsistenciaSocialConRelaciones {
   delegacion_nombre: string | null;
   incidente_id: string | null;
   evento_atp_id: string | null;
+  fecha_cierre: Date | null;
+  observaciones_cierre: string | null;
   asistente_social_id: string | null;
   asistente_social_nombre: string | null;
   creado_por_id: string;
@@ -157,6 +160,8 @@ export async function buscarEventoAsistenciaSocialPorId(
       sql<string | null>`COALESCE(delegacion.nombre, delegacion.nombre_delegacion)`.as("delegacion_nombre"),
       "evento_asistencia_social.incidente_id",
       "evento_asistencia_social.evento_atp_id",
+      "evento_asistencia_social.fecha_cierre",
+      "evento_asistencia_social.observaciones_cierre",
       "evento_asistencia_social.asistente_social_id",
       "asistente.nombre as asistente_social_nombre",
       "evento_asistencia_social.creado_por_id",
@@ -205,6 +210,8 @@ export async function listarEventosAsistenciaSocialPaginados(
       sql<string | null>`COALESCE(delegacion.nombre, delegacion.nombre_delegacion)`.as("delegacion_nombre"),
       "evento_asistencia_social.incidente_id",
       "evento_asistencia_social.evento_atp_id",
+      "evento_asistencia_social.fecha_cierre",
+      "evento_asistencia_social.observaciones_cierre",
       "evento_asistencia_social.asistente_social_id",
       "asistente.nombre as asistente_social_nombre",
       "evento_asistencia_social.creado_por_id",
@@ -304,4 +311,62 @@ export async function contarEventosAsistenciaSocial(
     .executeTakeFirst();
 
   return Number(resultado?.total ?? 0);
+}
+
+/**
+ * Cierra formalmente un caso de asistencia social (HU-72).
+ *
+ * Reglas:
+ * - Solo se permite la transición EN_EVALUACION_FIBE -> FINALIZADO.
+ * - El caso debe existir y no estar eliminado lógicamente.
+ * - La operación es atómica y bloquea la fila con FOR UPDATE para evitar
+ *   cierres concurrentes.
+ */
+export async function finalizarCasoSocialRepo(
+  id: string,
+  observacionesCierre: string | null
+): Promise<FilaEventoAsistenciaSocialConRelaciones> {
+  return await db.transaction().execute(async (trx) => {
+    const caso = await trx
+      .selectFrom("evento_asistencia_social")
+      .select(["id", "codigo", "estado", "eliminado_en"])
+      .where("id", "=", id)
+      .forUpdate()
+      .executeTakeFirst();
+
+    if (!caso || caso.eliminado_en) {
+      throw new NotFoundError(
+        `Caso de asistencia social con ID '${id}' no encontrado.`
+      );
+    }
+
+    if (caso.estado !== "EN_EVALUACION_FIBE") {
+      throw new ConflictError(
+        `El caso social '${caso.codigo}' se encuentra en estado '${caso.estado}' y no puede finalizarse. Solo se permite el cierre desde 'EN_EVALUACION_FIBE'.`,
+        "ESTADO_NO_FINALIZABLE",
+        { estadoActual: caso.estado }
+      );
+    }
+
+    await trx
+      .updateTable("evento_asistencia_social")
+      .set({
+        estado: "FINALIZADO",
+        fecha_cierre: sql`CURRENT_TIMESTAMP`,
+        observaciones_cierre: observacionesCierre,
+        actualizado_en: sql`CURRENT_TIMESTAMP`,
+      })
+      .where("id", "=", id)
+      .execute();
+
+    const filaActualizada = await buscarEventoAsistenciaSocialPorId(id, trx);
+
+    if (!filaActualizada) {
+      throw new NotFoundError(
+        `Caso de asistencia social con ID '${id}' no encontrado tras el cierre.`
+      );
+    }
+
+    return filaActualizada;
+  });
 }
