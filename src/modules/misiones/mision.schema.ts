@@ -232,14 +232,15 @@ export const PrevencionMisionResumenSchema = z.object({
 
 export type PrevencionMisionResumen = z.infer<typeof PrevencionMisionResumenSchema>;
 
-// Recursos logísticos asignados a la cuadrilla
+// Recursos logísticos asignados a la cuadrilla o patrulla
 export const RecursoAsignadoMisionSchema = z.object({
   id: z.string().uuid().openapi({ description: "Identificador del recurso" }),
   nombre: z.string().openapi({ description: "Nombre o descripción del recurso o vehículo" }),
   tipo: z.string().openapi({ description: "Categoría del recurso (HERRAMIENTA, VEHICULO, EQUIPO, etc.)" }),
-  cantidadAsignada: z.number().openapi({ description: "Cantidad física asignada a la cuadrilla" }),
+  cantidadAsignada: z.number().openapi({ description: "Cantidad física asignada a la unidad" }),
   esIndividual: z.boolean().optional().openapi({ description: "Indica si es maquinaria/vehículo individual (true) o insumo consumible/granel (false)" }),
   unidad: z.string().nullable().optional().openapi({ description: "Unidad de medida declarada en el detalle del recurso" }),
+  estadoRecurso: z.string().nullable().optional().openapi({ description: "Estado actual del recurso en inventario" }),
 });
 
 export type RecursoAsignadoMision = z.infer<typeof RecursoAsignadoMisionSchema>;
@@ -264,13 +265,14 @@ export type CuadrillaMisionDetalle = z.infer<typeof CuadrillaMisionDetalleSchema
 export const PatrullaMisionDetalleSchema = z.object({
   id: z.string().uuid().openapi({ description: "Identificador único UUID de la patrulla" }),
   nombre: z.string().openapi({ description: "Nombre identificador de la patrulla verificadora" }),
-  estado: z.string().openapi({ description: "Estado operativo (DISPONIBLE, EN_VERIFICACION, NO_DISPONIBLE)" }),
+  estado: z.string().openapi({ description: "Estado operativo (DISPONIBLE, EN_VERIFICACION, EN_PREVENCION, NO_DISPONIBLE)" }),
   delegacionNombre: z.string().nullable().openapi({ description: "Delegación territorial base" }),
   lider: z.object({
     id: z.string().uuid(),
     nombre: z.string(),
     email: z.string().email(),
   }).nullable().openapi({ description: "Líder de patrulla a cargo de la evaluación primaria" }),
+  recursos: z.array(RecursoAsignadoMisionSchema).optional().openapi({ description: "Recursos logísticos asignados a la misión preventiva de la patrulla" }),
 });
 
 export type PatrullaMisionDetalle = z.infer<typeof PatrullaMisionDetalleSchema>;
@@ -284,6 +286,9 @@ export const MisionDetalleCompletoSchema = z.object({
   tipoMision: TipoMisionEnum.openapi({ description: "Clasificación de la misión" }),
   estado: EstadoMisionEnum.openapi({ description: "Estado de ejecución actual de la misión" }),
   prioridad: PrioridadMisionEnum.openapi({ description: "Nivel de prioridad o urgencia" }),
+  eventoPrevencionId: z.string().uuid().nullable().optional().openapi({
+    description: "UUID del evento de prevención asociado cuando tipoMision es PREVENCION",
+  }),
   justificacionRechazo: z.string().nullable().openapi({ description: "Motivo documentado en caso de rechazo por la cuadrilla" }),
   trazabilidadNotificacion: EstadoNotificacionMisionEnum.optional().openapi({
     description: "Estado actual de entrega y lectura de la notificación de esta misión (HU-35)",

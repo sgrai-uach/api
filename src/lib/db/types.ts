@@ -670,6 +670,8 @@ export interface EventoPrevencionTable {
   ubicacion: unknown;
   evento_atp_id: string | null;
   creado_por_id: string;
+  fecha_estimada_fin: Date | null;
+  actualizado_por_id: string | null;
   creado_en: Generated<Date>;
   actualizado_en: Generated<Date>;
   activo: ColumnType<boolean, boolean | undefined, boolean>;
@@ -681,6 +683,7 @@ export interface EventoPrevencionRecursoTable {
   id: Generated<string>;
   evento_prevencion_id: string;
   recurso_id: string;
+  mision_id?: string | null;
   cantidad_asignada: number;
   creado_en: Generated<Date>;
 }
