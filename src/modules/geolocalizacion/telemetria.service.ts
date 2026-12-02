@@ -15,10 +15,12 @@ import {
   guardarPosicionUnidad,
   eliminarPosicionUnidad,
   obtenerTodasLasPosicionesActivas,
+  adquirirTurnoPersistenciaBD,
 } from "./telemetria-cache.service";
 import {
   verificarHabilitacionTelemetriaUnidadRepo,
   verificarPertenenciaUnidadRepo,
+  persistirUltimaPosicionUnidadRepo,
 } from "./telemetria.repository";
 
 export interface ContextoSocketTelemetria {
@@ -98,6 +100,27 @@ export async function procesarTelemetriaPosicionService(
   }
 
   notificarTelemetriaPosicion(posicion);
+
+  try {
+    const debePersistir = await adquirirTurnoPersistenciaBD(
+      dto.tipoUnidad,
+      dto.unidadId
+    );
+    if (debePersistir) {
+      await persistirUltimaPosicionUnidadRepo({
+        tipoUnidad: dto.tipoUnidad,
+        unidadId: dto.unidadId,
+        lat: dto.lat,
+        lng: dto.lng,
+        timestamp: posicion.timestamp,
+      });
+    }
+  } catch (err) {
+    console.warn(
+      "[Socket Telemetria]: Error no bloqueante al persistir última posición en BD:",
+      err
+    );
+  }
 
   return {
     ok: true,

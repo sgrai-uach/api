@@ -357,6 +357,7 @@ describe("Socket.io Telemetría — Unitarias Broker Redis e Integración Real (
         autorizada: true,
         unidadNombre: "Patrulla Rápida Las Ánimas",
       });
+      vi.spyOn(telemetriaRepo, "persistirUltimaPosicionUnidadRepo").mockResolvedValue(undefined);
 
       const mapaClient = await SimuladorSocketIOClient.conectar(port, tokenEncargado);
       const joinAck = await mapaClient.emitConAck<{ ok: boolean }>("join", "mapa");

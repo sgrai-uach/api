@@ -1,3 +1,4 @@
+import { sql, type Kysely } from "kysely";
 import { db } from "@/lib/db";
 import type { TipoUnidadTelemetria } from "./telemetria.schema";
 
@@ -234,5 +235,40 @@ export async function verificarHabilitacionTelemetriaUnidadRepo(params: {
     misionActivaId: misionEnCurso.id,
     unidadNombre: cuadrilla.nombre,
   };
+}
+
+/**
+ * Persiste la última posición GPS conocida de una patrulla o cuadrilla en PostgreSQL
+ * respetando monotonicidad temporal (no sobrescribe lecturas más recientes).
+ */
+export async function persistirUltimaPosicionUnidadRepo(
+  params: {
+    tipoUnidad: TipoUnidadTelemetria;
+    unidadId: string;
+    lat: number;
+    lng: number;
+    timestamp: string;
+  },
+  executor: Kysely<unknown> = db as unknown as Kysely<unknown>
+): Promise<void> {
+  const tabla =
+    params.tipoUnidad === "PATRULLA" ? "patrulla_verificadora" : "cuadrilla";
+  const fecha = new Date(params.timestamp);
+
+  await sql`
+    UPDATE ${sql.table(tabla)}
+    SET
+      latitud = ${params.lat},
+      longitud = ${params.lng},
+      ubicacion = ST_SetSRID(ST_MakePoint(${params.lng}, ${params.lat}), 4326),
+      ultima_actualizacion_ubicacion = ${fecha},
+      actualizado_en = CURRENT_TIMESTAMP
+    WHERE id = ${params.unidadId}::uuid
+      AND eliminado_en IS NULL
+      AND (
+        ultima_actualizacion_ubicacion IS NULL
+        OR ultima_actualizacion_ubicacion <= ${fecha}
+      )
+  `.execute(executor);
 }
 

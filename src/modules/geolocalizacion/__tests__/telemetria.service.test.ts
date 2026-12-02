@@ -126,6 +126,9 @@ describe("Telemetria Service — Reglas ICS, Seguridad y RBAC (HU-70)", () => {
       misionActivaId: "60000000-0000-4000-8000-000000000001",
       unidadNombre: "Patrulla Rápida Las Ánimas",
     });
+    const spyPersistir = vi
+      .spyOn(telemetriaRepo, "persistirUltimaPosicionUnidadRepo")
+      .mockResolvedValueOnce(undefined);
     const spyEmit = vi.spyOn(socketModule, "notificarTelemetriaPosicion").mockImplementation(() => {});
 
     const res = await procesarTelemetriaPosicionService(
@@ -144,7 +147,67 @@ describe("Telemetria Service — Reglas ICS, Seguridad y RBAC (HU-70)", () => {
     expect(res.ok).toBe(true);
     expect(res.omitidaPorObsoleta).toBe(false);
     expect(spyEmit).toHaveBeenCalledTimes(1);
+    expect(spyPersistir).toHaveBeenCalledTimes(1);
     expect(await obtenerPosicionUnidad("PATRULLA", patrullaId)).not.toBeNull();
+  });
+
+  it("debe persistir en BD solo una vez dentro de la ventana de 60s y tolerar fallos de PostgreSQL (HU-49)", async () => {
+    vi.spyOn(telemetriaRepo, "verificarHabilitacionTelemetriaUnidadRepo").mockResolvedValue({
+      habilitada: true,
+      misionActivaId: "60000000-0000-4000-8000-000000000001",
+      unidadNombre: "Cuadrilla Sur",
+    });
+    const spyPersistir = vi
+      .spyOn(telemetriaRepo, "persistirUltimaPosicionUnidadRepo")
+      .mockResolvedValue(undefined);
+    const spyEmit = vi.spyOn(socketModule, "notificarTelemetriaPosicion").mockImplementation(() => {});
+
+    const cuadrillaId = "c1000000-0000-4000-8000-000000000010";
+    const r1 = await procesarTelemetriaPosicionService(
+      {
+        unidadId: cuadrillaId,
+        tipoUnidad: "CUADRILLA",
+        lat: -39.82,
+        lng: -73.24,
+        timestamp: "2026-11-24T15:00:00.000Z",
+      },
+      { usuarioId: liderId, rolCodigo: "DELEGADO_CUADRILLA" }
+    );
+    const r2 = await procesarTelemetriaPosicionService(
+      {
+        unidadId: cuadrillaId,
+        tipoUnidad: "CUADRILLA",
+        lat: -39.821,
+        lng: -73.241,
+        timestamp: "2026-11-24T15:00:10.000Z",
+      },
+      { usuarioId: liderId, rolCodigo: "DELEGADO_CUADRILLA" }
+    );
+
+    expect(r1.ok).toBe(true);
+    expect(r2.ok).toBe(true);
+    expect(spyEmit).toHaveBeenCalledTimes(2);
+    expect(spyPersistir).toHaveBeenCalledTimes(1);
+
+    // Tolerar fallo de BD sin interrumpir la retransmisión WebSocket
+    await limpiarCacheTelemetria();
+    spyPersistir.mockRejectedValueOnce(new Error("PostgreSQL connection refused"));
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const r3 = await procesarTelemetriaPosicionService(
+      {
+        unidadId: cuadrillaId,
+        tipoUnidad: "CUADRILLA",
+        lat: -39.822,
+        lng: -73.242,
+        timestamp: "2026-11-24T15:02:00.000Z",
+      },
+      { usuarioId: liderId, rolCodigo: "DELEGADO_CUADRILLA" }
+    );
+
+    expect(r3.ok).toBe(true);
+    expect(spyEmit).toHaveBeenCalledTimes(3);
+    expect(warnSpy).toHaveBeenCalled();
   });
 
   it("debe permitir detención explícita de telemetría (telemetria:detener) al integrante autorizado", async () => {
