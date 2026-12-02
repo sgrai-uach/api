@@ -5,6 +5,10 @@ import {
   GeoJsonLimitesFeatureCollectionSchema,
   importarLimitesDelegacionesGeoJson,
 } from "../delegacion-limites.importer";
+import {
+  LIMITES_DELEGACIONES_APROXIMADOS_DEV,
+  sembrarLimitesDelegacionesAproximados,
+} from "@/../scripts/seed/limites-delegaciones-dev";
 
 describe("Importador de límites de delegaciones (HU-49)", () => {
   const polygonValido = {
@@ -149,5 +153,20 @@ describe("Importador de límites de delegaciones (HU-49)", () => {
     expect(executeQueryMock).toHaveBeenCalledTimes(2);
     expect(keysMock).toHaveBeenCalledWith("mapa:delegaciones:limites:*");
     expect(delMock).toHaveBeenCalledWith("mapa:delegaciones:limites:todas");
+  });
+
+  it("el seed local de límites aproximados debe ser válido y bloquearse en producción", async () => {
+    const validacionSeed = GeoJsonLimitesFeatureCollectionSchema.safeParse(
+      LIMITES_DELEGACIONES_APROXIMADOS_DEV
+    );
+    expect(validacionSeed.success).toBe(true);
+    expect(LIMITES_DELEGACIONES_APROXIMADOS_DEV.features).toHaveLength(4);
+
+    vi.stubEnv("NODE_ENV", "production");
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const resProd = await sembrarLimitesDelegacionesAproximados();
+    expect(resProd.omitidoPorProduccion).toBe(true);
+    expect(resProd.actualizadas).toBe(0);
+    vi.unstubAllEnvs();
   });
 });
