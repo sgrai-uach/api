@@ -53,6 +53,10 @@ export const ListarMisionesQuerySchema = PaginationQuerySchema.extend({
   patrullaId: z.string().uuid().optional().openapi({
     description: "Filtrar por UUID de patrulla verificadora asignada",
   }),
+  eventoAtpId: z.string().uuid().optional().openapi({
+    description: "Filtrar misiones cuya entidad de origen (incidente, prevención o recuperación) está vinculada a un Evento ATP",
+    example: "50000000-0000-4000-8000-000000000001",
+  }),
   busqueda: z.string().trim().optional().openapi({
     description: "Búsqueda textual sobre código, título o descripción de la misión",
     example: "Inundación",
@@ -83,6 +87,7 @@ export const MisionItemSchema = z.object({
   }),
   incidenteId: z.string().uuid().nullable().optional().openapi({ description: "UUID de incidente asociado si aplica" }),
   incidenteCodigo: z.string().nullable().optional().openapi({ description: "Código legible del incidente" }),
+  incidenteTipoAfectacion: z.string().nullable().optional().openapi({ description: "Tipo de afectación actual del incidente asociado" }),
   cuadrillaId: z.string().uuid().nullable().optional(),
   cuadrillaNombre: z.string().nullable().optional(),
   patrullaId: z.string().uuid().nullable().optional(),

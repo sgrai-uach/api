@@ -20,10 +20,15 @@ export const PERMISO_CERRAR_RECUPERACION = "recuperacion:cerrar";
 export const PERMISO_CREAR_ASISTENCIA_SOCIAL = "asistencia_social:crear";
 export const PERMISO_LEER_ASISTENCIA_SOCIAL = "asistencia_social:leer";
 export const PERMISO_CREAR_EVENTO_PREVENCION = "prevencion:eventos:crear";
+export const PERMISO_CREAR_EVENTO_ATP = "eventos_atp:crear";
+export const PERMISO_VINCULAR_EVENTO_ATP = "eventos_atp:vincular";
+export const PERMISO_LEER_EVENTOS_PREVENCION = "prevencion:eventos:leer";
 export const PERMISO_LEER_PERSONAL = "personal:leer";
 export const PERMISO_CREAR_PERSONAL = "personal:crear";
 export const PERMISO_EDITAR_PERSONAL = "personal:editar";
 export const PERMISO_GESTIONAR_PERSONAL = "personal:gestionar";
 export const PERMISO_ELIMINAR_CUADRILLA = "cuadrillas:eliminar";
 export const PERMISO_VERIFICAR_MISION_TERRENO = "misiones:terreno:verificar";
-
+export const PERMISO_EJECUTAR_MISION_TERRENO = "misiones:terreno:ejecutar";
+export const PERMISO_CREAR_REPORTES = "reportes:crear";
+export const PERMISO_CREAR_REPORTE = PERMISO_CREAR_REPORTES;

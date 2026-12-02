@@ -264,7 +264,7 @@ export interface RecuperacionTable {
   >;
   familias_afectadas: ColumnType<number, number | undefined, number>;
   delegacion_id: string | null;
-  evento_atp_id?: string | null;
+  evento_atp_id: string | null;
   fecha_estimada_fin: Date | null;
   fecha_cierre: Date | null;
   observaciones_cierre: string | null;
@@ -280,6 +280,7 @@ export interface RecuperacionRecursoTable {
   id: Generated<string>;
   recuperacion_id: string;
   recurso_id: string;
+  mision_id?: string | null;
   cantidad_asignada: number;
   cantidad_consumida?: number | null;
   cantidad_devuelta?: number | null;
@@ -321,11 +322,47 @@ export interface EventoAsistenciaSocialTable {
   incidente_id: string | null;
   delegacion_id: string | null;
   asistente_social_id: string | null;
+  evento_atp_id: string | null;
   creado_por_id: string;
   creado_en: Generated<Date>;
   actualizado_en: Generated<Date>;
   eliminado_en: Date | null;
   eliminado_por_id: string | null;
+}
+
+export type TipoAmenazaEventoAtp =
+  | "METEOROLOGICA"
+  | "MAREJADAS"
+  | "REMOCION_EN_MASA"
+  | "INUNDACION"
+  | "INCENDIO_FORESTAL"
+  | "SISMICA"
+  | "OTRO";
+
+export type NivelAlertaEventoAtp = "VERDE" | "AMARILLA" | "ROJA";
+
+export type EstadoEventoAtp = "ACTIVO" | "FINALIZADO" | "CANCELADO";
+
+export interface EventoAtpTable {
+  id: Generated<string>;
+  codigo: string;
+  nombre: string;
+  descripcion: string;
+  tipo_amenaza: TipoAmenazaEventoAtp;
+  nivel_alerta: NivelAlertaEventoAtp;
+  fecha_inicio: Date;
+  fecha_termino: Date;
+  estado: ColumnType<EstadoEventoAtp, EstadoEventoAtp | undefined, EstadoEventoAtp>;
+  creado_por_id: string | null;
+  creado_en: Generated<Date>;
+  actualizado_en: Generated<Date>;
+}
+
+export interface EventoAtpDelegacionTable {
+  id: Generated<string>;
+  evento_atp_id: string;
+  delegacion_id: string;
+  creado_en: Generated<Date>;
 }
 
 export interface PatrullaVerificadoraTable {
@@ -471,6 +508,16 @@ export interface IncidenteTable {
   ubicacion: ColumnType<unknown, unknown, unknown>;
   estado: ColumnType<EstadoIncidente, EstadoIncidente | undefined, EstadoIncidente>;
   prioridad: ColumnType<PrioridadIncidente, PrioridadIncidente | undefined, PrioridadIncidente>;
+  prioridad_sugerida?: ColumnType<
+    PrioridadIncidente | null,
+    PrioridadIncidente | null | undefined,
+    PrioridadIncidente | null
+  >;
+  justificacion_prioridad?: ColumnType<
+    string | null,
+    string | null | undefined,
+    string | null
+  >;
   requiere_asistencia_social: ColumnType<boolean, boolean | undefined, boolean>;
   fuente_origen: ColumnType<OrigenReporte | string, OrigenReporte | string | undefined, OrigenReporte | string>;
   asterisk_call_id: string | null;
@@ -479,6 +526,9 @@ export interface IncidenteTable {
   operador_id?: string | null;
   encargado_id: string | null;
   aviso_id?: string | null;
+  fecha_cierre?: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
+  motivo_no_abordable?: ColumnType<string | null, string | null | undefined, string | null>;
+  evento_atp_id: string | null;
   creado_en: Generated<Date>;
   actualizado_en: Generated<Date>;
 }
@@ -525,13 +575,41 @@ export interface AdjuntoTable {
   aviso_id: string | null;
   incidente_id: string | null;
   reporte_terreno_id?: string | null;
+  sha256_hash?: string | null;
   creado_en: Generated<Date>;
 }
+
+export type DictamenVerificacion = "REQUIERE_CUADRILLA" | "NO_ABORDABLE";
+
+export type TipoReporteTerreno =
+  | "EVALUACION_PRIORIDAD"
+  | "VERIFICACION_CIERRE"
+  | "REPORTE_CUADRILLA";
 
 export interface ReporteTerrenoTable {
   id: Generated<string>;
   mision_id: string;
   evaluador_id: string;
+  tipo_reporte?: ColumnType<
+    TipoReporteTerreno | string,
+    TipoReporteTerreno | string | undefined,
+    TipoReporteTerreno | string
+  >;
+  dictamen?: ColumnType<
+    DictamenVerificacion | null,
+    DictamenVerificacion | null | undefined,
+    DictamenVerificacion | null
+  >;
+  motivo_no_abordable?: ColumnType<
+    string | null,
+    string | null | undefined,
+    string | null
+  >;
+  requiere_asistencia_social?: ColumnType<
+    boolean,
+    boolean | undefined,
+    boolean
+  >;
   resumen_tecnico: string;
   acciones_realizadas: string | null;
   requiere_apoyo_adicional: ColumnType<boolean, boolean | undefined, boolean>;
@@ -539,6 +617,38 @@ export interface ReporteTerrenoTable {
   observaciones: string | null;
   personas_afectadas: ColumnType<number, number | undefined, number>;
   estado_terreno: ColumnType<string, string | undefined, string>;
+  version_reporte?: ColumnType<number, number | undefined, number>;
+  es_rectificacion?: ColumnType<boolean, boolean | undefined, boolean>;
+  prioridad_sugerida?: ColumnType<
+    PrioridadIncidente | null,
+    PrioridadIncidente | null | undefined,
+    PrioridadIncidente | null
+  >;
+  prioridad_asignada?: ColumnType<
+    PrioridadIncidente | null,
+    PrioridadIncidente | null | undefined,
+    PrioridadIncidente | null
+  >;
+  justificacion_prioridad?: ColumnType<
+    string | null,
+    string | null | undefined,
+    string | null
+  >;
+  detalles_evaluacion?: ColumnType<
+    Record<string, unknown>,
+    Record<string, unknown> | string | undefined,
+    Record<string, unknown> | string
+  >;
+  horas_hombre?: ColumnType<
+    number | string | null,
+    number | string | null | undefined,
+    number | string | null
+  >;
+  materiales_consumidos?: ColumnType<
+    unknown,
+    unknown | string | undefined,
+    unknown | string
+  >;
   creado_en: Generated<Date>;
   actualizado_en: Generated<Date>;
 }
@@ -557,9 +667,13 @@ export interface EventoPrevencionTable {
   latitud: ColumnType<number, number | string, number | string>;
   longitud: ColumnType<number, number | string, number | string>;
   ubicacion: unknown;
+  evento_atp_id: string | null;
   creado_por_id: string;
   creado_en: Generated<Date>;
   actualizado_en: Generated<Date>;
+  activo: ColumnType<boolean, boolean | undefined, boolean>;
+  eliminado_en: Date | null;
+  eliminado_por_id: string | null;
 }
 
 export interface EventoPrevencionRecursoTable {
@@ -578,6 +692,11 @@ export interface MisionHitoTable {
   registrado_por_id: string | null;
   latitud: ColumnType<number | null, number | string | null | undefined, number | string | null>;
   longitud: ColumnType<number | null, number | string | null | undefined, number | string | null>;
+  metadatos?: ColumnType<
+    Record<string, unknown> | null,
+    Record<string, unknown> | string | null | undefined,
+    Record<string, unknown> | string | null
+  >;
   creado_en: Generated<Date>;
 }
 
@@ -613,6 +732,8 @@ export interface Database {
   log_cambios_usuarios: LogCambiosUsuariosTable;
   evento_prevencion: EventoPrevencionTable;
   evento_prevencion_recurso: EventoPrevencionRecursoTable;
+  evento_atp: EventoAtpTable;
+  evento_atp_delegacion: EventoAtpDelegacionTable;
   token_recuperacion_contrasena: TokenRecuperacionContrasenaTable;
   cuadrilla_integrante: CuadrillaIntegranteTable;
   patrulla_integrante: PatrullaIntegranteTable;
@@ -637,6 +758,8 @@ export interface Database {
   reportes_terreno: ReporteTerrenoTable;
   eventos_prevencion: EventoPrevencionTable;
   eventos_prevencion_recursos: EventoPrevencionRecursoTable;
+  eventos_atp: EventoAtpTable;
+  eventos_atp_delegaciones: EventoAtpDelegacionTable;
   tokens_recuperacion_contrasena: TokenRecuperacionContrasenaTable;
 }
 

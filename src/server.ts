@@ -4,13 +4,17 @@ import { Server as SocketIOServer } from "socket.io";
 import Redis from "ioredis";
 import { loadEnvConfig } from "@next/env";
 import { setSocketServer, REDIS_SOCKET_CHANNEL } from "./lib/socket";
+import {
+  registrarMiddlewareAuthSocket,
+  registrarHandlersBaseYTelemetria,
+  procesarMensajeRedisSocket,
+} from "./lib/socket/telemetria.handler";
 import { actualizarEstadoNotificacionService } from "./modules/misiones/notificacion-mision.service";
 import type {
   ClientToServerEvents,
   ServerToClientEvents,
   InterServerEvents,
   SocketData,
-  RedisSocketMessage,
 } from "./lib/socket/types";
 
 // Cargar variables de entorno desde .env, .env.local, etc.
@@ -49,28 +53,25 @@ async function bootstrap() {
     },
   });
 
-  // Suscribirse al canal de Redis para recibir eventos de Workers / Route Handlers
+  // Suscribirse al canal de Redis para recibir eventos de Workers / Route Handlers / otras instancias
   if (process.env.REDIS_URL) {
     try {
       const redisSubscriber = new Redis(process.env.REDIS_URL, {
-        maxRetriesPerRequest: 1,
-        retryStrategy: () => null,
+        maxRetriesPerRequest: 3,
+        retryStrategy: (times: number) => Math.min(times * 500, 5000),
         lazyConnect: true,
       });
       redisSubscriber.on("error", () => {});
+      redisSubscriber.on("ready", () => {
+        void redisSubscriber.subscribe(REDIS_SOCKET_CHANNEL).catch(() => {});
+      });
 
       await redisSubscriber.connect();
       await redisSubscriber.subscribe(REDIS_SOCKET_CHANNEL);
 
       redisSubscriber.on("message", (channel, message) => {
         if (channel === REDIS_SOCKET_CHANNEL) {
-          try {
-            const { room, event, payload } = JSON.parse(message) as RedisSocketMessage;
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            (io.to(room) as any).emit(event, payload);
-          } catch (e) {
-            console.error("Error al parsear mensaje de Redis Socket:", e);
-          }
+          procesarMensajeRedisSocket(io, message);
         }
       });
       console.log("> Conectado a Redis Pub/Sub para eventos de Socket.io.");
@@ -79,23 +80,12 @@ async function bootstrap() {
     }
   }
 
+  // Middleware JWT y handlers desacoplados de salas y telemetría GPS (HU-70)
+  registrarMiddlewareAuthSocket(io);
+  registrarHandlersBaseYTelemetria(io);
+
+  // Handler de acuse de lectura de notificaciones tácticas (HU-35)
   io.on("connection", (socket) => {
-    socket.on("join", (room: string) => {
-      socket.join(room);
-    });
-
-    socket.on("unirse", (room: string) => {
-      socket.join(room);
-    });
-
-    socket.on("leave", (room: string) => {
-      socket.leave(room);
-    });
-
-    socket.on("salir", (room: string) => {
-      socket.leave(room);
-    });
-
     socket.on("notificacion:ack", async (payload, callback) => {
       try {
         if (!payload || !payload.notificacionId || !["RECIBIDA", "LEIDA"].includes(payload.estado)) {

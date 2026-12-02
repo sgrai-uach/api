@@ -338,7 +338,7 @@ describe("Módulo Eventos ATP - Cierre de Operativo de Recuperación (HU-75)", (
         delegacion_id: null,
         usuario_lider_id: liderId,
       });
-      const spyPatrullaEstado = vi.spyOn(repo, "actualizarEstadoPatrulla").mockResolvedValue();
+      const spyPatrullaEstado = vi.spyOn(repo, "actualizarEstadoPatrulla").mockResolvedValue(undefined);
       const spyLiderEstado = vi.spyOn(repo, "actualizarEstadoPersonalLider").mockResolvedValue();
 
       vi.spyOn(repo, "cerrarRecuperacion").mockResolvedValueOnce({
@@ -388,7 +388,7 @@ describe("Módulo Eventos ATP - Cierre de Operativo de Recuperación (HU-75)", (
 
       expect(spyCompletarMision).toHaveBeenCalledTimes(1);
       expect(spyPatrullaEstado).toHaveBeenCalledWith(fakeTrx, patrullaId, "DISPONIBLE");
-      expect(spyLiderEstado).toHaveBeenCalledWith(fakeTrx, liderId, "disponible", true);
+      expect(spyLiderEstado).toHaveBeenCalledWith(fakeTrx, liderId, "disponible");
       expect(res.patrullaLiberada).toEqual({ id: patrullaId, nombre: "Patrulla Alfa", estado: "DISPONIBLE" });
 
       expect(spySocketRec).toHaveBeenCalledWith(
@@ -419,7 +419,7 @@ describe("Módulo Eventos ATP - Cierre de Operativo de Recuperación (HU-75)", (
         fecha_inicio: null,
       });
       vi.spyOn(repo, "contarOtrasMisionesActivasPatrulla").mockResolvedValueOnce(1);
-      const spyPatrullaEstado = vi.spyOn(repo, "actualizarEstadoPatrulla").mockResolvedValue();
+      const spyPatrullaEstado = vi.spyOn(repo, "actualizarEstadoPatrulla").mockResolvedValue(undefined);
       vi.spyOn(repo, "cerrarRecuperacion").mockRejectedValueOnce(new Error("Fallo DB simulado"));
 
       const spySocketRec = vi.spyOn(socketModule, "emitirRecuperacionActualizada").mockImplementation(() => {});

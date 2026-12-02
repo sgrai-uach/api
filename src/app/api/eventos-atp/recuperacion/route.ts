@@ -5,10 +5,11 @@ import {
 } from "@/modules/eventos-atp/recuperacion.schema";
 import {
   crearEventoRecuperacionService,
-  listarEventosRecuperacionService,
+  listarRecuperacionesService,
   PatrullaNoDisponibleError,
   StockInsuficienteError,
   NotFoundError,
+  EventoAtpNoActivoError,
 } from "@/modules/eventos-atp/recuperacion.service";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
@@ -17,40 +18,30 @@ import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/auth.erro
 
 /**
  * GET /api/eventos-atp/recuperacion
- * Listado paginado y filtrable de operativos de recuperación post-desastre (H73).
- * Soporta contratos estándar H34 (page, limit, total, totalPages) y filtros por:
- * - delegacionId: UUID de delegación territorial
- * - estado: PLANIFICADA | EN_EJECUCION | COMPLETADA | CANCELADA
- * - prioridad: BAJA | MEDIA | ALTA | CRITICA
- * - busqueda: Búsqueda textual sobre código (REC-XXXX), nombre o sector
- * - fechaDesde, fechaHasta: Rango temporal de registro
+ * Lista operativos de recuperación territoriales con soporte de filtros,
+ * paginación H34 (HU-73) y filtro por Evento ATP (H60).
  */
 export async function GET(req: NextRequest) {
   try {
-    const usuarioId =
-      (await extraerUsuarioId(req)) ||
-      req.headers.get("x-user-id")?.trim() ||
-      null;
+    // 1. Extraer usuario autenticado mediante JWT Bearer obligatorio
+    const usuarioId = await extraerUsuarioId(req);
 
-    if (!usuarioId) {
-      return NextResponse.json(
-        { message: "Se requiere cabecera de autenticación Authorization: Bearer <token> o X-User-Id." },
-        { status: 401 }
-      );
-    }
-
+    // 2. Extraer y validar parámetros de consulta con Zod
     const searchParams = req.nextUrl.searchParams;
-    const queryParams: Record<string, string> = {};
-    searchParams.forEach((value, key) => {
-      queryParams[key] = value;
+    const queryObj: Record<string, string> = {};
+    searchParams.forEach((val, key) => {
+      if (val.trim() !== "") {
+        queryObj[key] = val;
+      }
     });
 
-    const resultadoValidacion = ListarRecuperacionesQuerySchema.safeParse(queryParams);
-    if (!resultadoValidacion.success) {
+    const validacion = ListarRecuperacionesQuerySchema.safeParse(queryObj);
+    if (!validacion.success) {
       return NextResponse.json(
         {
-          message: "Parámetros de consulta de listado inválidos.",
-          errors: resultadoValidacion.error.issues.map((issue) => ({
+          message:
+            "Parámetros de consulta inválidos para el listado de operativos de recuperación.",
+          errors: validacion.error.issues.map((issue) => ({
             campo: issue.path.join("."),
             mensaje: issue.message,
           })),
@@ -59,12 +50,18 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    const respuestaPaginada = await listarEventosRecuperacionService(
-      resultadoValidacion.data,
-      usuarioId
-    );
+    // 3. Ejecutar servicio de negocio (valida permisos de lectura de recuperación o Eventos ATP)
+    const resultado = await listarRecuperacionesService(validacion.data, usuarioId);
 
-    return NextResponse.json(respuestaPaginada, { status: 200 });
+    return NextResponse.json(
+      {
+        message: resultado.message ?? "Operativos de recuperación obtenidos exitosamente.",
+        total: resultado.total,
+        data: resultado.data,
+        meta: resultado.meta,
+      },
+      { status: 200 }
+    );
   } catch (error) {
     if (error instanceof UnauthorizedError) {
       return NextResponse.json({ message: error.message }, { status: 401 });
@@ -76,7 +73,7 @@ export async function GET(req: NextRequest) {
 
     console.error("Error al listar operativos de recuperación:", error);
     return NextResponse.json(
-      { message: "Error interno del servidor al procesar el listado de operativos de recuperación." },
+      { message: "Error interno del servidor al consultar operativos de recuperación." },
       { status: 500 }
     );
   }
@@ -142,7 +139,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ message: error.message }, { status: 404 });
     }
 
-    if (error instanceof PatrullaNoDisponibleError || error instanceof StockInsuficienteError) {
+    if (
+      error instanceof PatrullaNoDisponibleError ||
+      error instanceof StockInsuficienteError ||
+      error instanceof EventoAtpNoActivoError
+    ) {
       return NextResponse.json({ message: error.message }, { status: 409 });
     }
 
