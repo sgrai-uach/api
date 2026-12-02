@@ -342,6 +342,8 @@ registry.register("DetallesEvaluacionSocial", DetallesEvaluacionSocialSchema);
 registry.register("CrearEventoAsistenciaSocialInput", CrearEventoAsistenciaSocialInputSchema);
 registry.register("EventoAsistenciaSocialResponse", EventoAsistenciaSocialResponseSchema);
 registry.register("ListarEventosAsistenciaSocialResponse", ListarEventosAsistenciaSocialResponseSchema);
+registry.register("AsignarAsistenteSocialInput", AsignarAsistenteSocialInputSchema);
+registry.register("AsignarAsistenteSocialResponse", AsignarAsistenteSocialResponseSchema);
 registry.register("CrearEventoAtpInput", CrearEventoAtpInputSchema);
 registry.register("EventoAtpResponse", EventoAtpResponseSchema);
 registry.register("CrearEventoAtpResponse", CrearEventoAtpResponseSchema);
@@ -2217,7 +2219,7 @@ registry.registerPath({
     400: { description: "Datos de entrada inválidos o campos obligatorios faltantes" },
     401: { description: "No autenticado" },
     403: { description: "Acceso denegado. Se requiere permiso 'asistencia_social:crear'" },
-    404: { description: "Asistente social o Evento ATP indicado no encontrado" },
+    404: { description: "Asistente social, delegación, incidente o Evento ATP indicado no encontrado" },
     409: {
       description:
         "El usuario seleccionado no posee rol ASISTENTE_SOCIAL activo / no está disponible, o el Evento ATP indicado no está ACTIVO y no admite nuevas vinculaciones",
@@ -2234,18 +2236,8 @@ registry.registerPath({
     "Asigna un asistente social disponible (rol ASISTENTE_SOCIAL) a un evento de asistencia social en estado PENDIENTE, realizando la transición atómica a ASIGNADO y emitiendo el evento WebSocket asistencia_social:actualizada.",
   summary: "Asignar asistente social a evento de asistencia social",
   tags: ["Eventos ATP - Asistencia Social"],
+  security: [{ BearerAuth: [] }],
   request: {
-    headers: z.object({
-      authorization: z
-        .string()
-        .optional()
-        .openapi({ description: "Token Bearer del usuario con permiso 'asistencia_social:crear'" }),
-      "x-user-id": z
-        .string()
-        .uuid()
-        .optional()
-        .openapi({ description: "UUID del usuario autenticado (Encargado o Administrador)" }),
-    }),
     params: EventoAsistenciaSocialIdParamSchema,
     body: {
       description: "UUID del asistente social disponible a asignar",

@@ -64,6 +64,20 @@ export class AsistenteSocialNoDisponibleError extends Error {
   }
 }
 
+export class DelegacionNotFoundError extends Error {
+  constructor(message = "La delegación especificada no existe.") {
+    super(message);
+    this.name = "DelegacionNotFoundError";
+  }
+}
+
+export class IncidenteNotFoundError extends Error {
+  constructor(message = "El incidente especificado no existe.") {
+    super(message);
+    this.name = "IncidenteNotFoundError";
+  }
+}
+
 /**
  * Deserializa defensivamente la columna JSONB `detalles_evaluacion` desde PostgreSQL.
  * Retorna null cuando el evento fue registrado en modo aproximado o el objeto está vacío.
@@ -242,7 +256,8 @@ export class EventoAtpVinculacionError extends Error {
 
 /**
  * Mapea una fila de base de datos relacional al formato canónico de respuesta de la API.
- */export function mapearFilaEventoAsistenciaSocial(
+ */
+export function mapearFilaEventoAsistenciaSocial(
   fila: FilaEventoAsistenciaSocialConRelaciones
 ): EventoAsistenciaSocialResponse {
   return {
@@ -271,6 +286,17 @@ export class EventoAtpVinculacionError extends Error {
       id: fila.creado_por_id,
       nombre: fila.creado_por_nombre ?? "Encargado de Operaciones",
     },
+    asignadoPor: fila.asignado_por_id
+      ? {
+          id: fila.asignado_por_id,
+          nombre: fila.asignado_por_nombre ?? "Encargado de Operaciones",
+        }
+      : null,
+    asignadoEn: fila.asignado_en
+      ? fila.asignado_en instanceof Date
+        ? fila.asignado_en.toISOString()
+        : new Date(fila.asignado_en).toISOString()
+      : null,
     creadoEn:
       fila.creado_en instanceof Date
         ? fila.creado_en.toISOString()
@@ -383,13 +409,37 @@ export async function crearEventoAsistenciaSocialService(
       if (err.motivo === "ASISTENTE_NO_ENCONTRADO") {
         throw new AsistenteSocialNotFoundError(err.message);
       }
+      if (err.motivo === "DELEGACION_NO_ENCONTRADA") {
+        throw new DelegacionNotFoundError(err.message);
+      }
+      if (err.motivo === "INCIDENTE_NO_ENCONTRADO") {
+        throw new IncidenteNotFoundError(err.message);
+      }
       throw new AsistenteSocialNoDisponibleError(err.message);
     }
+
+    const pgError = err as { code?: string; constraint?: string };
+    if (pgError?.code === "23503") {
+      if (pgError.constraint === "evento_asistencia_social_delegacion_id_fkey") {
+        throw new DelegacionNotFoundError();
+      }
+      if (pgError.constraint === "evento_asistencia_social_incidente_id_fkey") {
+        throw new IncidenteNotFoundError();
+      }
+      if (pgError.constraint === "evento_asistencia_social_asistente_social_id_fkey") {
+        throw new AsistenteSocialNotFoundError();
+      }
+    }
+
     throw err;
   }
 
-  // 7. Notificar en tiempo real al panel de eventos pendientes y salas operativas
-  emitirAsistenciaSocialCreada(respuesta);
+  // 7. Notificar en tiempo real al panel de eventos pendientes y salas operativas (resiliente)
+  try {
+    emitirAsistenciaSocialCreada(respuesta);
+  } catch (socketErr) {
+    console.error("[AsistenciaSocial] Error al emitir asistencia_social:creada:", socketErr);
+  }
 
   return respuesta;
 }
@@ -437,7 +487,7 @@ export async function asignarAsistenteSocialService(
   usuarioId: string
 ): Promise<EventoAsistenciaSocialResponse> {
   // 1. Control de Acceso RBAC: Requiere permiso asistencia_social:crear
-  await verificarPermiso(usuarioId, PERMISO_CREAR_ASISTENCIA_SOCIAL);
+  const usuario = await verificarPermiso(usuarioId, PERMISO_CREAR_ASISTENCIA_SOCIAL);
 
   // 2. Validar entrada
   const datosValidados = AsignarAsistenteSocialInputSchema.parse(input);
@@ -445,7 +495,8 @@ export async function asignarAsistenteSocialService(
   // 3. Ejecutar asignación atómica en repositorio
   const resultado = await asignarAsistenteSocialEventoRepo(
     eventoId,
-    datosValidados.asistenteSocialId
+    datosValidados.asistenteSocialId,
+    usuario.id
   );
 
   if (!resultado.ok) {
@@ -463,8 +514,12 @@ export async function asignarAsistenteSocialService(
 
   const respuesta = mapearFilaEventoAsistenciaSocial(resultado.evento);
 
-  // 4. Emitir notificación WebSocket hacia sala asistente_social y Centro de Mando
-  emitirAsistenciaSocialActualizada(respuesta);
+  // 4. Emitir notificación WebSocket hacia sala asistente_social y Centro de Mando (resiliente)
+  try {
+    emitirAsistenciaSocialActualizada(respuesta);
+  } catch (socketErr) {
+    console.error("[AsistenciaSocial] Error al emitir asistencia_social:actualizada:", socketErr);
+  }
 
   return respuesta;
 }

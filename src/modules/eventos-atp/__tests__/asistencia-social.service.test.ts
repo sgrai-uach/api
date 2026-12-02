@@ -8,6 +8,8 @@ import {
   AsistenteSocialNotFoundError,
   EstadoEventoAsistenciaSocialInvalidoError,
   AsistenteSocialNoDisponibleError,
+  DelegacionNotFoundError,
+  IncidenteNotFoundError,
 } from "../asistencia-social.service";
 import * as authService from "@/modules/seguridad/auth.service";
 import * as repository from "../asistencia-social.repository";
@@ -84,6 +86,10 @@ describe("asistencia-social.service - Lógica de Negocio y RBAC (H28)", () => {
     detalles_evaluacion: null,
     creado_por_id: usuarioEncargado.id,
     creado_por_nombre: usuarioEncargado.nombre,
+    asignado_por_id: null,
+    asignado_por_nombre: null,
+    asignado_en: null,
+    actualizado_por_id: usuarioEncargado.id,
     creado_en: new Date("2026-10-05T12:00:00Z"),
     actualizado_en: new Date("2026-10-05T12:00:00Z"),
   };
@@ -338,6 +344,10 @@ describe("asistencia-social.service - Lógica de Negocio y RBAC (H28)", () => {
         estado: "ASIGNADO",
         asistente_social_id: asistenteSocialId,
         asistente_social_nombre: "Claudia Rojas",
+        asignado_por_id: usuarioEncargado.id,
+        asignado_por_nombre: usuarioEncargado.nombre,
+        asignado_en: new Date("2026-10-05T12:30:00Z"),
+        actualizado_por_id: usuarioEncargado.id,
       };
       vi.spyOn(repository, "asignarAsistenteSocialEventoRepo").mockResolvedValueOnce({
         ok: true,
@@ -356,12 +366,45 @@ describe("asistencia-social.service - Lógica de Negocio y RBAC (H28)", () => {
       );
       expect(repository.asignarAsistenteSocialEventoRepo).toHaveBeenCalledWith(
         eventoId,
-        asistenteSocialId
+        asistenteSocialId,
+        usuarioEncargado.id
       );
       expect(resultado.estado).toBe("ASIGNADO");
       expect(resultado.asistenteSocialId).toBe(asistenteSocialId);
       expect(resultado.asistenteSocialNombre).toBe("Claudia Rojas");
+      expect(resultado.asignadoPor).toEqual({
+        id: usuarioEncargado.id,
+        nombre: usuarioEncargado.nombre,
+      });
+      expect(resultado.asignadoEn).toBe("2026-10-05T12:30:00.000Z");
       expect(socket.emitirAsistenciaSocialActualizada).toHaveBeenCalledWith(resultado);
+    });
+
+    it("BUG-H31-API-03: no debe fallar la asignación si emitirAsistenciaSocialActualizada lanza una excepción", async () => {
+      vi.spyOn(authService, "verificarPermiso").mockResolvedValueOnce(usuarioEncargado);
+      vi.spyOn(repository, "asignarAsistenteSocialEventoRepo").mockResolvedValueOnce({
+        ok: true,
+        evento: {
+          ...filaGuardadaMock,
+          estado: "ASIGNADO",
+          asistente_social_id: asistenteSocialId,
+          asistente_social_nombre: "Claudia Rojas",
+          asignado_por_id: usuarioEncargado.id,
+          asignado_por_nombre: usuarioEncargado.nombre,
+          asignado_en: new Date("2026-10-05T12:30:00Z"),
+        },
+      });
+      vi.spyOn(socket, "emitirAsistenciaSocialActualizada").mockImplementationOnce(() => {
+        throw new Error("Redis caído");
+      });
+
+      const resultado = await asignarAsistenteSocialService(
+        eventoId,
+        { asistenteSocialId },
+        usuarioEncargado.id
+      );
+
+      expect(resultado.estado).toBe("ASIGNADO");
     });
 
     it("debe lanzar EventoAsistenciaSocialNotFoundError si el evento no existe", async () => {
@@ -412,6 +455,51 @@ describe("asistencia-social.service - Lógica de Negocio y RBAC (H28)", () => {
       await expect(
         asignarAsistenteSocialService(eventoId, { asistenteSocialId }, usuarioEncargado.id)
       ).rejects.toThrow(AsistenteSocialNoDisponibleError);
+    });
+  });
+
+  describe("Regresiones crearEventoAsistenciaSocialService (BUG-H31-API-03 / API-05)", () => {
+    it("BUG-H31-API-05: debe lanzar DelegacionNotFoundError cuando la delegación no existe", async () => {
+      vi.spyOn(authService, "verificarPermiso").mockResolvedValueOnce(usuarioEncargado);
+      vi.spyOn(repository, "generarSiguienteCodigoAsistenciaSocial").mockResolvedValueOnce("AS-2026-0099");
+      vi.spyOn(repository, "insertarEventoAsistenciaSocial").mockRejectedValueOnce(
+        new repository.AsistenteSocialRepoError(
+          "DELEGACION_NO_ENCONTRADA",
+          "La delegación especificada no existe."
+        )
+      );
+
+      await expect(
+        crearEventoAsistenciaSocialService(inputCrear, usuarioEncargado.id)
+      ).rejects.toThrow(DelegacionNotFoundError);
+    });
+
+    it("BUG-H31-API-05: debe mapear error PG 23503 de incidente_id a IncidenteNotFoundError", async () => {
+      vi.spyOn(authService, "verificarPermiso").mockResolvedValueOnce(usuarioEncargado);
+      vi.spyOn(repository, "generarSiguienteCodigoAsistenciaSocial").mockResolvedValueOnce("AS-2026-0100");
+      vi.spyOn(repository, "insertarEventoAsistenciaSocial").mockRejectedValueOnce({
+        code: "23503",
+        constraint: "evento_asistencia_social_incidente_id_fkey",
+      });
+
+      await expect(
+        crearEventoAsistenciaSocialService(
+          { ...inputCrear, incidenteId: "20000000-0000-4000-8000-000000000099" },
+          usuarioEncargado.id
+        )
+      ).rejects.toThrow(IncidenteNotFoundError);
+    });
+
+    it("BUG-H31-API-03: no debe fallar el registro si emitirAsistenciaSocialCreada lanza excepción", async () => {
+      vi.spyOn(authService, "verificarPermiso").mockResolvedValueOnce(usuarioEncargado);
+      vi.spyOn(repository, "generarSiguienteCodigoAsistenciaSocial").mockResolvedValueOnce("AS-2026-0101");
+      vi.spyOn(repository, "insertarEventoAsistenciaSocial").mockResolvedValueOnce(filaGuardadaMock);
+      vi.spyOn(socket, "emitirAsistenciaSocialCreada").mockImplementationOnce(() => {
+        throw new Error("Socket desconectado");
+      });
+
+      const resultado = await crearEventoAsistenciaSocialService(inputCrear, usuarioEncargado.id);
+      expect(resultado.id).toBe(filaGuardadaMock.id);
     });
   });
 });

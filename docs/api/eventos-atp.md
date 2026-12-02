@@ -1098,7 +1098,7 @@ Al completar exitosamente la transacción de creación del evento preventivo, el
 Al registrar exitosamente un evento de asistencia social excepcional, el backend emite:
 
 * **Evento:** `asistencia_social:creada`
-* **Salas:** `"sala:encargados"`, `"encargado"`, `"asistente_social"`, `"administrador"` y difusión general.
+* **Salas:** `"asistente_social"`, `"centro_mando"`, `"sala:encargados"`, `"encargado"`, `"administrador"`.
 * **Payload:** Objeto del evento recién registrado (idéntico a la propiedad `data` de `POST /api/eventos-atp/asistencia-social`).
 * **Propósito en Frontend (`sgrai-web`):**
   - Incorporar de forma inmediata el nuevo registro en el panel de eventos pendientes para la asignación de asistentes sociales.
@@ -1119,7 +1119,7 @@ Permite al rol **Encargado** (o Administrador) registrar un caso excepcional que
 #### Cabeceras Requeridas
 | Cabecera | Tipo | Obligatorio | Descripción |
 |---|---|---|---|
-| `Authorization` | `Bearer <token>` o `X-User-Id: <UUID>` | Sí | Identificador del Encargado o Administrador con permiso `asistencia_social:crear`. |
+| `Authorization` | `Bearer <token>` | Sí | Token JWT del Encargado o Administrador con permiso `asistencia_social:crear`. |
 
 #### Cuerpo de la Petición (Request Body)
 ```json
@@ -1208,6 +1208,8 @@ Permite al rol **Encargado** (o Administrador) registrar un caso excepcional que
       "id": "00000000-0000-4000-8000-000000000003",
       "nombre": "Encargado de Operaciones"
     },
+    "asignadoPor": null,
+    "asignadoEn": null,
     "creadoEn": "2026-10-05T12:00:00.000Z",
     "actualizadoEn": "2026-10-05T12:00:00.000Z"
   }
@@ -1215,9 +1217,9 @@ Permite al rol **Encargado** (o Administrador) registrar un caso excepcional que
 ```
 
 * **`400 Bad Request`:** Coordenadas fuera de rango, campos obligatorios vacíos (`descripcion`, `direccionTexto`, `latitud`, `longitud`) o inconsistencia en `detallesEvaluacion.familias` (`cantidadNinos + cantidadAdultosMayores > nucleoFamiliarTotal`).
-* **`401 Unauthorized`:** Cabecera de autenticación ausente o inválida.
+* **`401 Unauthorized`:** Cabecera de autenticación `Authorization: Bearer <token>` ausente o inválida.
 * **`403 Forbidden`:** Usuario no posee permiso `asistencia_social:crear`.
-* **`404 Not Found`:** El `asistenteSocialId` especificado no existe.
+* **`404 Not Found`:** El `asistenteSocialId`, `delegacionId`, `incidenteId` o `eventoAtpId` especificado no existe.
 * **`409 Conflict`:** El usuario indicado en `asistenteSocialId` no posee rol `ASISTENTE_SOCIAL` activo o no se encuentra en estado `disponible`.
 
 ---
@@ -1854,8 +1856,8 @@ stateDiagram-v2
 Asigna formalmente un profesional con rol `ASISTENTE_SOCIAL` en estado operativo `disponible` a un evento de asistencia social que se encuentre en estado `PENDIENTE`.
 
 #### Reglas de Negocio Aplicadas
-1. **Control de Acceso RBAC:** Requiere el permiso `asistencia_social:crear` (`Encargado` o `Administrador`).
-2. **Transición Atómica:** Mediante transacción PostgreSQL con bloqueo de fila (`FOR UPDATE`), verifica que el evento exista, no esté eliminado lógicamente y se encuentre en estado `PENDIENTE`, actualizando `asistente_social_id`, `estado = 'ASIGNADO'` y `actualizado_en = CURRENT_TIMESTAMP`.
+1. **Control de Acceso RBAC:** Requiere el permiso `asistencia_social:crear` (`Encargado` o `Administrador`) autenticado vía `Authorization: Bearer <token>`.
+2. **Transición Atómica:** Mediante transacción PostgreSQL con bloqueo de fila (`FOR UPDATE`), verifica que el evento exista, no esté eliminado lógicamente y se encuentre en estado `PENDIENTE`, actualizando `asistente_social_id`, `estado = 'ASIGNADO'`, `asignado_por_id`, `asignado_en = CURRENT_TIMESTAMP`, `actualizado_por_id` y `actualizado_en = CURRENT_TIMESTAMP`.
 3. **Elegibilidad del Profesional:** Valida que `asistenteSocialId` corresponda a un usuario activo, con rol `ASISTENTE_SOCIAL` y `estado_operativo = 'disponible'`.
 4. **Notificación en Tiempo Real:** Emite el evento WebSocket `asistencia_social:actualizada` hacia las salas `asistente_social`, `centro_mando`, `sala:encargados`, `encargado` y `administrador` con la entidad actualizada.
 

@@ -352,6 +352,18 @@ export const EventoAsistenciaSocialResponseSchema = z.object({
       nombre: z.string().openapi({ example: "Encargado de Operaciones" }),
     })
     .openapi({ description: "Funcionario responsable de la creación del evento" }),
+  asignadoPor: z
+    .object({
+      id: z.string().uuid().openapi({ example: "00000000-0000-4000-8000-000000000003" }),
+      nombre: z.string().openapi({ example: "Encargado de Operaciones" }),
+    })
+    .nullable()
+    .openapi({ description: "Funcionario que realizó la asignación del asistente social" }),
+  asignadoEn: z
+    .string()
+    .datetime()
+    .nullable()
+    .openapi({ example: "2026-10-05T12:15:00.000Z" }),
   creadoEn: z.string().datetime().openapi({ example: "2026-10-05T12:00:00.000Z" }),
   actualizadoEn: z.string().datetime().openapi({ example: "2026-10-05T12:00:00.000Z" }),
 });

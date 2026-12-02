@@ -520,78 +520,56 @@ export function emitirPatrullaLiberadaDeOperativo(payload: {
   }
 }
 
-/**
- * Emite la notificación de nuevo evento de asistencia social creado al panel de eventos pendientes
- * y a las vistas de Encargado, Asistente Social y Administrador (H28).
- */
-export function emitirAsistenciaSocialCreada(payload: unknown): void {
+export const SALAS_ASISTENCIA_SOCIAL = [
+  "asistente_social",
+  "centro_mando",
+  "sala:encargados",
+  "encargado",
+  "administrador",
+] as const;
+
+function emitirEventoAsistenciaSocial(
+  evento: "asistencia_social:creada" | "asistencia_social:actualizada",
+  payload: unknown
+): void {
   const io = getSocketServer();
   if (io) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("sala:encargados") as any).emit("asistencia_social:creada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("encargado") as any).emit("asistencia_social:creada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("asistente_social") as any).emit("asistencia_social:creada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("administrador") as any).emit("asistencia_social:creada", payload);
-    // Difusión general para actualización reactiva del panel de pendientes
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io as any).emit("asistencia_social:creada", payload);
+    (io.to([...SALAS_ASISTENCIA_SOCIAL]) as any).emit(evento, payload);
     return;
   }
 
   const publisher = getRedisPublisher();
   if (publisher) {
-    publisher
-      .publish(
-        REDIS_SOCKET_CHANNEL,
-        JSON.stringify({
-          room: "sala:encargados",
-          event: "asistencia_social:creada",
-          payload,
-        })
-      )
-      .catch(() => {});
-  }
-}
-
-/**
- * Emite la notificación de evento de asistencia social actualizado (ej. asignación de asistente social en H31)
- * hacia la sala `asistente_social`, `centro_mando` y salas operativas de Encargado/Administrador.
- */
-export function emitirAsistenciaSocialActualizada(payload: unknown): void {
-  if (ioInstance) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (ioInstance.to("asistente_social") as any).emit("asistencia_social:actualizada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (ioInstance.to("centro_mando") as any).emit("asistencia_social:actualizada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (ioInstance.to("sala:encargados") as any).emit("asistencia_social:actualizada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (ioInstance.to("encargado") as any).emit("asistencia_social:actualizada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (ioInstance.to("administrador") as any).emit("asistencia_social:actualizada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (ioInstance as any).emit("asistencia_social:actualizada", payload);
-    return;
-  }
-
-  const publisher = getRedisPublisher();
-  if (publisher) {
-    for (const room of ["asistente_social", "centro_mando", "sala:encargados"]) {
+    for (const room of SALAS_ASISTENCIA_SOCIAL) {
       publisher
         .publish(
           REDIS_SOCKET_CHANNEL,
           JSON.stringify({
             room,
-            event: "asistencia_social:actualizada",
+            event: evento,
             payload,
           })
         )
         .catch(() => {});
     }
   }
+}
+
+/**
+ * Emite la notificación de nuevo evento de asistencia social creado al panel de eventos pendientes
+ * y a las vistas autorizadas de Asistencia Social, Centro de Mando, Encargado y Administrador (H28).
+ */
+export function emitirAsistenciaSocialCreada(payload: unknown): void {
+  emitirEventoAsistenciaSocial("asistencia_social:creada", payload);
+}
+
+/**
+ * Emite la notificación de evento de asistencia social actualizado (ej. asignación de asistente social en H31)
+ * hacia las salas autorizadas de Asistencia Social, Centro de Mando, Encargado y Administrador.
+ */
+export function emitirAsistenciaSocialActualizada(payload: unknown): void {
+  emitirEventoAsistenciaSocial("asistencia_social:actualizada", payload);
 }
 
 /**

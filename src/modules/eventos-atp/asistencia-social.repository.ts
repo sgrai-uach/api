@@ -9,7 +9,11 @@ import type {
 
 export class AsistenteSocialRepoError extends Error {
   constructor(
-    public readonly motivo: "ASISTENTE_NO_ENCONTRADO" | "ASISTENTE_NO_ELEGIBLE",
+    public readonly motivo:
+      | "ASISTENTE_NO_ENCONTRADO"
+      | "ASISTENTE_NO_ELEGIBLE"
+      | "DELEGACION_NO_ENCONTRADA"
+      | "INCIDENTE_NO_ENCONTRADO",
     message: string
   ) {
     super(message);
@@ -62,6 +66,10 @@ export interface FilaEventoAsistenciaSocialConRelaciones {
   detalles_evaluacion?: Record<string, unknown> | string | null;
   creado_por_id: string;
   creado_por_nombre: string | null;
+  asignado_por_id: string | null;
+  asignado_por_nombre: string | null;
+  asignado_en: Date | null;
+  actualizado_por_id: string | null;
   creado_en: Date;
   actualizado_en: Date;
 }
@@ -86,6 +94,7 @@ function consultarEventoConRelacionesBase(executor: DbExecutor) {
     .selectFrom("evento_asistencia_social")
     .leftJoin("delegacion", "delegacion.id", "evento_asistencia_social.delegacion_id")
     .innerJoin("usuario as creador", "creador.id", "evento_asistencia_social.creado_por_id")
+    .leftJoin("usuario as asignador", "asignador.id", "evento_asistencia_social.asignado_por_id")
     .leftJoin("usuario as asistente", "asistente.id", "evento_asistencia_social.asistente_social_id")
     .select([
       "evento_asistencia_social.id",
@@ -111,6 +120,10 @@ function consultarEventoConRelacionesBase(executor: DbExecutor) {
       "evento_asistencia_social.detalles_evaluacion",
       "evento_asistencia_social.creado_por_id",
       "creador.nombre as creado_por_nombre",
+      "evento_asistencia_social.asignado_por_id",
+      "asignador.nombre as asignado_por_nombre",
+      "evento_asistencia_social.asignado_en",
+      "evento_asistencia_social.actualizado_por_id",
       "evento_asistencia_social.creado_en",
       "evento_asistencia_social.actualizado_en",
     ]);
@@ -194,6 +207,34 @@ export async function insertarEventoAsistenciaSocial(
     : null;
   const asistenteIdLimpio = datos.asistenteSocialId?.trim() || null;
 
+  if (datos.delegacionId) {
+    const delegacionExiste = await executor
+      .selectFrom("delegacion")
+      .select("id")
+      .where("id", "=", datos.delegacionId)
+      .executeTakeFirst();
+    if (!delegacionExiste) {
+      throw new AsistenteSocialRepoError(
+        "DELEGACION_NO_ENCONTRADA",
+        "La delegación especificada no existe."
+      );
+    }
+  }
+
+  if (datos.incidenteId) {
+    const incidenteExiste = await executor
+      .selectFrom("incidente")
+      .select("id")
+      .where("id", "=", datos.incidenteId)
+      .executeTakeFirst();
+    if (!incidenteExiste) {
+      throw new AsistenteSocialRepoError(
+        "INCIDENTE_NO_ENCONTRADO",
+        "El incidente especificado no existe."
+      );
+    }
+  }
+
   if (asistenteIdLimpio) {
     const validacionAsistente = await validarAsistenteSocialElegibleEnTrx(
       executor,
@@ -230,6 +271,9 @@ export async function insertarEventoAsistenciaSocial(
       asistente_social_id: asistenteIdLimpio,
       detalles_evaluacion: detallesEvaluacionJson,
       creado_por_id: datos.creadoPorId,
+      asignado_por_id: asistenteIdLimpio ? datos.creadoPorId : null,
+      asignado_en: asistenteIdLimpio ? sql<Date>`CURRENT_TIMESTAMP` : null,
+      actualizado_por_id: datos.creadoPorId,
     })
     .returning("id")
     .execute();
@@ -388,7 +432,8 @@ export type ResultadoAsignacionAsistenciaSocial =
  */
 export async function asignarAsistenteSocialEventoRepo(
   eventoId: string,
-  asistenteSocialId: string
+  asistenteSocialId: string,
+  asignadoPorId: string
 ): Promise<ResultadoAsignacionAsistenciaSocial> {
   return db.transaction().execute(async (trx) => {
     const eventoActual = await trx
@@ -428,6 +473,9 @@ export async function asignarAsistenteSocialEventoRepo(
       .set({
         asistente_social_id: asistenteSocialId,
         estado: "ASIGNADO",
+        asignado_por_id: asignadoPorId,
+        asignado_en: sql`CURRENT_TIMESTAMP`,
+        actualizado_por_id: asignadoPorId,
         actualizado_en: sql`CURRENT_TIMESTAMP`,
       })
       .where("id", "=", eventoId)

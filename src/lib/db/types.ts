@@ -325,6 +325,9 @@ export interface EventoAsistenciaSocialTable {
     Record<string, unknown> | string | null
   >;
   creado_por_id: string;
+  asignado_por_id: string | null;
+  asignado_en: Date | null;
+  actualizado_por_id: string | null;
   creado_en: Generated<Date>;
   actualizado_en: Generated<Date>;
   eliminado_en: Date | null;
