@@ -1,6 +1,9 @@
 import { randomUUID } from "crypto";
 import type { Server as SocketIOServer } from "socket.io";
 import { verificarTokenJwt } from "@/modules/seguridad/jwt";
+import { verificarPermiso } from "@/modules/seguridad/auth.service";
+import { PERMISO_VER_MAPA } from "@/modules/seguridad/permisos.constants";
+import { ForbiddenError, UnauthorizedError } from "@/modules/seguridad/errors";
 import {
   procesarTelemetriaPosicionService,
   procesarDetencionTelemetriaClienteService,
@@ -111,7 +114,7 @@ export function procesarMensajeRedisSocket(
  */
 export function registrarHandlersBaseYTelemetria(io: TypedSocketIOServer): void {
   io.on("connection", (socket) => {
-    const manejarIngresoSala = (
+    const manejarIngresoSala = async (
       room: string,
       callback?: (response: { ok: boolean; error?: string }) => void
     ) => {
@@ -129,6 +132,41 @@ export function registrarHandlersBaseYTelemetria(io: TypedSocketIOServer): void 
           error: `Se requiere autenticación JWT para suscribirse a la sala '${room}'.`,
         });
         return;
+      }
+
+      const salaNormalizada = room.trim().toLowerCase();
+      if (salaNormalizada === "mapa") {
+        if (socket.data.puedeVerMapa === undefined) {
+          try {
+            await verificarPermiso(socket.data.userId, PERMISO_VER_MAPA);
+            socket.data.puedeVerMapa = true;
+          } catch (err) {
+            if (err instanceof ForbiddenError || err instanceof UnauthorizedError) {
+              socket.data.puedeVerMapa = false;
+            } else {
+              console.warn(
+                `[Socket.io Security]: Error al validar permiso de mapa para usuario ${socket.data.userId}:`,
+                err
+              );
+              callback?.({
+                ok: false,
+                error: "No fue posible validar permisos para suscribirse a la sala 'mapa'.",
+              });
+              return;
+            }
+          }
+        }
+
+        if (!socket.data.puedeVerMapa) {
+          console.warn(
+            `[Socket.io Security]: Usuario ${socket.data.userId} sin permiso '${PERMISO_VER_MAPA}' bloqueado en sala 'mapa'.`
+          );
+          callback?.({
+            ok: false,
+            error: `Acceso denegado a la sala 'mapa': se requiere el permiso '${PERMISO_VER_MAPA}'.`,
+          });
+          return;
+        }
       }
 
       socket.join(room);

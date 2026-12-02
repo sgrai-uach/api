@@ -195,6 +195,12 @@ export function notificarActualizacionSeguimiento(datos: SeguimientoEstadoPayloa
 
 const SALAS_INCIDENTE_ACTUALIZADO = ["sala:encargados", "encargado", "mapa"] as const;
 const SALAS_RECURSO_ACTUALIZADO = ["encargado", "supervisor"] as const;
+const SALAS_MAPA_OPERATIVO = [
+  "encargado",
+  "supervisor",
+  "administrador",
+  "mapa",
+] as const;
 
 function emitirEventoASalas(
   rooms: readonly string[],
@@ -288,7 +294,7 @@ export function emitirRecursoActualizado(recurso: Record<string, unknown>): void
 }
 
 /**
- * Emite la notificación de recurso eliminado a las vistas de Encargado, Supervisor y Administrador.
+ * Emite la notificación de recurso eliminado a las vistas de Encargado, Supervisor, Administrador y al mapa operativo.
  */
 export function emitirRecursoEliminado(payload: {
   id: string;
@@ -296,63 +302,15 @@ export function emitirRecursoEliminado(payload: {
   eliminadoPorId: string;
   eliminadoEn: string;
 }): void {
-  const io = getSocketServer();
-  if (io) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("encargado") as any).emit("recurso:eliminado", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("supervisor") as any).emit("recurso:eliminado", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io as any).emit("recurso:eliminado", payload);
-    return;
-  }
-
-  const publisher = getRedisPublisher();
-  if (publisher) {
-    publisher
-      .publish(
-        REDIS_SOCKET_CHANNEL,
-        JSON.stringify({
-          room: "encargado",
-          event: "recurso:eliminado",
-          payload,
-        })
-      )
-      .catch(() => {});
-  }
+  emitirEventoASalas(SALAS_MAPA_OPERATIVO, "recurso:eliminado", payload);
 }
 
 /**
- * Emite la notificación de nuevo punto crítico creado a las vistas de Encargado, Supervisor y Administrador (HU-58).
+ * Emite la notificación de nuevo punto crítico creado a las vistas de Encargado, Supervisor, Administrador y al mapa operativo (HU-58).
  * Permite reflejar inmediatamente el nuevo punto en el mapa interactivo y módulos cartográficos.
  */
 export function emitirPuntoCriticoCreado(payload: Record<string, unknown>): void {
-  const io = getSocketServer();
-  if (io) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("encargado") as any).emit("punto_critico:creado", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("supervisor") as any).emit("punto_critico:creado", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("administrador") as any).emit("punto_critico:creado", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io as any).emit("punto_critico:creado", payload);
-    return;
-  }
-
-  const publisher = getRedisPublisher();
-  if (publisher) {
-    publisher
-      .publish(
-        REDIS_SOCKET_CHANNEL,
-        JSON.stringify({
-          room: "administrador",
-          event: "punto_critico:creado",
-          payload,
-        })
-      )
-      .catch(() => {});
-  }
+  emitirEventoASalas(SALAS_MAPA_OPERATIVO, "punto_critico:creado", payload);
 }
 
 /**
@@ -529,40 +487,15 @@ export function emitirAsistenciaSocialCreada(payload: unknown): void {
 }
 
 /**
- * Emite la notificación de punto crítico actualizado a las vistas de Encargado, Supervisor y Administrador (HU-55).
+ * Emite la notificación de punto crítico actualizado a las vistas de Encargado, Supervisor, Administrador y al mapa operativo (HU-55).
  * Permite reflejar inmediatamente los cambios geoespaciales y atributos en el módulo cartográfico.
  */
 export function emitirPuntoCriticoActualizado(payload: Record<string, unknown>): void {
-  const io = getSocketServer();
-  if (io) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("encargado") as any).emit("punto_critico:actualizado", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("supervisor") as any).emit("punto_critico:actualizado", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("administrador") as any).emit("punto_critico:actualizado", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io as any).emit("punto_critico:actualizado", payload);
-    return;
-  }
-
-  const publisher = getRedisPublisher();
-  if (publisher) {
-    publisher
-      .publish(
-        REDIS_SOCKET_CHANNEL,
-        JSON.stringify({
-          room: "administrador",
-          event: "punto_critico:actualizado",
-          payload,
-        })
-      )
-      .catch(() => {});
-  }
+  emitirEventoASalas(SALAS_MAPA_OPERATIVO, "punto_critico:actualizado", payload);
 }
 
 /**
- * Emite la notificación de punto crítico eliminado lógicamente a las vistas de Encargado, Supervisor y Administrador (HU-56).
+ * Emite la notificación de punto crítico eliminado lógicamente a las vistas de Encargado, Supervisor, Administrador y al mapa operativo (HU-56).
  */
 export function emitirPuntoCriticoEliminado(payload: {
   id: string;
@@ -571,33 +504,7 @@ export function emitirPuntoCriticoEliminado(payload: {
   eliminadoPorId: string;
   eliminadoEn: string;
 }): void {
-  const io = getSocketServer();
-  if (io) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("encargado") as any).emit("punto_critico:eliminado", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("supervisor") as any).emit("punto_critico:eliminado", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("administrador") as any).emit("punto_critico:eliminado", payload);
-    // Difusión general para actualización reactiva de mapas y tablas
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io as any).emit("punto_critico:eliminado", payload);
-    return;
-  }
-
-  const publisher = getRedisPublisher();
-  if (publisher) {
-    publisher
-      .publish(
-        REDIS_SOCKET_CHANNEL,
-        JSON.stringify({
-          room: "encargado",
-          event: "punto_critico:eliminado",
-          payload,
-        })
-      )
-      .catch(() => {});
-  }
+  emitirEventoASalas(SALAS_MAPA_OPERATIVO, "punto_critico:eliminado", payload);
 }
 
 /**

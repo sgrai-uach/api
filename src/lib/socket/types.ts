@@ -33,6 +33,12 @@ export interface ServerToClientEvents {
   "incidente:creado": (payload: unknown) => void;
   "incidente:actualizado": (payload: unknown) => void;
   "recurso:actualizado": (payload: unknown) => void;
+  "recurso:eliminado": (payload: {
+    id: string;
+    nombre: string;
+    eliminadoPorId: string;
+    eliminadoEn: string;
+  }) => void;
   "prevencion:creada": (payload: unknown) => void;
   "recuperacion:creada": (payload: unknown) => void;
   "recuperacion:actualizada": (payload: unknown) => void;
@@ -182,6 +188,7 @@ export interface InterServerEvents {
 export interface SocketData {
   userId?: string;
   role?: string;
+  puedeVerMapa?: boolean;
 }
 
 export interface RedisSocketMessage {

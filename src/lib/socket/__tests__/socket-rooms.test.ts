@@ -16,6 +16,10 @@ import {
   notificarIncidenteActualizado,
   emitirCuadrillaActualizada,
   emitirRecursoActualizado,
+  emitirRecursoEliminado,
+  emitirPuntoCriticoCreado,
+  emitirPuntoCriticoActualizado,
+  emitirPuntoCriticoEliminado,
   REDIS_SOCKET_CHANNEL,
 } from "../index";
 
@@ -216,5 +220,49 @@ describe("Socket.io Salas Destino - mision:actualizada, incidente:actualizado y 
       (c) => JSON.parse(String(c[1])).room
     );
     expect(roomsRecRedis).toEqual(["encargado", "supervisor"]);
+  });
+
+  it("HU-49: emitirPuntoCritico* y emitirRecursoEliminado deben incluir la sala 'mapa' tanto en memoria como en Redis Pub/Sub", () => {
+    const roomsEmitidos: string[] = [];
+    const emitSalaMock = vi.fn();
+    const emitGlobalMock = vi.fn();
+
+    const ioMock: any = {
+      to: vi.fn((room: string) => {
+        roomsEmitidos.push(room);
+        return { emit: emitSalaMock };
+      }),
+      emit: emitGlobalMock,
+    };
+
+    setSocketServer(ioMock);
+
+    emitirPuntoCriticoCreado({ id: "pc-1", codigo: "PC-1", nombre: "Sector 1" });
+    emitirPuntoCriticoActualizado({ id: "pc-1", codigo: "PC-1", nombre: "Sector 1" });
+    emitirPuntoCriticoEliminado({
+      id: "pc-1",
+      codigo: "PC-1",
+      nombre: "Sector 1",
+      eliminadoPorId: "admin-1",
+      eliminadoEn: "2026-12-01T15:00:00.000Z",
+    });
+    emitirRecursoEliminado({
+      id: "rec-1",
+      nombre: "Motobomba",
+      eliminadoPorId: "admin-1",
+      eliminadoEn: "2026-12-01T15:00:00.000Z",
+    });
+
+    expect(emitGlobalMock).not.toHaveBeenCalled();
+    expect(roomsEmitidos.filter((r) => r === "mapa")).toHaveLength(4);
+
+    // Simetría Redis Pub/Sub
+    setSocketServer(null as any);
+    process.env.REDIS_URL = "redis://localhost:6379";
+    publishMock.mockClear();
+
+    emitirPuntoCriticoActualizado({ id: "pc-2", codigo: "PC-2", nombre: "Sector 2" });
+    const roomsRedis = publishMock.mock.calls.map((c) => JSON.parse(String(c[1])).room);
+    expect(roomsRedis).toEqual(["encargado", "supervisor", "administrador", "mapa"]);
   });
 });
