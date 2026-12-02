@@ -194,7 +194,7 @@ export function notificarActualizacionSeguimiento(datos: SeguimientoEstadoPayloa
 }
 
 const SALAS_INCIDENTE_ACTUALIZADO = ["sala:encargados", "encargado", "mapa"] as const;
-const SALAS_RECURSO_ACTUALIZADO = ["encargado", "supervisor"] as const;
+const SALAS_RECURSO_ACTUALIZADO = ["encargado", "sala:encargados", "supervisor", "mapa"] as const;
 
 function emitirEventoASalas(
   rooms: readonly string[],
@@ -281,7 +281,7 @@ export function emitirAvisoDescartado(payload: {
 }
 
 /**
- * Emite la notificación de recurso actualizado a las vistas de Encargado y Supervisor.
+ * Emite la notificación de recurso actualizado a las vistas de Encargado, Supervisor y Mapa.
  */
 export function emitirRecursoActualizado(recurso: Record<string, unknown>): void {
   emitirEventoASalas(SALAS_RECURSO_ACTUALIZADO, "recurso:actualizado", recurso);
@@ -636,10 +636,10 @@ export function emitirEventoPrevencionCreado(payload: {
   id: string;
   codigo: string;
   nombre: string;
-  patrulla: { id: string; nombre: string; estado: string };
+  patrulla?: { id: string; nombre: string; estado: string } | null;
   [key: string]: unknown;
 }): void {
-  const patrullaRoom = `patrulla:${payload.patrulla.id}`;
+  const patrullaRoom = payload.patrulla?.id ? `patrulla:${payload.patrulla.id}` : null;
 
   const io = getSocketServer();
   if (io) {
@@ -649,10 +649,12 @@ export function emitirEventoPrevencionCreado(payload: {
     (io.to("encargado") as any).emit("prevencion:creada", payload);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (io.to("mapa") as any).emit("prevencion:creada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to(patrullaRoom) as any).emit("prevencion:creada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to(`sala:${patrullaRoom}`) as any).emit("prevencion:creada", payload);
+    if (patrullaRoom) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (io.to(patrullaRoom) as any).emit("prevencion:creada", payload);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (io.to(`sala:${patrullaRoom}`) as any).emit("prevencion:creada", payload);
+    }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (io as any).emit("prevencion:creada", payload);
     return;
@@ -671,17 +673,39 @@ export function emitirEventoPrevencionCreado(payload: {
       )
       .catch(() => {});
 
-    publisher
-      .publish(
-        REDIS_SOCKET_CHANNEL,
-        JSON.stringify({
-          room: patrullaRoom,
-          event: "prevencion:creada",
-          payload,
-        })
-      )
-      .catch(() => {});
+    if (patrullaRoom) {
+      publisher
+        .publish(
+          REDIS_SOCKET_CHANNEL,
+          JSON.stringify({
+            room: patrullaRoom,
+            event: "prevencion:creada",
+            payload,
+          })
+        )
+        .catch(() => {});
+    }
   }
+}
+
+/**
+ * Emite una notificación en tiempo real cuando se actualiza la planificación
+ * o la asignación de patrullas/recursos de un evento de prevención activo (H77 / HU-33).
+ */
+export function emitirEventoPrevencionActualizado(payload: {
+  id: string;
+  codigo: string;
+  nombre: string;
+  patrulla?: { id: string; nombre: string; estado: string } | null;
+  [key: string]: unknown;
+}): void {
+  const patrullaRoom = payload.patrulla?.id ? `patrulla:${payload.patrulla.id}` : null;
+  const rooms = ["sala:encargados", "encargado", "mapa"];
+  if (patrullaRoom) {
+    rooms.push(patrullaRoom, `sala:${patrullaRoom}`);
+  }
+
+  emitirEventoASalas(rooms, "prevencion:actualizada", payload);
 }
 
 /**

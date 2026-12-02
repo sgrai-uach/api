@@ -184,7 +184,7 @@ describe("Socket.io Salas Destino - mision:actualizada, incidente:actualizado y 
     });
 
     expect(emitGlobalMock).not.toHaveBeenCalled();
-    expect(roomsEmitidos).toEqual(["encargado", "supervisor"]);
+    expect(roomsEmitidos).toEqual(["encargado", "sala:encargados", "supervisor", "mapa"]);
 
     // Modo Redis Pub/Sub (sin io en memoria)
     setSocketServer(null as any);
@@ -215,6 +215,6 @@ describe("Socket.io Salas Destino - mision:actualizada, incidente:actualizado y 
     const roomsRecRedis = publishMock.mock.calls.map(
       (c) => JSON.parse(String(c[1])).room
     );
-    expect(roomsRecRedis).toEqual(["encargado", "supervisor"]);
+    expect(roomsRecRedis).toEqual(["encargado", "sala:encargados", "supervisor", "mapa"]);
   });
 });
