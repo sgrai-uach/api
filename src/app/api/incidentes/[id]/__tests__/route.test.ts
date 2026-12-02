@@ -277,6 +277,29 @@ describe("Route Handler GET /api/incidentes/[id]", () => {
       expect(json.details.misionesAbiertas[0].codigo).toBe("MIS-EST-0002");
     });
 
+    it("debe retornar 409 si el incidente no tiene misiones tácticas asignadas", async () => {
+      vi.mocked(authService.verificarPermiso).mockResolvedValueOnce({
+        id: "00000000-0000-4000-8000-000000000003",
+        nombre: "Encargado",
+        rol: "Encargado",
+      });
+      vi.mocked(resolucionServiceModule.resolucionIncidenteService.resolver)
+        .mockRejectedValueOnce(
+          new ConflictError(
+            "No es posible declarar el incidente como RESUELTO: no tiene misiones tácticas asignadas.",
+            "INCIDENTE_SIN_MISIONES"
+          )
+        );
+
+      const res = await PATCH(crearRequest(), {
+        params: Promise.resolve({ id: incidenteId }),
+      });
+
+      expect(res.status).toBe(409);
+      const json = await res.json();
+      expect(json.codigo).toBe("INCIDENTE_SIN_MISIONES");
+    });
+
     it("debe retornar 200 y el incidente resuelto cuando todas las misiones están cerradas", async () => {
       vi.mocked(authService.verificarPermiso).mockResolvedValueOnce({
         id: "00000000-0000-4000-8000-000000000003",

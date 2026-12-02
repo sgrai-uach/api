@@ -11,13 +11,13 @@
 
 ## 1. Resumen Ejecutivo
 
-La resolución formal se implementa mediante `PATCH /api/incidentes/{id}` con body `{ "estado": "RESUELTO" }`. El endpoint valida que el incidente esté en `EN_ATENCION` y que todas las misiones tácticas estén en `COMPLETADA` o `CANCELADA`. Si existe una misión abierta, responde `409 Conflict` con `details.misionesAbiertas`. En caso exitoso, persiste `estado = 'RESUELTO'`, `fecha_cierre = CURRENT_TIMESTAMP` y emite `incidente:actualizado` con `nuevoEstado: 'RESUELTO'`.
+La resolución formal se implementa mediante `PATCH /api/incidentes/{id}` con body `{ "estado": "RESUELTO" }`. El endpoint valida que el incidente esté en `EN_ATENCION`, que tenga al menos una misión táctica registrada y que todas las misiones estén en `COMPLETADA` o `CANCELADA`. Si no tiene misiones, responde `409 Conflict` con `INCIDENTE_SIN_MISIONES`; si existe una misión abierta, responde `409 Conflict` con `details.misionesAbiertas`. En caso exitoso, persiste `estado = 'RESUELTO'`, `fecha_cierre = CURRENT_TIMESTAMP` y emite `incidente:actualizado` con `nuevoEstado: 'RESUELTO'`.
 
 | Métrica | Resultado |
 |---|---|
 | Casos automatizados de repositorio | 9/9 aprobados |
 | Casos automatizados de servicio | 3/3 aprobados |
-| Casos automatizados de route handler | 7/7 aprobados |
+| Casos automatizados de route handler | 8/8 aprobados |
 | Cobertura funcional | 200, 400, 401, 403, 404, 409 y WebSocket |
 | Estado | APROBADO en suite local; verificación E2E pendiente de CI/CD |
 
@@ -42,6 +42,7 @@ La resolución formal se implementa mediante `PATCH /api/incidentes/{id}` con bo
 | `CP-H86-API-13` | Persistencia de `fecha_cierre` | Base de datos | Resolución exitosa | Consultar PostgreSQL | `fecha_cierre` no nula y `actualizado_en` actualizado | PENDIENTE E2E |
 | `CP-H86-API-14` | Evento WebSocket | Tiempo real | Resolución exitosa | Observar Socket.io/Redis | `incidente:actualizado` con `nuevoEstado: 'RESUELTO'`, `fechaCierre` y salas `sala:encargados`, `encargado`, `mapa` | APROBADO en unitarias |
 | `CP-H86-API-15` | Resolución concurrente | Concurrencia | Dos solicitudes simultáneas | `PATCH` en paralelo | Una responde `200` y la otra `409 Conflict` | PENDIENTE E2E |
+| `CP-H86-API-16` | Incidente sin misiones tácticas | Regla de negocio | Incidente `EN_ATENCION` con `misiones = []` | `PATCH` con `{ estado: "RESUELTO" }` | `409 Conflict`, código `INCIDENTE_SIN_MISIONES`, sin actualización | APROBADO |
 
 ---
 
@@ -106,6 +107,7 @@ Resultado esperado: `estado = 'RESUELTO'` y `fecha_cierre` no nula.
 
 - [x] `PATCH /api/incidentes/{id}` requiere `incidentes:kanban`.
 - [x] Solo permite la transición desde `EN_ATENCION`.
+- [x] Exige al menos una misión táctica registrada.
 - [x] Exige todas las misiones en `COMPLETADA` o `CANCELADA`.
 - [x] Responde `409 Conflict` con misiones abiertas.
 - [x] Persiste `estado = 'RESUELTO'` y `fecha_cierre = CURRENT_TIMESTAMP`.

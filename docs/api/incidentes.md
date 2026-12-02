@@ -58,6 +58,7 @@ Documentación técnica de los endpoints, eventos en tiempo real y lógica de ne
 - **Resolución Formal del Incidente (HU-86):**
   - El cierre definitivo del ciclo operativo es una acción explícita del Encargado sobre el tablero Kanban (`PATCH /api/incidentes/{id}` con body `{ "estado": "RESUELTO" }`).
   - **Precondición de estado:** el incidente debe encontrarse en `EN_ATENCION`.
+  - **Precondición de existencia:** el incidente debe tener al menos una misión táctica registrada. Un incidente sin misiones no ha sido atendido y la API lo rechaza con `409 Conflict` (`codigo: 'INCIDENTE_SIN_MISIONES'`).
   - **Precondición operativa:** todas las misiones tácticas asignadas (patrullas y cuadrillas) deben estar en estado `COMPLETADA` o `CANCELADA`. Si existe una misión `PLANIFICADA`, `DESPACHADA`, `EN_CURSO` o `RECHAZADA`, la API rechaza la operación con `409 Conflict` y detalla las misiones abiertas en `details.misionesAbiertas`.
   - **Persistencia atómica:** actualiza `incidente.estado = 'RESUELTO'`, `incidente.fecha_cierre = CURRENT_TIMESTAMP` y `incidente.actualizado_en = CURRENT_TIMESTAMP`.
   - **Notificación en tiempo real:** emite `incidente:actualizado` con `nuevoEstado: 'RESUELTO'` hacia las salas operativas (`sala:encargados`, `encargado`, `mapa`).
@@ -84,14 +85,14 @@ Documentación técnica de los endpoints, eventos en tiempo real y lógica de ne
 | `GET` | `/api/incidentes/kpis` | `incidentes:kanban` | Contadores numéricos de incidentes del día agrupados por estado para el panel del Encargado (HU-18). |
 | `GET` | `/api/incidentes` | `incidentes:kanban` | Listado paginado de incidentes con filtros para el tablero Kanban del Encargado. Admite: `estado`, `prioridad`, `tipoAfectacion`, `delegacionId` (UUID), `fuenteOrigen` (`CHATBOT`, `LLAMADA_TELEFONICA`, `FUNCIONARIO_TERRENO`, `WEB`), `fecha` (YYYY-MM-DD), `soloHoy`, `busqueda`, `page`, `limit`. Retorna `data` y `meta` (estándar H34 / HU-18), proyecta `trazabilidadNotificacion` desde `notificaciones_mision` (HU-35) e incluye los indicadores persistentes de cierre de cuadrilla (`faenasCuadrillaCompletadas`, `estadoTerrenoFinal`, `horasHombreRegistradas`, `dictamenTerreno`, `totalReportesTerreno`) prioritarios en `EN_ATENCION` (HU-68). |
 | `GET` | `/api/incidentes/{id}` | `incidentes:kanban` | Detalle exhaustivo de incidente para puesto de mando (informante, misiones, cuadrillas y resumen de cierre `faenasCuadrillaCompletadas`, `estadoTerrenoFinal`, `horasHombreRegistradas`, `dictamenTerreno`). Cada elemento de `data.misiones` proyecta `trazabilidadNotificacion` (`PENDIENTE_ENVIO` \| `ENVIADA` \| `RECIBIDA` \| `LEIDA` \| `null`) desde `notificaciones_mision` (HU-35). |
-| `PATCH` | `/api/incidentes/{id}` | `incidentes:kanban` | Declarar formalmente el incidente como `RESUELTO` (HU-86). Requiere que el incidente esté en `EN_ATENCION` y que todas las misiones tácticas estén en `COMPLETADA` o `CANCELADA`. Si existen misiones abiertas responde `409 Conflict` con `details.misionesAbiertas`. Persiste `estado = 'RESUELTO'`, `fecha_cierre = CURRENT_TIMESTAMP` y emite `incidente:actualizado`. |
+| `PATCH` | `/api/incidentes/{id}` | `incidentes:kanban` | Declarar formalmente el incidente como `RESUELTO` (HU-86). Requiere que el incidente esté en `EN_ATENCION`, tenga al menos una misión táctica registrada y todas sus misiones estén en `COMPLETADA` o `CANCELADA`. Si no tiene misiones o existen misiones abiertas responde `409 Conflict` con el detalle. Persiste `estado = 'RESUELTO'`, `fecha_cierre = CURRENT_TIMESTAMP` y emite `incidente:actualizado`. |
 
 ---
 
 ## 3. Códigos de Estado y Errores Esperables
 
 - **`409 Conflict`:**
-  - En `PATCH /api/incidentes/{id}` (HU-86): El incidente no está en `EN_ATENCION`, ya fue resuelto como `RESUELTO` o `NO_ABORDABLE`, existe una resolución concurrente, o mantiene misiones tácticas abiertas (`PLANIFICADA`, `DESPACHADA`, `EN_CURSO` o `RECHAZADA`). La respuesta incluye `codigo` y, para misiones abiertas, `details.misionesAbiertas`.
+  - En `PATCH /api/incidentes/{id}` (HU-86): El incidente no está en `EN_ATENCION`, ya fue resuelto como `RESUELTO` o `NO_ABORDABLE`, no tiene misiones tácticas registradas (`INCIDENTE_SIN_MISIONES`), existe una resolución concurrente, o mantiene misiones tácticas abiertas (`PLANIFICADA`, `DESPACHADA`, `EN_CURSO` o `RECHAZADA`). La respuesta incluye `codigo` y, para misiones abiertas, `details.misionesAbiertas`.
   - En `POST /api/incidentes/manual`: Se detectaron reportes similares en la zona (requiere confirmación `forzarCreacion: true`).
   - En `POST /api/incidentes/avisos/{id}/verificar` o `descartar`: El aviso ya fue gestionado concurrentemente por otro operador.
   - En `PATCH /api/incidentes/{id}/tipologia`: La patrulla debe haber aceptado la misión previamente (`estado = EN_CURSO`). Si la misión está en `DESPACHADA` o no existe misión de verificación para el incidente, se rechaza la operación.

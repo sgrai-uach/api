@@ -179,20 +179,16 @@ describe("HU-86: resolucion-incidente.repository - resolverIncidenteRepo", () =>
     expect(setArgs.actualizado_en).toBeDefined();
   });
 
-  it("debe permitir resolver si el incidente no tiene misiones asignadas", async () => {
-    mockTrx.executeTakeFirst
-      .mockResolvedValueOnce(incidenteBase)
-      .mockResolvedValueOnce({
-        id: incidenteId,
-        codigo: "INC-EST-0004",
-        estado: "RESUELTO",
-        fecha_cierre: new Date("2026-12-01T17:25:00.000Z"),
-        actualizado_en: new Date("2026-12-01T17:25:00.000Z"),
-      });
+  it("debe rechazar con 409 si el incidente no tiene misiones tácticas asignadas", async () => {
+    mockTrx.executeTakeFirst.mockResolvedValueOnce(incidenteBase);
     mockTrx.execute.mockResolvedValueOnce([]);
 
-    const resultado = await resolverIncidenteRepo(incidenteId);
-    expect(resultado.estado).toBe("RESUELTO");
+    await expect(resolverIncidenteRepo(incidenteId)).rejects.toMatchObject({
+      name: "ConflictError",
+      codigo: "INCIDENTE_SIN_MISIONES",
+    });
+
+    expect(mockTrx.updateTable).not.toHaveBeenCalled();
   });
 
   it("debe rechazar con 409 si otro proceso resolvió el incidente concurrentemente", async () => {

@@ -86,6 +86,15 @@ export async function resolverIncidenteRepo(
       .where("incidente_id", "=", incidenteId)
       .execute();
 
+    // Un incidente sin misiones tácticas no ha sido atendido y no puede resolverse.
+    // Evita que la validación de "misiones abiertas" pase por vacuidad.
+    if (misiones.length === 0) {
+      throw new ConflictError(
+        "No es posible declarar el incidente como RESUELTO: no tiene misiones tácticas asignadas.",
+        "INCIDENTE_SIN_MISIONES"
+      );
+    }
+
     const misionesAbiertas: MisionResolucionEstado[] = misiones
       .filter((mision) => !misionEstaCerrada(mision.estado))
       .map((mision) => ({
