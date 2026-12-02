@@ -756,10 +756,10 @@ export async function obtenerDetalleRecuperacionService(
       tipoMision: m.tipo_mision,
       patrulla: m.patrulla_id
         ? {
-            id: m.patrulla_id,
-            nombre: m.patrulla_nombre ?? "",
-            estado: m.patrulla_estado ?? "EN_RECUPERACION",
-          }
+          id: m.patrulla_id,
+          nombre: m.patrulla_nombre ?? "",
+          estado: m.patrulla_estado ?? "EN_RECUPERACION",
+        }
         : null,
       creadoEn: m.creado_en instanceof Date ? m.creado_en.toISOString() : String(m.creado_en),
     })),
@@ -791,8 +791,8 @@ export async function obtenerDetalleRecuperacionService(
     actualizadoEn: eventoExistente.actualizado_en instanceof Date ? eventoExistente.actualizado_en.toISOString() : String(eventoExistente.actualizado_en),
     fechaCierre: eventoExistente.fecha_cierre
       ? (eventoExistente.fecha_cierre instanceof Date
-          ? eventoExistente.fecha_cierre.toISOString()
-          : String(eventoExistente.fecha_cierre))
+        ? eventoExistente.fecha_cierre.toISOString()
+        : String(eventoExistente.fecha_cierre))
       : null,
     observacionesCierre: eventoExistente.observaciones_cierre ?? null,
   };
@@ -837,19 +837,19 @@ async function construirRespuestaRecuperacion(
     delegacion: delegacionData,
     mision: mision
       ? {
-          id: mision.id,
-          codigo: mision.codigo,
-          titulo: mision.titulo,
-          estado: mision.estado,
-          tipoMision: mision.tipo_mision,
-        }
+        id: mision.id,
+        codigo: mision.codigo,
+        titulo: mision.titulo,
+        estado: mision.estado,
+        tipoMision: mision.tipo_mision,
+      }
       : null,
     patrulla: patrulla
       ? {
-          id: patrulla.id,
-          nombre: patrulla.nombre,
-          estado: patrulla.estado,
-        }
+        id: patrulla.id,
+        nombre: patrulla.nombre,
+        estado: patrulla.estado,
+      }
       : null,
     recursos: recursosRespuesta,
     eventoAtpId: registro.evento_atp_id ?? null,
@@ -894,6 +894,7 @@ export async function obtenerEventoRecuperacionPorIdService(
     const recursosRespuesta = asignaciones.map((r) => ({
       recursoId: r.recursoId,
       nombre: r.nombre,
+      esIndividual: Boolean(r.esIndividual),
       cantidadAsignada: Number(r.cantidadAsignada),
     }));
 
@@ -1332,6 +1333,7 @@ export async function editarEventoRecuperacionService(
 export interface AsignacionPendienteCierre {
   id: string;
   recursoId: string;
+  misionId?: string | null;
   nombre: string;
   esIndividual: boolean;
   cantidadAsignada: number;
@@ -1342,6 +1344,8 @@ export interface ReintegroCalculado {
   nombre: string;
   esIndividual: boolean;
   cantidadAsignada: number;
+  cantidadReservadaEnUso: number;
+  cantidadDescontadaDirecta: number;
   cantidadConsumida: number;
   remanente: number;
   filas: Array<{
@@ -1371,21 +1375,32 @@ export function calcularReintegroInventario(
       nombre: string;
       esIndividual: boolean;
       totalAsignada: number;
+      cantidadReservadaEnUso: number;
+      cantidadDescontadaDirecta: number;
       filas: Array<{ id: string; cantidadAsignada: number }>;
     }
   >();
 
   for (const fila of asignaciones) {
+    const cant = Number(fila.cantidadAsignada);
+    const esReservaEnUso = fila.misionId !== null && fila.misionId !== undefined;
     const actual = mapaAgrupado.get(fila.recursoId);
     if (actual) {
-      actual.totalAsignada += Number(fila.cantidadAsignada);
-      actual.filas.push({ id: fila.id, cantidadAsignada: Number(fila.cantidadAsignada) });
+      actual.totalAsignada += cant;
+      if (esReservaEnUso) {
+        actual.cantidadReservadaEnUso += cant;
+      } else {
+        actual.cantidadDescontadaDirecta += cant;
+      }
+      actual.filas.push({ id: fila.id, cantidadAsignada: cant });
     } else {
       mapaAgrupado.set(fila.recursoId, {
         nombre: fila.nombre,
         esIndividual: Boolean(fila.esIndividual),
-        totalAsignada: Number(fila.cantidadAsignada),
-        filas: [{ id: fila.id, cantidadAsignada: Number(fila.cantidadAsignada) }],
+        totalAsignada: cant,
+        cantidadReservadaEnUso: esReservaEnUso ? cant : 0,
+        cantidadDescontadaDirecta: esReservaEnUso ? 0 : cant,
+        filas: [{ id: fila.id, cantidadAsignada: cant }],
       });
     }
   }
@@ -1445,6 +1460,8 @@ export function calcularReintegroInventario(
       nombre: info.nombre,
       esIndividual: info.esIndividual,
       cantidadAsignada: info.totalAsignada,
+      cantidadReservadaEnUso: info.cantidadReservadaEnUso,
+      cantidadDescontadaDirecta: info.cantidadDescontadaDirecta,
       cantidadConsumida: consumida,
       remanente,
       filas: filasDistribuidas,
@@ -1456,9 +1473,10 @@ export function calcularReintegroInventario(
 
 /**
  * Concluye formalmente un operativo de recuperación en estado EN_EJECUCION (HU-75).
- * Transacciona atómicamente: bloqueo FOR UPDATE, reintegro de remanentes a `cantidad_inventario`
- * (modelo H74), cierre de misión táctica, liberación de patrulla verificadora sin otras misiones activas
- * y transición de `recuperacion.estado` a `COMPLETADA`, emitiendo eventos WebSocket post-commit.
+ * Transacciona atómicamente: bloqueo FOR UPDATE, reintegro de remanentes al inventario
+ * (soportando tanto descuento directo HU-29/74 como reserva en uso HU-32), cierre de todas
+ * las misiones tácticas activas, liberación de patrullas verificadoras e integrantes sin otras
+ * misiones activas y transición de `recuperacion.estado` a `COMPLETADA`, emitiendo eventos WebSocket post-commit.
  */
 export async function cerrarRecuperacionService(
   recuperacionId: string,
@@ -1468,8 +1486,8 @@ export async function cerrarRecuperacionService(
   const {
     resultado,
     recursosParaSocket,
-    patrullaParaSocket,
-    misionParaSocket,
+    patrullasParaSocket,
+    misionesParaSocket,
   } = await db.transaction().execute(async (trx) => {
     // 1. Bloquear el operativo para serializar cierres y ediciones concurrentes
     const actual = await repo.bloquearRecuperacionPorId(trx, recuperacionId);
@@ -1499,12 +1517,24 @@ export async function cerrarRecuperacionService(
     const recursosReintegrados: RecursoReintegradoCierre[] = [];
     const recursosParaSocket: Record<string, unknown>[] = [];
 
-    // 4. Reintegrar remanentes al inventario (modelo H74: cantidad_inventario) y registrar trazabilidad
+    // 4. Reintegrar remanentes al inventario y registrar trazabilidad
     for (const item of reintegros) {
       let recursoActualizado = mapaRecursosBd.get(item.recursoId);
 
       if (item.esIndividual) {
-        recursoActualizado = await repo.liberarRecursoIndividual(trx, item.recursoId);
+        recursoActualizado = await repo.liberarRecursoIndividual(
+          trx,
+          item.recursoId,
+          item.cantidadAsignada
+        );
+      } else if (item.cantidadReservadaEnUso > 0) {
+        recursoActualizado = await repo.liberarReservaGranelEnCierre(
+          trx,
+          item.recursoId,
+          item.cantidadReservadaEnUso,
+          item.cantidadConsumida,
+          item.cantidadDescontadaDirecta
+        );
       } else if (item.remanente > 0) {
         recursoActualizado = await repo.devolverStockRecursoConDetalle(
           trx,
@@ -1539,15 +1569,18 @@ export async function cerrarRecuperacionService(
       }
     }
 
-    // 5. Cerrar misión táctica activa asociada y registrar hito de cierre
-    const misionActual = await repo.buscarMisionParaCierrePorRecuperacionId(trx, recuperacionId);
+    // 5. Cerrar todas las misiones tácticas activas asociadas y registrar hito de cierre
+    const misionesAsociadas = await repo.listarMisionesParaCierrePorRecuperacionId(
+      trx,
+      recuperacionId
+    );
+    const estadosCerrables = ["PLANIFICADA", "DESPACHADA", "EN_CURSO"];
+    const misionesParaSocket: MisionActualizadaPayload[] = [];
+    const misionesCerradasIds: string[] = [];
+    const patrullasCandidatasIds = new Set<string>();
     let misionResumen: { id: string; codigo: string; estado: string } | null = null;
-    let misionParaSocket: MisionActualizadaPayload | null = null;
-    let patrullaLiberada: { id: string; nombre: string; estado: string } | null = null;
-    let patrullaParaSocket: Parameters<typeof notificarPatrullaActualizada>[0] | null = null;
 
-    if (misionActual) {
-      const estadosCerrables = ["PLANIFICADA", "DESPACHADA", "EN_CURSO"];
+    for (const misionActual of misionesAsociadas) {
       let estadoFinalMision: string = misionActual.estado;
 
       if (estadosCerrables.includes(misionActual.estado)) {
@@ -1557,6 +1590,11 @@ export async function cerrarRecuperacionService(
           fechaCierre
         );
         estadoFinalMision = misionCerrada.estado;
+        misionesCerradasIds.push(misionActual.id);
+
+        if (misionActual.patrulla_id) {
+          patrullasCandidatasIds.add(misionActual.patrulla_id);
+        }
 
         const hito = await repo.registrarHitoMision(trx, {
           misionId: misionActual.id,
@@ -1573,7 +1611,7 @@ export async function cerrarRecuperacionService(
             : String(misionActual.fecha_inicio)
           : null;
 
-        misionParaSocket = {
+        misionesParaSocket.push({
           misionId: misionCerrada.id,
           codigo: misionCerrada.codigo,
           estado: misionCerrada.estado,
@@ -1593,40 +1631,57 @@ export async function cerrarRecuperacionService(
                 : String(hito.creado_en),
           },
           actualizadoEn: fechaCierre.toISOString(),
-        };
+        });
       }
 
-      misionResumen = {
-        id: misionActual.id,
-        codigo: misionActual.codigo,
-        estado: estadoFinalMision,
-      };
+      if (!misionResumen || estadosCerrables.includes(misionActual.estado)) {
+        misionResumen = {
+          id: misionActual.id,
+          codigo: misionActual.codigo,
+          estado: estadoFinalMision,
+        };
+      }
+    }
 
-      // 6. Liberar patrulla verificadora si no posee otras misiones activas
-      if (misionActual.patrulla_id) {
-        const otrasMisiones = await repo.contarOtrasMisionesActivasPatrulla(
-          trx,
-          misionActual.patrulla_id,
-          misionActual.id
-        );
-        if (otrasMisiones === 0) {
-          const patrulla = await repo.buscarPatrullaPorId(trx, misionActual.patrulla_id);
-          await repo.actualizarEstadoPatrulla(trx, misionActual.patrulla_id, "DISPONIBLE");
-          if (patrulla?.usuario_lider_id) {
-            await repo.actualizarEstadoPersonalLider(
-              trx,
-              patrulla.usuario_lider_id,
-              "disponible"
-            );
-          }
+    // 6. Liberar cada patrulla verificadora única si no posee otras misiones activas
+    const patrullasParaSocket: Parameters<typeof notificarPatrullaActualizada>[0][] = [];
+    let patrullaLiberada: { id: string; nombre: string; estado: string } | null = null;
 
-          if (patrulla) {
-            patrullaLiberada = {
-              id: patrulla.id,
-              nombre: patrulla.nombre,
-              estado: "DISPONIBLE",
-            };
-            patrullaParaSocket = {
+    for (const patrullaId of patrullasCandidatasIds) {
+      const otrasMisiones = await repo.contarOtrasMisionesActivasPatrulla(
+        trx,
+        patrullaId,
+        misionesCerradasIds
+      );
+      if (otrasMisiones === 0) {
+        const patrulla = await repo.buscarPatrullaPorId(trx, patrullaId, true);
+        if (patrulla && patrulla.estado !== "NO_DISPONIBLE") {
+          const patrullaActualizada = await repo.actualizarEstadoPatrulla(
+            trx,
+            patrullaId,
+            "DISPONIBLE"
+          );
+          if (patrullaActualizada) {
+            const integrantesIds = await repo.listarIntegrantesPatrullaIds(trx, patrullaId);
+            const candidatos = new Set<string>(integrantesIds);
+            if (patrulla.usuario_lider_id) {
+              candidatos.add(patrulla.usuario_lider_id);
+            }
+            for (const uid of candidatos) {
+              const otras = await repo.contarOtrasAsignacionesActivasUsuario(trx, uid, patrullaId);
+              if (otras === 0) {
+                await repo.actualizarEstadoPersonalLider(trx, uid, "disponible");
+              }
+            }
+
+            if (!patrullaLiberada) {
+              patrullaLiberada = {
+                id: patrulla.id,
+                nombre: patrulla.nombre,
+                estado: "DISPONIBLE",
+              };
+            }
+            patrullasParaSocket.push({
               patrullaId: patrulla.id,
               nombre: patrulla.nombre,
               estado: "DISPONIBLE",
@@ -1635,7 +1690,7 @@ export async function cerrarRecuperacionService(
               misionActivaId: null,
               incidenteId: null,
               actualizadoEn: fechaCierre.toISOString(),
-            };
+            });
           }
         }
       }
@@ -1651,6 +1706,7 @@ export async function cerrarRecuperacionService(
     const recursosEvento = reintegros.map((r) => ({
       recursoId: r.recursoId,
       nombre: r.nombre,
+      esIndividual: r.esIndividual,
       cantidadAsignada: r.cantidadAsignada,
       cantidadConsumida: r.cantidadConsumida,
       cantidadDevuelta: r.remanente,
@@ -1669,8 +1725,8 @@ export async function cerrarRecuperacionService(
     return {
       resultado,
       recursosParaSocket,
-      patrullaParaSocket,
-      misionParaSocket,
+      patrullasParaSocket,
+      misionesParaSocket,
     };
   });
 
@@ -1685,12 +1741,12 @@ export async function cerrarRecuperacionService(
       emitirRecursoActualizado(recurso);
     }
 
-    if (patrullaParaSocket) {
-      notificarPatrullaActualizada(patrullaParaSocket);
+    for (const patrullaEvt of patrullasParaSocket) {
+      notificarPatrullaActualizada(patrullaEvt);
     }
 
-    if (misionParaSocket) {
-      notificarMisionActualizada(misionParaSocket);
+    for (const misionEvt of misionesParaSocket) {
+      notificarMisionActualizada(misionEvt);
     }
   } catch (err) {
     console.error("Error al emitir notificaciones Socket.io tras cierre de recuperación:", err);

@@ -272,6 +272,10 @@ export interface RecuperacionTable {
   creado_por_id: string;
   actualizado_por_id: string | null;
   cerrado_por_id?: string | null;
+  reporte_patrulla_resumen?: string | null;
+  reporte_patrulla_consumos?: unknown | null;
+  reporte_patrulla_en?: Date | string | null;
+  reporte_patrulla_por_id?: string | null;
   creado_en: Generated<Date>;
   actualizado_en: Generated<Date>;
 }

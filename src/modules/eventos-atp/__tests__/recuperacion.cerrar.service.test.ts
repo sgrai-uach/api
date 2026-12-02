@@ -205,6 +205,10 @@ describe("Módulo Eventos ATP - Cierre de Operativo de Recuperación (HU-75)", (
       creado_por_id: usuarioId,
       actualizado_por_id: null,
       cerrado_por_id: null,
+      reporte_patrulla_resumen: null,
+      reporte_patrulla_consumos: null,
+      reporte_patrulla_en: null,
+      reporte_patrulla_por_id: null,
       creado_en: new Date("2026-11-18T10:00:00Z"),
       actualizado_en: new Date("2026-11-18T10:00:00Z"),
     };
@@ -248,6 +252,7 @@ describe("Módulo Eventos ATP - Cierre de Operativo de Recuperación (HU-75)", (
         {
           id: "fila-a",
           recursoId: recursoA,
+          misionId: null,
           nombre: "Sacos de Arena",
           esIndividual: false,
           cantidadAsignada: 10,
@@ -255,6 +260,7 @@ describe("Módulo Eventos ATP - Cierre de Operativo de Recuperación (HU-75)", (
         {
           id: "fila-b",
           recursoId: recursoB,
+          misionId: null,
           nombre: "Frazadas",
           esIndividual: false,
           cantidadAsignada: 5,
@@ -294,16 +300,18 @@ describe("Módulo Eventos ATP - Cierre de Operativo de Recuperación (HU-75)", (
       } as never);
       const spyMarcarDevolucion = vi.spyOn(repo, "marcarDevolucionAsignacion").mockResolvedValue();
 
-      vi.spyOn(repo, "buscarMisionParaCierrePorRecuperacionId").mockResolvedValue({
-        id: misionId,
-        codigo: "MIS-2026-0099",
-        titulo: "Despacho Collico",
-        estado: "EN_CURSO",
-        tipo_mision: "RECUPERACION",
-        patrulla_id: patrullaId,
-        incidente_id: null,
-        fecha_inicio: new Date("2026-11-18T10:05:00Z"),
-      });
+      vi.spyOn(repo, "listarMisionesParaCierrePorRecuperacionId").mockResolvedValue([
+        {
+          id: misionId,
+          codigo: "MIS-2026-0099",
+          titulo: "Despacho Collico",
+          estado: "EN_CURSO",
+          tipo_mision: "RECUPERACION",
+          patrulla_id: patrullaId,
+          incidente_id: null,
+          fecha_inicio: new Date("2026-11-18T10:05:00Z"),
+        },
+      ]);
       vi.spyOn(repo, "buscarMisionPorRecuperacionId").mockResolvedValue({
         id: misionId,
         codigo: "MIS-2026-0099",
@@ -338,7 +346,15 @@ describe("Módulo Eventos ATP - Cierre de Operativo de Recuperación (HU-75)", (
         delegacion_id: null,
         usuario_lider_id: liderId,
       });
-      const spyPatrullaEstado = vi.spyOn(repo, "actualizarEstadoPatrulla").mockResolvedValue(undefined);
+      const spyPatrullaEstado = vi.spyOn(repo, "actualizarEstadoPatrulla").mockResolvedValue({
+        id: patrullaId,
+        nombre: "Patrulla Alfa",
+        estado: "DISPONIBLE",
+        delegacion_id: null,
+        usuario_lider_id: liderId,
+      });
+      vi.spyOn(repo, "listarIntegrantesPatrullaIds").mockResolvedValueOnce([]);
+      vi.spyOn(repo, "contarOtrasAsignacionesActivasUsuario").mockResolvedValueOnce(0);
       const spyLiderEstado = vi.spyOn(repo, "actualizarEstadoPersonalLider").mockResolvedValue();
 
       vi.spyOn(repo, "cerrarRecuperacion").mockResolvedValueOnce({
@@ -408,16 +424,18 @@ describe("Módulo Eventos ATP - Cierre de Operativo de Recuperación (HU-75)", (
       vi.spyOn(repo, "bloquearRecuperacionPorId").mockResolvedValueOnce(operativoEnEjecucion);
       vi.spyOn(repo, "listarAsignacionesPendientesDevolucion").mockResolvedValueOnce([]);
       vi.spyOn(repo, "obtenerRecursosParaBloqueo").mockResolvedValueOnce([]);
-      vi.spyOn(repo, "buscarMisionParaCierrePorRecuperacionId").mockResolvedValue({
-        id: misionId,
-        codigo: "MIS-2026-0099",
-        titulo: "Despacho Collico",
-        estado: "RECHAZADA",
-        tipo_mision: "RECUPERACION",
-        patrulla_id: patrullaId,
-        incidente_id: null,
-        fecha_inicio: null,
-      });
+      vi.spyOn(repo, "listarMisionesParaCierrePorRecuperacionId").mockResolvedValue([
+        {
+          id: misionId,
+          codigo: "MIS-2026-0099",
+          titulo: "Despacho Collico",
+          estado: "RECHAZADA",
+          tipo_mision: "RECUPERACION",
+          patrulla_id: patrullaId,
+          incidente_id: null,
+          fecha_inicio: null,
+        },
+      ]);
       vi.spyOn(repo, "contarOtrasMisionesActivasPatrulla").mockResolvedValueOnce(1);
       const spyPatrullaEstado = vi.spyOn(repo, "actualizarEstadoPatrulla").mockResolvedValue(undefined);
       vi.spyOn(repo, "cerrarRecuperacion").mockRejectedValueOnce(new Error("Fallo DB simulado"));
@@ -434,6 +452,214 @@ describe("Módulo Eventos ATP - Cierre de Operativo de Recuperación (HU-75)", (
 
       expect(spyPatrullaEstado).not.toHaveBeenCalled();
       expect(spySocketRec).not.toHaveBeenCalled();
+    });
+
+    it("BUG-H75-API-01: reconcilia reserva HU-32 (misionId != null) usando liberarReservaGranelEnCierre y libera activo individual con cantidadAsignada", async () => {
+      mockTransaccionExitosa();
+      vi.spyOn(repo, "bloquearRecuperacionPorId").mockResolvedValueOnce(operativoEnEjecucion);
+      vi.spyOn(repo, "listarAsignacionesPendientesDevolucion").mockResolvedValueOnce([
+        {
+          id: "asig-ind",
+          recursoId: recursoInd,
+          misionId,
+          cantidadAsignada: 1,
+          nombre: "Generador 5kW",
+          esIndividual: true,
+        },
+        {
+          id: "asig-hu32",
+          recursoId: recursoA,
+          misionId,
+          cantidadAsignada: 10,
+          nombre: "Sacos de Arena",
+          esIndividual: false,
+        },
+      ]);
+      vi.spyOn(repo, "obtenerRecursosParaBloqueo").mockResolvedValueOnce([
+        {
+          id: recursoA,
+          nombre: "Sacos de Arena",
+          es_individual: false,
+          estado: "DISPONIBLE",
+          cantidad_inventario: 50,
+          cantidad_en_uso: 10,
+          cantidad_minima: 5,
+        },
+        {
+          id: recursoInd,
+          nombre: "Generador 5kW",
+          es_individual: true,
+          estado: "ASIGNADO",
+          cantidad_inventario: 1,
+          cantidad_en_uso: 1,
+          cantidad_minima: 0,
+        },
+      ]);
+
+      const spyLiberarInd = vi.spyOn(repo, "liberarRecursoIndividual").mockResolvedValueOnce({
+        id: recursoInd,
+        nombre: "Generador 5kW",
+        es_individual: true,
+        estado: "DISPONIBLE",
+        cantidad_inventario: 1,
+        cantidad_en_uso: 0,
+        cantidad_minima: 0,
+      });
+      const spyLiberarGranel = vi.spyOn(repo, "liberarReservaGranelEnCierre").mockResolvedValueOnce({
+        id: recursoA,
+        nombre: "Sacos de Arena",
+        es_individual: false,
+        estado: "DISPONIBLE",
+        cantidad_inventario: 46,
+        cantidad_en_uso: 0,
+        cantidad_minima: 5,
+      });
+      const spyDevolverDirecto = vi.spyOn(repo, "devolverStockRecursoConDetalle");
+      vi.spyOn(repo, "marcarDevolucionAsignacion").mockResolvedValue();
+      vi.spyOn(repo, "listarMisionesParaCierrePorRecuperacionId").mockResolvedValueOnce([]);
+      vi.spyOn(repo, "cerrarRecuperacion").mockResolvedValueOnce({
+        ...operativoEnEjecucion,
+        estado: "COMPLETADA",
+        observaciones_cierre: "Cierre con reserva HU-32 y activo individual.",
+        fecha_cierre: new Date(),
+        cerrado_por_id: usuarioId,
+      });
+      vi.spyOn(repo, "buscarMisionPorRecuperacionId").mockResolvedValue(undefined);
+      vi.spyOn(repo, "buscarPatrullaPorId").mockResolvedValue(undefined);
+      vi.spyOn(socketModule, "emitirRecuperacionActualizada").mockImplementation(() => {});
+      vi.spyOn(socketModule, "emitirRecursoActualizado").mockImplementation(() => {});
+
+      const res = await cerrarRecuperacionService(
+        recuperacionId,
+        {
+          resumenCierre: "Cierre con reserva HU-32 y activo individual.",
+          consumos: [{ recursoId: recursoA, cantidadConsumida: 4 }],
+        },
+        usuarioId
+      );
+
+      expect(spyLiberarInd).toHaveBeenCalledWith(fakeTrx, recursoInd, 1);
+      expect(spyLiberarGranel).toHaveBeenCalledWith(fakeTrx, recursoA, 10, 4, 0);
+      expect(spyDevolverDirecto).not.toHaveBeenCalled();
+      expect(res.recursosReintegrados[0]).toMatchObject({
+        recursoId: recursoInd,
+        cantidadEnUso: 0,
+        estadoRecurso: "DISPONIBLE",
+      });
+      expect(res.recursosReintegrados[1]).toMatchObject({
+        recursoId: recursoA,
+        cantidadInventario: 46,
+        cantidadEnUso: 0,
+      });
+    });
+
+    it("BUG-H75-API-02 y 04: cierra múltiples misiones activas, omite liberar patrullas NO_DISPONIBLE y libera patrullas activas", async () => {
+      const mision2Id = "60000000-0000-4000-8000-000000000002";
+      const patrulla2Id = "50000000-0000-4000-8000-000000000002";
+      mockTransaccionExitosa();
+      vi.spyOn(repo, "bloquearRecuperacionPorId").mockResolvedValueOnce(operativoEnEjecucion);
+      vi.spyOn(repo, "listarAsignacionesPendientesDevolucion").mockResolvedValueOnce([]);
+      vi.spyOn(repo, "obtenerRecursosParaBloqueo").mockResolvedValueOnce([]);
+      vi.spyOn(repo, "listarMisionesParaCierrePorRecuperacionId").mockResolvedValueOnce([
+        {
+          id: misionId,
+          codigo: "MIS-001",
+          titulo: "Misión 1",
+          estado: "EN_CURSO",
+          tipo_mision: "RECUPERACION",
+          patrulla_id: patrullaId,
+          incidente_id: null,
+          fecha_inicio: new Date(),
+        },
+        {
+          id: mision2Id,
+          codigo: "MIS-002",
+          titulo: "Misión 2",
+          estado: "DESPACHADA",
+          tipo_mision: "RECUPERACION",
+          patrulla_id: patrulla2Id,
+          incidente_id: null,
+          fecha_inicio: null,
+        },
+      ]);
+
+      const spyCompletar = vi
+        .spyOn(repo, "completarMisionRecuperacion")
+        .mockResolvedValueOnce({
+          id: misionId,
+          codigo: "MIS-001",
+          estado: "COMPLETADA",
+          tipo_mision: "RECUPERACION",
+          patrulla_id: patrullaId,
+          cuadrilla_id: null,
+          incidente_id: null,
+        } as never)
+        .mockResolvedValueOnce({
+          id: mision2Id,
+          codigo: "MIS-002",
+          estado: "COMPLETADA",
+          tipo_mision: "RECUPERACION",
+          patrulla_id: patrulla2Id,
+          cuadrilla_id: null,
+          incidente_id: null,
+        } as never);
+      vi.spyOn(repo, "registrarHitoMision").mockResolvedValue({
+        id: "hito-1",
+        hito: "OPERATIVO_CONCLUIDO",
+        descripcion: "OK",
+        registrado_por_id: usuarioId,
+        creado_en: new Date(),
+      } as never);
+      vi.spyOn(repo, "contarOtrasMisionesActivasPatrulla").mockResolvedValue(0);
+      vi.spyOn(repo, "buscarPatrullaPorId")
+        .mockResolvedValueOnce({
+          id: patrullaId,
+          nombre: "Patrulla 1",
+          estado: "EN_RECUPERACION",
+          delegacion_id: null,
+          usuario_lider_id: liderId,
+        })
+        .mockResolvedValueOnce({
+          id: patrulla2Id,
+          nombre: "Patrulla 2",
+          estado: "NO_DISPONIBLE",
+          delegacion_id: null,
+          usuario_lider_id: null,
+        })
+        .mockResolvedValue(undefined);
+      const spyPatEstado = vi.spyOn(repo, "actualizarEstadoPatrulla").mockResolvedValue({
+        id: patrullaId,
+        nombre: "Patrulla 1",
+        estado: "DISPONIBLE",
+        delegacion_id: null,
+        usuario_lider_id: liderId,
+      });
+      vi.spyOn(repo, "listarIntegrantesPatrullaIds").mockResolvedValueOnce([]);
+      vi.spyOn(repo, "contarOtrasAsignacionesActivasUsuario").mockResolvedValueOnce(0);
+      vi.spyOn(repo, "actualizarEstadoPersonalLider").mockResolvedValue();
+      vi.spyOn(repo, "cerrarRecuperacion").mockResolvedValueOnce({
+        ...operativoEnEjecucion,
+        estado: "COMPLETADA",
+        observaciones_cierre: "Cierre multi-misión.",
+        fecha_cierre: new Date(),
+        cerrado_por_id: usuarioId,
+      });
+      vi.spyOn(repo, "buscarMisionPorRecuperacionId").mockResolvedValue(undefined);
+      vi.spyOn(socketModule, "emitirRecuperacionActualizada").mockImplementation(() => {});
+      const spySockPat = vi.spyOn(socketModule, "notificarPatrullaActualizada").mockImplementation(() => {});
+      const spySockMis = vi.spyOn(socketModule, "notificarMisionActualizada").mockImplementation(() => {});
+
+      await cerrarRecuperacionService(
+        recuperacionId,
+        { resumenCierre: "Cierre multi-misión.", consumos: [] },
+        usuarioId
+      );
+
+      expect(spyCompletar).toHaveBeenCalledTimes(2);
+      expect(spyPatEstado).toHaveBeenCalledTimes(1);
+      expect(spyPatEstado).toHaveBeenCalledWith(fakeTrx, patrullaId, "DISPONIBLE");
+      expect(spySockMis).toHaveBeenCalledTimes(2);
+      expect(spySockPat).toHaveBeenCalledTimes(1);
     });
   });
 });

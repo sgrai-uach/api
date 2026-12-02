@@ -783,7 +783,7 @@ export async function reportarCierreRecuperacionService(
       tipoMision: "RECUPERACION",
       patrullaId: resultado.patrullaId,
       incidenteId: null,
-      fechaInicio: null,
+      fechaInicio: resultado.fechaInicio,
       hito: {
         id: resultado.hito.id,
         hito: resultado.hito.hito,

@@ -1610,11 +1610,8 @@ registry.registerPath({
   description:
     "Permite a la patrulla asignada a un operativo de recuperación en ejecución enviar el resumen de cierre y el detalle de insumos consumidos, dejando el operativo listo para confirmación formal en el Centro de Mando.",
   tags: ["Misiones"],
+  security: [{ BearerAuth: [] }],
   request: {
-    headers: z.object({
-      authorization: z.string().optional(),
-      "x-user-id": z.string().uuid().optional(),
-    }),
     params: z.object({
       id: MisionIdParamSchema,
     }),
@@ -2158,20 +2155,10 @@ registry.registerPath({
   description:
     "Decreta la conclusión formal de un operativo de recuperación en estado EN_EJECUCION. Transiciona atómicamente el operativo a COMPLETADA registrando el resumen de cierre, reintegra los remanentes no consumidos al inventario (cantidad_inventario), cierra la misión táctica asociada, libera la patrulla verificadora si no tiene otras misiones activas y emite 'recuperacion:actualizada', 'recurso:actualizado', 'patrulla:actualizada' y 'mision:actualizada'.",
   tags: ["Eventos ATP / Recuperación"],
+  security: [{ BearerAuth: [] }],
   request: {
     params: z.object({
       id: RecuperacionIdParamSchema,
-    }),
-    headers: z.object({
-      "authorization": z
-        .string()
-        .optional()
-        .openapi({ description: "Token Bearer JWT de sesión institucional" }),
-      "x-user-id": z
-        .string()
-        .uuid()
-        .optional()
-        .openapi({ description: "UUID del usuario autenticado (Encargado o Administrador)" }),
     }),
     body: {
       description: "Resumen formal de cierre y detalle opcional de unidades consumidas por recurso",

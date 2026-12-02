@@ -182,6 +182,7 @@ export type EditarEventoRecuperacionInput = z.infer<typeof EditarEventoRecuperac
 export const RecursoAsignadoItemResponseSchema = z.object({
   recursoId: z.string().uuid().openapi({ example: "00000000-0000-4000-8000-000000000001" }),
   nombre: z.string().openapi({ example: "Sacos de Arena 25kg" }),
+  esIndividual: z.boolean().optional().openapi({ example: false }),
   cantidadAsignada: z.number().openapi({ example: 10 }),
   cantidadConsumida: z.number().int().nullable().optional().openapi({ example: 7 }),
   cantidadDevuelta: z.number().int().nullable().optional().openapi({ example: 3 }),

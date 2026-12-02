@@ -232,11 +232,15 @@ async function ajustarStockRecurso(
     const inventario = Number(recurso.cantidad_inventario);
     const disponible = Math.max(0, inventario - nuevoEnUso);
 
-    let nuevoEstado: EstadoRecurso = "DISPONIBLE";
-    if (disponible === 0) {
-      nuevoEstado = "ASIGNADO";
-    } else if (disponible <= cantidadMinima) {
-      nuevoEstado = "BAJO_STOCK";
+    let nuevoEstado: EstadoRecurso = recurso.estado;
+    if (recurso.estado !== "EN_MANTENCION") {
+      if (disponible === 0) {
+        nuevoEstado = "ASIGNADO";
+      } else if (disponible <= cantidadMinima) {
+        nuevoEstado = "BAJO_STOCK";
+      } else {
+        nuevoEstado = "DISPONIBLE";
+      }
     }
 
     return trx
@@ -352,6 +356,8 @@ export async function actualizarEstadoPatrulla(
 
   if (nuevoEstado === "EN_RECUPERACION") {
     query = query.where("estado", "=", "DISPONIBLE");
+  } else if (nuevoEstado === "DISPONIBLE") {
+    query = query.where("estado", "!=", "NO_DISPONIBLE");
   }
 
   return query
@@ -365,15 +371,20 @@ export async function actualizarEstadoPersonalLider(
   nuevoEstado: EstadoOperativo = "en_mision"
 ) {
   // H11: la disponibilidad operativa reside en `usuario.estado_operativo`
-  // Solo actualizar usuarios activos
-  await trx
+  // Solo actualizar usuarios activos; al liberar, solo si estaban en_mision
+  let query = trx
     .updateTable("usuario")
     .set({
       estado_operativo: nuevoEstado,
     })
     .where("id", "=", usuarioLiderId)
-    .where("activo", "=", true)
-    .execute();
+    .where("activo", "=", true);
+
+  if (nuevoEstado === "disponible") {
+    query = query.where("estado_operativo", "=", "en_mision");
+  }
+
+  await query.execute();
 }
 
 export async function contarOtrasAsignacionesActivasUsuario(
@@ -476,6 +487,28 @@ export async function buscarMisionPorRecuperacionId(
     .executeTakeFirst();
 }
 
+export async function listarMisionesParaCierrePorRecuperacionId(
+  trx: KyselyTrx,
+  recuperacionId: string
+) {
+  return trx
+    .selectFrom("mision")
+    .select([
+      "id",
+      "codigo",
+      "titulo",
+      "estado",
+      "tipo_mision",
+      "patrulla_id",
+      "incidente_id",
+      "fecha_inicio",
+    ])
+    .where("recuperacion_id", "=", recuperacionId)
+    .orderBy("creado_en", "asc")
+    .forUpdate()
+    .execute();
+}
+
 export async function buscarMisionParaCierrePorRecuperacionId(
   trx: KyselyTrx,
   recuperacionId: string
@@ -556,7 +589,7 @@ export async function eliminarRecursosRecuperacion(
 export async function contarOtrasMisionesActivasPatrulla(
   trx: KyselyTrx,
   patrullaId: string,
-  excluirMisionId?: string
+  excluirMisionId?: string | string[]
 ): Promise<number> {
   let query = trx
     .selectFrom("mision")
@@ -564,7 +597,11 @@ export async function contarOtrasMisionesActivasPatrulla(
     .where("patrulla_id", "=", patrullaId)
     .where("estado", "in", ["PLANIFICADA", "DESPACHADA", "EN_CURSO"]);
 
-  if (excluirMisionId) {
+  if (Array.isArray(excluirMisionId)) {
+    if (excluirMisionId.length > 0) {
+      query = query.where("id", "not in", excluirMisionId);
+    }
+  } else if (excluirMisionId) {
     query = query.where("id", "!=", excluirMisionId);
   }
 
@@ -653,6 +690,7 @@ export async function bloquearRecuperacionPorId(trx: KyselyTrx, id: string) {
     .selectFrom("recuperacion")
     .selectAll()
     .where("id", "=", id)
+    .where("eliminado_en", "is", null)
     .forUpdate()
     .executeTakeFirst();
 }
@@ -667,13 +705,15 @@ export async function listarAsignacionesPendientesDevolucion(
     .select([
       "rr.id",
       "rr.recurso_id as recursoId",
+      "rr.mision_id as misionId",
       "rr.cantidad_asignada as cantidadAsignada",
       "r.nombre as nombre",
       "r.es_individual as esIndividual",
     ])
     .where("rr.recuperacion_id", "=", recuperacionId)
     .where("rr.devuelto_en", "is", null)
-    .forUpdate()
+    .orderBy("rr.id", "asc")
+    .forUpdate("rr")
     .execute();
 }
 
@@ -695,25 +735,126 @@ export async function marcarDevolucionAsignacion(
     .execute();
 }
 
-export async function liberarRecursoIndividual(trx: KyselyTrx, recursoId: string) {
+export async function liberarRecursoIndividual(
+  trx: KyselyTrx,
+  recursoId: string,
+  cantidadAsignada = 1
+) {
   const recurso = await trx
     .selectFrom("recurso")
-    .selectAll()
+    .select([
+      "id",
+      "nombre",
+      "es_individual",
+      "estado",
+      "cantidad_inventario",
+      "cantidad_en_uso",
+      "cantidad_minima",
+    ])
     .where("id", "=", recursoId)
     .executeTakeFirstOrThrow();
 
-  if (recurso.estado !== "ASIGNADO") {
-    return recurso;
+  const nuevoEnUso = Math.max(0, Number(recurso.cantidad_en_uso ?? 0) - cantidadAsignada);
+  const inventario = Number(recurso.cantidad_inventario ?? 0);
+  const disponible = Math.max(0, inventario - nuevoEnUso);
+  const cantidadMinima = Number(recurso.cantidad_minima ?? 0);
+
+  let nuevoEstado: EstadoRecurso = recurso.estado;
+  if (recurso.estado !== "EN_MANTENCION") {
+    if (disponible === 0) {
+      nuevoEstado = "ASIGNADO";
+    } else if (disponible <= cantidadMinima) {
+      nuevoEstado = "BAJO_STOCK";
+    } else {
+      nuevoEstado = "DISPONIBLE";
+    }
   }
 
   return trx
     .updateTable("recurso")
     .set({
-      estado: "DISPONIBLE",
+      cantidad_en_uso: nuevoEnUso,
+      estado: nuevoEstado,
       actualizado_en: new Date(),
     })
     .where("id", "=", recursoId)
-    .returningAll()
+    .returning([
+      "id",
+      "nombre",
+      "es_individual",
+      "estado",
+      "cantidad_inventario",
+      "cantidad_en_uso",
+      "cantidad_minima",
+    ])
+    .executeTakeFirstOrThrow();
+}
+
+export async function liberarReservaGranelEnCierre(
+  trx: KyselyTrx,
+  recursoId: string,
+  cantidadReservadaEnUso: number,
+  cantidadConsumida: number,
+  cantidadDescontadaDirecta = 0
+) {
+  const recurso = await trx
+    .selectFrom("recurso")
+    .select([
+      "id",
+      "nombre",
+      "es_individual",
+      "estado",
+      "cantidad_inventario",
+      "cantidad_en_uso",
+      "cantidad_minima",
+    ])
+    .where("id", "=", recursoId)
+    .executeTakeFirstOrThrow();
+
+  const enUsoActual = Number(recurso.cantidad_en_uso ?? 0);
+  const liberadoEnUso = Math.min(enUsoActual, cantidadReservadaEnUso);
+  const nuevoEnUso = Math.max(0, enUsoActual - liberadoEnUso);
+
+  // Para filas con mision_id (HU-32), el stock nunca se descontó de cantidad_inventario,
+  // por lo que al cerrar se descuenta únicamente cantidadConsumida.
+  // Para filas sin mision_id (HU-29), la totalidad se descontó de cantidad_inventario al crear/editar,
+  // así que se reintegra cantidadDescontadaDirecta y luego se descuenta cantidadConsumida.
+  const remanenteNoEnUso = cantidadReservadaEnUso - liberadoEnUso;
+  const ajusteInventario = cantidadDescontadaDirecta + remanenteNoEnUso - cantidadConsumida;
+  const nuevoInventario = Math.max(0, Number(recurso.cantidad_inventario ?? 0) + ajusteInventario);
+
+  const disponible = Math.max(0, nuevoInventario - nuevoEnUso);
+  const cantidadMinima = Number(recurso.cantidad_minima ?? 0);
+
+  let nuevoEstado: EstadoRecurso = recurso.estado;
+  if (recurso.estado !== "EN_MANTENCION") {
+    if (disponible === 0) {
+      nuevoEstado = "NO_DISPONIBLE";
+    } else if (disponible <= cantidadMinima) {
+      nuevoEstado = "BAJO_STOCK";
+    } else {
+      nuevoEstado = "DISPONIBLE";
+    }
+  }
+
+  return trx
+    .updateTable("recurso")
+    .set({
+      cantidad_inventario: nuevoInventario,
+      cantidad_en_uso: nuevoEnUso,
+      estado: nuevoEstado,
+      actualizado_en: new Date(),
+    })
+    .where("id", "=", recursoId)
+    .returning([
+      "id",
+      "nombre",
+      "es_individual",
+      "estado",
+      "cantidad_inventario",
+      "cantidad_en_uso",
+      "cantidad_minima",
+    ])
     .executeTakeFirstOrThrow();
 }
 
@@ -1291,10 +1432,10 @@ export async function listarRecuperacionesPaginadoRepo(
       familiasAfectadas: Number(fila.familias_afectadas ?? 0),
       delegacion: fila.delegacion_id
         ? {
-            id: fila.delegacion_id,
-            codigo: fila.delegacion_codigo || "",
-            nombre: fila.delegacion_nombre || "",
-          }
+          id: fila.delegacion_id,
+          codigo: fila.delegacion_codigo || "",
+          nombre: fila.delegacion_nombre || "",
+        }
         : null,
       cantidadInsumosAsignados: infoInsumos.totalUnidades,
       totalTiposInsumos: infoInsumos.recursosResumen.length,
@@ -1396,6 +1537,7 @@ export async function obtenerRecuperacionDetallePorIdRepo(
     return {
       recursoId: i.recurso_id,
       nombre: i.recurso_nombre,
+      esIndividual: Boolean(i.recurso_es_individual),
       cantidadAsignada: cant,
       cantidadConsumida: i.cantidad_consumida !== null && i.cantidad_consumida !== undefined ? Number(i.cantidad_consumida) : null,
       cantidadDevuelta: i.cantidad_devuelta !== null && i.cantidad_devuelta !== undefined ? Number(i.cantidad_devuelta) : null,
@@ -1443,10 +1585,10 @@ export async function obtenerRecuperacionDetallePorIdRepo(
     tipoMision: m.mision_tipo,
     patrulla: m.patrulla_id
       ? {
-          id: m.patrulla_id,
-          nombre: m.patrulla_nombre || "Patrulla Verificadora",
-          estado: m.patrulla_estado || "EN_RECUPERACION",
-        }
+        id: m.patrulla_id,
+        nombre: m.patrulla_nombre || "Patrulla Verificadora",
+        estado: m.patrulla_estado || "EN_RECUPERACION",
+      }
       : null,
     creadoEn:
       m.mision_creado_en instanceof Date
@@ -1501,9 +1643,9 @@ export async function obtenerRecuperacionDetallePorIdRepo(
         descripcion: h.descripcion,
         registradoPor: h.usuario_id
           ? {
-              id: h.usuario_id,
-              nombre: h.usuario_nombre || "Personal de Terreno",
-            }
+            id: h.usuario_id,
+            nombre: h.usuario_nombre || "Personal de Terreno",
+          }
           : null,
         creadoEn:
           h.creado_en instanceof Date
@@ -1536,9 +1678,9 @@ export async function obtenerRecuperacionDetallePorIdRepo(
         descripcion: r.acciones_realizadas || r.resumen_tecnico,
         registradoPor: r.usuario_id
           ? {
-              id: r.usuario_id,
-              nombre: r.usuario_nombre || "Patrulla Verificadora",
-            }
+            id: r.usuario_id,
+            nombre: r.usuario_nombre || "Patrulla Verificadora",
+          }
           : null,
         creadoEn:
           r.creado_en instanceof Date
@@ -1550,12 +1692,27 @@ export async function obtenerRecuperacionDetallePorIdRepo(
 
   // 4. Cierre o cancelación si aplica
   if (recuperacion.estado === "COMPLETADA" || recuperacion.estado === "CANCELADA") {
+    let cerradoPorUsuario: { id: string; nombre: string } | null = null;
+    if (recuperacion.cerrado_por_id) {
+      const autorCierre = await db
+        .selectFrom("usuario")
+        .select(["id", "nombre"])
+        .where("id", "=", recuperacion.cerrado_por_id)
+        .executeTakeFirst();
+      if (autorCierre) {
+        cerradoPorUsuario = {
+          id: autorCierre.id,
+          nombre: autorCierre.nombre,
+        };
+      }
+    }
+
     historial.push({
       id: `rec-cierre-${recuperacion.id}`,
       tipo: "CIERRE",
       titulo: `Operativo ${recuperacion.estado === "COMPLETADA" ? "Completado" : "Cancelado"}`,
       descripcion: recuperacion.observaciones_cierre ?? "Operativo finalizado.",
-      registradoPor: null,
+      registradoPor: cerradoPorUsuario,
       creadoEn: recuperacion.fecha_cierre
         ? recuperacion.fecha_cierre instanceof Date
           ? recuperacion.fecha_cierre.toISOString()
@@ -1591,9 +1748,9 @@ export async function obtenerRecuperacionDetallePorIdRepo(
 
     const consumosArr = Array.isArray(recuperacion.reporte_patrulla_consumos)
       ? (recuperacion.reporte_patrulla_consumos as Array<{
-          recursoId: string;
-          cantidadConsumida: number;
-        }>)
+        recursoId: string;
+        cantidadConsumida: number;
+      }>)
       : [];
 
     reportePatrulla = {
@@ -1625,10 +1782,10 @@ export async function obtenerRecuperacionDetallePorIdRepo(
     familiasAfectadas: Number(recuperacion.familias_afectadas ?? 0),
     delegacion: recuperacion.delegacion_id
       ? {
-          id: recuperacion.delegacion_id,
-          codigo: recuperacion.delegacion_codigo || "",
-          nombre: recuperacion.delegacion_nombre || "",
-        }
+        id: recuperacion.delegacion_id,
+        codigo: recuperacion.delegacion_codigo || "",
+        nombre: recuperacion.delegacion_nombre || "",
+      }
       : null,
     creador: {
       id: recuperacion.creado_por_id,
@@ -1647,20 +1804,20 @@ export async function obtenerRecuperacionDetallePorIdRepo(
     actualizadoPorId: recuperacion.actualizado_por_id ?? null,
     mision: misionMasReciente
       ? {
-          id: misionMasReciente.mision_id,
-          codigo: misionMasReciente.mision_codigo,
-          titulo: misionMasReciente.mision_titulo,
-          estado: misionMasReciente.mision_estado,
-          tipoMision: misionMasReciente.mision_tipo,
-        }
+        id: misionMasReciente.mision_id,
+        codigo: misionMasReciente.mision_codigo,
+        titulo: misionMasReciente.mision_titulo,
+        estado: misionMasReciente.mision_estado,
+        tipoMision: misionMasReciente.mision_tipo,
+      }
       : null,
     misiones,
     patrulla: misionMasReciente?.patrulla_id
       ? {
-          id: misionMasReciente.patrulla_id,
-          nombre: misionMasReciente.patrulla_nombre || "Patrulla Verificadora",
-          estado: misionMasReciente.patrulla_estado || "EN_RECUPERACION",
-        }
+        id: misionMasReciente.patrulla_id,
+        nombre: misionMasReciente.patrulla_nombre || "Patrulla Verificadora",
+        estado: misionMasReciente.patrulla_estado || "EN_RECUPERACION",
+      }
       : null,
     recursos,
     recursosAsignados,

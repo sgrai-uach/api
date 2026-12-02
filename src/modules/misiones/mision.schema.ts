@@ -319,6 +319,7 @@ export const MisionDetalleCompletoSchema = z.object({
         z.object({
           recursoId: z.string().uuid(),
           nombre: z.string(),
+          esIndividual: z.boolean().optional(),
           cantidadAsignada: z.number(),
         })
       ),
@@ -707,6 +708,29 @@ export const ReportarCierreRecuperacionInputSchema = z
       .default([]),
     latitud: z.number().min(-90).max(90).optional(),
     longitud: z.number().min(-180).max(180).optional(),
+  })
+  .superRefine((val, ctx) => {
+    const vistos = new Set<string>();
+    val.consumos.forEach((item, index) => {
+      if (vistos.has(item.recursoId)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["consumos", index, "recursoId"],
+          message: `El recurso '${item.recursoId}' está duplicado en la lista de consumos.`,
+        });
+      }
+      vistos.add(item.recursoId);
+    });
+
+    const tieneLat = val.latitud !== undefined;
+    const tieneLng = val.longitud !== undefined;
+    if (tieneLat !== tieneLng) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [tieneLat ? "longitud" : "latitud"],
+        message: "Si se informan coordenadas GPS, deben incluirse tanto latitud como longitud.",
+      });
+    }
   })
   .openapi("ReportarCierreRecuperacionInput");
 

@@ -116,7 +116,7 @@ export interface MisionDetalleQueryResult {
     codigo: string;
     estado: string;
     sector: string;
-    recursos: Array<{ recursoId: string; nombre: string; cantidadAsignada: number }>;
+    recursos: Array<{ recursoId: string; nombre: string; esIndividual?: boolean; cantidadAsignada: number }>;
     reportePatrulla: {
       resumen: string;
       consumos: Array<{ recursoId: string; cantidadConsumida: number }>;
@@ -512,7 +512,7 @@ export async function obtenerMisionDetallePorIdRepo(
     codigo: string;
     estado: string;
     sector: string;
-    recursos: Array<{ recursoId: string; nombre: string; cantidadAsignada: number }>;
+    recursos: Array<{ recursoId: string; nombre: string; esIndividual?: boolean; cantidadAsignada: number }>;
     reportePatrulla: {
       resumen: string;
       consumos: Array<{ recursoId: string; cantidadConsumida: number }>;
@@ -544,6 +544,7 @@ export async function obtenerMisionDetallePorIdRepo(
         .select([
           "recuperacion_recurso.recurso_id",
           "recurso.nombre as recurso_nombre",
+          "recurso.es_individual as recurso_es_individual",
           "recuperacion_recurso.cantidad_asignada",
         ])
         .where("recuperacion_recurso.recuperacion_id", "=", recRow.id)
@@ -569,9 +570,9 @@ export async function obtenerMisionDetallePorIdRepo(
           resumen: recRow.reporte_patrulla_resumen,
           consumos: Array.isArray(recRow.reporte_patrulla_consumos)
             ? (recRow.reporte_patrulla_consumos as Array<{
-                recursoId: string;
-                cantidadConsumida: number;
-              }>)
+              recursoId: string;
+              cantidadConsumida: number;
+            }>)
             : [],
           reportadoEn: new Date(recRow.reporte_patrulla_en).toISOString(),
           reportadoPor: recRow.reporte_patrulla_por_id
@@ -588,6 +589,7 @@ export async function obtenerMisionDetallePorIdRepo(
         recursos: recInsumos.map((r) => ({
           recursoId: r.recurso_id,
           nombre: r.recurso_nombre || "Recurso",
+          esIndividual: Boolean(r.recurso_es_individual),
           cantidadAsignada: Number(r.cantidad_asignada ?? 0),
         })),
         reportePatrulla,
@@ -1326,18 +1328,18 @@ export interface CrearReporteVerificacionResult {
     codigo: string;
     titulo: string;
     tipoMision:
-      | "VERIFICACION"
-      | "ATENCION_CUADRILLA"
-      | "PREVENCION"
-      | "RECUPERACION"
-      | "ASISTENCIA_SOCIAL";
+    | "VERIFICACION"
+    | "ATENCION_CUADRILLA"
+    | "PREVENCION"
+    | "RECUPERACION"
+    | "ASISTENCIA_SOCIAL";
     estado:
-      | "PLANIFICADA"
-      | "DESPACHADA"
-      | "EN_CURSO"
-      | "COMPLETADA"
-      | "CANCELADA"
-      | "RECHAZADA";
+    | "PLANIFICADA"
+    | "DESPACHADA"
+    | "EN_CURSO"
+    | "COMPLETADA"
+    | "CANCELADA"
+    | "RECHAZADA";
     prioridad: PrioridadIncidente;
     incidenteId: string | null;
     patrullaId: string | null;
@@ -1797,12 +1799,12 @@ export async function crearReporteVerificacionYCerrarMisionRepo(
       let patrullaResultado: CrearReporteVerificacionResult["patrulla"] =
         misionExistente.patrulla_id
           ? {
-              id: misionExistente.patrulla_id,
-              nombre: misionExistente.patrulla_nombre ?? "Patrulla Verificadora",
-              estado: misionExistente.patrulla_estado ?? "EN_VERIFICACION",
-              delegacionId: misionExistente.patrulla_delegacion_id ?? null,
-              usuarioLiderId: misionExistente.patrulla_lider_id ?? null,
-            }
+            id: misionExistente.patrulla_id,
+            nombre: misionExistente.patrulla_nombre ?? "Patrulla Verificadora",
+            estado: misionExistente.patrulla_estado ?? "EN_VERIFICACION",
+            delegacionId: misionExistente.patrulla_delegacion_id ?? null,
+            usuarioLiderId: misionExistente.patrulla_lider_id ?? null,
+          }
           : null;
 
       if (misionExistente.patrulla_id) {
@@ -1846,17 +1848,17 @@ export async function crearReporteVerificacionYCerrarMisionRepo(
           .set(
             dictamen === "NO_ABORDABLE"
               ? {
-                  estado: "NO_ABORDABLE",
-                  fecha_cierre: sql`CURRENT_TIMESTAMP`,
-                  motivo_no_abordable: motivoLimpio,
-                  requiere_asistencia_social: requiereAsistenciaSocialFinal,
-                  actualizado_en: sql`CURRENT_TIMESTAMP`,
-                }
+                estado: "NO_ABORDABLE",
+                fecha_cierre: sql`CURRENT_TIMESTAMP`,
+                motivo_no_abordable: motivoLimpio,
+                requiere_asistencia_social: requiereAsistenciaSocialFinal,
+                actualizado_en: sql`CURRENT_TIMESTAMP`,
+              }
               : {
-                  estado: sql`CASE WHEN estado = 'REPORTADO' THEN 'VERIFICANDO' ELSE estado END`,
-                  requiere_asistencia_social: requiereAsistenciaSocialFinal,
-                  actualizado_en: sql`CURRENT_TIMESTAMP`,
-                }
+                estado: sql`CASE WHEN estado = 'REPORTADO' THEN 'VERIFICANDO' ELSE estado END`,
+                requiere_asistencia_social: requiereAsistenciaSocialFinal,
+                actualizado_en: sql`CURRENT_TIMESTAMP`,
+              }
           )
           .where("id", "=", misionExistente.incidente_id)
           .returningAll()
@@ -1869,7 +1871,7 @@ export async function crearReporteVerificacionYCerrarMisionRepo(
           prioridad: incidenteActualizado.prioridad,
           requiereAsistenciaSocial: Boolean(
             incidenteActualizado.requiere_asistencia_social ??
-              requiereAsistenciaSocialFinal
+            requiereAsistenciaSocialFinal
           ),
           fechaCierre: incidenteActualizado.fecha_cierre
             ? new Date(incidenteActualizado.fecha_cierre).toISOString()
@@ -2196,25 +2198,46 @@ export async function aceptarMisionPatrullaRepo(
       );
     }
 
-    // 6. Si es misión de RECUPERACION, transicionar operativo de PLANIFICADA -> EN_EJECUCION
+    // 6. Si es misión de RECUPERACION, validar operativo activo y transicionar PLANIFICADA -> EN_EJECUCION
     let recuperacionActualizadaId: string | null = null;
     if (
       misionExistente.tipo_mision === "RECUPERACION" &&
       misionExistente.recuperacion_id
     ) {
-      const recActualizada = await trx
-        .updateTable("recuperacion")
-        .set({
-          estado: "EN_EJECUCION",
-          actualizado_en: sql`CURRENT_TIMESTAMP`,
-        })
+      const recExistente = await trx
+        .selectFrom("recuperacion")
+        .select(["id", "estado"])
         .where("id", "=", misionExistente.recuperacion_id)
-        .where("estado", "=", "PLANIFICADA")
-        .returning("id")
+        .where("eliminado_en", "is", null)
+        .forUpdate()
         .executeTakeFirst();
 
-      if (recActualizada?.id) {
-        recuperacionActualizadaId = recActualizada.id;
+      if (!recExistente) {
+        throw new NotFoundError("El operativo de recuperación vinculado no fue encontrado.");
+      }
+
+      if (recExistente.estado === "COMPLETADA" || recExistente.estado === "CANCELADA") {
+        throw new ConflictError(
+          `No es posible aceptar una misión cuyo operativo de recuperación ya está en estado '${recExistente.estado}'.`
+        );
+      }
+
+      if (recExistente.estado === "PLANIFICADA") {
+        const recActualizada = await trx
+          .updateTable("recuperacion")
+          .set({
+            estado: "EN_EJECUCION",
+            actualizado_en: sql`CURRENT_TIMESTAMP`,
+          })
+          .where("id", "=", recExistente.id)
+          .where("estado", "=", "PLANIFICADA")
+          .where("eliminado_en", "is", null)
+          .returning("id")
+          .executeTakeFirst();
+
+        if (recActualizada?.id) {
+          recuperacionActualizadaId = recActualizada.id;
+        }
       }
     }
 
@@ -2288,6 +2311,7 @@ export interface ReportarCierreRecuperacionRepoResult {
   misionCodigo: string;
   patrullaId: string | null;
   recuperacionId: string;
+  fechaInicio: string | null;
   reportePatrulla: {
     resumen: string;
     consumos: Array<{ recursoId: string; cantidadConsumida: number }>;
@@ -2329,7 +2353,10 @@ export async function reportarCierreRecuperacionRepo(
         "mision.estado",
         "mision.patrulla_id",
         "mision.recuperacion_id",
+        "mision.fecha_inicio",
         "patrulla_verificadora.usuario_lider_id as patrulla_lider_id",
+        "patrulla_verificadora.activo as patrulla_activo",
+        "patrulla_verificadora.eliminado_en as patrulla_eliminado_en",
       ])
       .where("mision.id", "=", misionId)
       .forUpdate("mision")
@@ -2343,8 +2370,12 @@ export async function reportarCierreRecuperacionRepo(
       throw new ConflictError("La misión indicada no corresponde a un operativo de recuperación.");
     }
 
-    if (!misionExistente.patrulla_id) {
-      throw new ConflictError("La misión indicada no tiene una patrulla verificadora asignada.");
+    if (
+      !misionExistente.patrulla_id ||
+      !misionExistente.patrulla_activo ||
+      misionExistente.patrulla_eliminado_en !== null
+    ) {
+      throw new ConflictError("La misión indicada no tiene una patrulla verificadora activa asignada.");
     }
 
     if (!esAdmin) {
@@ -2376,6 +2407,7 @@ export async function reportarCierreRecuperacionRepo(
       .selectFrom("recuperacion")
       .select(["id", "estado"])
       .where("id", "=", misionExistente.recuperacion_id)
+      .where("eliminado_en", "is", null)
       .forUpdate()
       .executeTakeFirst();
 
@@ -2390,26 +2422,51 @@ export async function reportarCierreRecuperacionRepo(
     }
 
     const recursosAsignados = await trx
-      .selectFrom("recuperacion_recurso")
-      .select(["recurso_id", "cantidad_asignada"])
-      .where("recuperacion_id", "=", recuperacion.id)
+      .selectFrom("recuperacion_recurso as rr")
+      .innerJoin("recurso as r", "r.id", "rr.recurso_id")
+      .select([
+        "rr.recurso_id",
+        "rr.cantidad_asignada",
+        "r.nombre as recurso_nombre",
+        "r.es_individual as es_individual",
+      ])
+      .where("rr.recuperacion_id", "=", recuperacion.id)
       .execute();
 
-    const asignadosMap = new Map<string, number>(
-      recursosAsignados.map((r) => [r.recurso_id, Number(r.cantidad_asignada)])
-    );
+    const asignadosMap = new Map<
+      string,
+      { cantidadAsignada: number; nombre: string; esIndividual: boolean }
+    >();
+    for (const r of recursosAsignados) {
+      const prev = asignadosMap.get(r.recurso_id);
+      const cant = Number(r.cantidad_asignada ?? 0);
+      if (prev) {
+        prev.cantidadAsignada += cant;
+      } else {
+        asignadosMap.set(r.recurso_id, {
+          cantidadAsignada: cant,
+          nombre: r.recurso_nombre || "Recurso",
+          esIndividual: Boolean(r.es_individual),
+        });
+      }
+    }
 
     const consumosNormalizados: Array<{ recursoId: string; cantidadConsumida: number }> = [];
     for (const item of input.consumos ?? []) {
-      const asignado = asignadosMap.get(item.recursoId);
-      if (asignado === undefined) {
+      const info = asignadosMap.get(item.recursoId);
+      if (!info) {
         throw new BadRequestError(
           `El recurso '${item.recursoId}' no forma parte de la dotación asignada a este operativo.`
         );
       }
-      if (item.cantidadConsumida > asignado) {
+      if (info.esIndividual && item.cantidadConsumida > 0) {
         throw new BadRequestError(
-          `La cantidad consumida (${item.cantidadConsumida}) no puede superar la cantidad asignada (${asignado}).`
+          `El activo individual "${info.nombre}" no es consumible y debe reportarse con cantidadConsumida = 0.`
+        );
+      }
+      if (item.cantidadConsumida > info.cantidadAsignada) {
+        throw new BadRequestError(
+          `La cantidad consumida (${item.cantidadConsumida}) no puede superar la cantidad asignada (${info.cantidadAsignada}).`
         );
       }
       consumosNormalizados.push({
@@ -2428,7 +2485,7 @@ export async function reportarCierreRecuperacionRepo(
         reporte_patrulla_en: ahora,
         reporte_patrulla_por_id: usuarioId,
         actualizado_en: ahora,
-      } as never)
+      })
       .where("id", "=", recuperacion.id)
       .execute();
 
@@ -2451,11 +2508,18 @@ export async function reportarCierreRecuperacionRepo(
       .returningAll()
       .executeTakeFirstOrThrow();
 
+    const fechaInicioIso = misionExistente.fecha_inicio
+      ? misionExistente.fecha_inicio instanceof Date
+        ? misionExistente.fecha_inicio.toISOString()
+        : new Date(misionExistente.fecha_inicio).toISOString()
+      : null;
+
     return {
       misionId,
       misionCodigo: misionExistente.codigo,
       patrullaId: misionExistente.patrulla_id,
       recuperacionId: recuperacion.id,
+      fechaInicio: fechaInicioIso,
       reportePatrulla: {
         resumen: input.resumenCierre.trim(),
         consumos: consumosNormalizados,
@@ -3476,18 +3540,18 @@ export interface CerrarMisionCuadrillaResult {
     codigo: string;
     titulo: string;
     tipoMision:
-      | "VERIFICACION"
-      | "ATENCION_CUADRILLA"
-      | "PREVENCION"
-      | "RECUPERACION"
-      | "ASISTENCIA_SOCIAL";
+    | "VERIFICACION"
+    | "ATENCION_CUADRILLA"
+    | "PREVENCION"
+    | "RECUPERACION"
+    | "ASISTENCIA_SOCIAL";
     estado:
-      | "PLANIFICADA"
-      | "DESPACHADA"
-      | "EN_CURSO"
-      | "COMPLETADA"
-      | "CANCELADA"
-      | "RECHAZADA";
+    | "PLANIFICADA"
+    | "DESPACHADA"
+    | "EN_CURSO"
+    | "COMPLETADA"
+    | "CANCELADA"
+    | "RECHAZADA";
     prioridad: PrioridadIncidente;
     incidenteId: string | null;
     cuadrillaId: string | null;
@@ -3760,7 +3824,7 @@ export async function cerrarMisionCuadrillaRepo(
           const unidadRecurso =
             item.unidad ??
             (typeof detallesRecurso.unidad === "string" &&
-            detallesRecurso.unidad.trim().length > 0
+              detallesRecurso.unidad.trim().length > 0
               ? detallesRecurso.unidad.trim()
               : null);
 
