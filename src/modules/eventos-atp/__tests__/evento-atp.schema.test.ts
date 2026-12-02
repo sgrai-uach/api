@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   CrearEventoAtpInputSchema,
+  ListarEventosAtpQuerySchema,
   NivelAlertaEventoAtpSchema,
   TipoAmenazaEventoAtpSchema,
 } from "../evento-atp.schema";
@@ -191,6 +192,63 @@ describe("Evento ATP - Esquema Zod (H61)", () => {
       });
 
       expect(resultado.success).toBe(true);
+    }
+  });
+});
+
+describe("Evento ATP - Filtros de listado (H62)", () => {
+  it("acepta estado TODOS, amenaza y rango de vigencia", () => {
+    const resultado = ListarEventosAtpQuerySchema.safeParse({
+      page: "1",
+      limit: "20",
+      estado: "TODOS",
+      tipoAmenaza: "METEOROLOGICA",
+      fechaDesde: "2026-05-01",
+      fechaHasta: "2026-05-31",
+      busqueda: "frontal",
+    });
+
+    expect(resultado.success).toBe(true);
+    if (resultado.success) {
+      expect(resultado.data.estado).toBe("TODOS");
+      expect(resultado.data.tipoAmenaza).toBe("METEOROLOGICA");
+      expect(resultado.data.page).toBe(1);
+      expect(resultado.data.limit).toBe(20);
+    }
+  });
+
+  it("rechaza un rango de fechas invertido", () => {
+    const resultado = ListarEventosAtpQuerySchema.safeParse({
+      fechaDesde: "2026-06-01",
+      fechaHasta: "2026-05-01",
+    });
+
+    expect(resultado.success).toBe(false);
+    if (!resultado.success) {
+      expect(resultado.error.issues.some((issue) =>
+        issue.path.includes("fechaDesde")
+      )).toBe(true);
+    }
+  });
+
+  it("rechaza fechas no parseables", () => {
+    const resultado = ListarEventosAtpQuerySchema.safeParse({
+      fechaDesde: "no-es-fecha",
+    });
+
+    expect(resultado.success).toBe(false);
+  });
+
+  it("normaliza fechas vacías a undefined", () => {
+    const resultado = ListarEventosAtpQuerySchema.safeParse({
+      fechaDesde: "",
+      fechaHasta: "   ",
+    });
+
+    expect(resultado.success).toBe(true);
+    if (resultado.success) {
+      expect(resultado.data.fechaDesde).toBeUndefined();
+      expect(resultado.data.fechaHasta).toBeUndefined();
     }
   });
 });
