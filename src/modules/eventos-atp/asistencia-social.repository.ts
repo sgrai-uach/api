@@ -38,6 +38,7 @@ export interface DatosInsertarEventoAsistenciaSocialRepo {
   delegacionId?: string | null;
   incidenteId?: string | null;
   asistenteSocialId?: string | null;
+  eventoAtpId?: string | null;
   detallesEvaluacion?: DetallesEvaluacionSocial | null;
   creadoPorId: string;
 }
@@ -61,6 +62,7 @@ export interface FilaEventoAsistenciaSocialConRelaciones {
   delegacion_nombre: string | null;
   incidente_id: string | null;
   incidente_codigo?: string | null;
+  evento_atp_id?: string | null;
   asistente_social_id: string | null;
   asistente_social_nombre: string | null;
   detalles_evaluacion?: Record<string, unknown> | string | null;
@@ -77,6 +79,7 @@ export interface FiltrosListarEventosAsistenciaSocial {
   busqueda?: string;
   incidenteId?: string;
   asistenteSocialId?: string;
+  eventoAtpId?: string;
 }
 
 export interface OpcionesPaginacion {
@@ -112,6 +115,7 @@ function consultarEventoConRelacionesBase(executor: DbExecutor) {
       sql<string | null>`COALESCE(delegacion.nombre, delegacion.nombre_delegacion)`.as("delegacion_nombre"),
       "evento_asistencia_social.incidente_id",
       "incidente.codigo as incidente_codigo",
+      "evento_asistencia_social.evento_atp_id",
       "evento_asistencia_social.asistente_social_id",
       "asistente.nombre as asistente_social_nombre",
       "evento_asistencia_social.detalles_evaluacion",
@@ -212,103 +216,83 @@ export async function generarSiguienteCodigoAsistenciaSocial(
  * y asignación opcional inmediata de asistente social (H28 / H31 Opción A).
  */
 export async function insertarEventoAsistenciaSocial(
-  datos: DatosInsertarEventoAsistenciaSocialRepo
+  datos: DatosInsertarEventoAsistenciaSocialRepo,
+  executor: DbExecutor = db
 ): Promise<FilaEventoAsistenciaSocialConRelaciones> {
   const detallesEvaluacionJson = datos.detallesEvaluacion
     ? JSON.stringify(datos.detallesEvaluacion)
     : null;
   const asistenteIdLimpio = datos.asistenteSocialId?.trim() || null;
 
-  if (asistenteIdLimpio) {
-    return db.transaction().execute(async (trx) => {
+  const ejecutarInsercion = async (
+    trx: DbExecutor
+  ): Promise<FilaEventoAsistenciaSocialConRelaciones> => {
+    if (asistenteIdLimpio) {
       const validacionAsistente = await validarAsistenteSocialElegibleEnTrx(
-        trx,
+        trx as Transaction<Database>,
         asistenteIdLimpio
       );
       if (!validacionAsistente.ok) {
-        throw new AsistenteSocialRepoError(validacionAsistente.motivo, validacionAsistente.detalle);
+        throw new AsistenteSocialRepoError(
+          validacionAsistente.motivo,
+          validacionAsistente.detalle
+        );
       }
+    }
 
-      const [insertado] = await trx
-        .insertInto("evento_asistencia_social")
-        .values({
-          codigo: datos.codigo,
-          descripcion: datos.descripcion,
-          tipo_afectacion: datos.tipoAfectacion,
-          personas_afectadas: datos.personasAfectadas,
-          familias_afectadas: datos.familiasAfectadas,
-          direccion_texto: datos.direccionTexto,
-          latitud: datos.latitud,
-          longitud: datos.longitud,
-          ubicacion: sql`ST_SetSRID(ST_MakePoint(${datos.longitud}, ${datos.latitud}), 4326)`,
-          prioridad: datos.prioridad,
-          estado: "ASIGNADO",
-          contacto_nombre: datos.contactoNombre ?? null,
-          contacto_telefono: datos.contactoTelefono ?? null,
-          contacto_rut: datos.contactoRut ?? null,
-          delegacion_id: datos.delegacionId ?? null,
-          incidente_id: datos.incidenteId ?? null,
-          asistente_social_id: asistenteIdLimpio,
-          detalles_evaluacion: detallesEvaluacionJson,
-          creado_por_id: datos.creadoPorId,
-        })
-        .returning("id")
-        .execute();
+    const [insertado] = await trx
+      .insertInto("evento_asistencia_social")
+      .values({
+        codigo: datos.codigo,
+        descripcion: datos.descripcion,
+        tipo_afectacion: datos.tipoAfectacion,
+        personas_afectadas: datos.personasAfectadas,
+        familias_afectadas: datos.familiasAfectadas,
+        direccion_texto: datos.direccionTexto,
+        latitud: datos.latitud,
+        longitud: datos.longitud,
+        ubicacion: sql`ST_SetSRID(ST_MakePoint(${datos.longitud}, ${datos.latitud}), 4326)`,
+        prioridad: datos.prioridad,
+        estado: asistenteIdLimpio ? "ASIGNADO" : "PENDIENTE",
+        contacto_nombre: datos.contactoNombre ?? null,
+        contacto_telefono: datos.contactoTelefono ?? null,
+        contacto_rut: datos.contactoRut ?? null,
+        delegacion_id: datos.delegacionId ?? null,
+        incidente_id: datos.incidenteId ?? null,
+        evento_atp_id: datos.eventoAtpId ?? null,
+        asistente_social_id: asistenteIdLimpio,
+        detalles_evaluacion: detallesEvaluacionJson,
+        creado_por_id: datos.creadoPorId,
+      })
+      .returning("id")
+      .execute();
 
-      const eventoDetalle = await consultarEventoConRelacionesBase(trx)
-        .where("evento_asistencia_social.id", "=", insertado.id)
-        .where("evento_asistencia_social.eliminado_en", "is", null)
-        .executeTakeFirst();
+    const eventoDetalle = await buscarEventoAsistenciaSocialPorId(
+      insertado.id,
+      trx
+    );
+    if (!eventoDetalle) {
+      throw new Error("No se pudo recuperar el evento de asistencia social recién creado.");
+    }
 
-      if (!eventoDetalle) {
-        throw new Error("No se pudo recuperar el evento de asistencia social recién creado.");
-      }
+    return eventoDetalle;
+  };
 
-      return eventoDetalle as unknown as FilaEventoAsistenciaSocialConRelaciones;
-    });
+  if (asistenteIdLimpio && executor === db) {
+    return db.transaction().execute(async (trx) => ejecutarInsercion(trx));
   }
 
-  const [insertado] = await db
-    .insertInto("evento_asistencia_social")
-    .values({
-      codigo: datos.codigo,
-      descripcion: datos.descripcion,
-      tipo_afectacion: datos.tipoAfectacion,
-      personas_afectadas: datos.personasAfectadas,
-      familias_afectadas: datos.familiasAfectadas,
-      direccion_texto: datos.direccionTexto,
-      latitud: datos.latitud,
-      longitud: datos.longitud,
-      ubicacion: sql`ST_SetSRID(ST_MakePoint(${datos.longitud}, ${datos.latitud}), 4326)`,
-      prioridad: datos.prioridad,
-      estado: "PENDIENTE",
-      contacto_nombre: datos.contactoNombre ?? null,
-      contacto_telefono: datos.contactoTelefono ?? null,
-      contacto_rut: datos.contactoRut ?? null,
-      delegacion_id: datos.delegacionId ?? null,
-      incidente_id: datos.incidenteId ?? null,
-      asistente_social_id: null,
-      detalles_evaluacion: detallesEvaluacionJson,
-      creado_por_id: datos.creadoPorId,
-    })
-    .returning("id")
-    .execute();
-
-  const eventoDetalle = await buscarEventoAsistenciaSocialPorId(insertado.id);
-  if (!eventoDetalle) {
-    throw new Error("No se pudo recuperar el evento de asistencia social recién creado.");
-  }
-
-  return eventoDetalle;
+  return ejecutarInsercion(executor);
 }
 
 /**
  * Busca un evento de asistencia social por su UUID con los nombres de delegación, creador y asistente social.
  */
 export async function buscarEventoAsistenciaSocialPorId(
-  id: string
+  id: string,
+  executor: DbExecutor = db
 ): Promise<FilaEventoAsistenciaSocialConRelaciones | null> {
-  const fila = await consultarEventoConRelacionesBase(db)
+  const fila = await consultarEventoConRelacionesBase(executor)
     .where("evento_asistencia_social.id", "=", id)
     .where("evento_asistencia_social.eliminado_en", "is", null)
     .executeTakeFirst();
@@ -353,6 +337,14 @@ export async function listarEventosAsistenciaSocialPaginados(
       "evento_asistencia_social.asistente_social_id",
       "=",
       filtros.asistenteSocialId
+    );
+  }
+
+  if (filtros.eventoAtpId) {
+    query = query.where(
+      "evento_asistencia_social.evento_atp_id",
+      "=",
+      filtros.eventoAtpId
     );
   }
 
@@ -414,6 +406,14 @@ export async function contarEventosAsistenciaSocial(
       "evento_asistencia_social.asistente_social_id",
       "=",
       filtros.asistenteSocialId
+    );
+  }
+
+  if (filtros.eventoAtpId) {
+    query = query.where(
+      "evento_asistencia_social.evento_atp_id",
+      "=",
+      filtros.eventoAtpId
     );
   }
 

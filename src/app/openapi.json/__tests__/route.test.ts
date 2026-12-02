@@ -9,7 +9,7 @@ describe("Endpoint GET /openapi.json", () => {
     const spec = await res.json();
     expect(spec.openapi).toBe("3.0.0");
     expect(spec.info.title).toContain("SGRAI API");
-    expect(spec.info.version).toBe("0.12.0");
+    expect(spec.info.version).toBe("0.13.0");
 
     // Esquemas de seguridad (BearerAuth)
     expect(spec.components.securitySchemes).toBeDefined();
@@ -17,6 +17,18 @@ describe("Endpoint GET /openapi.json", () => {
     expect(spec.components.securitySchemes.BearerAuth.type).toBe("http");
     expect(spec.components.securitySchemes.BearerAuth.scheme).toBe("bearer");
     expect(spec.components.securitySchemes.BearerAuth.bearerFormat).toBe("JWT");
+
+    // Rutas de Geolocalización y Telemetría (HU-70)
+    expect(spec.paths["/api/geolocalizacion/posiciones"]).toBeDefined();
+    expect(spec.paths["/api/geolocalizacion/posiciones"].get).toBeDefined();
+    expect(spec.paths["/api/geolocalizacion/posiciones"].get.security).toEqual([
+      { BearerAuth: [] },
+    ]);
+    expect(spec.paths["/api/geolocalizacion/posiciones"].get.responses["400"]).toBeDefined();
+    expect(spec.paths["/api/geolocalizacion/posiciones"].get.responses["403"]).toBeDefined();
+    expect(spec.components.schemas.TelemetriaPosicionPayload).toBeDefined();
+    expect(spec.components.schemas.PosicionUnidadActiva).toBeDefined();
+    expect(spec.components.schemas.PosicionesActivasResponse).toBeDefined();
 
     // Rutas de Patrullas Verificadoras (HU-16, HU-84, HU-85)
     expect(spec.paths["/api/patrullas"]).toBeDefined();
@@ -42,9 +54,16 @@ describe("Endpoint GET /openapi.json", () => {
     expect(spec.paths["/api/puntos-criticos/{id}"]).toBeDefined();
     expect(spec.paths["/api/puntos-criticos/{id}"].delete).toBeDefined();
 
-    // Rutas de Recuperación (Eventos ATP - HU-29)
+    // Rutas de Recuperación (Eventos ATP - HU-29, HU-32, HU-73)
     expect(spec.paths["/api/eventos-atp/recuperacion"]).toBeDefined();
     expect(spec.paths["/api/eventos-atp/recuperacion"].post).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/recuperacion"].get).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/recuperacion"].get.security).toEqual([{ BearerAuth: [] }]);
+    expect(spec.paths["/api/eventos-atp/recuperacion/{id}"]).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/recuperacion/{id}"].get).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/recuperacion/{id}"].get.security).toEqual([{ BearerAuth: [] }]);
+    expect(spec.paths["/api/eventos-atp/recuperacion/{id}/asignar"]).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/recuperacion/{id}/asignar"].post).toBeDefined();
 
     // Rutas de Eventos ATP - Creación (H61)
     expect(spec.paths["/api/eventos-atp"]).toBeDefined();
@@ -56,8 +75,39 @@ describe("Endpoint GET /openapi.json", () => {
     expect(spec.paths["/api/eventos-atp"].post.responses["409"]).toBeDefined();
     expect(spec.paths["/api/eventos-atp"].post.responses["500"]).toBeDefined();
     expect(spec.paths["/api/eventos-atp"].post.security).toEqual([
-      { bearerAuth: [] },
+      { BearerAuth: [] },
     ]);
+    expect(spec.paths["/api/misiones/{id}/rechazar"]?.post?.security).toEqual([
+      { BearerAuth: [] },
+    ]);
+
+    // Validar que todo esquema de seguridad referenciado exista en components.securitySchemes
+    // y que ningún endpoint declare la cabecera heredada x-user-id como obligatoria
+    const esquemasDefinidos = new Set(Object.keys(spec.components.securitySchemes));
+    for (const methods of Object.values(spec.paths) as Array<
+      Record<
+        string,
+        {
+          security?: Array<Record<string, unknown>>;
+          parameters?: Array<{ in?: string; name?: string; required?: boolean }>;
+        }
+      >
+    >) {
+      for (const op of Object.values(methods)) {
+        if (op?.security) {
+          for (const secObj of op.security) {
+            for (const schemeName of Object.keys(secObj)) {
+              expect(esquemasDefinidos.has(schemeName)).toBe(true);
+            }
+          }
+        }
+        for (const param of op?.parameters ?? []) {
+          if (param.in === "header" && param.name?.toLowerCase() === "x-user-id") {
+            expect(param.required).not.toBe(true);
+          }
+        }
+      }
+    }
 
     // Rutas de Recursos y Personal
     expect(spec.paths["/api/cuadrillas"]).toBeDefined();
@@ -78,6 +128,19 @@ describe("Endpoint GET /openapi.json", () => {
     expect(spec.paths["/api/misiones"]).toBeDefined();
     expect(spec.paths["/api/misiones"].get).toBeDefined();
     expect(spec.paths["/api/misiones"].post).toBeDefined();
+
+    // Ruta unificada de Rechazo de Misión (HU-41 Cuadrilla / HU-69 Patrulla)
+    const postRechazar = spec.paths["/api/misiones/{id}/rechazar"]?.post;
+    expect(postRechazar).toBeDefined();
+    expect(postRechazar.responses["200"]).toBeDefined();
+    expect(postRechazar.responses["400"]).toBeDefined();
+    expect(postRechazar.responses["401"]).toBeDefined();
+    expect(postRechazar.responses["403"]).toBeDefined();
+    expect(postRechazar.responses["404"]).toBeDefined();
+    expect(postRechazar.responses["409"]).toBeDefined();
+    expect(postRechazar.responses["500"]).toBeDefined();
+    expect(spec.components.schemas.RechazarMisionBody).toBeDefined();
+    expect(spec.components.schemas.RechazarMisionResponse).toBeDefined();
 
     // Rutas de Terreno - Notificaciones y ACKs (HU-35)
     expect(spec.paths["/api/terreno/notificaciones/{id}/estado"]).toBeDefined();
@@ -163,14 +226,84 @@ describe("Endpoint GET /openapi.json", () => {
       spec.components.schemas.CrearEventoAtpInput.required ?? []
     ).not.toContain("codigo");
 
+    // Rutas de Eventos ATP - Vinculación (H60)
+    expect(spec.paths["/api/eventos-atp"].get).toBeDefined();
+    expect(spec.paths["/api/eventos-atp"].get.security).toEqual([
+      { BearerAuth: [] },
+    ]);
+    expect(spec.paths["/api/eventos-atp/{id}"].get).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/{id}"].get.security).toEqual([
+      { BearerAuth: [] },
+    ]);
+    expect(spec.paths["/api/eventos-atp/{id}/vinculos"].post).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/{id}/vinculos"].post.security).toEqual([
+      { BearerAuth: [] },
+    ]);
+    expect(spec.paths["/api/eventos-atp/{id}/vinculos"].delete).toBeDefined();
+    expect(
+      spec.paths["/api/eventos-atp/{id}/vinculos"].delete.security
+    ).toEqual([{ BearerAuth: [] }]);
+    expect(spec.paths["/api/eventos-atp/prevencion"].get).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/prevencion"].get.security).toEqual([
+      { BearerAuth: [] },
+    ]);
+    expect(spec.paths["/api/eventos-atp/prevencion"].get.summary).toContain(
+      "H76 / H34"
+    );
+    expect(
+      spec.paths["/api/eventos-atp/prevencion"].get.responses["403"].description
+    ).toContain("prevencion:eventos:leer");
+    expect(
+      spec.paths["/api/eventos-atp/prevencion"].get.responses["403"].description
+    ).toContain("eventos_atp:vincular");
+    expect(
+      spec.paths["/api/eventos-atp/recuperacion"].get.parameters
+    ).toBeDefined();
+    expect(
+      spec.paths["/api/eventos-atp/recuperacion"].get.responses["403"]
+        .description
+    ).toContain("eventos_atp:vincular");
+    expect(
+      spec.paths["/api/eventos-atp/recuperacion/{id}"].get.responses["403"]
+        .description
+    ).toContain("eventos_atp:vincular");
+    expect(spec.paths["/api/misiones"].get.security).toEqual([
+      { BearerAuth: [] },
+    ]);
+    expect(spec.paths["/api/eventos-atp/asistencia-social"].get.security).toEqual(
+      [{ BearerAuth: [] }]
+    );
+    expect(
+      spec.paths["/api/eventos-atp/asistencia-social"].post.security
+    ).toEqual([{ BearerAuth: [] }]);
+    expect(
+      spec.paths["/api/eventos-atp/asistencia-social"].post.responses["404"]
+    ).toBeDefined();
+    expect(
+      spec.paths["/api/eventos-atp/asistencia-social"].post.responses["409"]
+    ).toBeDefined();
+
     // Rutas de Misiones (HU-17 y HU-39)
     expect(spec.paths["/api/misiones/{id}"]).toBeDefined();
     expect(spec.paths["/api/misiones/{id}"].get).toBeDefined();
     expect(spec.paths["/api/misiones/{id}"].get.summary).toBe(
       "Consultar detalle completo de una misión operativa"
     );
+    expect(spec.paths["/api/misiones/{id}"].get.security).toEqual([{ BearerAuth: [] }]);
+    expect(spec.paths["/api/misiones/{id}"].get.responses["403"].description).toContain(
+      "misiones:terreno:verificar"
+    );
+    expect(spec.paths["/api/misiones/{id}"].get.responses["403"].description).toContain(
+      "misiones:terreno:ejecutar"
+    );
+    expect(spec.paths["/api/misiones/{id}"].get.responses["403"].description).toContain(
+      "reportes:crear"
+    );
     expect(spec.paths["/api/misiones/{id}/reporte"]).toBeDefined();
     expect(spec.paths["/api/misiones/{id}/reporte"].post).toBeDefined();
+    expect(spec.paths["/api/misiones/{id}/reporte"].post.security).toEqual([
+      { BearerAuth: [] },
+    ]);
     expect(spec.paths["/api/misiones/{id}/reporte"].post.responses["201"]).toBeDefined();
     expect(spec.paths["/api/misiones/{id}/reporte"].post.responses["400"]).toBeDefined();
     expect(spec.paths["/api/misiones/{id}/reporte"].post.responses["401"]).toBeDefined();
@@ -253,6 +386,23 @@ describe("Endpoint GET /openapi.json", () => {
     expect(spec.components.schemas.DerivarAsistenciaSocialIncidenteInput).toBeDefined();
     expect(spec.components.schemas.HitoDerivacionSocial).toBeDefined();
     expect(spec.components.schemas.DerivarAsistenciaSocialIncidenteResponse).toBeDefined();
+
+    // Rutas y esquemas de Evidencia Multimedia (HU-43, BUG-H43-API-06)
+    expect(spec.paths["/api/evidencia/adjuntos"]).toBeDefined();
+    expect(spec.paths["/api/evidencia/adjuntos"].post).toBeDefined();
+    expect(spec.paths["/api/evidencia/adjuntos"].post.security).toEqual([
+      { BearerAuth: [] },
+    ]);
+    expect(spec.paths["/api/evidencia/adjuntos"].post.responses["201"]).toBeDefined();
+    expect(spec.paths["/api/evidencia/adjuntos"].post.responses["409"]).toBeDefined();
+    expect(spec.paths["/api/evidencia/adjuntos"].post.responses["413"]).toBeDefined();
+    expect(spec.paths["/api/evidencia/adjuntos"].post.responses["415"]).toBeDefined();
+    expect(spec.paths["/api/evidencia/adjuntos"].get).toBeDefined();
+    expect(spec.paths["/api/evidencia/adjuntos"].get.security).toEqual([
+      { BearerAuth: [] },
+    ]);
+    expect(spec.components.schemas.AdjuntoCreadoResponse).toBeDefined();
+    expect(spec.components.schemas.ListarAdjuntosResponse).toBeDefined();
   });
 });
 

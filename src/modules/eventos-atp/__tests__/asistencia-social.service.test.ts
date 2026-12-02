@@ -18,6 +18,13 @@ import * as repository from "../asistencia-social.repository";
 import * as socket from "@/lib/socket";
 import { ForbiddenError } from "@/modules/seguridad/auth.errors";
 
+vi.mock("@/lib/db", () => ({
+  db: {
+    transaction: vi.fn(() => ({
+      execute: vi.fn((cb: (trx: unknown) => unknown) => cb({})),
+    })),
+  },
+}));
 vi.mock("@/modules/seguridad/auth.service");
 vi.mock("../asistencia-social.repository", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../asistencia-social.repository")>();
@@ -77,6 +84,7 @@ describe("asistencia-social.service - Lógica de Negocio y RBAC (H28)", () => {
     delegacion_id: inputCrear.delegacionId,
     delegacion_nombre: "Delegación Municipal Costa",
     incidente_id: null,
+    evento_atp_id: null,
     asistente_social_id: null,
     asistente_social_nombre: null,
     detalles_evaluacion: null,
@@ -194,7 +202,8 @@ describe("asistencia-social.service - Lógica de Negocio y RBAC (H28)", () => {
             cantidadNinos: 2,
             personasDiscapacitadas: 1,
           }),
-        })
+        }),
+        expect.anything()
       );
       expect(resultado.personasAfectadas).toBe(5);
       expect(resultado.familiasAfectadas).toBe(1);

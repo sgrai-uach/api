@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
 import {
   setSocketServer,
   notificarMisionActualizada,
@@ -7,6 +8,7 @@ import {
   emitirCuadrillaActualizada,
   emitirAsistenciaSocialCreada,
   emitirAsistenciaSocialActualizada,
+  emitirRecursoActualizado,
   REDIS_SOCKET_CHANNEL,
 } from "../index";
 
@@ -22,12 +24,19 @@ vi.mock("ioredis", () => {
 });
 
 describe("Socket.io Salas Destino - mision:actualizada, incidente:actualizado y cuadrilla:actualizada (HU-68)", () => {
+  const originalRedisUrl = process.env.REDIS_URL;
+
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
   afterEach(() => {
     setSocketServer(null as any);
+    if (originalRedisUrl === undefined) {
+      delete process.env.REDIS_URL;
+    } else {
+      process.env.REDIS_URL = originalRedisUrl;
+    }
   });
 
   it("debe emitir mision:actualizada hacia las salas encargado y mapa (además de sala:encargados, supervisor y cuadrilla)", () => {
@@ -206,5 +215,74 @@ describe("Socket.io Salas Destino - mision:actualizada, incidente:actualizado y 
         process.env.REDIS_URL = redisAnterior;
       }
     }
+  });
+
+  it("BUG-H68-API-06: notificarIncidenteActualizado y emitirRecursoActualizado no deben hacer broadcast global y deben mantener simetría memoria/Redis", () => {
+    const roomsEmitidos: string[] = [];
+    const emitSalaMock = vi.fn();
+    const emitGlobalMock = vi.fn();
+
+    const ioMock: any = {
+      to: vi.fn((room: string) => {
+        roomsEmitidos.push(room);
+        return { emit: emitSalaMock };
+      }),
+      emit: emitGlobalMock,
+    };
+
+    setSocketServer(ioMock);
+
+    notificarIncidenteActualizado({
+      id: "30000000-0000-4000-8000-000000000001",
+      codigo: "INC-2026-0042",
+      nuevoEstado: "EN_ATENCION",
+      prioridad: "ALTA",
+      actualizadoEn: "2026-11-18T19:00:00.000Z",
+    });
+
+    expect(emitGlobalMock).not.toHaveBeenCalled();
+    expect(roomsEmitidos).toEqual(["sala:encargados", "encargado", "mapa"]);
+
+    roomsEmitidos.length = 0;
+
+    emitirRecursoActualizado({
+      id: "b0000000-0000-4000-8000-000000000010",
+      nombre: "Sacos de arena",
+      estado: "BAJO_STOCK",
+    });
+
+    expect(emitGlobalMock).not.toHaveBeenCalled();
+    expect(roomsEmitidos).toEqual(["encargado", "supervisor"]);
+
+    // Modo Redis Pub/Sub (sin io en memoria)
+    setSocketServer(null as any);
+    process.env.REDIS_URL = "redis://localhost:6379";
+
+    notificarIncidenteActualizado({
+      id: "30000000-0000-4000-8000-000000000001",
+      codigo: "INC-2026-0042",
+      nuevoEstado: "EN_ATENCION",
+      prioridad: "ALTA",
+      actualizadoEn: "2026-11-18T19:00:00.000Z",
+    });
+
+    const roomsIncRedis = publishSpy.mock.calls.map(
+      (c) => JSON.parse(String(c[1])).room
+    );
+    expect(publishSpy).toHaveBeenCalledWith(REDIS_SOCKET_CHANNEL, expect.any(String));
+    expect(roomsIncRedis).toEqual(["sala:encargados", "encargado", "mapa"]);
+
+    publishSpy.mockClear();
+
+    emitirRecursoActualizado({
+      id: "b0000000-0000-4000-8000-000000000010",
+      nombre: "Sacos de arena",
+      estado: "BAJO_STOCK",
+    });
+
+    const roomsRecRedis = publishSpy.mock.calls.map(
+      (c) => JSON.parse(String(c[1])).room
+    );
+    expect(roomsRecRedis).toEqual(["encargado", "supervisor"]);
   });
 });
