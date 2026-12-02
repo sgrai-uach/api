@@ -538,15 +538,10 @@ export function emitirAsistenciaSocialCreada(payload: unknown): void {
 
   const io = getSocketServer();
   if (io) {
-    for (const sala of salas) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (io.to(sala) as any).emit("asistencia_social:creada", payload);
-    }
-    if (typeof (io as { emit?: unknown }).emit === "function") {
-      // Difusión general para actualización reactiva en clientes suscritos al evento
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (io as any).emit("asistencia_social:creada", payload);
-    }
+    // Una sola emisión multi-sala: Socket.io deduplica los sockets que
+    // pertenecen a más de una sala y no se realiza broadcast global.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (io.to(salas) as any).emit("asistencia_social:creada", payload);
     return;
   }
 
@@ -582,14 +577,10 @@ export function emitirAsistenciaSocialActualizada(payload: unknown): void {
 
   const io = getSocketServer();
   if (io) {
-    for (const sala of salas) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (io.to(sala) as any).emit("asistencia_social:actualizada", payload);
-    }
-    if (typeof (io as { emit?: unknown }).emit === "function") {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (io as any).emit("asistencia_social:actualizada", payload);
-    }
+    // Una sola emisión multi-sala: Socket.io deduplica los sockets que
+    // pertenecen a más de una sala y no se realiza broadcast global.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (io.to(salas) as any).emit("asistencia_social:actualizada", payload);
     return;
   }
 

@@ -153,33 +153,46 @@ describe("Socket.io Salas Destino - mision:actualizada, incidente:actualizado y 
     expect((globalThis as { __sgraiSocketIo?: unknown }).__sgraiSocketIo).toBeNull();
   });
 
-  it("debe emitir asistencia_social:creada y asistencia_social:actualizada a las salas asistente_social y encargado vía Socket.io y Redis Pub/Sub (HU-25)", () => {
-    const roomsEmitidos: string[] = [];
-    const emitMock = vi.fn();
+  it("debe emitir asistencia_social:creada y asistencia_social:actualizada solo a las salas autorizadas (sin broadcast global ni duplicación) vía Socket.io y Redis Pub/Sub (HU-25 / BUG-H25-API-01)", () => {
+    const roomEmitMock = vi.fn();
+    const globalEmitMock = vi.fn();
     const ioMock: any = {
-      to: vi.fn((room: string) => {
-        roomsEmitidos.push(room);
-        return { emit: emitMock };
-      }),
-      emit: emitMock,
+      to: vi.fn(() => ({ emit: roomEmitMock })),
+      emit: globalEmitMock,
     };
 
     setSocketServer(ioMock);
     const payload = { id: "ev-1", codigo: "AS-2026-0001", estado: "ASIGNADO" };
     emitirAsistenciaSocialCreada(payload);
 
-    expect(roomsEmitidos).toContain("asistente_social");
-    expect(roomsEmitidos).toContain("encargado");
-    expect(roomsEmitidos).toContain("sala:encargados");
-    expect(roomsEmitidos).toContain("centro_mando");
-    expect(roomsEmitidos).toContain("administrador");
-    expect(emitMock).toHaveBeenCalledWith("asistencia_social:creada", payload);
+    expect(ioMock.to).toHaveBeenCalledTimes(1);
+    expect(ioMock.to).toHaveBeenCalledWith([
+      "asistente_social",
+      "encargado",
+      "sala:encargados",
+      "centro_mando",
+      "administrador",
+    ]);
+    expect(roomEmitMock).toHaveBeenCalledTimes(1);
+    expect(roomEmitMock).toHaveBeenCalledWith("asistencia_social:creada", payload);
+    expect(globalEmitMock).not.toHaveBeenCalled();
 
-    roomsEmitidos.length = 0;
+    ioMock.to.mockClear();
+    roomEmitMock.mockClear();
+    globalEmitMock.mockClear();
+
     emitirAsistenciaSocialActualizada(payload);
-    expect(roomsEmitidos).toContain("asistente_social");
-    expect(roomsEmitidos).toContain("encargado");
-    expect(emitMock).toHaveBeenCalledWith("asistencia_social:actualizada", payload);
+    expect(ioMock.to).toHaveBeenCalledTimes(1);
+    expect(ioMock.to).toHaveBeenCalledWith([
+      "asistente_social",
+      "centro_mando",
+      "sala:encargados",
+      "encargado",
+      "administrador",
+    ]);
+    expect(roomEmitMock).toHaveBeenCalledTimes(1);
+    expect(roomEmitMock).toHaveBeenCalledWith("asistencia_social:actualizada", payload);
+    expect(globalEmitMock).not.toHaveBeenCalled();
 
     // Rama Redis Pub/Sub multi-sala sin instancia directa de Socket.io
     setSocketServer(null as any);
