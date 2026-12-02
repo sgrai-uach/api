@@ -56,6 +56,7 @@ export interface DelegacionTable {
   nombre_delegacion?: string;
   direccion?: string | null;
   descripcion?: string | null;
+  limite?: ColumnType<unknown, unknown, unknown> | null;
   activo?: ColumnType<boolean, boolean | undefined, boolean>;
   creado_en?: Generated<Date>;
   actualizado_en?: Generated<Date>;
