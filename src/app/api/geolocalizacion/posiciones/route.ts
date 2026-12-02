@@ -3,14 +3,15 @@ import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/errors";
 import { ListarPosicionesQuerySchema } from "@/modules/geolocalizacion/telemetria.schema";
 import { listarPosicionesActivasService } from "@/modules/geolocalizacion/telemetria.service";
+import { construirMapaCapaMeta } from "@/modules/geolocalizacion/mapa.utils";
 
 /**
  * GET /api/geolocalizacion/posiciones
  *
- * Retorna la lista de últimas posiciones GPS conocidas de todas las unidades
- * en terreno (patrullas y cuadrillas) vigentes en la caché de telemetría (Redis).
- * Requiere sesión autenticada y permiso RBAC 'misiones:leer' (o perfil Administrador).
- * Admite filtros opcionales por query params: ?tipoUnidad=PATRULLA|CUADRILLA&unidadId=<UUID>.
+ * Retorna las últimas posiciones GPS conocidas de las unidades en terreno
+ * (patrullas y cuadrillas). Con `incluirUltimaPersistida=true` incluye unidades
+ * desplegadas en terreno usando su última posición persistida si no tienen señal activa en Redis.
+ * Requiere sesión autenticada y permiso RBAC 'geolocalizacion:mapa:leer' o 'misiones:leer'.
  */
 export async function GET(request: NextRequest) {
   try {
@@ -43,6 +44,9 @@ export async function GET(request: NextRequest) {
       {
         message: "Posiciones activas obtenidas exitosamente.",
         data: posiciones,
+        ...(validacionQuery.data.incluirUltimaPersistida
+          ? { meta: construirMapaCapaMeta(posiciones.length, posiciones.length) }
+          : {}),
       },
       { status: 200 }
     );

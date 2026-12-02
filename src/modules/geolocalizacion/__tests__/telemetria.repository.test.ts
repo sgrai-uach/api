@@ -8,7 +8,11 @@ import {
   type CompiledQuery,
   type DatabaseConnection,
 } from "kysely";
-import { persistirUltimaPosicionUnidadRepo } from "../telemetria.repository";
+import {
+  persistirUltimaPosicionUnidadRepo,
+  listarUnidadesEnTerrenoMapaRepo,
+} from "../telemetria.repository";
+import type { Database } from "@/lib/db";
 
 function crearDbCaptura() {
   const queries: CompiledQuery[] = [];
@@ -74,5 +78,21 @@ describe("Telemetria Repository - persistirUltimaPosicionUnidadRepo (HU-49)", ()
     expect(queries[0].sql).toContain('UPDATE "cuadrilla"');
     expect(queries[0].sql).toContain("ST_SetSRID(ST_MakePoint(");
     expect(queries[0].sql).toContain("ultima_actualizacion_ubicacion <=");
+  });
+
+  it("listarUnidadesEnTerrenoMapaRepo debe consultar patrulla_verificadora y cuadrilla excluyendo DISPONIBLE y NO_DISPONIBLE", async () => {
+    const { db, queries } = crearDbCaptura();
+
+    await listarUnidadesEnTerrenoMapaRepo(
+      { delegacionId: "30000000-0000-4000-8000-000000000001" },
+      db as unknown as Kysely<Database>
+    );
+
+    expect(queries).toHaveLength(2);
+    const sqlAll = queries.map((q) => q.sql).join("\n");
+    expect(sqlAll).toContain("FROM \"patrulla_verificadora\" u");
+    expect(sqlAll).toContain("FROM \"cuadrilla\" u");
+    expect(sqlAll).toContain("u.estado NOT IN");
+    expect(sqlAll).toContain("LEFT JOIN LATERAL");
   });
 });

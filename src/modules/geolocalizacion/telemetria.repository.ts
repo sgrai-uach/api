@@ -1,5 +1,5 @@
 import { sql, type Kysely } from "kysely";
-import { db } from "@/lib/db";
+import { db, type Database } from "@/lib/db";
 import type { TipoUnidadTelemetria } from "./telemetria.schema";
 
 export type CodigoRechazoTelemetria =
@@ -270,5 +270,120 @@ export async function persistirUltimaPosicionUnidadRepo(
         OR ultima_actualizacion_ubicacion <= ${fecha}
       )
   `.execute(executor);
+}
+
+export interface FilaUnidadEnTerrenoMapa {
+  unidad_id: string;
+  tipo_unidad: TipoUnidadTelemetria;
+  codigo: string | null;
+  nombre: string;
+  estado: string;
+  latitud: number | string | null;
+  longitud: number | string | null;
+  ultima_actualizacion_ubicacion: Date | string | null;
+  actualizado_en: Date | string;
+  delegacion_id: string | null;
+  delegacion_codigo: string | null;
+  delegacion_nombre: string | null;
+  mision_id: string | null;
+  mision_codigo: string | null;
+  mision_tipo: string | null;
+  mision_estado: string | null;
+}
+
+const ESTADOS_NO_EN_TERRENO = ["DISPONIBLE", "NO_DISPONIBLE"] as const;
+
+async function consultarUnidadesTabla(params: {
+  executor: Kysely<Database>;
+  tipoUnidad: TipoUnidadTelemetria;
+  unidadId?: string;
+  delegacionId?: string;
+}): Promise<FilaUnidadEnTerrenoMapa[]> {
+  const { executor, tipoUnidad, unidadId, delegacionId } = params;
+  const esPatrulla = tipoUnidad === "PATRULLA";
+  const tabla = sql.table(esPatrulla ? "patrulla_verificadora" : "cuadrilla");
+  const fkMision = sql.ref(esPatrulla ? "m.patrulla_id" : "m.cuadrilla_id");
+  const codigoCol = esPatrulla ? sql`u.codigo` : sql`NULL::text`;
+  const actualizadoCol = esPatrulla
+    ? sql`u.actualizado_en`
+    : sql`COALESCE(u.actualizado_en, u.creado_en)`;
+
+  const condiciones = [
+    sql`u.activo = true`,
+    sql`u.eliminado_en IS NULL`,
+    sql`u.estado NOT IN (${sql.join(ESTADOS_NO_EN_TERRENO.map((e) => sql`${e}`))})`,
+  ];
+  if (unidadId) condiciones.push(sql`u.id = ${unidadId}::uuid`);
+  if (delegacionId) condiciones.push(sql`u.delegacion_id = ${delegacionId}::uuid`);
+
+  const resultado = await sql<FilaUnidadEnTerrenoMapa>`
+    SELECT
+      u.id AS unidad_id,
+      ${tipoUnidad}::text AS tipo_unidad,
+      ${codigoCol} AS codigo,
+      u.nombre,
+      u.estado,
+      u.latitud,
+      u.longitud,
+      u.ultima_actualizacion_ubicacion,
+      ${actualizadoCol} AS actualizado_en,
+      d.id AS delegacion_id,
+      d.codigo AS delegacion_codigo,
+      d.nombre AS delegacion_nombre,
+      mision_activa.mision_id,
+      mision_activa.mision_codigo,
+      mision_activa.mision_tipo,
+      mision_activa.mision_estado
+    FROM ${tabla} u
+    LEFT JOIN delegacion d ON d.id = u.delegacion_id
+    LEFT JOIN LATERAL (
+      SELECT
+        m.id AS mision_id,
+        m.codigo AS mision_codigo,
+        m.tipo_mision AS mision_tipo,
+        m.estado AS mision_estado
+      FROM mision m
+      WHERE ${fkMision} = u.id
+        AND m.estado IN ('PLANIFICADA', 'DESPACHADA', 'EN_CURSO')
+      ORDER BY
+        CASE m.estado WHEN 'EN_CURSO' THEN 1 WHEN 'DESPACHADA' THEN 2 ELSE 3 END,
+        m.creado_en DESC
+      LIMIT 1
+    ) mision_activa ON true
+    WHERE ${sql.join(condiciones, sql` AND `)}
+  `.execute(executor);
+
+  return resultado.rows;
+}
+
+/**
+ * Lista las patrullas y cuadrillas activas desplegadas en terreno (excluyendo
+ * DISPONIBLE y NO_DISPONIBLE), incluyendo su última posición persistida,
+ * delegación y misión activa en curso/despachada.
+ */
+export async function listarUnidadesEnTerrenoMapaRepo(
+  filtros: {
+    tipoUnidad?: TipoUnidadTelemetria;
+    unidadId?: string;
+    delegacionId?: string;
+  },
+  executor: Kysely<Database> = db
+): Promise<FilaUnidadEnTerrenoMapa[]> {
+  const tipos: TipoUnidadTelemetria[] = filtros.tipoUnidad
+    ? [filtros.tipoUnidad]
+    : ["PATRULLA", "CUADRILLA"];
+
+  const grupos = await Promise.all(
+    tipos.map((tipoUnidad) =>
+      consultarUnidadesTabla({
+        executor,
+        tipoUnidad,
+        unidadId: filtros.unidadId,
+        delegacionId: filtros.delegacionId,
+      })
+    )
+  );
+
+  return grupos.flat();
 }
 

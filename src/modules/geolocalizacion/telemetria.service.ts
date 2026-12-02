@@ -1,5 +1,14 @@
-import { verificarPermiso } from "@/modules/seguridad/auth.service";
-import { PERMISO_LEER_MISION } from "@/modules/seguridad/permisos.constants";
+import { verificarAlgunPermiso } from "@/modules/seguridad/auth.service";
+import {
+  PERMISO_LEER_MISION,
+  PERMISO_VER_MAPA,
+} from "@/modules/seguridad/permisos.constants";
+import { LIMITE_MAXIMO_MAPA, parsearBbox } from "./mapa.schema";
+import {
+  aIsoString,
+  estaDentroDeBbox,
+  mapearDelegacionMapa,
+} from "./mapa.utils";
 import {
   notificarTelemetriaPosicion,
   notificarTelemetriaInactiva,
@@ -21,6 +30,7 @@ import {
   verificarHabilitacionTelemetriaUnidadRepo,
   verificarPertenenciaUnidadRepo,
   persistirUltimaPosicionUnidadRepo,
+  listarUnidadesEnTerrenoMapaRepo,
 } from "./telemetria.repository";
 
 export interface ContextoSocketTelemetria {
@@ -197,13 +207,116 @@ export async function procesarDetencionTelemetriaClienteService(
 
 /**
  * Consulta las últimas posiciones GPS vigentes en Redis/caché aplicando verificación RBAC
- * (`misiones:leer` o perfil Administrador) y filtros opcionales.
+ * (`geolocalizacion:mapa:leer` o `misiones:leer` o perfil Administrador).
+ * Cuando `incluirUltimaPersistida` es true, fusiona unidades en terreno usando su
+ * última posición persistida en PostgreSQL si no emiten telemetría activa en Redis.
  */
 export async function listarPosicionesActivasService(
   usuarioId?: string | null,
   filtros?: ListarPosicionesQuery
 ): Promise<PosicionUnidadActivaDTO[]> {
-  await verificarPermiso(usuarioId, PERMISO_LEER_MISION);
-  return obtenerTodasLasPosicionesActivas(filtros);
+  await verificarAlgunPermiso(usuarioId, [
+    PERMISO_VER_MAPA,
+    PERMISO_LEER_MISION,
+  ]);
+
+  const bbox = parsearBbox(filtros?.bbox);
+
+  if (!filtros?.incluirUltimaPersistida) {
+    const posiciones = await obtenerTodasLasPosicionesActivas(filtros);
+    return bbox
+      ? posiciones.filter((p) => estaDentroDeBbox(p.lat, p.lng, bbox))
+      : posiciones;
+  }
+
+  const [posicionesRedis, unidadesTerreno] = await Promise.all([
+    obtenerTodasLasPosicionesActivas({
+      tipoUnidad: filtros.tipoUnidad,
+      unidadId: filtros.unidadId,
+    }),
+    listarUnidadesEnTerrenoMapaRepo({
+      tipoUnidad: filtros.tipoUnidad,
+      unidadId: filtros.unidadId,
+      delegacionId: filtros.delegacionId,
+    }),
+  ]);
+
+  const redisPorUnidad = new Map<string, PosicionUnidadActivaDTO>();
+  for (const pos of posicionesRedis) {
+    redisPorUnidad.set(`${pos.tipoUnidad}:${pos.unidadId}`, pos);
+  }
+
+  const resultado: PosicionUnidadActivaDTO[] = [];
+
+  for (const unidad of unidadesTerreno) {
+    const clave = `${unidad.tipo_unidad}:${unidad.unidad_id}`;
+    const enVivo = redisPorUnidad.get(clave);
+    const delegacion = mapearDelegacionMapa(
+      unidad.delegacion_id,
+      unidad.delegacion_codigo,
+      unidad.delegacion_nombre
+    );
+    const misionActiva = unidad.mision_id
+      ? {
+          id: unidad.mision_id,
+          codigo: unidad.mision_codigo ?? "",
+          tipoMision: unidad.mision_tipo ?? "",
+          estado: unidad.mision_estado ?? "",
+        }
+      : null;
+
+    let item: PosicionUnidadActivaDTO | null = null;
+
+    if (enVivo) {
+      item = {
+        ...enVivo,
+        senalActiva: true,
+        codigo: unidad.codigo ?? null,
+        nombre: unidad.nombre,
+        estado: unidad.estado,
+        delegacion,
+        misionActiva,
+      };
+    } else if (
+      unidad.latitud !== null &&
+      unidad.latitud !== undefined &&
+      unidad.longitud !== null &&
+      unidad.longitud !== undefined
+    ) {
+      const fecha = aIsoString(
+        unidad.ultima_actualizacion_ubicacion ?? unidad.actualizado_en
+      );
+      item = {
+        unidadId: unidad.unidad_id,
+        tipoUnidad: unidad.tipo_unidad,
+        lat: Number(unidad.latitud),
+        lng: Number(unidad.longitud),
+        timestamp: fecha,
+        rumbo: null,
+        precision: null,
+        velocidad: null,
+        recibidoEn: fecha,
+        senalActiva: false,
+        codigo: unidad.codigo ?? null,
+        nombre: unidad.nombre,
+        estado: unidad.estado,
+        delegacion,
+        misionActiva,
+      };
+    }
+
+    if (!item) continue;
+    if (bbox && !estaDentroDeBbox(item.lat, item.lng, bbox)) continue;
+    resultado.push(item);
+  }
+
+  resultado.sort((a, b) => {
+    if (Boolean(a.senalActiva) !== Boolean(b.senalActiva)) {
+      return a.senalActiva ? -1 : 1;
+    }
+    return new Date(b.recibidoEn).getTime() - new Date(a.recibidoEn).getTime();
+  });
+
+  return resultado.slice(0, LIMITE_MAXIMO_MAPA);
 }
 
