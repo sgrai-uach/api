@@ -208,11 +208,27 @@ import {
   ListarEventosAsistenciaSocialResponseSchema,
   FinalizarCasoSocialInputSchema,
   FinalizarCasoSocialResponseSchema,
+  EventoAsistenciaSocialIdParamSchema,
+  AsignarAsistenteSocialInputSchema,
+  AsignarAsistenteSocialResponseSchema,
+  FamiliaAfectadaSocialSchema,
+  DetallesEvaluacionSocialSchema,
+  EventoAsistenciaSocialResumenSchema,
+  IncidenteAsistenciaSocialParamSchema,
+  DerivarAsistenciaSocialIncidenteInputSchema,
+  HitoDerivacionSocialSchema,
+  DerivarAsistenciaSocialIncidenteResponseSchema,
 } from "@/modules/eventos-atp/asistencia-social.schema";
 
 import {
+  AsignarRecursosPrevencionInputSchema,
+  AsignarRecursosPrevencionResponseSchema,
   CrearEventoPrevencionInputSchema,
   CrearEventoPrevencionResponseSchema,
+  EditarEventoPrevencionInputSchema,
+  EditarEventoPrevencionResponseSchema,
+  EventoPrevencionDetalleResponseSchema,
+  EventoPrevencionIdParamSchema,
   ListarEventosPrevencionQuerySchema,
   ListarEventosPrevencionResponseSchema,
 } from "@/modules/eventos-atp/evento-prevencion.schema";
@@ -334,9 +350,15 @@ registry.register("CrearPuntoCriticoBody", CrearPuntoCriticoBodySchema);
 registry.register("ActualizarPuntoCriticoBody", ActualizarPuntoCriticoBodySchema);
 registry.register("PuntoCriticoDetalleResponse", PuntoCriticoDetalleResponseSchema);
 registry.register("EliminarPuntoCriticoResponse", EliminarPuntoCriticoResponseSchema);
+registry.register("FamiliaAfectadaSocial", FamiliaAfectadaSocialSchema);
+registry.register("DetallesEvaluacionSocial", DetallesEvaluacionSocialSchema);
 registry.register("CrearEventoAsistenciaSocialInput", CrearEventoAsistenciaSocialInputSchema);
 registry.register("EventoAsistenciaSocialResponse", EventoAsistenciaSocialResponseSchema);
 registry.register("ListarEventosAsistenciaSocialResponse", ListarEventosAsistenciaSocialResponseSchema);
+registry.register("EventoAsistenciaSocialResumen", EventoAsistenciaSocialResumenSchema);
+registry.register("DerivarAsistenciaSocialIncidenteInput", DerivarAsistenciaSocialIncidenteInputSchema);
+registry.register("HitoDerivacionSocial", HitoDerivacionSocialSchema);
+registry.register("DerivarAsistenciaSocialIncidenteResponse", DerivarAsistenciaSocialIncidenteResponseSchema);
 registry.register("CrearEventoAtpInput", CrearEventoAtpInputSchema);
 registry.register("EventoAtpResponse", EventoAtpResponseSchema);
 registry.register("CrearEventoAtpResponse", CrearEventoAtpResponseSchema);
@@ -2212,62 +2234,138 @@ registry.registerPath({
     400: { description: "Datos de entrada inválidos o campos obligatorios faltantes" },
     401: { description: "No autenticado" },
     403: { description: "Acceso denegado. Se requiere permiso 'asistencia_social:crear'" },
-    404: { description: "El Evento ATP indicado no existe" },
+    404: { description: "Asistente social o Evento ATP especificado no encontrado" },
     409: {
       description:
-        "El Evento ATP indicado no está ACTIVO y no admite nuevas vinculaciones",
+        "El usuario seleccionado no posee rol ASISTENTE_SOCIAL disponible, el Evento ATP no está ACTIVO, o el incidente ya tiene un evento de asistencia social activo",
     },
     500: { description: "Error interno del servidor" },
   },
 });
 
-// PATCH /api/eventos-atp/asistencia-social/{id} (H72)
+// PATCH /api/eventos-atp/asistencia-social/{id} (H31 / H72)
 registry.register("FinalizarCasoSocialInput", FinalizarCasoSocialInputSchema);
 registry.register("FinalizarCasoSocialResponse", FinalizarCasoSocialResponseSchema);
 
 registry.registerPath({
   method: "patch",
   path: "/api/eventos-atp/asistencia-social/{id}",
-  summary: "Finalizar caso de asistencia social (H72)",
   description:
-    "Cierra formalmente un caso de asistencia social en estado EN_EVALUACION_FIBE, persistiendo la fecha de cierre y un resumen opcional de dictamen final. La operación es transaccional y emite el evento WebSocket 'asistencia_social:actualizada' hacia el Centro de Mando. No modifica el estado de incidentes operativos vinculados.",
+    "Operación polivalente sobre un caso de asistencia social. Si el cuerpo incluye 'asistenteSocialId', asigna un asistente social disponible (rol ASISTENTE_SOCIAL) a un evento en estado PENDIENTE y lo transiciona atómicamente a ASIGNADO (H31 / H25). Si el cuerpo incluye 'estado: FINALIZADO', cierra formalmente un caso en estado EN_EVALUACION_FIBE, persistiendo la fecha de cierre y el dictamen final opcional (H72). Ambos flujos emiten el evento WebSocket asistencia_social:actualizada.",
+  summary: "Asignar asistente social o finalizar caso de asistencia social",
   tags: ["Eventos ATP - Asistencia Social"],
   security: [{ BearerAuth: [] }],
   request: {
-    params: z.object({
-      id: z.string().uuid().openapi({ description: "UUID del caso de asistencia social" }),
+    headers: z.object({
+      authorization: z
+        .string()
+        .optional()
+        .openapi({ description: "Token Bearer del usuario con permiso 'asistencia_social:crear' o 'asistencia_social:fibe:gestionar'" }),
+      "x-user-id": z
+        .string()
+        .uuid()
+        .optional()
+        .openapi({ description: "UUID del usuario autenticado (Encargado o Administrador)" }),
     }),
+    params: EventoAsistenciaSocialIdParamSchema,
     body: {
-      description: "Estado objetivo y resumen opcional del dictamen final",
+      description:
+        "UUID del asistente social disponible a asignar, o estado FINALIZADO con dictamen opcional para cerrar el caso",
       content: {
         "application/json": {
-          schema: FinalizarCasoSocialInputSchema,
+          schema: z.union([
+            AsignarAsistenteSocialInputSchema,
+            FinalizarCasoSocialInputSchema,
+          ]),
         },
       },
     },
   },
   responses: {
     200: {
-      description: "Caso de asistencia social finalizado exitosamente",
+      description:
+        "Asistente social asignado (estado ASIGNADO) o caso social finalizado (estado FINALIZADO)",
       content: {
         "application/json": {
-          schema: FinalizarCasoSocialResponseSchema,
+          schema: z.union([
+            AsignarAsistenteSocialResponseSchema,
+            FinalizarCasoSocialResponseSchema,
+          ]),
         },
       },
     },
     400: {
       description:
-        "UUID o cuerpo inválido, o resumen de dictamen superior a 2000 caracteres",
+        "Identificador o cuerpo de solicitud inválido, o dictamen superior a 2000 caracteres",
     },
     401: { description: "No autenticado" },
     403: {
       description:
-        "Acceso denegado. Se requiere permiso 'asistencia_social:fibe:gestionar'",
+        "Acceso denegado. Se requiere permiso 'asistencia_social:crear' (asignación) o 'asistencia_social:fibe:gestionar' (cierre)",
     },
-    404: { description: "Caso social inexistente o eliminado lógicamente" },
+    404: { description: "Evento, caso o usuario asistente social no encontrado" },
     409: {
       description:
-        "Conflicto de estado: solo se permite finalizar casos en EN_EVALUACION_FIBE (codigo ESTADO_NO_FINALIZABLE)",
+        "Conflicto de estado: el evento no está en PENDIENTE, el asistente no está disponible, o el caso no está en EN_EVALUACION_FIBE (codigo ESTADO_NO_FINALIZABLE)",
+    },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// POST /api/incidentes/{id}/asistencia-social (HU-25)
+registry.registerPath({
+  method: "post",
+  path: "/api/incidentes/{id}/asistencia-social",
+  description:
+    "Deriva un incidente en estado RESUELTO con afectación a personas (personas_afectadas > 0) o marca social (requiere_asistencia_social = true) hacia Asistencia Social (DGRD / FIBE), creando o actualizando un registro en evento_asistencia_social en estado ASIGNADO, copiando contacto y dirección del incidente, registrando el hito DERIVACION_ASISTENCIA_SOCIAL en mision_hito y emitiendo asistencia_social:creada vía WebSocket.",
+  summary: "Derivar incidente resuelto a Asistencia Social (FIBE / DGRD) (HU-25)",
+  tags: ["Incidentes", "Eventos ATP - Asistencia Social"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    headers: z.object({
+      authorization: z
+        .string()
+        .optional()
+        .openapi({ description: "Token Bearer del usuario con permiso 'asistencia_social:crear'" }),
+    }),
+    params: IncidenteAsistenciaSocialParamSchema,
+    body: {
+      required: true,
+      description:
+        "UUID del asistente social disponible a asignar y observaciones/prioridad opcionales",
+      content: {
+        "application/json": {
+          schema: DerivarAsistenciaSocialIncidenteInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description:
+        "Evento de asistencia social previo en estado PENDIENTE o ASIGNADO actualizado y profesional asignado en estado ASIGNADO",
+      content: {
+        "application/json": {
+          schema: DerivarAsistenciaSocialIncidenteResponseSchema,
+        },
+      },
+    },
+    201: {
+      description:
+        "Nuevo evento de asistencia social creado en estado ASIGNADO a partir del incidente resuelto",
+      content: {
+        "application/json": {
+          schema: DerivarAsistenciaSocialIncidenteResponseSchema,
+        },
+      },
+    },
+    400: { description: "Identificador de incidente o cuerpo de solicitud inválido" },
+    401: { description: "No autenticado" },
+    403: { description: "Acceso denegado. Se requiere permiso 'asistencia_social:crear'" },
+    404: { description: "Incidente o usuario asistente social no encontrado" },
+    409: {
+      description:
+        "Incidente no está en estado RESUELTO, no registra afectación/marca social, el profesional no posee rol ASISTENTE_SOCIAL disponible o el evento social vinculado ya está en evaluación FIBE / finalizado",
     },
     500: { description: "Error interno del servidor" },
   },
@@ -2361,6 +2459,154 @@ registry.registerPath({
     },
     403: {
       description: "Acceso denegado. Se requiere permiso 'prevencion:eventos:leer' o 'eventos_atp:vincular'",
+    },
+    500: {
+      description: "Error interno del servidor",
+    },
+  },
+});
+
+// 27c. PATCH /api/eventos-atp/prevencion/{id} (H77)
+registry.register("EditarEventoPrevencionInput", EditarEventoPrevencionInputSchema);
+registry.register("EditarEventoPrevencionResponse", EditarEventoPrevencionResponseSchema);
+
+registry.registerPath({
+  method: "patch",
+  path: "/api/eventos-atp/prevencion/{id}",
+  summary: "Editar planificación y recursos de un evento de prevención activo (H77)",
+  description:
+    "Permite modificar nombre, descripción de tareas, prioridad, fecha estimada de finalización y recursos materiales vinculados a un evento de prevención activo (PLANIFICADA o EN_CURSO). Bloquea con 409 Conflict si el evento está COMPLETADA, CANCELADA o inactivo. Registra auditoría (actualizado_en, actualizado_por_id) y sincroniza inventario y misión asociada.",
+  tags: ["Eventos ATP"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: EventoPrevencionIdParamSchema,
+    body: {
+      content: {
+        "application/json": {
+          schema: EditarEventoPrevencionInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Evento de prevención actualizado exitosamente",
+      content: {
+        "application/json": {
+          schema: EditarEventoPrevencionResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Identificador inválido o datos de entrada inválidos",
+    },
+    401: {
+      description: "No autenticado o token de sesión inválido",
+    },
+    403: {
+      description: "Acceso denegado. Se requiere permiso 'prevencion:eventos:crear'",
+    },
+    404: {
+      description: "Evento de prevención o recurso no encontrado",
+    },
+    409: {
+      description: "El evento está en estado COMPLETADA/CANCELADA/inactivo o no hay stock suficiente",
+    },
+    500: {
+      description: "Error interno del servidor",
+    },
+  },
+});
+
+// 27d. GET /api/eventos-atp/prevencion/{id} (HU-33)
+registry.register("EventoPrevencionDetalleResponse", EventoPrevencionDetalleResponseSchema);
+
+registry.registerPath({
+  method: "get",
+  path: "/api/eventos-atp/prevencion/{id}",
+  summary: "Obtener detalle completo de un evento de prevención comunal (HU-33)",
+  description:
+    "Consulta el detalle integral de un evento de prevención activo, incluyendo punto crítico PostGIS asociado, delegación municipal, historial de misiones preventivas desplegadas y recursos logísticos asignados.",
+  tags: ["Eventos ATP"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: EventoPrevencionIdParamSchema,
+  },
+  responses: {
+    200: {
+      description: "Detalle del evento de prevención obtenido exitosamente",
+      content: {
+        "application/json": {
+          schema: EventoPrevencionDetalleResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Identificador de evento de prevención inválido",
+    },
+    401: {
+      description: "No autenticado o token de sesión inválido",
+    },
+    403: {
+      description:
+        "Acceso denegado. Se requiere permiso 'prevencion:eventos:leer', 'prevencion:eventos:crear', 'misiones:leer', 'misiones:asignar' o 'misiones:terreno:verificar'",
+    },
+    404: {
+      description: "Evento de prevención no encontrado",
+    },
+    500: {
+      description: "Error interno del servidor",
+    },
+  },
+});
+
+// 27e. POST /api/eventos-atp/prevencion/{id}/recursos (HU-33)
+registry.register("AsignarRecursosPrevencionInput", AsignarRecursosPrevencionInputSchema);
+registry.register("AsignarRecursosPrevencionResponse", AsignarRecursosPrevencionResponseSchema);
+
+registry.registerPath({
+  method: "post",
+  path: "/api/eventos-atp/prevencion/{id}/recursos",
+  summary: "Asignar patrulla y recursos logísticos a evento de prevención (HU-33)",
+  description:
+    "Permite al Encargado asignar una patrulla verificadora disponible y recursos logísticos del inventario con bloqueo transaccional FOR UPDATE (§3.6), creando una misión táctica con tipo_mision = 'PREVENCION', transicionando la patrulla a EN_PREVENCION y emitiendo eventos WebSocket prevencion:actualizada y recurso:actualizado.",
+  tags: ["Eventos ATP"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: EventoPrevencionIdParamSchema,
+    body: {
+      description: "Patrulla verificadora a despachar y listado de insumos/activos solicitados",
+      content: {
+        "application/json": {
+          schema: AsignarRecursosPrevencionInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Patrulla y recursos logísticos asignados exitosamente al evento de prevención",
+      content: {
+        "application/json": {
+          schema: AsignarRecursosPrevencionResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Datos de entrada inválidos o activo individual con cantidad distinta de 1",
+    },
+    401: {
+      description: "No autenticado o token de sesión inválido",
+    },
+    403: {
+      description: "Acceso denegado. Se requiere permiso 'misiones:asignar'",
+    },
+    404: {
+      description: "Evento de prevención, patrulla verificadora o recurso no encontrado",
+    },
+    409: {
+      description:
+        "Conflicto operativo: evento cerrado/inactivo, patrulla no disponible, activo individual en mantención/asignado/no disponible o stock insuficiente",
     },
     500: {
       description: "Error interno del servidor",

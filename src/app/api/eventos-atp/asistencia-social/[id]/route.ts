@@ -1,9 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
-  CasoSocialIdParamSchema,
+  AsignarAsistenteSocialInputSchema,
+  EventoAsistenciaSocialIdParamSchema,
   FinalizarCasoSocialInputSchema,
 } from "@/modules/eventos-atp/asistencia-social.schema";
-import { finalizarCasoSocialService } from "@/modules/eventos-atp/asistencia-social.service";
+import {
+  asignarAsistenteSocialService,
+  finalizarCasoSocialService,
+  AsistenteSocialNoDisponibleError,
+  AsistenteSocialNotFoundError,
+  EstadoEventoAsistenciaSocialInvalidoError,
+  EventoAsistenciaSocialNotFoundError,
+} from "@/modules/eventos-atp/asistencia-social.service";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import {
   ConflictError,
@@ -18,13 +26,15 @@ interface RouteContext {
 
 /**
  * PATCH /api/eventos-atp/asistencia-social/{id}
- * Cierra formalmente un caso de asistencia social en evaluación FIBE (HU-72).
  *
- * Reglas:
- * - Requiere permiso `asistencia_social:fibe:gestionar`.
- * - Solo permite la transición EN_EVALUACION_FIBE -> FINALIZADO.
- * - Persiste fecha de cierre y el resumen opcional de dictamen final.
- * - Emite `asistencia_social:actualizada` hacia el Centro de Mando.
+ * Endpoint polivalente del caso social:
+ * - Cuerpo `{ asistenteSocialId }`: asigna un asistente social disponible a un
+ *   evento en estado PENDIENTE y lo transiciona a ASIGNADO (H31 / H25).
+ * - Cuerpo `{ estado: "FINALIZADO", observacionesCierre? }`: cierra formalmente
+ *   un caso en EN_EVALUACION_FIBE y lo archiva como FINALIZADO (H72).
+ *
+ * Ambos flujos emiten `asistencia_social:actualizada` hacia las salas del
+ * Centro de Mando y Asistencia Social.
  */
 export async function PATCH(req: NextRequest, context: RouteContext) {
   try {
@@ -40,15 +50,15 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
       );
     }
 
-    const { id } = await context.params;
-    const idValidado = CasoSocialIdParamSchema.safeParse(id);
+    const params = await context.params;
+    const validacionParams = EventoAsistenciaSocialIdParamSchema.safeParse(params);
 
-    if (!idValidado.success) {
+    if (!validacionParams.success) {
       return NextResponse.json(
         {
-          message: "El identificador del caso social no es un UUID válido.",
-          errors: idValidado.error.issues.map((issue) => ({
-            campo: "id",
+          message: "Identificador de evento de asistencia social inválido.",
+          errors: validacionParams.error.issues.map((issue) => ({
+            campo: issue.path.join("."),
             mensaje: issue.message,
           })),
         },
@@ -66,13 +76,49 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
       );
     }
 
-    const bodyValidado = FinalizarCasoSocialInputSchema.safeParse(bodyJson);
+    const esSolicitudCierre =
+      bodyJson !== null &&
+      typeof bodyJson === "object" &&
+      "estado" in (bodyJson as Record<string, unknown>);
 
-    if (!bodyValidado.success) {
+    if (esSolicitudCierre) {
+      const bodyValidado = FinalizarCasoSocialInputSchema.safeParse(bodyJson);
+
+      if (!bodyValidado.success) {
+        return NextResponse.json(
+          {
+            message: "Datos de cierre del caso social inválidos.",
+            errors: bodyValidado.error.issues.map((issue) => ({
+              campo: issue.path.join("."),
+              mensaje: issue.message,
+            })),
+          },
+          { status: 400 }
+        );
+      }
+
+      const casoFinalizado = await finalizarCasoSocialService(
+        validacionParams.data.id,
+        bodyValidado.data,
+        usuarioId
+      );
+
       return NextResponse.json(
         {
-          message: "Datos de cierre del caso social inválidos.",
-          errors: bodyValidado.error.issues.map((issue) => ({
+          message: "Caso de asistencia social finalizado exitosamente.",
+          data: casoFinalizado,
+        },
+        { status: 200 }
+      );
+    }
+
+    const validacionBody = AsignarAsistenteSocialInputSchema.safeParse(bodyJson);
+
+    if (!validacionBody.success) {
+      return NextResponse.json(
+        {
+          message: "Datos de asignación de asistente social inválidos.",
+          errors: validacionBody.error.issues.map((issue) => ({
             campo: issue.path.join("."),
             mensaje: issue.message,
           })),
@@ -81,16 +127,17 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
       );
     }
 
-    const casoFinalizado = await finalizarCasoSocialService(
-      idValidado.data,
-      bodyValidado.data,
+    const eventoActualizado = await asignarAsistenteSocialService(
+      validacionParams.data.id,
+      validacionBody.data,
       usuarioId
     );
 
     return NextResponse.json(
       {
-        message: "Caso de asistencia social finalizado exitosamente.",
-        data: casoFinalizado,
+        message:
+          "Asistente social asignado exitosamente al evento de asistencia social.",
+        data: eventoActualizado,
       },
       { status: 200 }
     );
@@ -103,7 +150,11 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
       return NextResponse.json({ message: error.message }, { status: 403 });
     }
 
-    if (error instanceof NotFoundError) {
+    if (
+      error instanceof NotFoundError ||
+      error instanceof EventoAsistenciaSocialNotFoundError ||
+      error instanceof AsistenteSocialNotFoundError
+    ) {
       return NextResponse.json({ message: error.message }, { status: 404 });
     }
 
@@ -124,11 +175,18 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
       return NextResponse.json({ message: error.message }, { status: 409 });
     }
 
-    console.error("Error al finalizar el caso de asistencia social:", error);
+    if (
+      error instanceof EstadoEventoAsistenciaSocialInvalidoError ||
+      error instanceof AsistenteSocialNoDisponibleError
+    ) {
+      return NextResponse.json({ message: error.message }, { status: 409 });
+    }
+
+    console.error("Error al actualizar el evento de asistencia social:", error);
     return NextResponse.json(
       {
         message:
-          "Error interno del servidor al finalizar el caso de asistencia social.",
+          "Error interno del servidor al actualizar el evento de asistencia social.",
       },
       { status: 500 }
     );

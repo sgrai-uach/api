@@ -34,6 +34,7 @@ export interface ServerToClientEvents {
   "incidente:actualizado": (payload: unknown) => void;
   "recurso:actualizado": (payload: unknown) => void;
   "prevencion:creada": (payload: unknown) => void;
+  "prevencion:actualizada": (payload: unknown) => void;
   "recuperacion:creada": (payload: unknown) => void;
   "recuperacion:actualizada": (payload: unknown) => void;
   "asistencia_social:creada": (payload: unknown) => void;
@@ -108,6 +109,7 @@ export interface ServerToClientEvents {
     cuadrillaId?: string | null;
     cuadrillaNombre?: string | null;
     incidenteId?: string | null;
+    incidenteCodigo?: string | null;
     fechaInicio: string | null;
     fechaCierre?: string | null;
     hito: {
@@ -157,7 +159,6 @@ export interface MisionRechazadaPayload {
   rechazadoPorId?: string | null;
   rechazadoEn: string;
 }
-
 export interface ClientToServerEvents {
   join: (room: string, callback?: (response: RoomJoinAckResponse) => void) => void;
   leave: (room: string) => void;
