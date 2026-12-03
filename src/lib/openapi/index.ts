@@ -200,6 +200,10 @@ import {
   RecursoConsumidoActualizadoSchema,
   CerrarMisionCuadrillaResponseSchema,
 } from "@/modules/misiones/mision.schema";
+import {
+  ReportarLlegadaBodySchema,
+  ReportarLlegadaResponseSchema,
+} from "@/modules/misiones/mision-llegada.schema";
 
 import {
   CrearEventoAsistenciaSocialInputSchema,
@@ -1641,6 +1645,75 @@ registry.registerPath({
     },
     404: { description: "Misión no encontrada" },
     500: { description: "Error interno del servidor" },
+  },
+});
+
+// 22.b. POST /api/misiones/{id}/llegada (HU-42: Reporte de llegada a terreno por delegado de cuadrilla)
+registry.registerPath({
+  method: "post",
+  path: "/api/misiones/{id}/llegada",
+  summary: "Reportar llegada a terreno de la cuadrilla (HU-42)",
+  description:
+    "Permite al Delegado de cuadrilla reportar el arribo del equipo a terreno capturando coordenadas GPS y hora actual mediante Geolocation API. Registra el hito LLEGADA_TERRENO en mision_hito, transiciona la misión a EN_CURSO, fija fecha_inicio para el cálculo de tiempos de respuesta, actualiza la última ubicación del personal activo de la cuadrilla y emite el evento en tiempo real mision:hito_registrado hacia la línea de tiempo del Centro de Mando.",
+  tags: ["Misiones"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    headers: z.object({
+      authorization: z.string().optional().describe("Token Bearer JWT de sesión"),
+      "x-user-id": z
+        .string()
+        .uuid()
+        .optional()
+        .describe("ID del usuario delegado en sesión (opcional para desarrollo)"),
+    }),
+    params: z.object({
+      id: MisionIdParamSchema,
+    }),
+    body: {
+      required: true,
+      description: "Coordenadas geográficas GPS actuales y observaciones de terreno",
+      content: {
+        "application/json": {
+          schema: ReportarLlegadaBodySchema,
+        },
+      },
+    },
+  },
+  responses: {
+    201: {
+      description: "Llegada a terreno reportada exitosamente e hito registrado",
+      content: {
+        "application/json": {
+          schema: ReportarLlegadaResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Coordenadas inválidas, datos mal formados o misión sin cuadrilla",
+      content: { "application/json": { schema: MensajeGenericoResponseSchema } },
+    },
+    401: {
+      description: "No autenticado o token ausente/inválido",
+      content: { "application/json": { schema: MensajeGenericoResponseSchema } },
+    },
+    403: {
+      description:
+        "Acceso denegado: se requiere permiso misiones:terreno:ejecutar y ser el delegado asignado",
+      content: { "application/json": { schema: MensajeGenericoResponseSchema } },
+    },
+    404: {
+      description: "Misión no encontrada",
+      content: { "application/json": { schema: MensajeGenericoResponseSchema } },
+    },
+    409: {
+      description:
+        "Conflicto: la llegada ya fue reportada previamente o la misión/cuadrilla/incidente se encuentra en estado inválido",
+      content: { "application/json": { schema: MensajeGenericoResponseSchema } },
+    },
+    500: {
+      description: "Error interno del servidor",
+      content: { "application/json": { schema: MensajeGenericoResponseSchema } },
+    },
   },
 });
 

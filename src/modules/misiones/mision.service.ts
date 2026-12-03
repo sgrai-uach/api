@@ -538,7 +538,13 @@ export async function reportarLlegadaCuadrillaService(
       misionId: resultado.mision.id,
       codigo: resultado.mision.codigo,
       estado: resultado.mision.estado,
+      tipoMision: resultado.mision.tipoMision,
       cuadrillaId: resultado.mision.cuadrillaId,
+      cuadrillaNombre: resultado.mision.cuadrillaNombre,
+      incidenteId: resultado.mision.incidenteId,
+      incidenteCodigo: resultado.mision.incidenteCodigo,
+      prioridad: resultado.mision.prioridad,
+      fechaInicio: resultado.mision.fechaInicio,
       hito: resultado.hito,
       actualizadoEn: resultado.hito.registradoEn,
     });
@@ -769,77 +775,9 @@ export async function aceptarMisionService(
   misionId: string,
   usuarioId: string,
   esAdmin = false,
-  input?: AceptarMisionInput,
-  opcionesPermiso?: {
-    puedeEjecutarCuadrilla?: boolean;
-    puedeVerificarPatrulla?: boolean;
-  }
+  input?: AceptarMisionInput
 ): Promise<AceptarMisionResponse> {
-  const resultado = opcionesPermiso
-    ? await aceptarMisionPatrullaRepo(misionId, usuarioId, esAdmin, input, opcionesPermiso)
-    : await aceptarMisionPatrullaRepo(misionId, usuarioId, esAdmin, input);
-
-  if (resultado.cuadrilla) {
-    try {
-      notificarMisionActualizada({
-        misionId: resultado.mision.id,
-        codigo: resultado.mision.codigo,
-        estado: resultado.mision.estado,
-        tipoMision: resultado.mision.tipoMision,
-        patrullaId: resultado.mision.patrullaId,
-        cuadrillaId: resultado.mision.cuadrillaId ?? resultado.cuadrilla.id,
-        cuadrillaNombre: resultado.cuadrilla.nombre,
-        incidenteId: resultado.mision.incidenteId,
-        incidenteCodigo: resultado.incidente?.codigo ?? null,
-        prioridad: resultado.incidente?.prioridad ?? resultado.mision.prioridad,
-        fechaInicio: resultado.mision.fechaInicio,
-        hito: {
-          id: resultado.hito.id,
-          hito: resultado.hito.hito,
-          descripcion: resultado.hito.descripcion,
-          registradoPorId: resultado.hito.registradoPorId,
-          creadoEn: resultado.hito.creadoEn,
-        },
-        actualizadoEn: resultado.mision.actualizadoEn,
-      });
-
-      if (resultado.incidente?.id) {
-        notificarIncidenteActualizado({
-          id: resultado.incidente.id,
-          codigo: resultado.incidente.codigo,
-          nuevoEstado: resultado.incidente.estado || "EN_ATENCION",
-          prioridad: resultado.incidente.prioridad ?? resultado.mision.prioridad,
-          actualizadoEn: resultado.mision.actualizadoEn,
-        });
-      }
-
-      emitirCuadrillaActualizada({
-        id: resultado.cuadrilla.id,
-        nombre: resultado.cuadrilla.nombre,
-        estado: resultado.cuadrilla.estado,
-        delegacionId: resultado.cuadrilla.delegacionId ?? null,
-      });
-    } catch (error) {
-      console.error("Error al emitir eventos WebSocket tras aceptar asignación de cuadrilla:", error);
-    }
-
-    return {
-      message:
-        "Asignación de misión aceptada exitosamente. La cuadrilla inicia el desplazamiento y asume la atención del incidente.",
-      data: {
-        mision: resultado.mision,
-        cuadrilla: {
-          id: resultado.cuadrilla.id,
-          nombre: resultado.cuadrilla.nombre,
-          estado: resultado.cuadrilla.estado,
-          delegacionId: resultado.cuadrilla.delegacionId ?? null,
-        },
-        patrulla: resultado.patrulla,
-        incidente: resultado.incidente,
-        hito: resultado.hito,
-      },
-    };
-  }
+  const resultado = await aceptarMisionPatrullaRepo(misionId, usuarioId, esAdmin, input);
 
   try {
     notificarMisionActualizada({
@@ -848,10 +786,7 @@ export async function aceptarMisionService(
       estado: resultado.mision.estado,
       tipoMision: resultado.mision.tipoMision,
       patrullaId: resultado.mision.patrullaId,
-      patrullaNombre: resultado.patrulla?.nombre ?? null,
       incidenteId: resultado.mision.incidenteId,
-      incidenteCodigo: resultado.incidente?.codigo ?? null,
-      prioridad: resultado.mision.prioridad,
       fechaInicio: resultado.mision.fechaInicio,
       hito: {
         id: resultado.hito.id,
