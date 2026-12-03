@@ -9,7 +9,7 @@ extendZodWithOpenApi(z);
 
 export const EstadoEventoPrevencionSchema = z.enum([
   "PLANIFICADA",
-  "EN_CURSO",
+  "EN_EJECUCION",
   "COMPLETADA",
   "CANCELADA",
 ]);
@@ -91,12 +91,17 @@ export const CrearEventoPrevencionInputSchema = z.object({
     description: "Longitud geográfica en formato WGS84",
     example: -73.2389,
   }),
-  patrullaId: z.string().uuid("El UUID de la patrulla verificadora es obligatorio y debe ser válido").openapi({
-    description: "Identificador de la patrulla verificadora disponible asignada al evento",
-    example: "50000000-0000-4000-8000-000000000001",
-  }),
+  patrullaId: z
+    .string()
+    .uuid("El UUID de la patrulla verificadora debe ser válido")
+    .optional()
+    .nullable()
+    .openapi({
+      description: "Identificador opcional de patrulla verificadora disponible si se despacha inmediatamente",
+      example: "50000000-0000-4000-8000-000000000001",
+    }),
   recursos: z.array(ItemRecursoPrevencionSchema).default([]).openapi({
-    description: "Listado de insumos o herramientas asignadas para la misión preventiva",
+    description: "Listado opcional de insumos o herramientas para la misión inicial si se asigna patrulla",
   }),
   fechaEstimadaFin: z
     .string()
@@ -107,6 +112,10 @@ export const CrearEventoPrevencionInputSchema = z.object({
       description: "Fecha y hora estimada de finalización de las tareas preventivas (ISO 8601)",
       example: "2026-11-25T18:00:00.000Z",
     }),
+  eventoAtpId: z.string().uuid("El UUID de Evento ATP debe ser válido").optional().nullable().openapi({
+    description: "Evento ATP al que se vincula el evento de prevención (H60)",
+    example: "50000000-0000-4000-8000-000000000001",
+  }),
 });
 
 export type CrearEventoPrevencionInput = z.infer<typeof CrearEventoPrevencionInputSchema>;
@@ -170,10 +179,11 @@ export const EventoPrevencionResponseSchema = z.object({
     })
     .nullable()
     .openapi({ description: "Delegación territorial asignada" }),
-  mision: MisionPrevencionResumenSchema.openapi({ description: "Misión táctica despachada a la patrulla" }),
-  patrulla: PatrullaAsignadaPrevencionResumenSchema.openapi({ description: "Patrulla asignada en estado EN_PREVENCION" }),
+  mision: MisionPrevencionResumenSchema.nullable().openapi({ description: "Misión táctica despachada a la patrulla (null si solo se planifica el evento)" }),
+  patrulla: PatrullaAsignadaPrevencionResumenSchema.nullable().openapi({ description: "Patrulla asignada en estado EN_PREVENCION (null si aún no hay despacho)" }),
   recursos: z.array(RecursoAsignadoPrevencionResponseSchema).openapi({ description: "Recursos asignados al evento" }),
   fechaEstimadaFin: z.string().nullable().optional().openapi({ description: "Fecha estimada de finalización ISO 8601" }),
+  eventoAtpId: z.string().uuid().nullable().openapi({ description: "Evento ATP vinculado (H60)" }),
   creadoPorId: z.string().uuid().openapi({ description: "Identificador del Encargado que creó el evento" }),
   actualizadoPorId: z.string().uuid().nullable().optional().openapi({ description: "Identificador del usuario que realizó la última edición" }),
   creadoEn: z.string().openapi({ description: "Fecha de registro ISO 8601" }),
@@ -208,9 +218,26 @@ export const ListarEventosPrevencionQuerySchema = PaginationQuerySchema.extend({
     description: "Búsqueda textual insensible a mayúsculas por código, nombre, sector o punto crítico asociado",
     example: "Angachilla",
   }),
+  eventoAtpId: z.string().uuid("El UUID de Evento ATP es inválido").optional().openapi({
+    description: "Filtrar eventos de prevención vinculados a un Evento ATP",
+    example: "50000000-0000-4000-8000-000000000001",
+  }),
 });
 
 export type ListarEventosPrevencionQuery = z.infer<typeof ListarEventosPrevencionQuerySchema>;
+
+/**
+ * Geometría GeoJSON Point (EPSG:4326) para coordenadas PostGIS.
+ */
+export const GeoJsonPointSchema = z
+  .object({
+    type: z.literal("Point"),
+    coordinates: z.tuple([z.number(), z.number()]),
+  })
+  .openapi({
+    description: "Geometría PostGIS Point en formato GeoJSON (EPSG:4326)",
+    example: { type: "Point", coordinates: [-73.2389, -39.8456] },
+  });
 
 /**
  * Detalle georreferenciado PostGIS del punto crítico asociado para el drawer lateral (H76).
@@ -224,7 +251,7 @@ export const PuntoCriticoDetallePrevencionSchema = z.object({
   prioridad: PrioridadEventoPrevencionSchema.openapi({ example: "ALTA" }),
   latitud: z.number().openapi({ example: -39.8456 }),
   longitud: z.number().openapi({ example: -73.2389 }),
-  ubicacionGeoJson: z.unknown().nullable().openapi({
+  ubicacionGeoJson: GeoJsonPointSchema.nullable().openapi({
     description: "Geometría PostGIS Point en formato GeoJSON (EPSG:4326)",
     example: { type: "Point", coordinates: [-73.2389, -39.8456] },
   }),
@@ -261,7 +288,7 @@ export const EventoPrevencionListadoItemSchema = z.object({
   estado: EstadoEventoPrevencionSchema,
   latitud: z.number(),
   longitud: z.number(),
-  ubicacionGeoJson: z.unknown().nullable().openapi({
+  ubicacionGeoJson: GeoJsonPointSchema.nullable().openapi({
     description: "Geometría PostGIS Point del evento en formato GeoJSON (EPSG:4326)",
   }),
   puntoCritico: PuntoCriticoDetallePrevencionSchema.nullable().openapi({
@@ -279,6 +306,7 @@ export const EventoPrevencionListadoItemSchema = z.object({
   cuadrilla: CuadrillaAsignadaPrevencionResumenSchema.nullable(),
   recursos: z.array(RecursoAsignadoPrevencionResponseSchema),
   fechaEstimadaFin: z.string().nullable().optional(),
+  eventoAtpId: z.string().uuid().nullable().optional().openapi({ description: "Evento ATP vinculado" }),
   creadoPorId: z.string().uuid(),
   actualizadoPorId: z.string().uuid().nullable().optional(),
   creadoEn: z.string(),
@@ -347,23 +375,16 @@ export const EditarEventoPrevencionInputSchema = z
         description: "Nueva fecha y hora estimada de finalización (ISO 8601) o null para limpiar",
         example: "2026-11-26T20:00:00.000Z",
       }),
-    recursos: z
-      .array(ItemRecursoPrevencionSchema)
-      .optional()
-      .openapi({
-        description: "Dotación completa de recursos materiales vinculados al evento (reemplaza la lista anterior)",
-      }),
   })
   .refine(
     (data) =>
       data.nombre !== undefined ||
       data.descripcion !== undefined ||
       data.prioridad !== undefined ||
-      data.fechaEstimadaFin !== undefined ||
-      data.recursos !== undefined,
+      data.fechaEstimadaFin !== undefined,
     {
       message:
-        "Debe proporcionar al menos un campo para actualizar (nombre, descripcion, prioridad, fechaEstimadaFin o recursos).",
+        "Debe proporcionar al menos un campo para actualizar (nombre, descripcion, prioridad o fechaEstimadaFin).",
     }
   );
 
@@ -394,3 +415,156 @@ export const EditarEventoPrevencionResponseSchema = z.object({
 });
 
 export type EditarEventoPrevencionResponse = z.infer<typeof EditarEventoPrevencionResponseSchema>;
+
+/**
+ * Esquema de entrada para asignar patrulla verificadora y recursos logísticos
+ * a un evento de prevención existente (HU-33).
+ */
+export const AsignarRecursosPrevencionInputSchema = z.object({
+  patrullaId: z
+    .string()
+    .uuid("El UUID de la patrulla verificadora es obligatorio y debe ser válido")
+    .openapi({
+      description: "Identificador de la patrulla verificadora disponible a asignar",
+      example: "50000000-0000-4000-8000-000000000001",
+    }),
+  recursos: z
+    .array(ItemRecursoPrevencionSchema)
+    .min(1, "Debe asignar al menos un recurso al evento de prevención")
+    .openapi({
+      description: "Listado de insumos o activos individuales solicitados para la obra preventiva",
+    }),
+});
+
+export type AsignarRecursosPrevencionInput = z.infer<typeof AsignarRecursosPrevencionInputSchema>;
+
+/**
+ * Detalle del recurso asignado devuelto tras validar inventario híbrido §3.6 (HU-33).
+ */
+export const RecursoAsignadoPrevencionDetalleSchema = z.object({
+  recursoId: z.string().uuid().openapi({ example: "00000000-0000-4000-8000-000000000001" }),
+  nombre: z.string().openapi({ example: "Sacos de Arena 25kg" }),
+  esIndividual: z.boolean().openapi({ example: false }),
+  cantidadAsignada: z.number().openapi({ example: 10 }),
+  cantidadEnUso: z.number().openapi({ example: 10 }),
+  estadoRecurso: z.string().openapi({ example: "DISPONIBLE" }),
+});
+
+export type RecursoAsignadoPrevencionDetalle = z.infer<
+  typeof RecursoAsignadoPrevencionDetalleSchema
+>;
+
+/**
+ * Datos de respuesta para POST /api/eventos-atp/prevencion/{id}/recursos (HU-33).
+ */
+export const AsignarRecursosPrevencionResponseDataSchema = z.object({
+  evento: z.object({
+    id: z.string().uuid().openapi({ example: "80000000-0000-4000-8000-000000000001" }),
+    codigo: z.string().openapi({ example: "PREV-2026-0001" }),
+    nombre: z.string().openapi({ example: "Limpieza preventiva de colectores en Angachilla" }),
+    estado: EstadoEventoPrevencionSchema.openapi({ example: "PLANIFICADA" }),
+  }),
+  mision: MisionPrevencionResumenSchema.openapi({
+    description: "Misión táctica preventiva despachada a terreno",
+  }),
+  patrulla: PatrullaAsignadaPrevencionResumenSchema.openapi({
+    description: "Patrulla verificadora transicionada a EN_PREVENCION",
+  }),
+  recursos: z.array(RecursoAsignadoPrevencionDetalleSchema).openapi({
+    description: "Recursos asignados con su nuevo cantidadEnUso y estado operativo",
+  }),
+  asignadoEn: z.string().openapi({ description: "Fecha de asignación ISO 8601" }),
+});
+
+export type AsignarRecursosPrevencionResponseData = z.infer<
+  typeof AsignarRecursosPrevencionResponseDataSchema
+>;
+
+export const AsignarRecursosPrevencionResponseSchema = z.object({
+  message: z.string().openapi({
+    example: "Patrulla y recursos logísticos asignados exitosamente al evento de prevención.",
+  }),
+  data: AsignarRecursosPrevencionResponseDataSchema,
+});
+
+export type AsignarRecursosPrevencionResponse = z.infer<
+  typeof AsignarRecursosPrevencionResponseSchema
+>;
+
+/**
+ * Detalle completo de un evento de prevención para GET /api/eventos-atp/prevencion/{id} (HU-33).
+ */
+export const EventoPrevencionDetalleResponseDataSchema = z.object({
+  id: z.string().uuid().openapi({ example: "80000000-0000-4000-8000-000000000001" }),
+  codigo: z.string().openapi({ example: "PREV-2026-0001" }),
+  nombre: z.string().openapi({ example: "Limpieza preventiva de colectores en Angachilla" }),
+  descripcion: z.string().openapi({ example: "Despeje preventivo de rejillas" }),
+  sector: z.string().nullable().openapi({ example: "Humedal Angachilla" }),
+  direccionTexto: z.string().nullable().openapi({ example: "Pasaje Los Robles s/n" }),
+  prioridad: PrioridadEventoPrevencionSchema.openapi({ example: "ALTA" }),
+  estado: EstadoEventoPrevencionSchema.openapi({ example: "PLANIFICADA" }),
+  latitud: z.number().openapi({ example: -39.8456 }),
+  longitud: z.number().openapi({ example: -73.2389 }),
+  ubicacionGeoJson: z.unknown().nullable().openapi({
+    description: "Geometría PostGIS Point del evento en formato GeoJSON (EPSG:4326)",
+  }),
+  puntoCritico: PuntoCriticoDetallePrevencionSchema.nullable().openapi({
+    description: "Detalle completo y PostGIS del punto crítico asociado (si existe)",
+  }),
+  delegacion: z
+    .object({
+      id: z.string().uuid(),
+      codigo: z.string(),
+      nombre: z.string(),
+    })
+    .nullable(),
+  misiones: z
+    .array(
+      z.object({
+        id: z.string().uuid(),
+        codigo: z.string(),
+        titulo: z.string(),
+        estado: z.string(),
+        tipoMision: z.string(),
+        patrulla: PatrullaAsignadaPrevencionResumenSchema.nullable().optional(),
+        cuadrilla: CuadrillaAsignadaPrevencionResumenSchema.nullable().optional(),
+        fechaInicio: z.string().nullable(),
+        fechaCierre: z.string().nullable(),
+        creadoEn: z.string(),
+      })
+    )
+    .openapi({ description: "Misiones tácticas preventivas vinculadas al evento" }),
+  recursosAsignados: z
+    .array(
+      z.object({
+        id: z.string().uuid(),
+        recursoId: z.string().uuid(),
+        nombre: z.string(),
+        esIndividual: z.boolean(),
+        cantidadAsignada: z.number(),
+        misionId: z.string().uuid().nullable().optional(),
+        creadoEn: z.string(),
+      })
+    )
+    .openapi({ description: "Historial de insumos y activos asignados al evento" }),
+  fechaEstimadaFin: z.string().nullable().optional(),
+  creadoPorId: z.string().uuid(),
+  actualizadoPorId: z.string().uuid().nullable().optional(),
+  creadoEn: z.string(),
+  actualizadoEn: z.string(),
+});
+
+export type EventoPrevencionDetalleResponseData = z.infer<
+  typeof EventoPrevencionDetalleResponseDataSchema
+>;
+
+export const EventoPrevencionDetalleResponseSchema = z.object({
+  message: z.string().openapi({
+    example: "Detalle del evento de prevención obtenido exitosamente.",
+  }),
+  data: EventoPrevencionDetalleResponseDataSchema,
+});
+
+export type EventoPrevencionDetalleResponse = z.infer<
+  typeof EventoPrevencionDetalleResponseSchema
+>;

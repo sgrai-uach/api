@@ -14,6 +14,7 @@ export interface FilaMisionListado {
   trazabilidad_notificacion?: string | null;
   incidente_id: string | null;
   incidente_codigo: string | null;
+  incidente_tipo_afectacion?: string | null;
   cuadrilla_id: string | null;
   cuadrilla_nombre: string | null;
   patrulla_id: string | null;
@@ -35,6 +36,8 @@ export async function listarMisionesPaginadoRepo(filtros: ListarMisionesQuery) {
   let baseQuery = db
     .selectFrom("mision")
     .leftJoin("incidente", "incidente.id", "mision.incidente_id")
+    .leftJoin("evento_prevencion", "evento_prevencion.id", "mision.evento_prevencion_id")
+    .leftJoin("recuperacion", "recuperacion.id", "mision.recuperacion_id")
     .leftJoin("cuadrilla", "cuadrilla.id", "mision.cuadrilla_id")
     .leftJoin("patrulla_verificadora", "patrulla_verificadora.id", "mision.patrulla_id")
     .leftJoin("delegacion", (join) =>
@@ -78,6 +81,16 @@ export async function listarMisionesPaginadoRepo(filtros: ListarMisionesQuery) {
 
   if (filtros.patrullaId) {
     baseQuery = baseQuery.where("mision.patrulla_id", "=", filtros.patrullaId);
+  }
+
+  if (filtros.eventoAtpId) {
+    baseQuery = baseQuery.where((eb) =>
+      eb.or([
+        eb("incidente.evento_atp_id", "=", filtros.eventoAtpId!),
+        eb("evento_prevencion.evento_atp_id", "=", filtros.eventoAtpId!),
+        eb("recuperacion.evento_atp_id", "=", filtros.eventoAtpId!),
+      ])
+    );
   }
 
   if (filtros.busqueda && filtros.busqueda.trim() !== "") {
@@ -126,6 +139,7 @@ export async function listarMisionesPaginadoRepo(filtros: ListarMisionesQuery) {
       )`.as("trazabilidad_notificacion"),
       "mision.incidente_id",
       "incidente.codigo as incidente_codigo",
+      "incidente.tipo_afectacion as incidente_tipo_afectacion",
       "mision.cuadrilla_id",
       "cuadrilla.nombre as cuadrilla_nombre",
       "mision.patrulla_id",

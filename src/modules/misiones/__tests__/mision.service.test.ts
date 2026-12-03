@@ -9,6 +9,7 @@ import * as socketLib from "@/lib/socket";
 vi.mock("../mision.repository", () => ({
   obtenerMisionDetallePorIdRepo: vi.fn(),
   crearMisionVerificacionRepo: vi.fn(),
+  cerrarMisionCuadrillaRepo: vi.fn(),
 }));
 
 vi.mock("../notificacion-mision.repository", () => ({
@@ -32,6 +33,7 @@ vi.mock("@/lib/socket", () => ({
   notificarIncidenteActualizado: vi.fn(),
   notificarPatrullaActualizada: vi.fn(),
   notificarTrazabilidadActualizada: vi.fn(),
+  emitirRecursoActualizado: vi.fn(),
   tieneConexionEnSala: vi.fn().mockResolvedValue(true),
 }));
 
@@ -204,6 +206,89 @@ describe("Mision Service - obtenerDetalleMisionService (HU-17)", () => {
     expect(detalle?.reportesTerreno).toEqual([]);
   });
 
+  it("debe incluir hitos de trazabilidad real (ej. TIPOLOGIA_RECLASIFICADA) en bitacoraTiempos", async () => {
+    vi.mocked(misionRepo.obtenerMisionDetallePorIdRepo).mockResolvedValueOnce({
+      mision: {
+        id: "60000000-0000-4000-8000-000000000003",
+        codigo: "MIS-2026-7700",
+        titulo: "Verificación: Anegamiento - INC-592395-562",
+        descripcion: "Evaluar anegamiento",
+        tipo_mision: "VERIFICACION",
+        estado: "EN_CURSO",
+        prioridad: "MEDIA",
+        justificacion_rechazo: null,
+        incidente_id: "50000000-0000-4000-8000-000000000001",
+        prevencion_id: null,
+        cuadrilla_id: null,
+        patrulla_id: "70000000-0000-4000-8000-000000000001",
+        encargado_id: "00000000-0000-4000-8000-000000000003",
+        creado_por_id: "00000000-0000-4000-8000-000000000002",
+        fecha_inicio: new Date("2026-11-10T05:08:54Z"),
+        fecha_cierre: null,
+        creado_en: new Date("2026-11-10T01:03:24Z"),
+        actualizado_en: new Date("2026-11-10T05:08:54Z"),
+
+        incidente_codigo: "INC-592395-562",
+        incidente_codigo_seguimiento: "17780027",
+        incidente_tipo_afectacion: "Corte de agua potable",
+        incidente_descripcion: "Corte imprevisto",
+        incidente_direccion: "Arauco 642, Villa Coltauco",
+        incidente_latitud: "-39.82",
+        incidente_longitud: "-73.24",
+        incidente_estado: "VERIFICANDO",
+        incidente_prioridad: "MEDIA",
+        incidente_requiere_asistencia_social: false,
+        incidente_delegacion_nombre: "Calle Calle",
+
+        patrulla_nombre: "papappap",
+        patrulla_estado: "EN_VERIFICACION",
+        patrulla_delegacion_nombre: "Calle Calle",
+      },
+      recursosCuadrilla: [],
+      reportesTerreno: [],
+      hitos: [
+        {
+          id: "hito-1",
+          mision_id: "60000000-0000-4000-8000-000000000003",
+          hito: "TIPOLOGIA_RECLASIFICADA",
+          descripcion:
+            "Tipología reclasificada en terreno a: Corte de agua potable. Justificación: Se constata matriz rota y sin suministro de agua en el sector.",
+          registrado_por_id: "00000000-0000-4000-8000-000000000004",
+          latitud: -39.82,
+          longitud: -73.24,
+          creado_en: new Date("2026-11-10T05:15:00Z"),
+        },
+      ],
+    });
+
+    const detalle = await obtenerDetalleMisionService("60000000-0000-4000-8000-000000000003");
+    expect(detalle).not.toBeNull();
+    // Título actualizado dinámicamente con nueva tipología del incidente
+    expect(detalle?.titulo).toBe("Verificación: Corte de agua potable - INC-592395-562");
+
+    // Bitácora cronológica debe contener el hito de reclasificación
+    const hitoReclasificacion = detalle?.bitacoraTiempos.find(
+      (h) => h.hito === "TIPOLOGIA_RECLASIFICADA"
+    );
+    expect(hitoReclasificacion?.id).toBe("hito-1");
+    expect(detalle?.evaluaciones).toEqual({
+      tipologiaEvaluada: true,
+      tipologiaEvaluadaEn: "2026-11-10T05:15:00.000Z",
+      prioridadEvaluada: false,
+      prioridadEvaluadaEn: null,
+      versionReportePrioridad: null,
+      personasAfectadasPrevias: 0,
+      reporteVerificacionEnviado: false,
+      reporteVerificacionEnviadoEn: null,
+      dictamenVerificacion: null,
+      reporteCuadrillaEnviado: false,
+      reporteCuadrillaEnviadoEn: null,
+    });
+    expect(hitoReclasificacion).toBeDefined();
+    expect(hitoReclasificacion?.descripcion).toContain("Corte de agua potable");
+    expect(hitoReclasificacion?.descripcion).toContain("matriz rota");
+  });
+
   it("debe incluir los hitos reales desde mision_hito en la bitácora de la misión", async () => {
     vi.mocked(misionRepo.obtenerMisionDetallePorIdRepo).mockResolvedValueOnce({
       mision: {
@@ -342,6 +427,140 @@ describe("Mision Service - asignarPatrullaVerificacionService (HU-20)", () => {
         estado: "EN_VERIFICACION",
       })
     );
+  });
+
+  it("debe proyectar adjuntos directos del incidente en obtenerDetalleMisionService cuando reportesTerreno está vacío (BUG-H43-API-01)", async () => {
+    vi.mocked(misionRepo.obtenerMisionDetallePorIdRepo).mockResolvedValueOnce({
+      mision: {
+        id: "60000000-0000-4000-8000-000000000002",
+        codigo: "MIS-2026-002",
+        titulo: "Atención cuadrilla",
+        descripcion: null,
+        tipo_mision: "ATENCION_CUADRILLA",
+        estado: "EN_CURSO",
+        prioridad: "ALTA",
+        justificacion_rechazo: null,
+        incidente_id: "a1000000-0000-4000-8000-000000000004",
+        prevencion_id: null,
+        cuadrilla_id: "50000000-0000-4000-8000-000000000001",
+        patrulla_id: null,
+        encargado_id: null,
+        creado_por_id: null,
+        fecha_inicio: null,
+        fecha_cierre: null,
+        creado_en: new Date("2026-11-10T10:00:00Z"),
+        actualizado_en: new Date("2026-11-10T10:00:00Z"),
+        incidente_codigo: "INC-2026-004",
+        incidente_codigo_seguimiento: "00000004",
+        incidente_tipo_afectacion: "Inundación",
+        incidente_descripcion: null,
+        incidente_direccion: "Valdivia",
+        incidente_latitud: "-39.82",
+        incidente_longitud: "-73.24",
+        incidente_estado: "EN_ATENCION",
+        incidente_prioridad: "ALTA",
+        incidente_requiere_asistencia_social: false,
+        incidente_delegacion_nombre: "Sur",
+        creador_id: null,
+        creador_nombre: null,
+        creador_email: null,
+        encargado_id_res: null,
+        encargado_nombre: null,
+        encargado_email: null,
+        cuadrilla_nombre: "Cuadrilla 1",
+        cuadrilla_estado: "EN_MISION",
+        cuadrilla_delegacion_nombre: "Sur",
+        delegado_id: null,
+        delegado_nombre: null,
+        delegado_email: null,
+      },
+      recursosCuadrilla: [],
+      reportesTerreno: [],
+      hitos: [],
+      adjuntosIncidente: [
+        {
+          id: "80000000-0000-4000-8000-000000000010",
+          nombre_archivo: "evidencia_cuadrilla.pdf",
+          url: "/uploads/evidencia/evidencia_cuadrilla.pdf",
+          tipo_mime: "application/pdf",
+          tamano_bytes: 5120,
+          creado_en: new Date("2026-11-10T12:00:00Z"),
+        },
+      ],
+    } as never);
+
+    const detalle = await obtenerDetalleMisionService("60000000-0000-4000-8000-000000000002");
+
+    expect(detalle?.adjuntos).toEqual([
+      {
+        id: "80000000-0000-4000-8000-000000000010",
+        nombreArchivo: "evidencia_cuadrilla.pdf",
+        url: "/uploads/evidencia/evidencia_cuadrilla.pdf",
+        tipoMime: "application/pdf",
+        tamanoBytes: 5120,
+        creadoEn: "2026-11-10T12:00:00.000Z",
+      },
+    ]);
+  });
+
+  it("debe exponer eventoPrevencionId y patrulla.recursos con esIndividual y estadoRecurso en misiones preventivas (BUG-H33-PWA-04)", async () => {
+    vi.mocked(misionRepo.obtenerMisionDetallePorIdRepo).mockResolvedValueOnce({
+      mision: {
+        id: "60000000-0000-4000-8000-000000000010",
+        codigo: "MIS-2026-0099",
+        titulo: "Despacho preventivo Angachilla",
+        descripcion: "Operativo preventivo",
+        tipo_mision: "PREVENCION",
+        estado: "DESPACHADA",
+        prioridad: "ALTA",
+        justificacion_rechazo: null,
+        incidente_id: null,
+        prevencion_id: "40000000-0000-4000-8000-000000000001",
+        evento_prevencion_id: "80000000-0000-4000-8000-000000000010",
+        cuadrilla_id: null,
+        patrulla_id: "f1000000-0000-4000-8000-000000000001",
+        encargado_id: "00000000-0000-4000-8000-000000000003",
+        creado_por_id: "00000000-0000-4000-8000-000000000003",
+        fecha_inicio: null,
+        fecha_cierre: null,
+        creado_en: new Date("2026-11-20T10:00:00Z"),
+        actualizado_en: new Date("2026-11-20T10:00:00Z"),
+        patrulla_nombre: "Patrulla Sur 1",
+        patrulla_estado: "EN_PREVENCION",
+        patrulla_delegacion_nombre: "Sur",
+        lider_id: null,
+        lider_nombre: null,
+        lider_email: null,
+      },
+      recursosCuadrilla: [],
+      recursosPatrulla: [
+        {
+          id: "90000000-0000-4000-8000-000000000001",
+          nombre: "Sacos de Arena 25kg",
+          tipo: "GRUPAL",
+          cantidadAsignada: 10,
+          esIndividual: false,
+          estadoRecurso: "BAJO_STOCK",
+        },
+      ],
+      reportesTerreno: [],
+      hitos: [],
+      adjuntosIncidente: [],
+    } as never);
+
+    const detalle = await obtenerDetalleMisionService("60000000-0000-4000-8000-000000000010");
+
+    expect(detalle?.eventoPrevencionId).toBe("80000000-0000-4000-8000-000000000010");
+    expect(detalle?.patrulla?.recursos).toEqual([
+      {
+        id: "90000000-0000-4000-8000-000000000001",
+        nombre: "Sacos de Arena 25kg",
+        tipo: "GRUPAL",
+        cantidadAsignada: 10,
+        esIndividual: false,
+        estadoRecurso: "BAJO_STOCK",
+      },
+    ]);
   });
 });
 
