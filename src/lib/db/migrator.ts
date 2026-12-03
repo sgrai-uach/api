@@ -55,6 +55,11 @@ export async function reconciliarMigracionesRenumeradas(migrationFolder: string)
               `[RECONCILIACIÓN] Migración renumerada actualizada en kysely_migration: "${fila.name}" -> "${nuevoNombre}"`
             );
           }
+        } else {
+          await sql`DELETE FROM kysely_migration WHERE name = ${fila.name}`.execute(db);
+          console.log(
+            `[RECONCILIACIÓN] Eliminada entrada huérfana en kysely_migration: "${fila.name}" (archivo ausente en la rama actual)`
+          );
         }
       }
     }
@@ -70,31 +75,16 @@ export async function reconciliarMigracionesRenumeradas(migrationFolder: string)
 export async function migrateToLatest() {
   console.log("Ejecutando migraciones Kysely de base de datos...");
   const migrationFolder = path.join(__dirname, "migrations");
-
   await reconciliarMigracionesRenumeradas(migrationFolder);
-
-  const provider = new FileMigrationProvider({
-    fs,
-    path,
-    migrationFolder,
-    import: (filePath) => import(pathToFileURL(filePath).href),
-  });
-
-  try {
-    const availableMigrations = Object.keys(await provider.getMigrations());
-    if (availableMigrations.length > 0) {
-      await sql`
-        DELETE FROM kysely_migration
-        WHERE name NOT IN (${sql.join(availableMigrations.map((m) => sql`${m}`))})
-      `.execute(db);
-    }
-  } catch {
-    // Ignorar si la tabla kysely_migration aún no existe
-  }
 
   const migrator = new Migrator({
     db,
-    provider,
+    provider: new FileMigrationProvider({
+      fs,
+      path,
+      migrationFolder,
+      import: (filePath) => import(pathToFileURL(filePath).href),
+    }),
     allowUnorderedMigrations: true,
   });
 

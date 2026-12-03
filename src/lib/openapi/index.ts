@@ -5,7 +5,11 @@ import {
 } from "@asteasolutions/zod-to-openapi";
 import { z } from "zod";
 
-import { AdjuntoCreadoResponseSchema } from "@/modules/evidencia/evidencia.schema";
+import {
+  AdjuntoCreadoResponseSchema,
+  ListarAdjuntosQuerySchema,
+  ListarAdjuntosResponseSchema,
+} from "@/modules/evidencia/evidencia.schema";
 
 import {
   AvisoDetalleResponseSchema,
@@ -167,7 +171,16 @@ import {
 import {
   CrearEventoRecuperacionInputSchema,
   CrearEventoRecuperacionResponseSchema,
+  EditarEventoRecuperacionInputSchema,
+  EditarEventoRecuperacionResponseSchema,
   EventoRecuperacionResponseSchema,
+  ListarRecuperacionesQuerySchema,
+  ListarRecuperacionesResponseSchema,
+  OperativoRecuperacionItemSchema,
+  AsignarRecursosRecuperacionInputSchema,
+  AsignarRecursosRecuperacionResponseSchema,
+  RecuperacionDetalleResponseSchema,
+  RecuperacionIdParamSchema,
 } from "@/modules/eventos-atp/recuperacion.schema";
 
 import {
@@ -181,12 +194,12 @@ import {
   AdjuntoReporteInputSchema,
   CrearReporteVerificacionInputSchema,
   EnviarReporteVerificacionResponseSchema,
+  MaterialConsumidoBodySchema,
+  MaterialConsumidoDetalleSchema,
+  CerrarMisionCuadrillaBodySchema,
+  RecursoConsumidoActualizadoSchema,
+  CerrarMisionCuadrillaResponseSchema,
 } from "@/modules/misiones/mision.schema";
-
-import {
-  ReportarLlegadaBodySchema,
-  ReportarLlegadaResponseSchema,
-} from "@/modules/misiones/mision-llegada.schema";
 
 import {
   CrearEventoAsistenciaSocialInputSchema,
@@ -196,15 +209,36 @@ import {
 } from "@/modules/eventos-atp/asistencia-social.schema";
 
 import {
+  AsignarRecursosPrevencionInputSchema,
+  AsignarRecursosPrevencionResponseSchema,
   CrearEventoPrevencionInputSchema,
   CrearEventoPrevencionResponseSchema,
+  EditarEventoPrevencionInputSchema,
+  EditarEventoPrevencionResponseSchema,
+  EventoPrevencionDetalleResponseSchema,
+  EventoPrevencionIdParamSchema,
+  ListarEventosPrevencionQuerySchema,
+  ListarEventosPrevencionResponseSchema,
 } from "@/modules/eventos-atp/evento-prevencion.schema";
 
 import {
   CrearEventoAtpInputSchema,
   CrearEventoAtpResponseSchema,
   EventoAtpResponseSchema,
+  ListarEventosAtpQuerySchema,
+  ListarEventosAtpResponseSchema,
+  ObtenerEventoAtpResponseSchema,
+  VincularEntidadesResponseSchema,
 } from "@/modules/eventos-atp/evento-atp.schema";
+
+import { VincularEntidadesInputSchema } from "@/modules/eventos-atp/vinculacion.schema";
+import {
+  TelemetriaPosicionPayloadSchema,
+  PosicionUnidadActivaSchema,
+  PosicionesActivasResponseSchema,
+  ListarPosicionesQuerySchema,
+  TelemetriaInactivaPayloadSchema,
+} from "@/modules/geolocalizacion/telemetria.schema";
 
 extendZodWithOpenApi(z);
 
@@ -235,8 +269,6 @@ registry.register("ListarPersonalResponse", ListarPersonalResponseSchema);
 registry.register("PersonalItem", PersonalItemSchema);
 registry.register("ListarMisionesResponse", ListarMisionesResponseSchema);
 registry.register("MisionItem", MisionItemSchema);
-registry.register("ReportarLlegadaBody", ReportarLlegadaBodySchema);
-registry.register("ReportarLlegadaResponse", ReportarLlegadaResponseSchema);
 registry.register("DetalleEmpleadoResponse", DetalleEmpleadoResponseSchema);
 registry.register("EliminarEmpleadoResponse", EliminarEmpleadoResponseSchema);
 
@@ -293,6 +325,11 @@ registry.register("MisionHitoPrioridad", MisionHitoPrioridadSchema);
 registry.register("AdjuntoReporteInput", AdjuntoReporteInputSchema);
 registry.register("CrearReporteVerificacionInput", CrearReporteVerificacionInputSchema);
 registry.register("EnviarReporteVerificacionResponse", EnviarReporteVerificacionResponseSchema);
+registry.register("MaterialConsumidoBody", MaterialConsumidoBodySchema);
+registry.register("MaterialConsumidoDetalle", MaterialConsumidoDetalleSchema);
+registry.register("CerrarMisionCuadrillaBody", CerrarMisionCuadrillaBodySchema);
+registry.register("RecursoConsumidoActualizado", RecursoConsumidoActualizadoSchema);
+registry.register("CerrarMisionCuadrillaResponse", CerrarMisionCuadrillaResponseSchema);
 
 // Registrar esquemas de Eventos ATP (Puntos Críticos y Asistencia Social)
 registry.register("ListarPuntosCriticosResponse", ListarPuntosCriticosResponseSchema);
@@ -313,6 +350,13 @@ registry.register("CrearMisionVerificacionInput", CrearMisionVerificacionSchema)
 registry.register("CrearMisionResponse", CrearMisionResponseSchema);
 registry.register("AsignarCuadrillaMisionInput", AsignarCuadrillaMisionInputSchema);
 registry.register("AsignarCuadrillaMisionResponse", AsignarCuadrillaMisionResponseSchema);
+
+// Registrar esquemas de Geolocalización y Telemetría (HU-70)
+registry.register("TelemetriaPosicionPayload", TelemetriaPosicionPayloadSchema);
+registry.register("TelemetriaInactivaPayload", TelemetriaInactivaPayloadSchema);
+registry.register("ListarPosicionesQuery", ListarPosicionesQuerySchema);
+registry.register("PosicionUnidadActiva", PosicionUnidadActivaSchema);
+registry.register("PosicionesActivasResponse", PosicionesActivasResponseSchema);
 
 // ==========================================
 // RUTAS SISTEMA / SALUD
@@ -931,25 +975,44 @@ registry.registerPath({
 });
 
 // 13. GET /api/incidentes/tipos
+registry.register("TipoIncidenteCatalogoItem", TipoIncidenteCatalogoItemSchema);
+registry.register("ListarTiposIncidenteResponse", ListarTiposIncidenteResponseSchema);
+
 registry.registerPath({
   method: "get",
   path: "/api/incidentes/tipos",
   description:
-    "Retorna el listado de opciones de afectación válidas para poblar los botones de respuesta rápida en el chatbot.",
+    "Retorna el listado de opciones de afectación válidas para poblar los botones de respuesta rápida en el chatbot, o el catálogo detallado de la tabla tipo_incidente si se envía ?catalogo=true o ?detallado=true.",
   summary: "Obtener catálogo de tipos de afectación",
   tags: ["Incidentes"],
+  request: {
+    query: z.object({
+      catalogo: z
+        .enum(["true", "false"])
+        .optional()
+        .describe("Si es 'true', retorna los registros completos de la tabla tipo_incidente"),
+      detallado: z
+        .enum(["true", "false"])
+        .optional()
+        .describe("Alias de catalogo=true; retorna los registros completos de tipo_incidente"),
+    }),
+  },
   responses: {
     200: {
-      description: "Listado de tipos de afectación",
+      description: "Listado de tipos de afectación o catálogo detallado de tipos de incidente",
       content: {
         "application/json": {
-          schema: z.object({
-            message: z.string(),
-            data: z.array(z.string()),
-          }),
+          schema: z.union([
+            z.object({
+              message: z.string(),
+              data: z.array(z.string()),
+            }),
+            ListarTiposIncidenteResponseSchema,
+          ]),
         },
       },
     },
+    500: { description: "Error interno del servidor" },
   },
 });
 
@@ -1013,8 +1076,6 @@ registry.registerPath({
 });
 
 // 15b. PATCH /api/incidentes/{id}/tipologia (HU-37: Reclasificación tipológica en terreno)
-registry.register("TipoIncidenteCatalogoItem", TipoIncidenteCatalogoItemSchema);
-registry.register("ListarTiposIncidenteResponse", ListarTiposIncidenteResponseSchema);
 registry.register("ReclasificarTipologiaInput", ReclasificarTipologiaInputSchema);
 registry.register("IncidenteReclasificadoResumen", IncidenteReclasificadoResumenSchema);
 registry.register("MisionHitoTipologia", MisionHitoTipologiaSchema);
@@ -1027,12 +1088,8 @@ registry.registerPath({
   description:
     "Permite a la patrulla verificadora reclasificar técnicamente la tipología del incidente tras la evaluación presencial en terreno, corrigiendo tipificaciones ciudadanas inexactas. Requiere que la misión asignada haya sido aceptada previamente (estado EN_CURSO) y justificación obligatoria del cambio. Actualiza atómicamente incidente.tipo_incidente_id y sincroniza incidente.tipo_afectacion, registra el hito en mision_hito ('Tipología reclasificada en terreno a: [Nombre del Tipo]. Justificación: [Motivo]') y emite el evento WebSocket 'incidente:actualizado' a la sala 'sala:encargados'. Requiere el permiso RBAC 'misiones:terreno:verificar'.",
   tags: ["Incidentes"],
-  security: [{ bearerAuth: [] }],
+  security: [{ BearerAuth: [] }],
   request: {
-    headers: z.object({
-      authorization: z.string().optional().describe("Token Bearer JWT de la patrulla verificadora"),
-      "x-user-id": z.string().uuid().optional().describe("ID de usuario para entornos de prueba"),
-    }),
     params: z.object({
       id: z.string().uuid().describe("Identificador UUID del incidente"),
     }),
@@ -1273,14 +1330,9 @@ registry.registerPath({
   description:
     "Retorna la información completa pre-cargada de un recurso (cantidades, disponibilidad operativa, delegación territorial y auditoría) para alimentar el formulario de edición. Accesible por perfil de Administrador.",
   tags: ["Recursos y Personal"],
+  security: [{ BearerAuth: [] }],
   request: {
     params: RecursoIdParamSchema,
-    headers: z.object({
-      "x-user-id": z
-        .string()
-        .uuid()
-        .openapi({ description: "UUID del usuario administrador autenticado" }),
-    }),
   },
   responses: {
     200: {
@@ -1295,7 +1347,7 @@ registry.registerPath({
       description: "Identificador de recurso inválido",
     },
     401: {
-      description: "No autenticado / cabecera X-User-Id ausente",
+      description: "No autenticado / token Bearer ausente o inválido",
     },
     403: {
       description: "Acceso denegado. Se requiere perfil de Administrador",
@@ -1317,14 +1369,9 @@ registry.registerPath({
   description:
     "Modifica inventario físico, ubicación geográfica, detalles técnicos y estado operativo del recurso. Notifica en tiempo real vía WebSockets (Socket.io) a las salas de Encargado y Supervisor. Mantiene inmutable el tipo de recurso (esIndividual).",
   tags: ["Recursos y Personal"],
+  security: [{ BearerAuth: [] }],
   request: {
     params: RecursoIdParamSchema,
-    headers: z.object({
-      "x-user-id": z
-        .string()
-        .uuid()
-        .openapi({ description: "UUID del usuario administrador autenticado" }),
-    }),
     body: {
       content: {
         "application/json": {
@@ -1349,7 +1396,7 @@ registry.registerPath({
       description: "Datos de entrada inválidos o inventario menor a unidades en uso en terreno",
     },
     401: {
-      description: "No autenticado / cabecera X-User-Id ausente",
+      description: "No autenticado / token Bearer ausente o inválido",
     },
     403: {
       description: "Acceso denegado. Se requiere perfil de Administrador",
@@ -1363,18 +1410,16 @@ registry.registerPath({
   },
 });
 
-// 20. GET /api/misiones (H34: Listado de misiones para Encargado)
+// 20. GET /api/misiones (H34 / H60: Listado de misiones para Encargado)
 registry.registerPath({
   method: "get",
   path: "/api/misiones",
   summary: "Listar misiones operativas con filtros y paginación",
   description:
-    "Retorna una lista paginada de misiones operativas del SGRAI para el Encargado. Admite filtros combinados por estado, tipo táctico, prioridad, delegación territorial (vía incidente o patrulla/cuadrilla) y búsqueda textual libre.",
+    "Retorna una lista paginada de misiones operativas del SGRAI para el Encargado. Admite filtros combinados por estado, tipo táctico, prioridad, delegación territorial (vía incidente o patrulla/cuadrilla), Evento ATP (vía incidente, prevención o recuperación asociados) y búsqueda textual libre.",
   tags: ["Misiones"],
+  security: [{ BearerAuth: [] }],
   request: {
-    headers: z.object({
-      authorization: z.string().describe("Token Bearer JWT de sesión"),
-    }),
     query: ListarMisionesQuerySchema,
   },
   responses: {
@@ -1464,15 +1509,9 @@ registry.registerPath({
   description:
     "Aplica un borrado lógico (soft delete) a un recurso existente registrando fecha, hora y usuario responsable. Impide la eliminación con código 409 Conflict si el recurso está actualmente en uso en terreno o asignado a una misión activa / cuadrilla. Emite evento WebSocket 'recurso:eliminado' a los clientes conectados.",
   tags: ["Recursos y Personal"],
+  security: [{ BearerAuth: [] }],
   request: {
     params: RecursoIdParamSchema,
-    headers: z.object({
-      authorization: z.string().optional().describe("Token Bearer JWT de sesión"),
-      "x-user-id": z
-        .string()
-        .uuid()
-        .openapi({ description: "UUID del usuario administrador autenticado" }),
-    }),
   },
   responses: {
     200: {
@@ -1487,7 +1526,7 @@ registry.registerPath({
       description: "Identificador de recurso inválido",
     },
     401: {
-      description: "No autenticado / cabecera X-User-Id ausente",
+      description: "No autenticado / token Bearer ausente o inválido",
     },
     403: {
       description: "Acceso denegado. Se requiere perfil de Administrador",
@@ -1514,26 +1553,26 @@ registry.register("AceptarMisionResponse", AceptarMisionResponseSchema);
 registry.registerPath({
   method: "post",
   path: "/api/misiones/{id}/aceptar",
-  summary: "Confirmar y aceptar misión asignada desde terreno (HU-36 / HU-40)",
+  summary: "Confirmar y aceptar misión asignada desde terreno (HU-36)",
   description:
-    "Permite al Delegado de Cuadrilla (HU-40) o a la patrulla verificadora (HU-36) confirmar y aceptar la misión asignada desde su dispositivo móvil (PWA). Para cuadrillas (`ATENCION_CUADRILLA`, requiere permiso `misiones:terreno:ejecutar`): ejecuta una transacción atómica que (1) actualiza `mision.estado` de `DESPACHADA` a `EN_CURSO` fijando `fecha_inicio = CURRENT_TIMESTAMP`, (2) actualiza `cuadrilla.estado = 'EN_MISION'`, (3) actualiza `incidente.estado = 'EN_ATENCION'`, (4) registra el hito `'Asignación Aceptada por Cuadrilla'` (`MISION_ACEPTADA`) en `mision_hito`, y emite los eventos WebSocket `incidente:actualizado` y `mision:actualizada` hacia el Centro de Mando. Para patrullas verificadoras (`VERIFICACION`, requiere permiso `misiones:terreno:verificar`), mantiene `patrulla_verificadora.estado = 'EN_VERIFICACION'` e `incidente.estado = 'VERIFICANDO'` registrando `'Misión Aceptada por Patrulla'`.",
+    "Permite a la patrulla verificadora confirmar y aceptar la misión asignada desde su dispositivo móvil (PWA). Ejecuta una transición atómica actualizando mision.estado de DESPACHADA a EN_CURSO, fijando mision.fecha_inicio = CURRENT_TIMESTAMP y registrando el hito 'Misión Aceptada por Patrulla' (código 'MISION_ACEPTADA') en mision_hito. Mantiene patrulla_verificadora.estado en EN_VERIFICACION e incidente.estado en VERIFICANDO, y emite el evento WebSocket 'mision:actualizada' hacia la sala 'encargado'. Requiere el permiso RBAC 'misiones:terreno:verificar'.",
   tags: ["Misiones"],
   security: [{ BearerAuth: [] }],
   request: {
     headers: z.object({
-      authorization: z.string().optional().describe("Token Bearer JWT de sesión de terreno (Delegado de Cuadrilla o Patrulla)"),
+      authorization: z.string().optional().describe("Token Bearer JWT de sesión de la patrulla verificadora"),
       "x-user-id": z
         .string()
         .uuid()
         .optional()
-        .openapi({ description: "UUID del usuario autenticado con permiso misiones:terreno:ejecutar o misiones:terreno:verificar" }),
+        .openapi({ description: "UUID del usuario autenticado con permiso misiones:terreno:verificar" }),
     }),
     params: z.object({
       id: MisionIdParamSchema,
     }),
     body: {
       required: false,
-      description: "Coordenadas GPS opcionales al momento de confirmar la aceptación en la PWA",
+      description: "Coordenadas GPS opcionales al momento de confirmar la salida en la PWA",
       content: {
         "application/json": {
           schema: AceptarMisionInputSchema,
@@ -1554,12 +1593,12 @@ registry.registerPath({
     401: { description: "No autenticado o token de sesión inválido/expirado" },
     403: {
       description:
-        "Acceso denegado. Se requiere el permiso 'misiones:terreno:ejecutar' (cuadrilla) o 'misiones:terreno:verificar' (patrulla) y pertenecer a la unidad asignada",
+        "Acceso denegado. Se requiere el permiso 'misiones:terreno:verificar' y pertenecer a la patrulla asignada",
     },
     404: { description: "No se encontró ninguna misión con el identificador proporcionado" },
     409: {
       description:
-        "Conflicto de estado: la misión no se encuentra en estado 'DESPACHADA' (ej. ya fue aceptada o cancelada), la unidad está dada de baja o el incidente está cerrado",
+        "Conflicto de estado: la misión no se encuentra en estado 'DESPACHADA' (ej. ya fue aceptada o cancelada)",
     },
     500: { description: "Error interno del servidor" },
   },
@@ -1571,6 +1610,7 @@ registry.registerPath({
     "Obtiene la información exhaustiva de una misión operativa específica, incluyendo el incidente asociado o punto de prevención, la cuadrilla o patrulla asignada con sus recursos, la bitácora de tiempos y los reportes de terreno levantados con su evidencia multimedia.",
   summary: "Consultar detalle completo de una misión operativa",
   tags: ["Misiones"],
+  security: [{ BearerAuth: [] }],
   request: {
     headers: z.object({
       authorization: z.string().optional().describe("Token Bearer JWT de sesión"),
@@ -1594,67 +1634,15 @@ registry.registerPath({
       },
     },
     400: { description: "El identificador de la misión proporcionado no es un UUID válido" },
-    401: { description: "No autenticado / cabecera X-User-Id ausente o inválida" },
-    403: { description: "No cuenta con el permiso requerido: misiones:leer" },
-    404: { description: "Misión no encontrada" },
-    500: { description: "Error interno del servidor" },
-  },
-});
-
-// 22.b. POST /api/misiones/{id}/llegada (HU-42: Reporte de llegada a terreno por delegado de cuadrilla)
-registry.registerPath({
-  method: "post",
-  path: "/api/misiones/{id}/llegada",
-  summary: "Reportar llegada a terreno de la cuadrilla (HU-42)",
-  description:
-    "Permite al Delegado de cuadrilla reportar el arribo del equipo a terreno capturando coordenadas GPS y hora actual mediante Geolocation API. Registra el hito LLEGADA_TERRENO en mision_hito, transiciona la misión a EN_CURSO, fija fecha_inicio para el cálculo de tiempos de respuesta, actualiza la última ubicación del personal de la cuadrilla y emite el evento en tiempo real mision:hito_registrado hacia la línea de tiempo del Centro de Mando.",
-  tags: ["Misiones"],
-  security: [{ BearerAuth: [] }],
-  request: {
-    headers: z.object({
-      authorization: z.string().describe("Token Bearer JWT de sesión"),
-      "x-user-id": z
-        .string()
-        .uuid()
-        .optional()
-        .describe("ID del usuario delegado en sesión (opcional para desarrollo)"),
-    }),
-    params: z.object({
-      id: MisionIdParamSchema,
-    }),
-    body: {
-      description: "Coordenadas geográficas GPS actuales y observaciones de terreno",
-      content: {
-        "application/json": {
-          schema: ReportarLlegadaBodySchema,
-        },
-      },
-    },
-  },
-  responses: {
-    201: {
-      description: "Llegada a terreno reportada exitosamente e hito registrado",
-      content: {
-        "application/json": {
-          schema: ReportarLlegadaResponseSchema,
-        },
-      },
-    },
-    400: { description: "Coordenadas inválidas, datos mal formados o misión sin cuadrilla" },
-    401: { description: "No autenticado o token ausente/inválido" },
+    401: { description: "No autenticado / cabecera Authorization ausente o inválida" },
     403: {
       description:
-        "Acceso denegado: se requiere permiso misiones:terreno:ejecutar y ser el delegado asignado",
+        "No cuenta con ninguno de los permisos requeridos: misiones:leer, misiones:terreno:verificar, misiones:terreno:ejecutar o reportes:crear",
     },
     404: { description: "Misión no encontrada" },
-    409: {
-      description:
-        "Conflicto: la llegada ya fue reportada previamente o la misión se encuentra en estado inválido (COMPLETADA/CANCELADA/RECHAZADA)",
-    },
     500: { description: "Error interno del servidor" },
   },
 });
-
 
 // 22. GET /api/incidentes/kpis (HU-18)
 registry.registerPath({
@@ -1664,14 +1652,9 @@ registry.registerPath({
   description:
     "Retorna los contadores numéricos consolidados de incidentes agrupados por los 5 estados canónicos (REPORTADO, VERIFICANDO, EN_ATENCION, NO_ABORDABLE, RESUELTO) para el día indicado o la fecha actual en Valdivia/Chile (America/Santiago). Admite filtrado opcional por delegación territorial.",
   tags: ["Incidentes"],
+  security: [{ BearerAuth: [] }],
   request: {
     query: IncidentesKpisQuerySchema,
-    headers: z.object({
-      "x-user-id": z
-        .string()
-        .uuid()
-        .openapi({ description: "UUID del usuario autenticado (Encargado o Admin)" }),
-    }),
   },
   responses: {
     200: {
@@ -1686,7 +1669,7 @@ registry.registerPath({
       description: "Parámetros de consulta inválidos",
     },
     401: {
-      description: "No autenticado / cabecera X-User-Id ausente",
+      description: "No autenticado / token Bearer ausente o inválido",
     },
     403: {
       description: "Acceso denegado. Permiso insuficiente",
@@ -1713,14 +1696,9 @@ registry.registerPath({
   description:
     "Retorna la colección paginada de puntos críticos y sectores vulnerables monitoreados en Valdivia. Admite filtros por delegación, prioridad, estado activo y búsqueda textual. Requiere rol Administrador.",
   tags: ["Eventos ATP"],
+  security: [{ BearerAuth: [] }],
   request: {
     query: ListarPuntosCriticosQuerySchema,
-    headers: z.object({
-      "x-user-id": z
-        .string()
-        .uuid()
-        .openapi({ description: "UUID del usuario administrador autenticado" }),
-    }),
   },
   responses: {
     200: {
@@ -1754,13 +1732,8 @@ registry.registerPath({
   description:
     "Registra un nuevo punto crítico o sector vulnerable con coordenadas PostGIS (EPSG:4326), autogenera su código correlativo institucional y emite notificación en tiempo real vía Socket.io. Requiere rol Administrador con permiso puntos_criticos:crear.",
   tags: ["Eventos ATP"],
+  security: [{ BearerAuth: [] }],
   request: {
-    headers: z.object({
-      "x-user-id": z
-        .string()
-        .uuid()
-        .openapi({ description: "UUID del usuario administrador autenticado" }),
-    }),
     body: {
       description: "Datos requeridos para la creación del punto crítico",
       content: {
@@ -1805,14 +1778,9 @@ registry.registerPath({
   description:
     "Retorna el detalle completo de un punto crítico específico con su delegación territorial y auditoría para precargar el formulario de edición. Requiere rol Administrador.",
   tags: ["Eventos ATP"],
+  security: [{ BearerAuth: [] }],
   request: {
     params: PuntoCriticoIdParamSchema,
-    headers: z.object({
-      "x-user-id": z
-        .string()
-        .uuid()
-        .openapi({ description: "UUID del usuario administrador autenticado" }),
-    }),
   },
   responses: {
     200: {
@@ -1849,14 +1817,9 @@ registry.registerPath({
   description:
     "Modifica los datos y la ubicación geográfica (PostGIS EPSG:4326) de un punto crítico comunal. El código institucional es inmutable. Permite actualizar la ubicación en cualquier momento y emite notificación reactiva vía Socket.io a la central, supervisores y cuadrillas/patrullas.",
   tags: ["Eventos ATP"],
+  security: [{ BearerAuth: [] }],
   request: {
     params: PuntoCriticoIdParamSchema,
-    headers: z.object({
-      "x-user-id": z
-        .string()
-        .uuid()
-        .openapi({ description: "UUID del usuario administrador autenticado" }),
-    }),
     body: {
       description: "Campos actualizables del punto crítico",
       content: {
@@ -1956,6 +1919,8 @@ registry.registerPath({
 registry.register("CrearEventoRecuperacionInput", CrearEventoRecuperacionInputSchema);
 registry.register("EventoRecuperacion", EventoRecuperacionResponseSchema);
 registry.register("CrearEventoRecuperacionResponse", CrearEventoRecuperacionResponseSchema);
+registry.register("OperativoRecuperacionItem", OperativoRecuperacionItemSchema);
+registry.register("ListarRecuperacionesResponse", ListarRecuperacionesResponseSchema);
 
 registry.registerPath({
   method: "post",
@@ -1964,13 +1929,8 @@ registry.registerPath({
   description:
     "Permite al Encargado de operaciones generar un nuevo evento territorial de recuperación, asignando una patrulla verificadora disponible y recursos de inventario para su entrega directa en terreno, sin requerir la existencia formal de un incidente previo.",
   tags: ["Eventos ATP / Recuperación"],
+  security: [{ BearerAuth: [] }],
   request: {
-    headers: z.object({
-      "x-user-id": z
-        .string()
-        .uuid()
-        .openapi({ description: "UUID del usuario autenticado (Encargado o Administrador)" }),
-    }),
     body: {
       description: "Datos del evento de recuperación, sector geográfico, patrulla y recursos solicitados",
       content: {
@@ -1993,16 +1953,17 @@ registry.registerPath({
       description: "Datos de entrada inválidos o faltantes en el payload",
     },
     401: {
-      description: "No autenticado / cabecera X-User-Id ausente o inválida",
+      description: "No autenticado / token Bearer ausente o inválido",
     },
     403: {
       description: "Acceso denegado. Se requiere permiso 'recuperacion:crear'",
     },
     404: {
-      description: "Patrulla o recurso no encontrado en el sistema",
+      description: "Patrulla, recurso o Evento ATP no encontrado en el sistema",
     },
     409: {
-      description: "Conflicto operativo: Patrulla no disponible o stock insuficiente en bodega",
+      description:
+        "Conflicto operativo: Patrulla no disponible, stock insuficiente en bodega o Evento ATP no está ACTIVO",
     },
     500: {
       description: "Error interno del servidor",
@@ -2010,30 +1971,199 @@ registry.registerPath({
   },
 });
 
+// GET /api/eventos-atp/recuperacion (HU-73 / H34 / H60)
+registry.registerPath({
+  method: "get",
+  path: "/api/eventos-atp/recuperacion",
+  summary: "Listar operativos de recuperación post-desastre (H73 / H34)",
+  description:
+    "Retorna una lista paginada y filtrable de todos los operativos de recuperación registrados para seguimiento en el Centro de Incidentes bajo el estándar H34 (page, limit, total, totalPages), con soporte de filtro por Evento ATP (eventoAtpId) y desglose de insumos y recursos.",
+  tags: ["Eventos ATP / Recuperación"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    query: ListarRecuperacionesQuerySchema,
+  },
+  responses: {
+    200: {
+      description: "Listado de operativos de recuperación obtenido exitosamente",
+      content: {
+        "application/json": {
+          schema: ListarRecuperacionesResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Parámetros de consulta o paginación inválidos",
+    },
+    401: {
+      description: "No autenticado o token JWT inválido",
+    },
+    403: {
+      description:
+        "Acceso denegado. Se requiere permiso 'recuperacion:leer', 'misiones:leer', 'recuperacion:crear', 'misiones:asignar' o 'eventos_atp:vincular'",
+    },
+    500: {
+      description: "Error interno del servidor al procesar la consulta",
+    },
+  },
+});
+
+// 27. GET /api/eventos-atp/recuperacion/{id} (HU-32 / HU-73 / HU-74 / H60)
+registry.register("RecuperacionDetalleResponse", RecuperacionDetalleResponseSchema);
+
+registry.registerPath({
+  method: "get",
+  path: "/api/eventos-atp/recuperacion/{id}",
+  summary: "Obtener detalle completo de operativo de recuperación (HU-32 / HU-73 / HU-74)",
+  description:
+    "Retorna la información exhaustiva de un operativo de recuperación: recursos detallados asignados, eventoAtpId vinculado, misión táctica, patrulla en terreno, fecha estimada de término y la línea de tiempo unificada del historial.",
+  tags: ["Eventos ATP / Recuperación"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: RecuperacionIdParamSchema,
+    }),
+  },
+  responses: {
+    200: {
+      description: "Detalle del operativo de recuperación obtenido exitosamente",
+      content: {
+        "application/json": {
+          schema: RecuperacionDetalleResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Identificador UUID de operativo inválido",
+    },
+    401: {
+      description: "No autenticado / sesión ausente o expirada",
+    },
+    403: {
+      description:
+        "Acceso denegado. Se requiere permiso 'recuperacion:leer', 'misiones:leer', 'recuperacion:crear', 'misiones:asignar' o 'eventos_atp:vincular'",
+    },
+    404: {
+      description: "Operativo de recuperación no encontrado",
+    },
+    500: {
+      description: "Error interno del servidor al consultar el operativo",
+    },
+  },
+});
+
+// PATCH /api/eventos-atp/recuperacion/{id} (HU-74)
+registry.register("EditarEventoRecuperacionInput", EditarEventoRecuperacionInputSchema);
+registry.register("EditarEventoRecuperacionResponse", EditarEventoRecuperacionResponseSchema);
+
+registry.registerPath({
+  method: "patch",
+  path: "/api/eventos-atp/recuperacion/{id}",
+  summary: "Editar planificación de un operativo de recuperación activo (HU-74)",
+  description:
+    "Permite al Encargado modificar la descripción de tareas, fecha estimada de término, dotación de insumos/recursos y/o patrulla verificadora asignada a un operativo de recuperación activo. Bloquea la edición con 409 Conflict si el operativo está en estado COMPLETADA o CANCELADA, libera la patrulla anterior si no tiene otras misiones activas, registra auditoría (actualizado_en, actualizado_por_id) y hito de reasignación, sincroniza la descripción de la misión vinculada y emite eventos en tiempo real ('recuperacion:actualizada', 'recurso:actualizado', 'patrulla:actualizada', 'mision:asignada', 'mision:reasignada').",
+  tags: ["Eventos ATP / Recuperación"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: RecuperacionIdParamSchema,
+    }),
+    body: {
+      description: "Campos de planificación a actualizar (al menos uno requerido)",
+      content: {
+        "application/json": {
+          schema: EditarEventoRecuperacionInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Planificación del operativo de recuperación actualizada exitosamente",
+      content: {
+        "application/json": {
+          schema: EditarEventoRecuperacionResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Datos de entrada inválidos, UUID inválido o fecha estimada anterior a la creación",
+    },
+    401: {
+      description: "No autenticado / token Bearer ausente o inválido",
+    },
+    403: {
+      description: "Acceso denegado. Se requiere permiso 'recuperacion:crear', 'recuperacion:editar' o rol Encargado",
+    },
+    404: {
+      description: "Operativo de recuperación, patrulla o recurso no encontrado",
+    },
+    409: {
+      description: "Conflicto: operativo en estado COMPLETADA/CANCELADA, patrulla no disponible o stock insuficiente en bodega",
+    },
+    500: {
+      description: "Error interno del servidor al procesar la edición del operativo",
+    },
+  },
+});
+
+// 28. POST /api/eventos-atp/recuperacion/{id}/asignar (HU-32)
+registry.register("AsignarRecursosRecuperacionInput", AsignarRecursosRecuperacionInputSchema);
+registry.register("AsignarRecursosRecuperacionResponse", AsignarRecursosRecuperacionResponseSchema);
+
+registry.registerPath({
+  method: "post",
+  path: "/api/eventos-atp/recuperacion/{id}/asignar",
+  summary: "Asignar patrulla y recursos logísticos a evento de recuperación (HU-32)",
+  description:
+    "Permite al Encargado asignar una patrulla verificadora disponible y recursos de bodega con control transaccional estricto FOR UPDATE (§3.6), creando una misión táctica de recuperación y transicionando la patrulla a EN_RECUPERACION.",
+  tags: ["Eventos ATP / Recuperación"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: RecuperacionIdParamSchema,
+    }),
+    body: {
+      description: "Patrulla verificadora a despachar y listado de recursos logísticos solicitados",
+      content: {
+        "application/json": {
+          schema: AsignarRecursosRecuperacionInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Patrulla y recursos logísticos asignados exitosamente al evento de recuperación",
+      content: {
+        "application/json": {
+          schema: AsignarRecursosRecuperacionResponseSchema,
+        },
+      },
+    },
+    400: { description: "Datos de entrada inválidos o activo individual con cantidad distinta de 1" },
+    401: { description: "No autenticado" },
+    403: { description: "Acceso denegado. Se requiere permiso 'misiones:asignar'" },
+    404: { description: "Evento de recuperación, patrulla o recurso no encontrado" },
+    409: { description: "Conflicto operativo: Patrulla no disponible, activo individual en mantención/asignado, o sobregiro de stock a granel" },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
 // ==========================================
 // RUTAS ASISTENCIA SOCIAL (H28)
 // ==========================================
 
-// GET /api/eventos-atp/asistencia-social (H28)
+// GET /api/eventos-atp/asistencia-social (H28 / H60)
 registry.registerPath({
   method: "get",
   path: "/api/eventos-atp/asistencia-social",
   description:
-    "Listar eventos de asistencia social para el panel de eventos pendientes para levantamiento de FIBE.",
+    "Listar eventos de asistencia social para el panel de eventos pendientes para levantamiento de FIBE, con soporte de filtro por Evento ATP (eventoAtpId).",
   summary: "Listar eventos de asistencia social",
   tags: ["Eventos ATP - Asistencia Social"],
+  security: [{ BearerAuth: [] }],
   request: {
-    headers: z.object({
-      authorization: z
-        .string()
-        .optional()
-        .openapi({ description: "Token Bearer del usuario con permiso 'asistencia_social:leer'" }),
-      "x-user-id": z
-        .string()
-        .uuid()
-        .optional()
-        .openapi({ description: "UUID del usuario autenticado" }),
-    }),
     query: ListarEventosAsistenciaSocialQuerySchema,
   },
   responses: {
@@ -2052,26 +2182,16 @@ registry.registerPath({
   },
 });
 
-// POST /api/eventos-atp/asistencia-social (H28)
+// POST /api/eventos-atp/asistencia-social (H28 / H60)
 registry.registerPath({
   method: "post",
   path: "/api/eventos-atp/asistencia-social",
   description:
-    "Registrar un nuevo evento excepcional de asistencia social para levantamiento de FIBE sin vincular a un incidente previo.",
+    "Registrar un nuevo evento excepcional de asistencia social para levantamiento de FIBE sin vincular a un incidente previo, con vinculación opcional a un Evento ATP ACTIVO.",
   summary: "Crear evento de asistencia social",
   tags: ["Eventos ATP - Asistencia Social"],
+  security: [{ BearerAuth: [] }],
   request: {
-    headers: z.object({
-      authorization: z
-        .string()
-        .optional()
-        .openapi({ description: "Token Bearer del usuario con permiso 'asistencia_social:crear'" }),
-      "x-user-id": z
-        .string()
-        .uuid()
-        .optional()
-        .openapi({ description: "UUID del usuario autenticado (Encargado o Administrador)" }),
-    }),
     body: {
       description: "Datos del caso excepcional de vulnerabilidad y requerimiento de FIBE",
       content: {
@@ -2096,6 +2216,11 @@ registry.registerPath({
     400: { description: "Datos de entrada inválidos o campos obligatorios faltantes" },
     401: { description: "No autenticado" },
     403: { description: "Acceso denegado. Se requiere permiso 'asistencia_social:crear'" },
+    404: { description: "El Evento ATP indicado no existe" },
+    409: {
+      description:
+        "El Evento ATP indicado no está ACTIVO y no admite nuevas vinculaciones",
+    },
     500: { description: "Error interno del servidor" },
   },
 });
@@ -2144,10 +2269,198 @@ registry.registerPath({
       description: "Acceso denegado. Se requiere permiso 'prevencion:eventos:crear'",
     },
     404: {
-      description: "Patrulla, delegación, punto crítico o recurso no encontrado",
+      description: "Patrulla, delegación, punto crítico, recurso o Evento ATP no encontrado",
     },
     409: {
-      description: "Conflicto: la patrulla verificadora no está disponible o stock insuficiente",
+      description:
+        "Conflicto: la patrulla verificadora no está disponible, stock insuficiente o el Evento ATP no está ACTIVO",
+    },
+    500: {
+      description: "Error interno del servidor",
+    },
+  },
+});
+
+// 27b. GET /api/eventos-atp/prevencion (H76 / H60 / Estándar H34)
+registry.register("ListarEventosPrevencionQuery", ListarEventosPrevencionQuerySchema);
+registry.register("ListarEventosPrevencionResponse", ListarEventosPrevencionResponseSchema);
+
+registry.registerPath({
+  method: "get",
+  path: "/api/eventos-atp/prevencion",
+  summary: "Listar eventos y misiones de prevención con paginación y filtros (H76 / H34)",
+  description:
+    "Retorna el listado paginado de eventos de prevención desplegados en puntos críticos comunales bajo el estándar H34, incluyendo delegación, estado, eventoAtpId, misión, patrulla o cuadrilla a cargo, recursos asignados y detalle georreferenciado PostGIS del punto crítico. Permite filtrar por eventoAtpId (H60).",
+  tags: ["Eventos ATP"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    query: ListarEventosPrevencionQuerySchema,
+  },
+  responses: {
+    200: {
+      description: "Listado paginado de eventos de prevención obtenido exitosamente",
+      content: {
+        "application/json": {
+          schema: ListarEventosPrevencionResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Parámetros de consulta inválidos (delegacionId, estado, eventoAtpId o paginación)",
+    },
+    401: {
+      description: "No autenticado o token de sesión inválido",
+    },
+    403: {
+      description: "Acceso denegado. Se requiere permiso 'prevencion:eventos:leer' o 'eventos_atp:vincular'",
+    },
+    500: {
+      description: "Error interno del servidor",
+    },
+  },
+});
+
+// 27c. PATCH /api/eventos-atp/prevencion/{id} (H77)
+registry.register("EditarEventoPrevencionInput", EditarEventoPrevencionInputSchema);
+registry.register("EditarEventoPrevencionResponse", EditarEventoPrevencionResponseSchema);
+
+registry.registerPath({
+  method: "patch",
+  path: "/api/eventos-atp/prevencion/{id}",
+  summary: "Editar planificación y recursos de un evento de prevención activo (H77)",
+  description:
+    "Permite modificar nombre, descripción de tareas, prioridad, fecha estimada de finalización y recursos materiales vinculados a un evento de prevención activo (PLANIFICADA o EN_CURSO). Bloquea con 409 Conflict si el evento está COMPLETADA, CANCELADA o inactivo. Registra auditoría (actualizado_en, actualizado_por_id) y sincroniza inventario y misión asociada.",
+  tags: ["Eventos ATP"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: EventoPrevencionIdParamSchema,
+    body: {
+      content: {
+        "application/json": {
+          schema: EditarEventoPrevencionInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Evento de prevención actualizado exitosamente",
+      content: {
+        "application/json": {
+          schema: EditarEventoPrevencionResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Identificador inválido o datos de entrada inválidos",
+    },
+    401: {
+      description: "No autenticado o token de sesión inválido",
+    },
+    403: {
+      description: "Acceso denegado. Se requiere permiso 'prevencion:eventos:crear'",
+    },
+    404: {
+      description: "Evento de prevención o recurso no encontrado",
+    },
+    409: {
+      description: "El evento está en estado COMPLETADA/CANCELADA/inactivo o no hay stock suficiente",
+    },
+    500: {
+      description: "Error interno del servidor",
+    },
+  },
+});
+
+// 27d. GET /api/eventos-atp/prevencion/{id} (HU-33)
+registry.register("EventoPrevencionDetalleResponse", EventoPrevencionDetalleResponseSchema);
+
+registry.registerPath({
+  method: "get",
+  path: "/api/eventos-atp/prevencion/{id}",
+  summary: "Obtener detalle completo de un evento de prevención comunal (HU-33)",
+  description:
+    "Consulta el detalle integral de un evento de prevención activo, incluyendo punto crítico PostGIS asociado, delegación municipal, historial de misiones preventivas desplegadas y recursos logísticos asignados.",
+  tags: ["Eventos ATP"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: EventoPrevencionIdParamSchema,
+  },
+  responses: {
+    200: {
+      description: "Detalle del evento de prevención obtenido exitosamente",
+      content: {
+        "application/json": {
+          schema: EventoPrevencionDetalleResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Identificador de evento de prevención inválido",
+    },
+    401: {
+      description: "No autenticado o token de sesión inválido",
+    },
+    403: {
+      description:
+        "Acceso denegado. Se requiere permiso 'prevencion:eventos:leer', 'prevencion:eventos:crear', 'misiones:leer', 'misiones:asignar' o 'misiones:terreno:verificar'",
+    },
+    404: {
+      description: "Evento de prevención no encontrado",
+    },
+    500: {
+      description: "Error interno del servidor",
+    },
+  },
+});
+
+// 27e. POST /api/eventos-atp/prevencion/{id}/recursos (HU-33)
+registry.register("AsignarRecursosPrevencionInput", AsignarRecursosPrevencionInputSchema);
+registry.register("AsignarRecursosPrevencionResponse", AsignarRecursosPrevencionResponseSchema);
+
+registry.registerPath({
+  method: "post",
+  path: "/api/eventos-atp/prevencion/{id}/recursos",
+  summary: "Asignar patrulla y recursos logísticos a evento de prevención (HU-33)",
+  description:
+    "Permite al Encargado asignar una patrulla verificadora disponible y recursos logísticos del inventario con bloqueo transaccional FOR UPDATE (§3.6), creando una misión táctica con tipo_mision = 'PREVENCION', transicionando la patrulla a EN_PREVENCION y emitiendo eventos WebSocket prevencion:actualizada y recurso:actualizado.",
+  tags: ["Eventos ATP"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: EventoPrevencionIdParamSchema,
+    body: {
+      description: "Patrulla verificadora a despachar y listado de insumos/activos solicitados",
+      content: {
+        "application/json": {
+          schema: AsignarRecursosPrevencionInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Patrulla y recursos logísticos asignados exitosamente al evento de prevención",
+      content: {
+        "application/json": {
+          schema: AsignarRecursosPrevencionResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Datos de entrada inválidos o activo individual con cantidad distinta de 1",
+    },
+    401: {
+      description: "No autenticado o token de sesión inválido",
+    },
+    403: {
+      description: "Acceso denegado. Se requiere permiso 'misiones:asignar'",
+    },
+    404: {
+      description: "Evento de prevención, patrulla verificadora o recurso no encontrado",
+    },
+    409: {
+      description:
+        "Conflicto operativo: evento cerrado/inactivo, patrulla no disponible, activo individual en mantención/asignado/no disponible o stock insuficiente",
     },
     500: {
       description: "Error interno del servidor",
@@ -2797,15 +3110,15 @@ registry.registerPath({
   },
 });
 
-// POST /api/misiones/{id}/rechazar (HU-41 / HU-69: Rechazo de misión por cuadrilla o patrulla verificadora)
+// POST /api/misiones/{id}/rechazar (HU-41 Cuadrilla / HU-69 Patrulla)
 registry.registerPath({
   method: "post",
   path: "/api/misiones/{id}/rechazar",
-  summary: "Rechazar misión por cuadrilla o patrulla verificadora en terreno (HU-41 / HU-69)",
+  summary: "Rechazar asignación de misión en terreno (HU-41 / HU-69)",
   description:
-    "Permite a una cuadrilla operativa (permiso 'misiones:terreno:ejecutar') o a una patrulla verificadora (permiso 'misiones:terreno:verificar') rechazar una misión asignada ingresando una justificación técnica obligatoria (mínimo 5 caracteres según Regla Crítica §3.3). Ejecuta una transacción atómica que: (1) actualiza mision.estado = 'RECHAZADA' y persiste justificacion_rechazo, (2) devuelve la cuadrilla o patrulla a DISPONIBLE, (3) retorna el incidente a VERIFICANDO o REPORTADO para reasignación, y (4) registra el hito 'RECHAZADA' en mision_hito. Emite la notificación WebSocket mision:rechazada hacia la sala encargado.",
+    "Permite al Delegado de cuadrilla (permiso 'misiones:terreno:ejecutar') o a una patrulla verificadora (permiso 'misiones:terreno:verificar') rechazar una misión asignada ingresando una justificación técnica obligatoria (mínimo 5 caracteres según Regla §3.3). Ejecuta una transacción atómica que: (1) actualiza mision.estado = 'RECHAZADA' y persiste justificacion_rechazo, (2) devuelve la cuadrilla/dotación o patrulla a DISPONIBLE, (3) retorna el incidente a VERIFICANDO o REPORTADO para reasignación, y (4) registra el hito 'RECHAZADA' en mision_hito. Emite la alerta WebSocket mision:rechazada hacia la sala encargado.",
   tags: ["Misiones"],
-  security: [{ bearerAuth: [] }],
+  security: [{ BearerAuth: [] }],
   request: {
     params: z.object({
       id: MisionIdParamSchema,
@@ -2821,7 +3134,8 @@ registry.registerPath({
   },
   responses: {
     200: {
-      description: "Misión rechazada exitosamente, recurso liberado e incidente retornado para reasignación",
+      description:
+        "Misión rechazada exitosamente, unidad liberada e incidente retornado para reasignación",
       content: {
         "application/json": {
           schema: RechazarMisionResponseSchema,
@@ -2837,64 +3151,17 @@ registry.registerPath({
     },
     403: {
       description:
-        "Acceso denegado. Se requiere permiso 'misiones:terreno:ejecutar' o 'misiones:terreno:verificar' y pertenecer al equipo asignado (o rol Administrador)",
+        "Acceso denegado. Se requiere permiso 'misiones:terreno:ejecutar' (cuadrilla) o 'misiones:terreno:verificar' (patrulla) y pertenecer a la unidad asignada (o rol Administrador)",
     },
     404: {
       description: "Misión no encontrada",
     },
     409: {
       description:
-        "Conflicto: la misión ya fue rechazada, no está en estado DESPACHADA, o no tiene una cuadrilla/patrulla asignada",
+        "Conflicto: la misión ya fue rechazada, no está en estado DESPACHADA, o no tiene una unidad asignada compatible",
     },
     500: {
       description: "Error interno del servidor al procesar el rechazo de la misión",
-    },
-  },
-});
-
-// 28. POST /api/eventos-atp (H61)
-registry.registerPath({
-  method: "post",
-  path: "/api/eventos-atp",
-  summary: "Crear Evento de Alerta Temprana Preventiva (ATP)",
-  description:
-    "Registra el marco oficial de un Evento ATP, persiste su alcance territorial en evento_atp_delegacion dentro de una sola transacción PostgreSQL y emite el evento WebSocket evento_atp:creado a las salas administrativas, operativas y del mapa. Requiere rol Administrador o el permiso eventos_atp:crear.",
-  tags: ["Eventos ATP"],
-  security: [{ bearerAuth: [] }],
-  request: {
-    body: {
-      description: "Datos requeridos para crear el Evento ATP",
-      required: true,
-      content: {
-        "application/json": {
-          schema: CrearEventoAtpInputSchema,
-        },
-      },
-    },
-  },
-  responses: {
-    201: {
-      description: "Evento ATP creado exitosamente",
-      content: {
-        "application/json": {
-          schema: CrearEventoAtpResponseSchema,
-        },
-      },
-    },
-    400: {
-      description: "Datos inválidos, fechas inconsistentes o delegaciones inexistentes",
-    },
-    401: {
-      description: "No autenticado. Se requiere cabecera Authorization válida",
-    },
-    403: {
-      description: "Acceso denegado. Se requiere rol Administrador o permiso eventos_atp:crear",
-    },
-    409: {
-      description: "Conflicto por código de Evento ATP duplicado",
-    },
-    500: {
-      description: "Error interno del servidor al procesar la solicitud",
     },
   },
 });
@@ -2906,6 +3173,7 @@ registry.registerPath({
   summary: "Subir evidencia multimedia (HU-43)",
   description:
     "Permite adjuntar fotografías (JPEG, PNG, WebP), videos (MP4, WebM, MOV) o documentos técnicos (PDF) de hasta 10 MB asociados a un incidente o reporte de terreno. Requiere permiso RBAC 'reportes:crear'.",
+  security: [{ BearerAuth: [] }],
   request: {
     body: {
       required: true,
@@ -2949,6 +3217,9 @@ registry.registerPath({
     404: {
       description: "El incidente_id o reporte_terreno_id especificado no existe",
     },
+    409: {
+      description: "Conflicto relacional (reporte_terreno_id e incidente_id no coinciden) o incidente en estado cerrado (RESUELTO / NO_ABORDABLE)",
+    },
     413: {
       description: "El archivo supera el límite máximo permitido de 10 MB",
     },
@@ -2961,6 +3232,236 @@ registry.registerPath({
   },
 });
 
+registry.registerPath({
+  method: "get",
+  path: "/api/evidencia/adjuntos",
+  tags: ["Evidencia"],
+  summary: "Listar evidencia multimedia por incidente o reporte de terreno (HU-43)",
+  description:
+    "Retorna la lista cronológica de evidencias multimedia asociadas a un incidente o reporte de terreno.",
+  security: [{ BearerAuth: [] }],
+  request: {
+    query: ListarAdjuntosQuerySchema,
+  },
+  responses: {
+    200: {
+      description: "Listado de archivos adjuntos asociados",
+      content: {
+        "application/json": {
+          schema: ListarAdjuntosResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Parámetros inválidos o falta incidente_id y reporte_terreno_id",
+    },
+    401: {
+      description: "No autenticado o token JWT inválido",
+    },
+    403: {
+      description: "Sin permisos suficientes para consultar evidencias",
+    },
+    500: {
+      description: "Error interno del servidor al consultar evidencias",
+    },
+  },
+});
+
+// 28. POST /api/eventos-atp (H61)
+registry.registerPath({
+  method: "post",
+  path: "/api/eventos-atp",
+  summary: "Crear Evento de Alerta Temprana Preventiva (ATP)",
+  description:
+    "Registra el marco oficial de un Evento ATP, persiste su alcance territorial en evento_atp_delegacion dentro de una sola transacción PostgreSQL y emite el evento WebSocket evento_atp:creado a las salas administrativas, operativas y del mapa. Requiere rol Administrador o el permiso eventos_atp:crear.",
+  tags: ["Eventos ATP"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    body: {
+      description: "Datos requeridos para crear el Evento ATP",
+      required: true,
+      content: {
+        "application/json": {
+          schema: CrearEventoAtpInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    201: {
+      description: "Evento ATP creado exitosamente",
+      content: {
+        "application/json": {
+          schema: CrearEventoAtpResponseSchema,
+        },
+      },
+    },
+    400: {
+      description:
+        "Datos inválidos, fechas inconsistentes o delegaciones inexistentes",
+    },
+    401: {
+      description: "No autenticado. Se requiere cabecera Authorization válida",
+    },
+    403: {
+      description:
+        "Acceso denegado. Se requiere rol Administrador o permiso eventos_atp:crear",
+    },
+    409: {
+      description: "Conflicto por código de Evento ATP duplicado",
+    },
+    500: {
+      description: "Error interno del servidor al procesar la solicitud",
+    },
+  },
+});
+
+// ==========================================
+// RUTAS EVENTOS ATP - VINCULACIÓN (H60)
+// ==========================================
+
+registry.register("ListarEventosAtpResponse", ListarEventosAtpResponseSchema);
+registry.register("ObtenerEventoAtpResponse", ObtenerEventoAtpResponseSchema);
+registry.register("VincularEntidadesInput", VincularEntidadesInputSchema);
+registry.register("VincularEntidadesResponse", VincularEntidadesResponseSchema);
+registry.register("ListarEventosPrevencionResponse", ListarEventosPrevencionResponseSchema);
+
+// GET /api/eventos-atp (H60)
+registry.registerPath({
+  method: "get",
+  path: "/api/eventos-atp",
+  summary: "Listar Eventos ATP",
+  description:
+    "Lista los Eventos ATP con filtros por estado, delegación y búsqueda textual. Alimenta los selectores de vinculación y el listado administrativo. Requiere el permiso eventos_atp:vincular o un permiso de consulta del módulo.",
+  tags: ["Eventos ATP"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    query: ListarEventosAtpQuerySchema,
+  },
+  responses: {
+    200: {
+      description: "Listado paginado de Eventos ATP",
+      content: {
+        "application/json": { schema: ListarEventosAtpResponseSchema },
+      },
+    },
+    400: { description: "Parámetros de consulta inválidos" },
+    401: { description: "No autenticado" },
+    403: {
+      description:
+        "Acceso denegado. Requiere permiso eventos_atp:vincular o un permiso de consulta del módulo",
+    },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// GET /api/eventos-atp/{id} (H60)
+registry.registerPath({
+  method: "get",
+  path: "/api/eventos-atp/{id}",
+  summary: "Detalle de Evento ATP",
+  description:
+    "Obtiene el detalle de un Evento ATP junto con las entidades vinculadas agrupadas por tipo (incidentes, prevención, recuperación y asistencia social). Requiere el permiso eventos_atp:vincular o un permiso de consulta del módulo.",
+  tags: ["Eventos ATP"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: z.string().uuid().openapi({ description: "UUID del Evento ATP" }),
+    }),
+  },
+  responses: {
+    200: {
+      description: "Detalle del Evento ATP",
+      content: {
+        "application/json": { schema: ObtenerEventoAtpResponseSchema },
+      },
+    },
+    400: { description: "Identificador inválido" },
+    401: { description: "No autenticado" },
+    403: {
+      description:
+        "Acceso denegado. Requiere permiso eventos_atp:vincular o un permiso de consulta del módulo",
+    },
+    404: { description: "Evento ATP no encontrado" },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// POST /api/eventos-atp/{id}/vinculos (H60)
+registry.registerPath({
+  method: "post",
+  path: "/api/eventos-atp/{id}/vinculos",
+  summary: "Vincular entidades a un Evento ATP",
+  description:
+    "Vincula en lote incidentes, eventos de prevención, operativos de recuperación y casos de asistencia social a un Evento ATP ACTIVO. Reasigna entidades que pertenecían a otro Evento ATP y las reporta en reasignadas. Emite evento_atp:vinculado a las salas encargado, sala:encargados, supervisor y mapa. Requiere el permiso eventos_atp:vincular.",
+  tags: ["Eventos ATP"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: z.string().uuid().openapi({ description: "UUID del Evento ATP" }),
+    }),
+    body: {
+      required: true,
+      content: {
+        "application/json": { schema: VincularEntidadesInputSchema },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Entidades vinculadas",
+      content: {
+        "application/json": { schema: VincularEntidadesResponseSchema },
+      },
+    },
+    400: { description: "Solicitud inválida o sin entidades" },
+    401: { description: "No autenticado" },
+    403: {
+      description: "Acceso denegado. Requiere permiso eventos_atp:vincular",
+    },
+    404: { description: "Evento ATP no encontrado" },
+    409: { description: "El Evento ATP no está ACTIVO" },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// DELETE /api/eventos-atp/{id}/vinculos (H60)
+registry.registerPath({
+  method: "delete",
+  path: "/api/eventos-atp/{id}/vinculos",
+  summary: "Desvincular entidades de un Evento ATP",
+  description:
+    "Establece evento_atp_id = NULL en las entidades indicadas sin eliminar sus registros. Solo desvincula registros que pertenecen al Evento ATP señalado y reporta el resto en noDesvinculadas. Emite evento_atp:vinculado con acción DESVINCULADO. Requiere el permiso eventos_atp:vincular.",
+  tags: ["Eventos ATP"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: z.string().uuid().openapi({ description: "UUID del Evento ATP" }),
+    }),
+    body: {
+      required: true,
+      content: {
+        "application/json": { schema: VincularEntidadesInputSchema },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Entidades desvinculadas",
+      content: {
+        "application/json": { schema: VincularEntidadesResponseSchema },
+      },
+    },
+    400: { description: "Solicitud inválida o sin entidades" },
+    401: { description: "No autenticado" },
+    403: {
+      description: "Acceso denegado. Requiere permiso eventos_atp:vincular",
+    },
+    404: { description: "Evento ATP no encontrado" },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
 // POST /api/incidentes/{id}/prioridad/calcular (HU-38: Pre-cálculo de prioridad sugerida)
 registry.registerPath({
   method: "post",
@@ -2969,7 +3470,7 @@ registry.registerPath({
   description:
     "Calcula determinísticamente la prioridad_sugerida (BAJA, MEDIA, ALTA, CRITICA), el puntaje acumulado y los factores gatillantes a partir de los datos demográficos, vulnerabilidad (niños, adultos mayores, discapacitados, electrodependientes, mascotas), compromiso de vivienda y riesgos activos constatados por la patrulla verificadora. Requiere permiso 'misiones:terreno:verificar'.",
   tags: ["Incidentes", "Misiones"],
-  security: [{ bearerAuth: [] }],
+  security: [{ BearerAuth: [] }],
   request: {
     params: z.object({
       id: z.string().uuid().describe("UUID del incidente a evaluar"),
@@ -3008,7 +3509,7 @@ registry.registerPath({
   description:
     "Permite a la patrulla verificadora confirmar o modificar la prioridad del incidente basándose en la evaluación técnica en terreno y la prioridad_sugerida por el sistema. Si la prioridad asignada difiere de la sugerida, exige justificacion_prioridad (mínimo 5 caracteres). Ejecuta en una transacción atómica: (1) inserta un nuevo reporte versionado en reporte_terreno (version_reporte = N + 1, preservando reportes anteriores), (2) actualiza incidente.prioridad, incidente.prioridad_sugerida e incidente.justificacion_prioridad, y (3) registra el hito PRIORIDAD_ASIGNADA o PRIORIDAD_RECTIFICADA en mision_hito. Emite los eventos WebSocket 'incidente:actualizado' y 'mision:actualizada' al Centro de Mando. Requiere permiso 'misiones:terreno:verificar' y misión en estado EN_CURSO.",
   tags: ["Incidentes", "Misiones"],
-  security: [{ bearerAuth: [] }],
+  security: [{ BearerAuth: [] }],
   request: {
     params: z.object({
       id: z.string().uuid().describe("UUID del incidente a priorizar"),
@@ -3057,7 +3558,7 @@ registry.registerPath({
   description:
     "Permite a la patrulla verificadora enviar el informe técnico consolidado de terreno con dictamen operativo ('REQUIERE_CUADRILLA' o 'NO_ABORDABLE'), resumen técnico (>= 10 caracteres), estado del terreno, estimación de personas damnificadas (rescatable desde el reporte previo de prioridad HU-38 y modificable), daños estimados, observaciones, indicador de Ficha FIBE (requiere_asistencia_social) y sección de evidencia multimedia (HU-43). Ejecuta una transacción atómica que: (1) persiste el reporte en reporte_terreno con evaluador_id = usuario.id, (2) cierra la misión (COMPLETADA con fecha_cierre), (3) libera la patrulla a DISPONIBLE, (4) si es NO_ABORDABLE (exige motivo_no_abordable >= 15 caracteres), transiciona el incidente a NO_ABORDABLE con fecha_cierre y motivo, o si solicita Ficha FIBE marca incidente.requiere_asistencia_social = true, y (5) registra el hito VERIFICACION_COMPLETADA en mision_hito. Emite eventos WebSocket 'mision:actualizada', 'incidente:actualizado' y 'patrulla:actualizada' / 'patrulla:liberada'. Requiere permiso RBAC 'reportes:crear'.",
   tags: ["Misiones", "Incidentes"],
-  security: [{ bearerAuth: [] }],
+  security: [{ BearerAuth: [] }],
   request: {
     params: z.object({
       id: MisionIdParamSchema,
@@ -3092,9 +3593,95 @@ registry.registerPath({
     404: { description: "Misión no encontrada" },
     409: {
       description:
-        "Conflicto: la misión no se encuentra en estado EN_CURSO (ej. está DESPACHADA o ya fue COMPLETADA)",
+        "Conflicto: la misión no es de tipo VERIFICACION con patrulla asignada, no está en estado EN_CURSO, la patrulla no está activa en EN_VERIFICACION, el incidente asociado no está en REPORTADO/VERIFICANDO o un adjunto ya pertenece a otro reporte",
     },
     500: { description: "Error interno del servidor" },
+  },
+});
+
+// POST /api/misiones/{id}/cerrar (HU-68: Informe técnico final y cierre de misión de cuadrilla)
+registry.registerPath({
+  method: "post",
+  path: "/api/misiones/{id}/cerrar",
+  summary: "Enviar informe técnico final y cerrar misión de cuadrilla en terreno (HU-68)",
+  description:
+    "Permite al Delegado de Cuadrilla completar y enviar el informe técnico final de resolución de la emergencia al culminar los trabajos. Ejecuta una transacción atómica que: (1) descuenta los materiales consumidos del inventario logístico (recurso y cuadrilla_recurso), (2) inserta el informe en reporte_terreno (tipo_reporte = 'REPORTE_CUADRILLA'), (3) actualiza mision.estado = 'COMPLETADA' con fecha_cierre = CURRENT_TIMESTAMP, (4) transiciona cuadrilla.estado = 'DISPONIBLE' y libera su dotación humana (si no posee otra misión activa), y (5) registra el hito MISION_COMPLETADA en mision_hito. El incidente no se cierra automáticamente y permanece en evaluación del Encargado (H86). Emite eventos WebSocket 'mision:actualizada' e 'incidente:actualizado' hacia las salas 'encargado' y 'mapa', además de 'cuadrilla:actualizada' y 'recurso:actualizado'. Requiere permiso RBAC 'misiones:terreno:ejecutar'.",
+  tags: ["Misiones", "Incidentes"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: MisionIdParamSchema,
+    }),
+    body: {
+      required: true,
+      description: "Informe técnico final de faenas ejecutadas, materiales consumidos, horas hombre y evaluación del terreno",
+      content: {
+        "application/json": {
+          schema: CerrarMisionCuadrillaBodySchema,
+        },
+      },
+    },
+  },
+  responses: {
+    201: {
+      description: "Informe técnico final registrado, misión cerrada y cuadrilla liberada exitosamente",
+      content: {
+        "application/json": {
+          schema: CerrarMisionCuadrillaResponseSchema,
+        },
+      },
+    },
+    400: {
+      description:
+        "Datos de entrada inválidos (ej. resumen_faenas < 15 caracteres, horas_hombre <= 0, recurso_id duplicado o intento de consumir recurso individual/vehículo)",
+    },
+    401: { description: "No autenticado o token inválido" },
+    403: {
+      description:
+        "Acceso denegado. Se requiere permiso 'misiones:terreno:ejecutar' y pertenecer a la cuadrilla asignada (o rol Administrador)",
+    },
+    404: { description: "Misión o recurso material indicado no encontrado" },
+    409: {
+      description:
+        "Conflicto: la misión no está en estado EN_CURSO, no tiene cuadrilla asignada, o el stock del recurso consumido es insuficiente",
+    },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// GET /api/geolocalizacion/posiciones (HU-70: Consulta de posiciones activas de telemetría)
+registry.registerPath({
+  method: "get",
+  path: "/api/geolocalizacion/posiciones",
+  summary: "Obtener posiciones GPS activas de unidades en terreno (HU-70)",
+  description:
+    "Retorna la lista de últimas posiciones GPS conocidas de todas las unidades operativas (patrullas y cuadrillas) vigentes en la caché de telemetría de Redis (TTL 300s). Requiere permiso 'misiones:leer' o perfil Administrador. Permite hidratar de forma instantánea el mapa interactivo del Centro de Mando en sgrai-web.",
+  tags: ["Geolocalizacion"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    query: ListarPosicionesQuerySchema,
+  },
+  responses: {
+    200: {
+      description: "Posiciones activas obtenidas exitosamente",
+      content: {
+        "application/json": {
+          schema: PosicionesActivasResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Parámetros de consulta inválidos (tipoUnidad o unidadId)",
+    },
+    401: {
+      description: "No autenticado, token inválido/expirado o usuario inactivo",
+    },
+    403: {
+      description: "Acceso denegado. Se requiere permiso 'misiones:leer' o perfil Administrador.",
+    },
+    500: {
+      description: "Error interno del servidor al consultar posiciones activas",
+    },
   },
 });
 
@@ -3104,7 +3691,7 @@ export function generarOpenAPISpec() {
   return generator.generateDocument({
     openapi: "3.0.0",
     info: {
-      version: "0.12.0",
+      version: "0.13.0",
       title: "SGRAI API",
       description:
         "Documentación técnica de la API del Sistema de Gestión de Recursos para Atención de Incidentes (SGRAI).",

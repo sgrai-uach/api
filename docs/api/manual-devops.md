@@ -149,7 +149,7 @@ Diseñado para compilar el código fuente localmente y exponer puertos directame
 docker compose up -d postgres redis
 
 # 2. Ejecutar migraciones y semillas
-npm run db:migrate && npm run seed
+npm run db:migrate && npm run db:seed
 
 # 3. Levantar la API y la Web
 docker compose up -d
@@ -313,7 +313,7 @@ docker exec -it grupo1_backend npx tsx src/lib/db/migrator.ts
 ### 7.1 Migraciones y Semillas
 - **Motor:** `postgis/postgis:16-3.4-alpine`, con tipos geométricos espaciales SRID 4326 (WGS84).
 - **Ejecución de migraciones:** `npm run db:migrate` (gestión Kysely).
-- **Semillas de inicio:** `npm run seed`, `npm run db:seed`, `npm run seed:puntos-criticos`.
+- **Semillas de inicio:** `npm run db:seed` (orquestador único; ejecuta todos los módulos de seed de forma idempotente). Opciones: `npm run db:seed -- --only=h38`, `npm run db:seed -- --only=h41`, `npm run db:seed -- --skip=estados`, `npm run db:seed -- --clean`.
 
 ### 7.2 Respaldos Lógicos y Restauración
 
