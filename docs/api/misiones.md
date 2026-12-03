@@ -46,6 +46,7 @@ El módulo de **Misiones** articula las acciones tácticas en terreno ejecutadas
 | `POST` | `/api/misiones` | `misiones:asignar` | Despacho y asignación de misión operativa a terreno: verificación primaria con patrulla (HU-20) o atención técnica con cuadrilla liberando la patrulla previa (HU-21 / Regla ICS §3.2). |
 | `POST` | `/api/misiones/{id}/rechazar` | `misiones:terreno:verificar` | Rechazo motivado de una misión de verificación desde terreno, liberando la patrulla a `DISPONIBLE` y revirtiendo el incidente a `REPORTADO` (HU-69). |
 | `POST` | `/api/misiones/{id}/aceptar` | `misiones:terreno:verificar` | Confirmar y aceptar misión asignada desde terreno (PWA), transicionando de `DESPACHADA` a `EN_CURSO`, registrando `fecha_inicio` y el hito `'Misión Aceptada por Patrulla'` en `mision_hito` (HU-36). |
+| `POST` | `/api/misiones/{id}/llegada` | `misiones:terreno:ejecutar` | Reportar arribo a terreno de la brigada operativa, registrar hito `LLEGADA_TERRENO`, actualizar ubicación del personal activo y habilitar cálculo de tiempos de respuesta (HU-42). |
 | `POST` | `/api/misiones/{id}/cerrar` | `misiones:terreno:ejecutar` | Enviar informe técnico final de resolución de emergencia por Delegado de Cuadrilla, descontar materiales consumidos, cerrar la misión (`COMPLETADA`) y devolver la cuadrilla a `DISPONIBLE` (HU-68). |
 | `POST` | `/api/incidentes/{id}/prioridad/calcular` | `misiones:terreno:verificar` | Calcular la `prioridad_sugerida` y factores gatillantes en base al formulario de evaluación técnica en terreno de la patrulla verificadora (HU-38). |
 | `PATCH` | `/api/incidentes/{id}/prioridad` | `misiones:terreno:verificar` | Confirmar o modificar la prioridad del incidente y enviar el reporte de evaluación en terreno versionado (`versionReporte: 1, 2...`) al Centro de Mando, registrando el hito `PRIORIDAD_ASIGNADA` o `PRIORIDAD_RECTIFICADA` en `mision_hito` (HU-38). |
@@ -987,7 +988,11 @@ Al confirmarse la asignación o rechazo de misiones operativas mediante `POST /a
 7. **`mision:actualizada`**:
    - **Salas destino:** `encargado`, `sala:encargados`, `supervisor`, `mapa` y `cuadrilla:{cuadrillaId}` / `patrulla:{patrullaId}`.
    - **Propósito:** Notificar al Centro de Mando y al mapa en tiempo real la aceptación en terreno de una misión (`DESPACHADA` → `EN_CURSO`, hito `MISION_ACEPTADA`, HU-36), su cierre con informe técnico de verificación (HU-39) o el cierre final de cuadrilla (`EN_CURSO` → `COMPLETADA`, hito `MISION_COMPLETADA`, `reporteTerreno`, HU-68).
-8. **`mision:rechazada` (HU-41 / HU-69)**:
+8. **`mision:hito_registrado` (HU-42)**:
+   - **Salas destino:** `encargado`, `sala:encargados`, `supervisor` y `mision:{misionId}`.
+   - **Payload:** `{ misionId, codigoMision, hito, descripcion, latitud, longitud, registradoPor, registradoEn, nuevoEstadoMision }`.
+   - **Propósito:** Impactar la línea de tiempo vertical del Encargado (HU-23) y el Centro de Mando al reportarse hitos georreferenciados en terreno como `LLEGADA_TERRENO`.
+9. **`mision:rechazada` (HU-41 / HU-69)**:
    - **Salas destino:** `encargado`, `sala:encargados`, `supervisor`, `cuadrilla:{cuadrillaId}` (si aplica), `patrulla:{patrullaId}` (si aplica) y difusión global.
    - **Payload:** `{ misionId, codigo, tipoMision, motivo, justificacionRechazo, cuadrillaId, cuadrillaNombre, patrullaId, patrullaNombre, incidenteId, incidenteCodigo, rechazadoPorId, rechazadoEn }`.
    - **Propósito:** Emitir alerta prioritaria inmediata al Centro de Mando cuando una cuadrilla operativa o patrulla verificadora rechaza una asignación, habilitando la reasignación inmediata del incidente.

@@ -691,6 +691,7 @@ export interface MisionHitoTable {
   registrado_por_id: string | null;
   latitud: ColumnType<number | null, number | string | null | undefined, number | string | null>;
   longitud: ColumnType<number | null, number | string | null | undefined, number | string | null>;
+  ubicacion?: unknown;
   metadatos?: ColumnType<
     Record<string, unknown> | null,
     Record<string, unknown> | string | null | undefined,
@@ -761,4 +762,3 @@ export interface Database {
   eventos_atp_delegaciones: EventoAtpDelegacionTable;
   tokens_recuperacion_contrasena: TokenRecuperacionContrasenaTable;
 }
-

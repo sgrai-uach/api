@@ -51,6 +51,7 @@ export async function listarIncidentesKanbanService(
     eventoAtpId: fila.evento_atp_id ?? null,
     tieneMisionDespachada: Boolean(fila.tiene_mision_despachada),
     tieneMisionEnCurso: Boolean(fila.tiene_mision_en_curso),
+    cuadrillaEnTerreno: Boolean(fila.cuadrilla_en_terreno),
     ...(fila.trazabilidad_notificacion
       ? {
           trazabilidadNotificacion:

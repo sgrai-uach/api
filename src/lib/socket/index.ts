@@ -967,20 +967,23 @@ export interface MisionActualizadaPayload {
   misionId: string;
   codigo: string;
   estado: string;
-  tipoMision: string;
+  tipoMision?: string;
   patrullaId?: string | null;
+  patrullaNombre?: string | null;
   cuadrillaId?: string | null;
   cuadrillaNombre?: string | null;
   incidenteId?: string | null;
   incidenteCodigo?: string | null;
-  fechaInicio: string | null;
+  prioridad?: string | null;
+  fechaInicio?: string | null;
   fechaCierre?: string | null;
   hito: {
     id: string;
     hito: string;
     descripcion: string;
-    registradoPorId: string | null;
-    creadoEn: string;
+    registradoPorId?: string | null;
+    creadoEn?: string;
+    [key: string]: unknown;
   };
   reporteTerreno?: Record<string, unknown> | null;
   actualizadoEn: string;
@@ -988,7 +991,7 @@ export interface MisionActualizadaPayload {
 
 /**
  * Emite una notificación en tiempo real hacia las salas del Centro de Mando (`encargado`, `sala:encargados`,
- * `supervisor` y `mapa`) y a la unidad asignada cuando una unidad de terreno actualiza, acepta o cierra una misión.
+ * `supervisor` y `mapa`) y a la unidad asignada cuando una unidad de terreno actualiza, acepta o cierra una misión (HU-36, HU-40, HU-42).
  */
 export function notificarMisionActualizada(payload: MisionActualizadaPayload): void {
   const rooms = ["encargado", "sala:encargados", "supervisor", "mapa"];
@@ -1151,6 +1154,51 @@ export function notificarMisionRechazada(payload: MisionRechazadaPayload): void 
 }
 
 /**
+ * Emite una notificación en tiempo real cuando se registra un hito en la bitácora de la misión (HU-42).
+ * Impacta la línea de tiempo vertical del Encargado (H23) y el Centro de Mando.
+ */
+export function notificarHitoMisionRegistrado(payload: {
+  misionId: string;
+  codigoMision: string;
+  hito: string;
+  descripcion: string;
+  latitud: number;
+  longitud: number;
+  registradoPor: {
+    id: string;
+    nombre: string;
+  };
+  registradoEn: string;
+  nuevoEstadoMision: string;
+}): void {
+  const rooms = ["encargado", "sala:encargados", "supervisor", `mision:${payload.misionId}`];
+
+  if (ioInstance) {
+    for (const room of rooms) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (ioInstance.to(room) as any).emit("mision:hito_registrado", payload);
+    }
+    return;
+  }
+
+  const publisher = getRedisPublisher();
+  if (publisher) {
+    for (const room of rooms) {
+      publisher
+        .publish(
+          REDIS_SOCKET_CHANNEL,
+          JSON.stringify({
+            room,
+            event: "mision:hito_registrado",
+            payload,
+          })
+        )
+        .catch(() => {});
+    }
+  }
+}
+
+/**
  * Emite un evento a una sala localmente y lo propaga vía Redis Pub/Sub con `originInstanceId`
  * para soportar despliegues multi-instancia sin duplicar entregas en el nodo emisor.
  */
@@ -1193,7 +1241,6 @@ export function notificarTelemetriaPosicion(posicion: PosicionUnidadActivaDTO): 
 export function notificarTelemetriaInactiva(payload: TelemetriaInactivaDTO): void {
   emitirYPropagarPorRedis("mapa", "telemetria:inactiva", payload);
 }
-
 /**
  * Emite una notificación en tiempo real hacia el Centro de Mando
  * cuando se adjunta nueva evidencia multimedia (HU-43).

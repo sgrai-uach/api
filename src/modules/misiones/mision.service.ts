@@ -1,5 +1,6 @@
 import {
   obtenerMisionDetallePorIdRepo,
+  reportarLlegadaCuadrillaRepo,
   crearMisionVerificacionRepo,
   aceptarMisionPatrullaRepo,
   rechazarMisionRepo,
@@ -26,7 +27,12 @@ import type {
   RechazarMisionInput,
   RechazarMisionResponse,
 } from "./mision.schema";
+import type {
+  ReportarLlegadaBody,
+  ReportarLlegadaResponse,
+} from "./mision-llegada.schema";
 import {
+  notificarHitoMisionRegistrado,
   notificarMisionAsignada,
   notificarIncidenteActualizado,
   notificarPatrullaActualizada,
@@ -497,6 +503,73 @@ export async function obtenerDetalleMisionService(
   };
 }
 
+/**
+ * HU-42 - Servicio de negocio para reportar la llegada a terreno de una cuadrilla.
+ *
+ * 1. Invoca la transacción atómica en repositorio (validación de estado, pertenencia de delegado,
+ *    inserción de hito LLEGADA_TERRENO, transición de misión a EN_CURSO y actualización de ubicación de personal).
+ * 2. Emite eventos en tiempo real vía Socket.io / Redis:
+ *    - 'mision:hito_registrado' a las salas de 'encargado', 'supervisor' y de la misión.
+ *    - 'mision:actualizada' para actualizar la línea de tiempo y paneles de monitoreo.
+ * 3. Retorna la respuesta conforme al contrato DTO.
+ */
+export async function reportarLlegadaCuadrillaService(
+  misionId: string,
+  usuarioId: string,
+  esAdmin: boolean,
+  input: ReportarLlegadaBody
+): Promise<ReportarLlegadaResponse> {
+  const resultado = await reportarLlegadaCuadrillaRepo(misionId, usuarioId, esAdmin, input);
+
+  try {
+    notificarHitoMisionRegistrado({
+      misionId: resultado.hito.misionId,
+      codigoMision: resultado.hito.codigoMision,
+      hito: resultado.hito.hito,
+      descripcion: resultado.hito.descripcion,
+      latitud: resultado.hito.latitud,
+      longitud: resultado.hito.longitud,
+      registradoPor: resultado.hito.registradoPor,
+      registradoEn: resultado.hito.registradoEn,
+      nuevoEstadoMision: resultado.hito.estadoMision,
+    });
+
+    notificarMisionActualizada({
+      misionId: resultado.mision.id,
+      codigo: resultado.mision.codigo,
+      estado: resultado.mision.estado,
+      tipoMision: resultado.mision.tipoMision,
+      cuadrillaId: resultado.mision.cuadrillaId,
+      cuadrillaNombre: resultado.mision.cuadrillaNombre,
+      incidenteId: resultado.mision.incidenteId,
+      incidenteCodigo: resultado.mision.incidenteCodigo,
+      prioridad: resultado.mision.prioridad,
+      fechaInicio: resultado.mision.fechaInicio,
+      hito: resultado.hito,
+      actualizadoEn: resultado.hito.registradoEn,
+    });
+  } catch (error) {
+    console.error("Error al emitir eventos WebSocket tras reportar llegada a terreno:", error);
+  }
+
+  return {
+    message: "Llegada a terreno reportada exitosamente.",
+    data: {
+      hitoId: resultado.hito.hitoId,
+      misionId: resultado.hito.misionId,
+      codigoMision: resultado.hito.codigoMision,
+      hito: resultado.hito.hito,
+      descripcion: resultado.hito.descripcion,
+      latitud: resultado.hito.latitud,
+      longitud: resultado.hito.longitud,
+      registradoEn: resultado.hito.registradoEn,
+      registradoPor: resultado.hito.registradoPor,
+      estadoMision: resultado.hito.estadoMision,
+      miembrosActualizados: resultado.hito.miembrosActualizados,
+    },
+  };
+}
+
 // ========================================================
 // HU-21: Asignar Cuadrilla a Incidente y Liberar Patrulla
 // ========================================================
@@ -688,12 +761,15 @@ export async function asignarPatrullaVerificacionService(
   };
 }
 /**
- * HU-36 - Servicio de negocio para confirmar y aceptar una misión asignada a una patrulla verificadora.
+ * HU-36 / HU-40 - Servicio de negocio para confirmar y aceptar una misión asignada
+ * a una patrulla verificadora (HU-36) o a una cuadrilla operativa (HU-40).
  *
  * 1. Ejecuta la transición atómica en base de datos (`DESPACHADA` -> `EN_CURSO`, `fecha_inicio = CURRENT_TIMESTAMP`,
  *    registro de hito `'MISION_ACEPTADA'` en `mision_hito`).
- * 2. Mantiene la patrulla en `EN_VERIFICACION` y el incidente en `VERIFICANDO`.
- * 3. Emite en tiempo real el evento WebSocket `mision:actualizada` hacia la sala `encargado` del Centro de Mando.
+ * 2. Para cuadrilla (HU-40): actualiza `cuadrilla.estado = 'EN_MISION'`, `incidente.estado = 'EN_ATENCION'`,
+ *    y emite `mision:actualizada`, `incidente:actualizado` y `cuadrilla:actualizada` al Centro de Mando.
+ * 3. Para patrulla (HU-36): mantiene patrulla en `EN_VERIFICACION` e incidente en `VERIFICANDO`,
+ *    y emite `mision:actualizada`.
  */
 export async function aceptarMisionService(
   misionId: string,

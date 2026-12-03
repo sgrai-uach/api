@@ -91,6 +91,20 @@ export interface ServerToClientEvents {
     prioridad?: string;
     asignadoEn: string;
   }) => void;
+  "mision:hito_registrado": (payload: {
+    misionId: string;
+    codigoMision: string;
+    hito: string;
+    descripcion: string;
+    latitud: number;
+    longitud: number;
+    registradoPor: {
+      id: string;
+      nombre: string;
+    };
+    registradoEn: string;
+    nuevoEstadoMision: string;
+  }) => void;
   "mision:rechazada": (payload: MisionRechazadaPayload) => void;
   "mision:reasignada": (payload: {
     recuperacionId: string;
@@ -103,19 +117,24 @@ export interface ServerToClientEvents {
     misionId: string;
     codigo: string;
     estado: string;
-    tipoMision: string;
+    tipoMision?: string;
     patrullaId?: string | null;
+    patrullaNombre?: string | null;
     cuadrillaId?: string | null;
     cuadrillaNombre?: string | null;
     incidenteId?: string | null;
-    fechaInicio: string | null;
+    incidenteCodigo?: string | null;
+    prioridad?: string | null;
+    fechaInicio?: string | null;
     fechaCierre?: string | null;
     hito: {
       id: string;
       hito: string;
       descripcion: string;
-      registradoPorId: string | null;
-      creadoEn: string;
+      registradoPorId?: string | null;
+      creadoEn?: string;
+      registradoEn?: string;
+      [key: string]: unknown;
     };
     reporteTerreno?: Record<string, unknown> | null;
     actualizadoEn: string;
@@ -157,7 +176,6 @@ export interface MisionRechazadaPayload {
   rechazadoPorId?: string | null;
   rechazadoEn: string;
 }
-
 export interface ClientToServerEvents {
   join: (room: string, callback?: (response: RoomJoinAckResponse) => void) => void;
   leave: (room: string) => void;
