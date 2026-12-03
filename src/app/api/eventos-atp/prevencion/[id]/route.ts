@@ -108,9 +108,11 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     const usuarioId = await extraerUsuarioId(req);
 
     // Validar autorización RBAC (requiere permiso prevencion:eventos:crear)
-    await seguridadService.validarAccesoRoles(usuarioId, [
-      PERMISO_CREAR_EVENTO_PREVENCION,
-    ]);
+    await seguridadService.validarAccesoRoles(
+      usuarioId,
+      [PERMISO_CREAR_EVENTO_PREVENCION],
+      "Acceso denegado. Se requiere el permiso 'prevencion:eventos:crear'."
+    );
 
     const params = await context.params;
     const paramValidacion = EventoPrevencionIdParamSchema.safeParse(params);

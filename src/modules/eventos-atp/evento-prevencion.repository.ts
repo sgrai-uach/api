@@ -676,6 +676,7 @@ export async function sincronizarMisionPrevencion(
     .updateTable("mision")
     .set(valoresUpdate)
     .where("evento_prevencion_id", "=", eventoId)
+    .where("estado", "in", ["PLANIFICADA", "DESPACHADA", "EN_CURSO"])
     .execute();
 }
 
@@ -694,6 +695,7 @@ export async function obtenerMisionYPatrullaDeEventoPrevencion(trx: Trx, eventoI
       "pv.estado as pv_estado",
     ])
     .where("m.evento_prevencion_id", "=", eventoId)
+    .where("m.estado", "in", ["PLANIFICADA", "DESPACHADA", "EN_CURSO"])
     .orderBy("m.creado_en", "desc")
     .executeTakeFirst();
 }
