@@ -8,7 +8,7 @@
 
 H62 incorpora el permiso `eventos_atp:leer` y lo asigna formalmente al rol **Administrador** y al **Encargado del Centro de Mando**. Esta asignación es parte de los criterios de aceptación de la historia, no una configuración opcional.
 
-La lectura del listado, del detalle y del resumen queda separada de `eventos_atp:vincular` y `eventos_atp:crear`. Las mutaciones de vinculación mantienen su propio permiso.
+La lectura del listado, del detalle y del resumen queda separada de `eventos_atp:crear`. Se acepta `eventos_atp:leer` o `eventos_atp:vincular` para mantener la compatibilidad con los selectores y paneles del contrato H60. Las mutaciones de vinculación mantienen su propio permiso.
 
 ## Preparación
 
@@ -40,9 +40,9 @@ La lectura del listado, del detalle y del resumen queda separada de `eventos_atp
 
 ### CP-API-H62-04 — Acceso denegado
 
-- **Dado** un usuario autenticado sin `eventos_atp:leer` y sin rol Administrador,
+- **Dado** un usuario autenticado sin `eventos_atp:leer` ni `eventos_atp:vincular` y sin rol Administrador,
 - **cuando** se llama cualquiera de los tres endpoints de lectura,
-- **entonces** responde `403` con un mensaje que menciona `eventos_atp:leer`.
+- **entonces** responde `403` con un mensaje que menciona ambos permisos.
 
 ### CP-API-H62-05 — Listado vacío
 

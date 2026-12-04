@@ -286,8 +286,24 @@ describe("evento-atp.repository - Transacción atómica (H61)", () => {
 
     expect(inserciones).toHaveLength(0);
     expect(
-      sqlEjecutado.some((sql) => sql.includes("pg_advisory_xact_lock"))
-    ).toBe(true);
+      sqlEjecutado.filter((sql) => sql.includes("pg_advisory_xact_lock"))
+    ).toHaveLength(2);
+  });
+
+  it("no toma el lock anual para códigos manuales alfanuméricos no correlativos", async () => {
+    const { trx } = crearTransaccionFalsa({
+      delegaciones: [{ id: delegacion.id, activo: true }],
+    });
+    configurarTransaccion(trx);
+
+    await insertarEventoAtpConDelegaciones({
+      ...datosBase,
+      codigo: "ATP-2026-MAYO",
+    });
+
+    expect(
+      sqlEjecutado.filter((sql) => sql.includes("pg_advisory_xact_lock"))
+    ).toHaveLength(1);
   });
 
   it("debe convertir la violación 23505 del código en ConflictError", async () => {

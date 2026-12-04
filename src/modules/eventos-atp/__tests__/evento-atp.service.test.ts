@@ -13,6 +13,7 @@ import {
   PERMISO_CREAR_EVENTO_ATP,
   PERMISO_ELIMINAR_EVENTO_ATP,
   PERMISO_LEER_EVENTO_ATP,
+  PERMISO_VINCULAR_EVENTO_ATP,
 } from "@/modules/seguridad/permisos.constants";
 import * as repository from "../evento-atp.repository";
 import * as socket from "@/lib/socket";
@@ -300,7 +301,7 @@ describe("evento-atp.service - Listado y detalle (H60)", () => {
     expect(resultado.vinculos.incidentes).toHaveLength(1);
     expect(seguridadService.validarAccesoRoles).toHaveBeenCalledWith(
       admin.id,
-      [PERMISO_LEER_EVENTO_ATP],
+      [PERMISO_LEER_EVENTO_ATP, PERMISO_VINCULAR_EVENTO_ATP],
       expect.stringContaining("eventos_atp:leer")
     );
   });
@@ -344,7 +345,7 @@ describe("evento-atp.service - Listado y detalle (H60)", () => {
     });
     expect(seguridadService.validarAccesoRoles).toHaveBeenCalledWith(
       admin.id,
-      [PERMISO_LEER_EVENTO_ATP],
+      [PERMISO_LEER_EVENTO_ATP, PERMISO_VINCULAR_EVENTO_ATP],
       expect.stringContaining("eventos_atp:leer")
     );
   });

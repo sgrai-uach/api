@@ -3193,7 +3193,7 @@ registry.registerPath({
   path: "/api/eventos-atp",
   summary: "Listar Eventos ATP",
   description:
-    "Lista los Eventos ATP con paginación, filtros por estado, tipo de amenaza, rango de vigencia, delegación y búsqueda textual. El filtro de fechas se aplica por superposición de vigencia. Devuelve 200 con data vacío y total 0 cuando no hay coincidencias. Requiere el permiso eventos_atp:leer o el rol Administrador.",
+    "Lista los Eventos ATP con paginación, filtros por estado, tipo de amenaza, rango de vigencia, delegación y búsqueda textual. El filtro de fechas se aplica por superposición de vigencia. Devuelve 200 con data vacío y total 0 cuando no hay coincidencias. Requiere el permiso eventos_atp:leer, el permiso eventos_atp:vincular o el rol Administrador.",
   tags: ["Eventos ATP"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -3211,7 +3211,7 @@ registry.registerPath({
     401: { description: "No autenticado" },
     403: {
       description:
-        "Acceso denegado. Requiere permiso eventos_atp:leer o rol Administrador",
+        "Acceso denegado. Requiere permiso eventos_atp:leer, eventos_atp:vincular o rol Administrador",
     },
     500: { description: "Error interno del servidor" },
   },
@@ -3223,7 +3223,7 @@ registry.registerPath({
   path: "/api/eventos-atp/{id}",
   summary: "Detalle de Evento ATP",
   description:
-    "Obtiene el detalle de un Evento ATP junto con las entidades vinculadas agrupadas por tipo (incidentes, prevención, recuperación y asistencia social). Requiere el permiso eventos_atp:leer o el rol Administrador.",
+    "Obtiene el detalle de un Evento ATP junto con las entidades vinculadas agrupadas por tipo (incidentes, prevención, recuperación y asistencia social). Requiere el permiso eventos_atp:leer, el permiso eventos_atp:vincular o el rol Administrador.",
   tags: ["Eventos ATP"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -3242,7 +3242,7 @@ registry.registerPath({
     401: { description: "No autenticado" },
     403: {
       description:
-        "Acceso denegado. Requiere permiso eventos_atp:leer o rol Administrador",
+        "Acceso denegado. Requiere permiso eventos_atp:leer, eventos_atp:vincular o rol Administrador",
     },
     404: { description: "Evento ATP no encontrado" },
     500: { description: "Error interno del servidor" },
@@ -3294,7 +3294,7 @@ registry.registerPath({
   path: "/api/eventos-atp/{id}/resumen",
   summary: "Resumen de Evento ATP",
   description:
-    "Obtiene los datos del Evento ATP y los contadores agregados de incidentes, eventos de prevención, operativos de recuperación y eventos de asistencia social. Diseñado para el drawer lateral del listado administrativo. Requiere el permiso eventos_atp:leer o el rol Administrador.",
+    "Obtiene los datos del Evento ATP y los contadores agregados de incidentes, eventos de prevención, operativos de recuperación y eventos de asistencia social. Diseñado para el drawer lateral del listado administrativo. Requiere el permiso eventos_atp:leer, el permiso eventos_atp:vincular o el rol Administrador.",
   tags: ["Eventos ATP"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -3315,7 +3315,7 @@ registry.registerPath({
     401: { description: "No autenticado" },
     403: {
       description:
-        "Acceso denegado. Requiere permiso eventos_atp:leer o rol Administrador",
+        "Acceso denegado. Requiere permiso eventos_atp:leer, eventos_atp:vincular o rol Administrador",
     },
     404: { description: "Evento ATP no encontrado" },
     500: { description: "Error interno del servidor" },

@@ -133,6 +133,22 @@ export function esViolacionCodigoEventoAtpUnico(error: unknown): boolean {
 }
 
 /**
+ * Bloquea el correlativo anual de Eventos ATP dentro de una transacción.
+ *
+ * Se usa un advisory lock compartido por año para serializar la generación
+ * automática con los códigos manuales que usan el mismo formato
+ * `ATP-AAAA-####`.
+ */
+export async function bloquearCorrelativoAnualEventoAtp(
+  trx: Transaction<Database>,
+  anio: number
+): Promise<void> {
+  await sql`
+    SELECT pg_advisory_xact_lock(hashtext(${`evento_atp_codigo_${anio}`})::bigint);
+  `.execute(trx);
+}
+
+/**
  * Genera el siguiente correlativo anual ATP-YYYY-#### dentro de una transacción.
  *
  * Se usa un advisory lock por año para serializar la generación y evitar
@@ -146,9 +162,7 @@ export async function generarSiguienteCodigoEventoAtp(
   trx: Transaction<Database>,
   anio: number = new Date().getFullYear()
 ): Promise<string> {
-  await sql`
-    SELECT pg_advisory_xact_lock(hashtext(${`evento_atp_codigo_${anio}`})::bigint);
-  `.execute(trx);
+  await bloquearCorrelativoAnualEventoAtp(trx, anio);
 
   const prefijo = `ATP-${anio}-`;
   const patron = `^${prefijo}[0-9]{4,15}$`;
@@ -207,6 +221,19 @@ export async function insertarEventoAtpConDelegaciones(
     let codigo: string;
 
     if (codigoManual) {
+      // Si el código manual usa el formato correlativo ATP-AAAA-####, se toma
+      // también el lock anual. Así la creación manual y la automática quedan
+      // serializadas y no compiten por el mismo correlativo.
+      const coincidenciaCorrelativo = /^ATP-(\d{4})-[0-9]{4,15}$/.exec(
+        codigoManual
+      );
+      if (coincidenciaCorrelativo) {
+        await bloquearCorrelativoAnualEventoAtp(
+          trx,
+          Number(coincidenciaCorrelativo[1])
+        );
+      }
+
       await sql`
         SELECT pg_advisory_xact_lock(hashtext(${`evento_atp_codigo_${codigoManual}`})::bigint);
       `.execute(trx);

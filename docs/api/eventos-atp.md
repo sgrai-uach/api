@@ -52,7 +52,7 @@ El módulo **Eventos ATP** gestiona los puntos críticos, sectores de alta vulne
 13. **Marco Oficial del Fenómeno y Alcance Territorial (H61):**
     - El Administrador (o un usuario con el permiso `eventos_atp:crear`) registra un **Evento ATP** con código único, nombre, descripción, tipo de amenaza, nivel de alerta (`VERDE`, `AMARILLA`, `ROJA`), fecha de inicio y término estimado.
     - El evento se persiste en estado `ACTIVO` junto a sus delegaciones afectadas en la tabla puente `evento_atp_delegacion`, dentro de una sola transacción PostgreSQL. Un arreglo vacío de delegaciones representa **alcance comunal centralizado**.
-    - El correlativo `ATP-AAAA-####` se genera de forma atómica mediante un advisory lock anual; también se admite un código manual único normalizado a mayúsculas.
+    - El correlativo `ATP-AAAA-####` se genera de forma atómica mediante un advisory lock anual; los códigos manuales con ese mismo formato también toman el lock anual antes del lock por código. Se admite además un código manual único normalizado a mayúsculas.
     - La creación emite el evento WebSocket `evento_atp:creado` a las salas operativas y administrativas.
 14. **Vinculación y Desvinculación de Entidades (H60):**
     - Incidentes, eventos de prevención, operativos de recuperación y casos de asistencia social pueden vincularse a un Evento ATP **ACTIVO**. La relación es opcional, reversible y se almacena en `evento_atp_id`.
@@ -107,7 +107,7 @@ El módulo **Eventos ATP** gestiona los puntos críticos, sectores de alta vulne
 ### Permisos de consulta y vinculación (H60 / H62)
 
 - `POST` y `DELETE /api/eventos-atp/{id}/vinculos` requieren exclusivamente `eventos_atp:vincular`.
-- `GET /api/eventos-atp`, `GET /api/eventos-atp/{id}` y `GET /api/eventos-atp/{id}/resumen` requieren `eventos_atp:leer` o el rol Administrador. La migración `076_evento_atp_lectura.ts` crea el permiso y lo asigna a los roles **Administrador** y **Encargado del Centro de Mando**.
+- `GET /api/eventos-atp`, `GET /api/eventos-atp/{id}` y `GET /api/eventos-atp/{id}/resumen` requieren `eventos_atp:leer`, `eventos_atp:vincular` o el rol Administrador. La migración `076_evento_atp_lectura.ts` crea `eventos_atp:leer` y lo asigna a los roles **Administrador** y **Encargado del Centro de Mando**. Se mantiene `eventos_atp:vincular` como permiso de lectura compatible para los selectores H60.
 - `GET /api/eventos-atp/prevencion` requiere `prevencion:eventos:leer` o `eventos_atp:vincular`.
 - `GET /api/eventos-atp/recuperacion` y `GET /api/eventos-atp/recuperacion/{id}` aceptan `recuperacion:leer`, `misiones:leer`, `recuperacion:crear`, `misiones:asignar` o `eventos_atp:vincular`.
 - Cuando falta autorización en `/vinculos`, el mensaje cita explícitamente el permiso requerido (`eventos_atp:vincular`).
@@ -1345,7 +1345,7 @@ Registra el marco oficial de un **Evento de Alerta Temprana Preventiva** y su al
    - Si se omite `codigo` (o se envía vacío, en blanco o `null`), el backend genera el correlativo anual `ATP-AAAA-####` (ej. `ATP-2026-0001`).
    - Si se envía manualmente, se normaliza a mayúsculas, debe cumplir `^[A-Za-z0-9-]+$` y ser único. Un duplicado retorna `409 Conflict`.
    - La generación automática usa un advisory lock por año y considera **solo** los códigos con sufijo numérico de al menos cuatro dígitos (`^ATP-AAAA-[0-9]{4,}$`), de modo que códigos manuales como `ATP-2026-MAYO` o `ATP-2026-99` no alteran la secuencia.
-   - La unicidad se verifica **dentro de la misma transacción** (advisory lock por código) y la violación `SQLSTATE 23505` sobre `evento_atp_codigo_key` se traduce a `409 Conflict` en lugar de `500 Internal Server Error`.
+   - La unicidad se verifica **dentro de la misma transacción** (advisory lock por código) y la violación `SQLSTATE 23505` sobre `evento_atp_codigo_key` se traduce a `409 Conflict` en lugar de `500 Internal Server Error`. Si el código manual usa el formato `ATP-AAAA-####`, se toma primero el lock anual compartido con la generación automática para evitar colisiones en concurrencia.
 4. **Alcance territorial:** `delegacionIds` es opcional. Un arreglo vacío u omitido representa alcance comunal centralizado. Se permiten una, varias o ninguna delegación, sin duplicados.
 5. **Validación de delegaciones:** todos los UUID enviados deben existir **y estar activos** (`delegacion.activo = true`) en la tabla `delegacion`; la comprobación se ejecuta dentro de la misma transacción de inserción. De lo contrario se retorna `400 Bad Request` con el listado de IDs faltantes.
 6. **Vigencia:** `fechaTermino` debe ser mayor o igual a `fechaInicio`. Ambas fechas deben cumplir el formato ISO-8601 estricto `YYYY-MM-DDTHH:mm[:ss[.sss]][Z|±HH:mm]` con **fecha calendario real** (se rechazan textos arbitrarios como `"abc 1"`, fechas sin hora como `"2026"` y fechas inexistentes como `"2026-02-30"`). Se normalizan a `Date` en la capa de servicio.
@@ -1845,7 +1845,7 @@ Solamente se emite `evento_atp:vinculado` cuando al menos una fila fue modificad
 - El listado admite `estado`, `tipoAmenaza`, `fechaDesde`, `fechaHasta`, `delegacionId`, `busqueda`, `page` y `limit`. Cada elemento incluye `totalVinculados`, calculado con una consulta agrupada por tabla para evitar N+1.
 - El detalle devuelve `vinculos` agrupados en `incidentes`, `eventosPrevencion`, `recuperaciones` y `eventosAsistenciaSocial`, además de `totalVinculados`.
 - El resumen devuelve los contadores agregados por tipo en `contadores`.
-- Los tres endpoints de lectura aceptan `eventos_atp:leer` o el rol Administrador. El permiso se asigna además al Encargado del Centro de Mando mediante la migración `076`.
+- Los tres endpoints de lectura aceptan `eventos_atp:leer`, `eventos_atp:vincular` o el rol Administrador. El permiso `eventos_atp:leer` se asigna además al Encargado del Centro de Mando mediante la migración `076`; `eventos_atp:vincular` se mantiene por compatibilidad con H60.
 
 ---
 

@@ -3,6 +3,7 @@ import {
   PERMISO_CREAR_EVENTO_ATP,
   PERMISO_ELIMINAR_EVENTO_ATP,
   PERMISO_LEER_EVENTO_ATP,
+  PERMISO_VINCULAR_EVENTO_ATP,
 } from "@/modules/seguridad/permisos.constants";
 import { NotFoundError } from "@/modules/seguridad/errors";
 import {
@@ -136,16 +137,20 @@ export async function crearEventoAtpService(
    ========================================================================== */
 
 /**
- * Permiso de lectura del módulo Eventos ATP (H62).
+ * Permisos de lectura del módulo Eventos ATP (H60 / H62).
  *
- * La lectura se separa de la creación y de la vinculación. El rol
- * Administrador pasa automáticamente; el resto de los perfiles requiere el
- * permiso explícito `eventos_atp:leer`.
+ * H62 incorpora `eventos_atp:leer` como permiso principal de lectura. Se
+ * mantiene además `eventos_atp:vincular` para no romper el contrato H60: los
+ * selectores y paneles de vinculación consultan el catálogo con ese permiso.
+ * El rol Administrador pasa automáticamente.
  */
-const PERMISOS_CONSULTA_EVENTO_ATP = [PERMISO_LEER_EVENTO_ATP];
+const PERMISOS_CONSULTA_EVENTO_ATP = [
+  PERMISO_LEER_EVENTO_ATP,
+  PERMISO_VINCULAR_EVENTO_ATP,
+];
 
 const MENSAJE_ACCESO_DENEGADO_CONSULTA_ATP =
-  "Acceso denegado. Se requiere el permiso 'eventos_atp:leer' o el rol Administrador para consultar Eventos ATP.";
+  "Acceso denegado. Se requiere el permiso 'eventos_atp:leer', el permiso 'eventos_atp:vincular' o el rol Administrador para consultar Eventos ATP.";
 
 /**
  * Lista Eventos ATP con filtros y paginación.
