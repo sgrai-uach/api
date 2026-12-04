@@ -134,6 +134,8 @@ export async function crearEventoPrevencionService(
         .selectFrom("evento_atp")
         .select(["id", "codigo", "estado"])
         .where("id", "=", input.eventoAtpId)
+        .where("activo", "=", true)
+        .where("eliminado_en", "is", null)
         .forShare()
         .executeTakeFirst();
 

@@ -587,3 +587,116 @@ export type VincularEntidadesResponse = z.infer<
   typeof VincularEntidadesResponseSchema
 >;
 
+/* ==========================================================================
+   H63 - Baja lógica de Eventos ATP
+   ========================================================================== */
+
+/**
+ * Entidad activa vinculada que impide la baja lógica de un Evento ATP.
+ */
+export const DependenciaActivaEventoAtpSchema = z.object({
+  id: z.string().uuid().openapi({
+    description: "Identificador de la entidad activa vinculada",
+  }),
+  codigo: z.string().openapi({
+    description: "Código institucional de la entidad",
+    example: "INC-2026-0001",
+  }),
+  nombre: z.string().nullable().openapi({
+    description: "Nombre o clasificación descriptiva de la entidad",
+    example: "Inundación",
+  }),
+  estado: z.string().openapi({
+    description: "Estado operativo actual de la entidad",
+    example: "EN_ATENCION",
+  }),
+});
+
+export type DependenciaActivaEventoAtp = z.infer<
+  typeof DependenciaActivaEventoAtpSchema
+>;
+
+/**
+ * Misión activa vinculada indirectamente al Evento ATP a través de su entidad
+ * de origen (incidente, evento de prevención o recuperación).
+ */
+export const MisionActivaEventoAtpSchema = DependenciaActivaEventoAtpSchema.extend({
+  tipoMision: z.string().openapi({
+    description: "Tipo de misión táctica",
+    example: "ATENCION_CUADRILLA",
+  }),
+});
+
+export type MisionActivaEventoAtp = z.infer<
+  typeof MisionActivaEventoAtpSchema
+>;
+
+/**
+ * Conjunto detallado de operaciones activas que bloquean la baja del Evento ATP.
+ */
+export const DependenciasActivasEventoAtpSchema = z.object({
+  incidentes: z.array(DependenciaActivaEventoAtpSchema),
+  eventosPrevencion: z.array(DependenciaActivaEventoAtpSchema),
+  recuperaciones: z.array(DependenciaActivaEventoAtpSchema),
+  misiones: z.array(MisionActivaEventoAtpSchema),
+  totales: z.object({
+    incidentes: z.number().int().nonnegative(),
+    eventosPrevencion: z.number().int().nonnegative(),
+    recuperaciones: z.number().int().nonnegative(),
+    misiones: z.number().int().nonnegative(),
+    total: z.number().int().nonnegative(),
+  }),
+});
+
+export type DependenciasActivasEventoAtp = z.infer<
+  typeof DependenciasActivasEventoAtpSchema
+>;
+
+/**
+ * Payload institucional emitido por WebSocket tras una baja lógica exitosa.
+ */
+export const EventoAtpEliminadoPayloadSchema = z.object({
+  id: z.string().uuid(),
+  codigo: z.string(),
+  nombre: z.string(),
+  activo: z.literal(false),
+  eliminadoPorId: z.string().uuid(),
+  eliminadoEn: z.string().datetime(),
+});
+
+export type EventoAtpEliminadoPayload = z.infer<
+  typeof EventoAtpEliminadoPayloadSchema
+>;
+
+/**
+ * Respuesta HTTP 200 de la baja lógica de un Evento ATP.
+ */
+export const EliminarEventoAtpResponseSchema = z.object({
+  message: z.string().openapi({
+    example: "Evento ATP dado de baja lógicamente exitosamente.",
+  }),
+  data: EventoAtpEliminadoPayloadSchema,
+});
+
+export type EliminarEventoAtpResponse = z.infer<
+  typeof EliminarEventoAtpResponseSchema
+>;
+
+/**
+ * Cuerpo HTTP 409 con el detalle de las operaciones activas que impiden la baja.
+ */
+export const EventoAtpConflictoEliminacionSchema = z.object({
+  statusCode: z.literal(409),
+  error: z.literal("Conflict"),
+  codigo: z.literal("EVENTO_ATP_CON_OPERACIONES_ACTIVAS"),
+  message: z.string().openapi({
+    example:
+      "No es posible dar de baja el Evento ATP 'ATP-2026-0001' porque mantiene operaciones activas vinculadas.",
+  }),
+  detalles: DependenciasActivasEventoAtpSchema,
+});
+
+export type EventoAtpConflictoEliminacion = z.infer<
+  typeof EventoAtpConflictoEliminacionSchema
+>;
+

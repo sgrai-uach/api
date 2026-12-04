@@ -218,6 +218,8 @@ import {
 import {
   CrearEventoAtpInputSchema,
   CrearEventoAtpResponseSchema,
+  EliminarEventoAtpResponseSchema,
+  EventoAtpConflictoEliminacionSchema,
   EventoAtpResponseSchema,
   ListarEventosAtpQuerySchema,
   ListarEventosAtpResponseSchema,
@@ -3170,6 +3172,14 @@ registry.registerPath({
 registry.register("ListarEventosAtpResponse", ListarEventosAtpResponseSchema);
 registry.register("ObtenerEventoAtpResponse", ObtenerEventoAtpResponseSchema);
 registry.register(
+  "EliminarEventoAtpResponse",
+  EliminarEventoAtpResponseSchema
+);
+registry.register(
+  "EventoAtpConflictoEliminacion",
+  EventoAtpConflictoEliminacionSchema
+);
+registry.register(
   "ObtenerResumenEventoAtpResponse",
   ObtenerResumenEventoAtpResponseSchema
 );
@@ -3235,6 +3245,45 @@ registry.registerPath({
         "Acceso denegado. Requiere permiso eventos_atp:leer o rol Administrador",
     },
     404: { description: "Evento ATP no encontrado" },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// DELETE /api/eventos-atp/{id} (H63)
+registry.registerPath({
+  method: "delete",
+  path: "/api/eventos-atp/{id}",
+  summary: "Dar de baja lógicamente un Evento ATP",
+  description:
+    "Aplica la baja lógica de un Evento ATP registrado por error o ya no requerido. Requiere rol Administrador o el permiso eventos_atp:eliminar. Antes de modificar el registro valida, dentro de una transacción con bloqueo FOR UPDATE, que no existan incidentes activos (distintos de RESUELTO o NO_ABORDABLE), eventos de prevención activos, operaciones de recuperación en ejecución ni misiones en curso. Si existen operaciones activas responde 409 Conflict con el detalle estructurado de las entidades que impiden la baja. En caso exitoso aplica activo=false, eliminado_en=CURRENT_TIMESTAMP y eliminado_por_id, preserva los vínculos históricos y emite evento_atp:eliminado a las salas admin, encargado y mapa.",
+  tags: ["Eventos ATP"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: z.string().uuid().openapi({ description: "UUID del Evento ATP" }),
+    }),
+  },
+  responses: {
+    200: {
+      description: "Evento ATP dado de baja lógicamente",
+      content: {
+        "application/json": { schema: EliminarEventoAtpResponseSchema },
+      },
+    },
+    400: { description: "Identificador inválido" },
+    401: { description: "No autenticado" },
+    403: {
+      description:
+        "Acceso denegado. Requiere permiso eventos_atp:eliminar o rol Administrador",
+    },
+    404: { description: "Evento ATP no encontrado o ya eliminado" },
+    409: {
+      description:
+        "El Evento ATP mantiene incidentes, prevenciones, recuperaciones o misiones activas vinculadas",
+      content: {
+        "application/json": { schema: EventoAtpConflictoEliminacionSchema },
+      },
+    },
     500: { description: "Error interno del servidor" },
   },
 });

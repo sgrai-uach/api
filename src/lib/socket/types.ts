@@ -5,6 +5,7 @@ import type {
   DetenerTelemetriaDTO,
   TelemetriaInactivaDTO,
 } from "@/modules/geolocalizacion/telemetria.schema";
+import type { EventoAtpEliminadoPayload } from "@/modules/eventos-atp/evento-atp.schema";
 
 export interface TelemetriaAckResponse {
   ok: boolean;
@@ -40,6 +41,7 @@ export interface ServerToClientEvents {
   "punto_critico:creado": (payload: unknown) => void;
   "evento_atp:creado": (payload: unknown) => void;
   "evento_atp:vinculado": (payload: unknown) => void;
+  "evento_atp:eliminado": (payload: EventoAtpEliminadoPayload) => void;
   "punto_critico:eliminado": (payload: {
     id: string;
     codigo: string;

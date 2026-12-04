@@ -32,6 +32,8 @@ export async function buscarEventoAtpParaVinculacion(
     .selectFrom("evento_atp")
     .select(["id", "codigo", "estado"])
     .where("id", "=", eventoAtpId)
+    .where("activo", "=", true)
+    .where("eliminado_en", "is", null)
     .forUpdate()
     .executeTakeFirst();
 }

@@ -1,8 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { obtenerEventoAtpDetalleService } from "@/modules/eventos-atp/evento-atp.service";
+import {
+  eliminarEventoAtpService,
+  obtenerEventoAtpDetalleService,
+} from "@/modules/eventos-atp/evento-atp.service";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import {
+  ConflictError,
   ForbiddenError,
   NotFoundError,
   UnauthorizedError,
@@ -72,6 +76,82 @@ export async function GET(req: NextRequest, props: RouteContext) {
       {
         message:
           "Error interno del servidor al procesar el detalle del Evento ATP.",
+      },
+      { status: 500 }
+    );
+  }
+}
+
+/**
+ * DELETE /api/eventos-atp/{id}
+ * Aplica la baja lógica de un Evento ATP (H63).
+ *
+ * - Requiere rol Administrador o el permiso eventos_atp:eliminar.
+ * - Rechaza con 409 Conflict si existen incidentes, prevenciones,
+ *   recuperaciones o misiones activas vinculadas.
+ * - Preserva los registros históricos y sus vínculos al Evento ATP.
+ */
+export async function DELETE(req: NextRequest, props: RouteContext) {
+  try {
+    const usuarioId = await extraerUsuarioId(req);
+
+    if (!usuarioId) {
+      return NextResponse.json(
+        {
+          message:
+            "Se requiere cabecera de autenticación Authorization: Bearer <token>.",
+        },
+        { status: 401 }
+      );
+    }
+
+    const { id } = await props.params;
+    const validacion = UuidParamSchema.safeParse(id);
+
+    if (!validacion.success) {
+      return NextResponse.json(
+        {
+          message:
+            "El identificador del Evento ATP proporcionado no es un UUID válido.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const resultado = await eliminarEventoAtpService(validacion.data, usuarioId);
+
+    return NextResponse.json(resultado, { status: 200 });
+  } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      return NextResponse.json({ message: error.message }, { status: 401 });
+    }
+
+    if (error instanceof ForbiddenError) {
+      return NextResponse.json({ message: error.message }, { status: 403 });
+    }
+
+    if (error instanceof NotFoundError) {
+      return NextResponse.json({ message: error.message }, { status: 404 });
+    }
+
+    if (error instanceof ConflictError) {
+      return NextResponse.json(
+        {
+          statusCode: 409,
+          error: "Conflict",
+          codigo: error.codigo,
+          message: error.message,
+          detalles: error.detalles,
+        },
+        { status: 409 }
+      );
+    }
+
+    console.error("Error al dar de baja el Evento ATP:", error);
+    return NextResponse.json(
+      {
+        message:
+          "Error interno del servidor al procesar la baja del Evento ATP.",
       },
       { status: 500 }
     );

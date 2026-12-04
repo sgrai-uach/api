@@ -1,16 +1,22 @@
 import { seguridadService } from "@/modules/seguridad/service";
 import {
   PERMISO_CREAR_EVENTO_ATP,
+  PERMISO_ELIMINAR_EVENTO_ATP,
   PERMISO_LEER_EVENTO_ATP,
 } from "@/modules/seguridad/permisos.constants";
 import { NotFoundError } from "@/modules/seguridad/errors";
-import { emitirEventoAtpCreado } from "@/lib/socket";
+import {
+  emitirEventoAtpCreado,
+  emitirEventoAtpEliminado,
+} from "@/lib/socket";
 import { buildPaginationMeta } from "@/lib/shared/pagination.schema";
 import {
   CrearEventoAtpInputSchema,
   ListarEventosAtpQuerySchema,
   type CrearEventoAtpInput,
+  type EliminarEventoAtpResponse,
   type EventoAtpDetalle,
+  type EventoAtpEliminadoPayload,
   type EventoAtpResponse,
   type EventoAtpResumen,
   type EventoAtpResumenEntidades,
@@ -20,6 +26,7 @@ import {
 import {
   contarEntidadesEventoAtp,
   contarVinculosPorEventoAtp,
+  eliminarEventoAtpLogicoRepo,
   insertarEventoAtpConDelegaciones,
   listarEventosAtpPaginadosRepo,
   obtenerEventoAtpPorId,
@@ -244,5 +251,58 @@ export async function obtenerResumenEventoAtpService(
   return {
     ...mapearEventoAtp(registro.evento, registro.delegaciones),
     contadores,
+  };
+}
+
+/**
+ * Mensaje institucional de denegación de acceso a la baja lógica.
+ */
+export const MENSAJE_ACCESO_DENEGADO_ELIMINAR_EVENTO_ATP =
+  "Acceso denegado. Se requiere el perfil de Administrador o el permiso eventos_atp:eliminar.";
+
+/**
+ * Aplica la baja lógica de un Evento ATP (H63).
+ *
+ * Reglas:
+ * - Requiere rol Administrador o el permiso explícito `eventos_atp:eliminar`.
+ * - La validación de dependencias activas y la actualización se ejecutan en
+ *   una única transacción con bloqueo FOR UPDATE sobre `evento_atp`.
+ * - Si existen incidentes, prevenciones, recuperaciones o misiones activas,
+ *   el repositorio lanza `409 Conflict` con el detalle estructurado.
+ * - La emisión WebSocket ocurre después del commit y nunca revierte la baja.
+ */
+export async function eliminarEventoAtpService(
+  id: string,
+  usuarioId: string
+): Promise<EliminarEventoAtpResponse> {
+  const usuario = await seguridadService.validarAccesoRoles(
+    usuarioId,
+    [PERMISO_ELIMINAR_EVENTO_ATP],
+    MENSAJE_ACCESO_DENEGADO_ELIMINAR_EVENTO_ATP
+  );
+
+  const fila = await eliminarEventoAtpLogicoRepo(id, usuario.id);
+
+  const payload: EventoAtpEliminadoPayload = {
+    id: fila.id,
+    codigo: fila.codigo,
+    nombre: fila.nombre,
+    activo: false,
+    eliminadoPorId: fila.eliminado_por_id ?? usuario.id,
+    eliminadoEn: aISO(fila.eliminado_en),
+  };
+
+  try {
+    emitirEventoAtpEliminado(payload);
+  } catch (error) {
+    console.error(
+      "Error al emitir evento_atp:eliminado tras la baja lógica:",
+      error
+    );
+  }
+
+  return {
+    message: "Evento ATP dado de baja lógicamente exitosamente.",
+    data: payload,
   };
 }
