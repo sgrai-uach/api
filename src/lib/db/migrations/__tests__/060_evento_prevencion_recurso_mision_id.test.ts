@@ -10,7 +10,7 @@ import {
   type Driver,
   type QueryResult,
 } from "kysely";
-import { up, down } from "../081_recuperacion_cierre_inventario";
+import { up, down } from "../060_evento_prevencion_recurso_mision_id";
 
 class CapturingConnection implements DatabaseConnection {
   constructor(public queries: CompiledQuery[]) {}
@@ -20,16 +20,20 @@ class CapturingConnection implements DatabaseConnection {
     return { rows: [] };
   }
 
-  async *streamQuery(): AsyncIterableIterator<never> {}
+  async *streamQuery(): AsyncIterableIterator<never> {
+    // No se emiten filas en las pruebas de migración
+  }
 }
 
 class CapturingDriver implements Driver {
   public queries: CompiledQuery[] = [];
 
   async init(): Promise<void> {}
+
   async acquireConnection(): Promise<DatabaseConnection> {
     return new CapturingConnection(this.queries);
   }
+
   async beginTransaction(): Promise<void> {}
   async commitTransaction(): Promise<void> {}
   async rollbackTransaction(): Promise<void> {}
@@ -54,33 +58,29 @@ function crearDbDePruebas() {
   return { db, sql: () => driver.queries.map((q) => q.sql).join("\n") };
 }
 
-describe("Migración 081 - Cierre e inventario de operativos de recuperación (HU-75)", () => {
-  it("debe agregar cerrado_por_id, columnas de devolución con CHECKs y permiso recuperacion:cerrar", async () => {
+describe("Migración 060 - Columna mision_id en evento_prevencion_recurso (HU-33)", () => {
+  it("debe agregar la columna mision_id con FK a mision y su índice en up()", async () => {
     const { db, sql } = crearDbDePruebas();
 
     await up(db);
 
     const sqlEjecutado = sql();
-    expect(sqlEjecutado).toContain("ADD COLUMN IF NOT EXISTS cerrado_por_id UUID");
-    expect(sqlEjecutado).toContain("idx_recuperacion_cerrado_por");
-    expect(sqlEjecutado).toContain("ADD COLUMN IF NOT EXISTS cantidad_consumida INTEGER");
-    expect(sqlEjecutado).toContain("ADD COLUMN IF NOT EXISTS cantidad_devuelta INTEGER");
-    expect(sqlEjecutado).toContain("ADD COLUMN IF NOT EXISTS devuelto_en TIMESTAMPTZ");
-    expect(sqlEjecutado).toContain("chk_recuperacion_recurso_consumida");
-    expect(sqlEjecutado).toContain("chk_recuperacion_recurso_devuelta");
-    expect(sqlEjecutado).toContain("recuperacion:cerrar");
+    expect(sqlEjecutado).toContain("ALTER TABLE evento_prevencion_recurso");
+    expect(sqlEjecutado).toContain(
+      "ADD COLUMN IF NOT EXISTS mision_id UUID REFERENCES mision(id) ON DELETE SET NULL"
+    );
+    expect(sqlEjecutado).toContain("idx_evento_prevencion_recurso_mision");
+    expect(sqlEjecutado).toContain('"evento_prevencion_recurso" ("mision_id")');
   });
 
-  it("debe revertir columnas, restricciones y permiso en down()", async () => {
+  it("debe eliminar el índice y la columna mision_id en down()", async () => {
     const { db, sql } = crearDbDePruebas();
 
     await down(db);
 
     const sqlEjecutado = sql();
-    expect(sqlEjecutado).toContain("DELETE FROM rol_permiso");
-    expect(sqlEjecutado).toContain("DELETE FROM permiso WHERE codigo = 'recuperacion:cerrar'");
-    expect(sqlEjecutado).toContain("DROP CONSTRAINT IF EXISTS chk_recuperacion_recurso_consumida");
-    expect(sqlEjecutado).toContain("DROP COLUMN IF EXISTS cantidad_consumida");
-    expect(sqlEjecutado).toContain("DROP COLUMN IF EXISTS cerrado_por_id");
+    expect(sqlEjecutado).toContain('drop index if exists "idx_evento_prevencion_recurso_mision"');
+    expect(sqlEjecutado).toContain("ALTER TABLE evento_prevencion_recurso");
+    expect(sqlEjecutado).toContain("DROP COLUMN IF EXISTS mision_id");
   });
 });

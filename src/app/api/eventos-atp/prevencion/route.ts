@@ -4,10 +4,12 @@ import {
   ListarEventosPrevencionQuerySchema,
 } from "@/modules/eventos-atp/evento-prevencion.schema";
 import {
+  BadRequestError,
   crearEventoPrevencionService,
   listarEventosPrevencionService,
   PatrullaNoDisponibleError,
   NotFoundError,
+  RecursoNoDisponibleError,
   StockInsuficienteError,
   EventoAtpNoActivoError,
 } from "@/modules/eventos-atp/evento-prevencion.service";
@@ -156,15 +158,16 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ message: error.message }, { status: 404 });
     }
 
-    if (error instanceof PatrullaNoDisponibleError) {
-      return NextResponse.json({ message: error.message }, { status: 409 });
+    if (error instanceof BadRequestError) {
+      return NextResponse.json({ message: error.message }, { status: 400 });
     }
 
-    if (error instanceof EventoAtpNoActivoError) {
-      return NextResponse.json({ message: error.message }, { status: 409 });
-    }
-
-    if (error instanceof StockInsuficienteError) {
+    if (
+      error instanceof PatrullaNoDisponibleError ||
+      error instanceof StockInsuficienteError ||
+      error instanceof RecursoNoDisponibleError ||
+      error instanceof EventoAtpNoActivoError
+    ) {
       return NextResponse.json({ message: error.message }, { status: 409 });
     }
 

@@ -122,6 +122,7 @@ export async function obtenerDetalleMisionService(
   const {
     mision,
     recursosCuadrilla,
+    recursosPatrulla = [],
     reportesTerreno: reportesRaw,
     hitos = [],
     adjuntosIncidente = [],
@@ -357,18 +358,19 @@ export async function obtenerDetalleMisionService(
   // 6. Mapeo de Patrulla Asignada
   const patrulla = mision.patrulla_id
     ? {
-      id: mision.patrulla_id,
-      nombre: mision.patrulla_nombre ?? "Patrulla Verificadora",
-      estado: mision.patrulla_estado ?? "DISPONIBLE",
-      delegacionNombre: mision.patrulla_delegacion_nombre ?? null,
-      lider: mision.lider_id
-        ? {
-          id: mision.lider_id,
-          nombre: mision.lider_nombre ?? "Líder de Patrulla",
-          email: mision.lider_email ?? "",
-        }
-        : null,
-    }
+        id: mision.patrulla_id,
+        nombre: mision.patrulla_nombre ?? "Patrulla Verificadora",
+        estado: mision.patrulla_estado ?? "DISPONIBLE",
+        delegacionNombre: mision.patrulla_delegacion_nombre ?? null,
+        lider: mision.lider_id
+          ? {
+              id: mision.lider_id,
+              nombre: mision.lider_nombre ?? "Líder de Patrulla",
+              email: mision.lider_email ?? "",
+            }
+          : null,
+        recursos: recursosPatrulla,
+      }
     : null;
 
   // 7. Mapeo de Creador y Encargado
@@ -459,6 +461,7 @@ export async function obtenerDetalleMisionService(
     tipoMision: mision.tipo_mision as MisionDetalleCompleto["tipoMision"],
     estado: mision.estado as MisionDetalleCompleto["estado"],
     prioridad: mision.prioridad as MisionDetalleCompleto["prioridad"],
+    eventoPrevencionId: mision.evento_prevencion_id ?? null,
     justificacionRechazo: mision.justificacion_rechazo,
     ...(mision.trazabilidad_notificacion
       ? {
