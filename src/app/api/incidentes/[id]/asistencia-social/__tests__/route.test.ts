@@ -154,6 +154,7 @@ describe("Route Handler POST /api/incidentes/[id]/asistencia-social (HU-25)", ()
       new asistenciaSocialService.IncidenteNoElegibleAsistenciaSocialError(),
       new asistenciaSocialService.AsistenteSocialNoDisponibleError(),
       new asistenciaSocialService.EventoAsistenciaSocialEnProcesoError(),
+      new asistenciaSocialService.EventoAsistenciaSocialIncidenteDuplicadoError(),
     ]) {
       vi.spyOn(
         asistenciaSocialService,

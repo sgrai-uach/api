@@ -287,6 +287,17 @@ export async function insertarEventoAsistenciaSocial(
       .returning("id")
       .execute();
 
+    if (datos.incidenteId) {
+      await trx
+        .updateTable("incidente")
+        .set({
+          requiere_asistencia_social: true,
+          actualizado_en: sql`CURRENT_TIMESTAMP`,
+        })
+        .where("id", "=", datos.incidenteId)
+        .execute();
+    }
+
     const eventoDetalle = await buscarEventoAsistenciaSocialPorId(
       insertado.id,
       trx
@@ -585,7 +596,8 @@ export type ResultadoDerivacionIncidenteSocial =
         | "INCIDENTE_SIN_AFECTACION_SOCIAL"
         | "ASISTENTE_NO_ENCONTRADO"
         | "ASISTENTE_NO_ELEGIBLE"
-        | "EVENTO_EN_PROCESO_O_FINALIZADO";
+        | "EVENTO_EN_PROCESO_O_FINALIZADO"
+        | "EVENTO_YA_ASIGNADO";
       detalle: string;
     };
 
@@ -871,59 +883,14 @@ export async function derivarIncidenteAAsistenciaSocialRepo(
       };
     }
 
-    // 2. Consultar reportes de terreno asociados al incidente para verificar afectación
-    const reportesRaw = await trx
-      .selectFrom("reporte_terreno")
-      .innerJoin("mision", "mision.id", "reporte_terreno.mision_id")
-      .select([
-        "reporte_terreno.id",
-        "reporte_terreno.mision_id",
-        "reporte_terreno.tipo_reporte",
-        "reporte_terreno.version_reporte",
-        "reporte_terreno.personas_afectadas",
-        "reporte_terreno.requiere_asistencia_social",
-        "reporte_terreno.danos_estimados",
-        "reporte_terreno.detalles_evaluacion",
-        "reporte_terreno.creado_en",
-      ])
-      .where("mision.incidente_id", "=", input.incidenteId)
-      .execute();
-
-    const reportesOrdenados = ordenarReportesParaDerivacion(reportesRaw);
-    const antecedentes = consolidarAntecedentesSocialesDesdeReportes(reportesOrdenados);
-    const requiereSocialFlag =
-      Boolean(incidente.requiere_asistencia_social) ||
-      reportesOrdenados.some((r) => Boolean(r.requiere_asistencia_social));
-
-    if (antecedentes.personasAfectadas <= 0 && !requiereSocialFlag) {
-      return {
-        ok: false,
-        motivo: "INCIDENTE_SIN_AFECTACION_SOCIAL",
-        detalle:
-          "El incidente resuelto no registra personas afectadas ni marca de requerimiento de asistencia social (FIBE).",
-      };
-    }
-
-    // 3. Validar elegibilidad del Asistente Social (activo, rol ASISTENTE_SOCIAL, disponible)
-    const validacionAsistente = await validarAsistenteSocialElegibleEnTrx(
-      trx,
-      input.asistenteSocialId
-    );
-    if (!validacionAsistente.ok) {
-      return {
-        ok: false,
-        motivo: validacionAsistente.motivo,
-        detalle: validacionAsistente.detalle,
-      };
-    }
-
-    // 4. Verificar si ya existe evento activo en evento_asistencia_social para el incidente
+    // 2. Verificar si ya existe evento activo en evento_asistencia_social para el incidente
     const eventoExistente = await trx
       .selectFrom("evento_asistencia_social")
       .select([
         "id",
         "codigo",
         "estado",
+        "asistente_social_id",
         "personas_afectadas",
         "familias_afectadas",
         "contacto_nombre",
@@ -949,6 +916,78 @@ export async function derivarIncidenteAAsistenciaSocialRepo(
         ok: false,
         motivo: "EVENTO_EN_PROCESO_O_FINALIZADO",
         detalle: `El incidente ya posee un evento de asistencia social (${eventoExistente.codigo}) en estado '${eventoExistente.estado}' y no puede reasignarse por esta vía.`,
+      };
+    }
+
+    const tieneNuevasObservaciones = Boolean(
+      typeof input.observaciones === "string" && input.observaciones.trim().length > 0
+    );
+    const tieneNuevaPrioridad = Boolean(
+      input.prioridad && input.prioridad !== normalizarPrioridadSocial(incidente.prioridad)
+    );
+
+    if (
+      eventoExistente &&
+      eventoExistente.estado === "ASIGNADO" &&
+      eventoExistente.asistente_social_id === input.asistenteSocialId &&
+      !tieneNuevasObservaciones &&
+      !tieneNuevaPrioridad
+    ) {
+      return {
+        ok: false,
+        motivo: "EVENTO_YA_ASIGNADO",
+        detalle: `El incidente ya cuenta con un evento de asistencia social activo (${eventoExistente.codigo}, estado ASIGNADO) asignado a este profesional.`,
+      };
+    }
+
+    // 3. Consultar reportes de terreno asociados al incidente para verificar afectación
+    const reportesRaw = await trx
+      .selectFrom("reporte_terreno")
+      .innerJoin("mision", "mision.id", "reporte_terreno.mision_id")
+      .select([
+        "reporte_terreno.id",
+        "reporte_terreno.mision_id",
+        "reporte_terreno.tipo_reporte",
+        "reporte_terreno.version_reporte",
+        "reporte_terreno.personas_afectadas",
+        "reporte_terreno.requiere_asistencia_social",
+        "reporte_terreno.danos_estimados",
+        "reporte_terreno.detalles_evaluacion",
+        "reporte_terreno.creado_en",
+      ])
+      .where("mision.incidente_id", "=", input.incidenteId)
+      .execute();
+
+    const reportesOrdenados = ordenarReportesParaDerivacion(reportesRaw);
+    const antecedentes = consolidarAntecedentesSocialesDesdeReportes(reportesOrdenados);
+    const personasAfectadasEfectivas = Math.max(
+      antecedentes.personasAfectadas,
+      Number(eventoExistente?.personas_afectadas ?? 0)
+    );
+    const requiereSocialFlag =
+      Boolean(incidente.requiere_asistencia_social) ||
+      reportesOrdenados.some((r) => Boolean(r.requiere_asistencia_social)) ||
+      Boolean(eventoExistente);
+
+    if (personasAfectadasEfectivas <= 0 && !requiereSocialFlag) {
+      return {
+        ok: false,
+        motivo: "INCIDENTE_SIN_AFECTACION_SOCIAL",
+        detalle:
+          "El incidente resuelto no registra personas afectadas ni marca de requerimiento de asistencia social (FIBE).",
+      };
+    }
+
+    // 4. Validar elegibilidad del Asistente Social (activo, rol ASISTENTE_SOCIAL, disponible)
+    const validacionAsistente = await validarAsistenteSocialElegibleEnTrx(
+      trx,
+      input.asistenteSocialId
+    );
+    if (!validacionAsistente.ok) {
+      return {
+        ok: false,
+        motivo: validacionAsistente.motivo,
+        detalle: validacionAsistente.detalle,
       };
     }
 

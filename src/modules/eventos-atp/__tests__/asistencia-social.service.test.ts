@@ -560,6 +560,7 @@ describe("asistencia-social.service - Lógica de Negocio y RBAC (H28)", () => {
         { motivo: "ASISTENTE_NO_ENCONTRADO", errorClass: AsistenteSocialNotFoundError },
         { motivo: "ASISTENTE_NO_ELEGIBLE", errorClass: AsistenteSocialNoDisponibleError },
         { motivo: "EVENTO_EN_PROCESO_O_FINALIZADO", errorClass: EventoAsistenciaSocialEnProcesoError },
+        { motivo: "EVENTO_YA_ASIGNADO", errorClass: EventoAsistenciaSocialIncidenteDuplicadoError },
         { motivo: "INCIDENTE_NO_RESUELTO", errorClass: IncidenteNoElegibleAsistenciaSocialError },
         { motivo: "INCIDENTE_SIN_AFECTACION_SOCIAL", errorClass: IncidenteNoElegibleAsistenciaSocialError },
       ];

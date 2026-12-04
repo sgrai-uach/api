@@ -10,6 +10,7 @@ import {
   AsistenteSocialNotFoundError,
   AsistenteSocialNoDisponibleError,
   EventoAsistenciaSocialEnProcesoError,
+  EventoAsistenciaSocialIncidenteDuplicadoError,
 } from "@/modules/eventos-atp/asistencia-social.service";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/auth.errors";
@@ -103,7 +104,8 @@ export async function POST(
     if (
       error instanceof IncidenteNoElegibleAsistenciaSocialError ||
       error instanceof AsistenteSocialNoDisponibleError ||
-      error instanceof EventoAsistenciaSocialEnProcesoError
+      error instanceof EventoAsistenciaSocialEnProcesoError ||
+      error instanceof EventoAsistenciaSocialIncidenteDuplicadoError
     ) {
       return NextResponse.json({ message: error.message }, { status: 409 });
     }

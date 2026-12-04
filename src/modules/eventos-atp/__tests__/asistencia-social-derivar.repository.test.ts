@@ -142,10 +142,12 @@ describe("HU-25: asistencia-social.repository - derivarIncidenteAAsistenciaSocia
   });
 
   it("debe rechazar con INCIDENTE_SIN_AFECTACION_SOCIAL cuando no tiene personas_afectadas > 0 ni requiere_asistencia_social", async () => {
-    mockTrx.executeTakeFirst.mockResolvedValueOnce({
-      ...incidenteResueltoBase,
-      requiere_asistencia_social: false,
-    });
+    mockTrx.executeTakeFirst
+      .mockResolvedValueOnce({
+        ...incidenteResueltoBase,
+        requiere_asistencia_social: false,
+      }) // incidente FOR UPDATE
+      .mockResolvedValueOnce(undefined); // evento_asistencia_social previo
     mockTrx.execute.mockResolvedValueOnce([
       {
         id: "rep-01",
@@ -174,8 +176,9 @@ describe("HU-25: asistencia-social.repository - derivarIncidenteAAsistenciaSocia
 
   it("debe rechazar con ASISTENTE_NO_ENCONTRADO / ASISTENTE_NO_ELEGIBLE si el profesional no existe, no tiene rol ASISTENTE_SOCIAL o no está disponible", async () => {
     mockTrx.executeTakeFirst
-      .mockResolvedValueOnce(incidenteResueltoBase)
-      .mockResolvedValueOnce(undefined);
+      .mockResolvedValueOnce(incidenteResueltoBase) // incidente FOR UPDATE
+      .mockResolvedValueOnce(undefined) // evento_asistencia_social previo
+      .mockResolvedValueOnce(undefined); // asistente no existe
     mockTrx.execute.mockResolvedValueOnce([]);
 
     const noExiste = await derivarIncidenteAAsistenciaSocialRepo({
@@ -186,7 +189,8 @@ describe("HU-25: asistencia-social.repository - derivarIncidenteAAsistenciaSocia
     expect(noExiste).toMatchObject({ ok: false, motivo: "ASISTENTE_NO_ENCONTRADO" });
 
     mockTrx.executeTakeFirst
-      .mockResolvedValueOnce(incidenteResueltoBase)
+      .mockResolvedValueOnce(incidenteResueltoBase) // incidente FOR UPDATE
+      .mockResolvedValueOnce(undefined) // evento_asistencia_social previo
       .mockResolvedValueOnce({
         id: asistenteId,
         nombre: "Profesional",
@@ -204,22 +208,18 @@ describe("HU-25: asistencia-social.repository - derivarIncidenteAAsistenciaSocia
     expect(noDisponible).toMatchObject({ ok: false, motivo: "ASISTENTE_NO_ELEGIBLE" });
   });
 
-  it("debe rechazar con EVENTO_EN_PROCESO_O_FINALIZADO si ya existe un evento en EN_EVALUACION_FIBE o FINALIZADO", async () => {
+  it("debe rechazar con EVENTO_EN_PROCESO_O_FINALIZADO si ya existe un evento en EN_EVALUACION_FIBE o FINALIZADO (incluso sin marca social previa)", async () => {
     mockTrx.executeTakeFirst
-      .mockResolvedValueOnce(incidenteResueltoBase)
       .mockResolvedValueOnce({
-        id: asistenteId,
-        nombre: "Claudia Rojas Vidal",
-        activo: true,
-        estado_operativo: "disponible",
-        rol_codigo: "ASISTENTE_SOCIAL",
+        ...incidenteResueltoBase,
+        requiere_asistencia_social: false,
       })
       .mockResolvedValueOnce({
         id: eventoId,
         codigo: "AS-2026-0001",
         estado: "EN_EVALUACION_FIBE",
+        asistente_social_id: asistenteId,
       });
-    mockTrx.execute.mockResolvedValueOnce([]);
 
     const res = await derivarIncidenteAAsistenciaSocialRepo({
       incidenteId,
@@ -233,12 +233,38 @@ describe("HU-25: asistencia-social.repository - derivarIncidenteAAsistenciaSocia
     });
   });
 
+  it("debe rechazar con EVENTO_YA_ASIGNADO si ya existe un evento en estado ASIGNADO con el mismo profesional sin cambios", async () => {
+    mockTrx.executeTakeFirst
+      .mockResolvedValueOnce({
+        ...incidenteResueltoBase,
+        requiere_asistencia_social: false,
+      })
+      .mockResolvedValueOnce({
+        id: eventoId,
+        codigo: "AS-2026-0001",
+        estado: "ASIGNADO",
+        asistente_social_id: asistenteId,
+      });
+
+    const res = await derivarIncidenteAAsistenciaSocialRepo({
+      incidenteId,
+      asistenteSocialId: asistenteId,
+      usuarioId,
+    });
+
+    expect(res).toMatchObject({
+      ok: false,
+      motivo: "EVENTO_YA_ASIGNADO",
+    });
+  });
+
   it("debe crear un evento nuevo en estado ASIGNADO copiando contacto, dirección y familias del incidente y registrar hito DERIVACION_ASISTENCIA_SOCIAL", async () => {
     mockTrx.executeTakeFirst
       .mockResolvedValueOnce({
         ...incidenteResueltoBase,
         requiere_asistencia_social: false,
       }) // incidente FOR UPDATE
+      .mockResolvedValueOnce(undefined) // evento_asistencia_social activo previo
       .mockResolvedValueOnce({
         id: asistenteId,
         nombre: "Claudia Rojas Vidal",
@@ -246,7 +272,6 @@ describe("HU-25: asistencia-social.repository - derivarIncidenteAAsistenciaSocia
         estado_operativo: "disponible",
         rol_codigo: "ASISTENTE_SOCIAL",
       }) // validarAsistenteSocialElegibleEnTrx
-      .mockResolvedValueOnce(undefined) // evento_asistencia_social activo previo
       .mockResolvedValueOnce({ max_seq: 4 }) // generarSiguienteCodigoAsistenciaSocial
       .mockResolvedValueOnce({
         id: incidenteId,
@@ -340,22 +365,19 @@ describe("HU-25: asistencia-social.repository - derivarIncidenteAAsistenciaSocia
     expect(mockTrx.insertInto).toHaveBeenCalledWith("mision_hito");
   });
 
-  it("debe actualizar un evento existente en estado PENDIENTE o ASIGNADO y retornar accion = ACTUALIZADO (y hito: null si no hay misiones)", async () => {
+  it("debe actualizar un evento existente en estado PENDIENTE o ASIGNADO (incluso si el incidente no tenía reporte ni marca social previa) y retornar accion = ACTUALIZADO", async () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
 
     mockTrx.executeTakeFirst
-      .mockResolvedValueOnce(incidenteResueltoBase) // incidente
       .mockResolvedValueOnce({
-        id: asistenteId,
-        nombre: "Claudia Rojas Vidal",
-        activo: true,
-        estado_operativo: "disponible",
-        rol_codigo: "ASISTENTE_SOCIAL",
-      }) // asistente
+        ...incidenteResueltoBase,
+        requiere_asistencia_social: false,
+      }) // incidente sin marca social previa
       .mockResolvedValueOnce({
         id: eventoId,
         codigo: "AS-2026-0001",
         estado: "PENDIENTE",
+        asistente_social_id: null,
         personas_afectadas: 3,
         familias_afectadas: 1,
         contacto_nombre: "Juan Pérez González",
@@ -365,6 +387,13 @@ describe("HU-25: asistencia-social.repository - derivarIncidenteAAsistenciaSocia
         evento_atp_id: null,
         detalles_evaluacion: null,
       }) // evento previo PENDIENTE
+      .mockResolvedValueOnce({
+        id: asistenteId,
+        nombre: "Claudia Rojas Vidal",
+        activo: true,
+        estado_operativo: "disponible",
+        rol_codigo: "ASISTENTE_SOCIAL",
+      }) // asistente
       .mockResolvedValueOnce({
         id: incidenteId,
         codigo: "INC-2026-0006",

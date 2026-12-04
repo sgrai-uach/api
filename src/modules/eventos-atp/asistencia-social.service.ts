@@ -581,6 +581,8 @@ export async function derivarIncidenteAAsistenciaSocialService(
         throw new AsistenteSocialNoDisponibleError(resultado.detalle);
       case "EVENTO_EN_PROCESO_O_FINALIZADO":
         throw new EventoAsistenciaSocialEnProcesoError(resultado.detalle);
+      case "EVENTO_YA_ASIGNADO":
+        throw new EventoAsistenciaSocialIncidenteDuplicadoError(resultado.detalle);
       case "INCIDENTE_NO_RESUELTO":
       case "INCIDENTE_SIN_AFECTACION_SOCIAL":
         throw new IncidenteNoElegibleAsistenciaSocialError(resultado.detalle);
