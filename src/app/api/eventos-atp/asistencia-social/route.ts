@@ -10,6 +10,7 @@ import {
   AsistenteSocialNoDisponibleError,
   DelegacionNotFoundError,
   IncidenteNotFoundError,
+  EventoAsistenciaSocialIncidenteDuplicadoError,
   EventoAtpVinculacionError,
 } from "@/modules/eventos-atp/asistencia-social.service";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
@@ -146,6 +147,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ message: error.message }, { status: 409 });
     }
 
+    if (error instanceof EventoAsistenciaSocialIncidenteDuplicadoError) {
+      return NextResponse.json({ message: error.message }, { status: 409 });
+    }
     if (error instanceof EventoAtpVinculacionError) {
       return NextResponse.json(
         { message: error.message },
