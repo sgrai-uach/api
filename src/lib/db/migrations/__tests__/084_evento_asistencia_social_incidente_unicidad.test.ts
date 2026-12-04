@@ -10,7 +10,7 @@ import {
   type Driver,
   type QueryResult,
 } from "kysely";
-import { up, down } from "../084_recuperacion_recurso_descontado_de_uso";
+import { up, down } from "../084_evento_asistencia_social_incidente_unicidad";
 
 class CapturingConnection implements DatabaseConnection {
   constructor(public queries: CompiledQuery[]) {}
@@ -20,16 +20,20 @@ class CapturingConnection implements DatabaseConnection {
     return { rows: [] };
   }
 
-  async *streamQuery(): AsyncIterableIterator<never> {}
+  async *streamQuery(): AsyncIterableIterator<never> {
+    // No se emiten filas en las pruebas unitarias de migración
+  }
 }
 
 class CapturingDriver implements Driver {
   public queries: CompiledQuery[] = [];
 
   async init(): Promise<void> {}
+
   async acquireConnection(): Promise<DatabaseConnection> {
     return new CapturingConnection(this.queries);
   }
+
   async beginTransaction(): Promise<void> {}
   async commitTransaction(): Promise<void> {}
   async rollbackTransaction(): Promise<void> {}
@@ -54,25 +58,32 @@ function crearDbDePruebas() {
   return { db, sql: () => driver.queries.map((q) => q.sql).join("\n") };
 }
 
-describe("Migración 084 - Discriminador descontado_de_uso en recuperacion_recurso (BUG-H75-API-01)", () => {
-  it("debe agregar la columna descontado_de_uso de forma idempotente con backfill inicial", async () => {
+describe("Migración 084 - Índice único parcial de asistencia social activa por incidente (HU-25)", () => {
+  it("debe crear el índice único parcial uq_evento_asistencia_social_incidente_activo en up", async () => {
     const { db, sql } = crearDbDePruebas();
 
     await up(db);
 
     const sqlEjecutado = sql();
-    expect(sqlEjecutado).toContain("information_schema.columns");
-    expect(sqlEjecutado).toContain("ADD COLUMN descontado_de_uso BOOLEAN NOT NULL DEFAULT FALSE");
-    expect(sqlEjecutado).toContain("SET descontado_de_uso = TRUE");
-    expect(sqlEjecutado).toContain("WHERE mision_id IS NOT NULL");
+
+    expect(sqlEjecutado).toContain(
+      "CREATE UNIQUE INDEX IF NOT EXISTS uq_evento_asistencia_social_incidente_activo"
+    );
+    expect(sqlEjecutado).toContain("ON evento_asistencia_social (incidente_id)");
+    expect(sqlEjecutado).toContain("incidente_id IS NOT NULL");
+    expect(sqlEjecutado).toContain("eliminado_en IS NULL");
+    expect(sqlEjecutado).toContain("estado <> 'DESCARTADO'");
   });
 
-  it("debe revertir la columna descontado_de_uso en down()", async () => {
+  it("debe eliminar el índice único parcial en down", async () => {
     const { db, sql } = crearDbDePruebas();
 
     await down(db);
 
     const sqlEjecutado = sql();
-    expect(sqlEjecutado).toContain("DROP COLUMN IF EXISTS descontado_de_uso");
+
+    expect(sqlEjecutado).toContain(
+      "DROP INDEX IF EXISTS uq_evento_asistencia_social_incidente_activo"
+    );
   });
 });

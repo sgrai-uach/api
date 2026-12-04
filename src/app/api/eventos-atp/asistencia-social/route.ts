@@ -6,6 +6,9 @@ import {
 import {
   crearEventoAsistenciaSocialService,
   listarEventosAsistenciaSocialService,
+  AsistenteSocialNotFoundError,
+  AsistenteSocialNoDisponibleError,
+  EventoAsistenciaSocialIncidenteDuplicadoError,
   EventoAtpVinculacionError,
 } from "@/modules/eventos-atp/asistencia-social.service";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
@@ -128,6 +131,18 @@ export async function POST(req: NextRequest) {
 
     if (error instanceof ForbiddenError) {
       return NextResponse.json({ message: error.message }, { status: 403 });
+    }
+
+    if (error instanceof AsistenteSocialNotFoundError) {
+      return NextResponse.json({ message: error.message }, { status: 404 });
+    }
+
+    if (error instanceof AsistenteSocialNoDisponibleError) {
+      return NextResponse.json({ message: error.message }, { status: 409 });
+    }
+
+    if (error instanceof EventoAsistenciaSocialIncidenteDuplicadoError) {
+      return NextResponse.json({ message: error.message }, { status: 409 });
     }
 
     if (error instanceof EventoAtpVinculacionError) {
