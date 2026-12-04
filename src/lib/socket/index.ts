@@ -53,6 +53,8 @@ export interface IncidenteActualizadoPayload {
   fechaCierre?: string | null;
   dictamen?: string | null;
   reporteTerreno?: Record<string, unknown> | null;
+  eventoAsistenciaSocial?: Record<string, unknown> | null;
+  hitoDerivacionSocial?: Record<string, unknown> | null;
 }
 
 export type TypedSocketServer = SocketIOServer<
@@ -369,11 +371,12 @@ export function emitirEventoAtpCreado(payload: unknown): void {
     "administrador",
   ];
 
-  if (ioInstance) {
+  const io = getSocketServer();
+  if (io) {
     // Una sola emisión multi-sala: Socket.io deduplica los sockets que
     // pertenecen a más de una sala y no se realiza broadcast global.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (ioInstance.to(salas) as any).emit("evento_atp:creado", payload);
+    (io.to(salas) as any).emit("evento_atp:creado", payload);
     return;
   }
 
@@ -522,37 +525,79 @@ export function emitirPatrullaLiberadaDeOperativo(payload: {
 
 /**
  * Emite la notificación de nuevo evento de asistencia social creado al panel de eventos pendientes
- * y a las vistas de Encargado, Asistente Social y Administrador (H28).
+ * y a las vistas de Asistente Social, Encargado, Centro de Mando y Administrador (H28 / HU-25).
  */
 export function emitirAsistenciaSocialCreada(payload: unknown): void {
+  const salas = [
+    "asistente_social",
+    "encargado",
+    "sala:encargados",
+    "centro_mando",
+    "administrador",
+  ];
+
   const io = getSocketServer();
   if (io) {
+    // Una sola emisión multi-sala: Socket.io deduplica los sockets que
+    // pertenecen a más de una sala y no se realiza broadcast global.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("sala:encargados") as any).emit("asistencia_social:creada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("encargado") as any).emit("asistencia_social:creada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("asistente_social") as any).emit("asistencia_social:creada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("administrador") as any).emit("asistencia_social:creada", payload);
-    // Difusión general para actualización reactiva del panel de pendientes
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io as any).emit("asistencia_social:creada", payload);
+    (io.to(salas) as any).emit("asistencia_social:creada", payload);
     return;
   }
 
   const publisher = getRedisPublisher();
   if (publisher) {
-    publisher
-      .publish(
-        REDIS_SOCKET_CHANNEL,
-        JSON.stringify({
-          room: "sala:encargados",
-          event: "asistencia_social:creada",
-          payload,
-        })
-      )
-      .catch(() => {});
+    for (const sala of salas) {
+      publisher
+        .publish(
+          REDIS_SOCKET_CHANNEL,
+          JSON.stringify({
+            room: sala,
+            event: "asistencia_social:creada",
+            payload,
+          })
+        )
+        .catch(() => {});
+    }
+  }
+}
+
+/**
+ * Emite la notificación de evento de asistencia social actualizado (ej. asignación en H31 / reasignación en H25)
+ * hacia la sala `asistente_social`, `centro_mando` y salas operativas de Encargado/Administrador.
+ */
+export function emitirAsistenciaSocialActualizada(payload: unknown): void {
+  const salas = [
+    "asistente_social",
+    "centro_mando",
+    "sala:encargados",
+    "encargado",
+    "administrador",
+  ];
+
+  const io = getSocketServer();
+  if (io) {
+    // Una sola emisión multi-sala: Socket.io deduplica los sockets que
+    // pertenecen a más de una sala y no se realiza broadcast global.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (io.to(salas) as any).emit("asistencia_social:actualizada", payload);
+    return;
+  }
+
+  const publisher = getRedisPublisher();
+  if (publisher) {
+    for (const sala of salas) {
+      publisher
+        .publish(
+          REDIS_SOCKET_CHANNEL,
+          JSON.stringify({
+            room: sala,
+            event: "asistencia_social:actualizada",
+            payload,
+          })
+        )
+        .catch(() => {});
+    }
   }
 }
 
@@ -1193,7 +1238,6 @@ export function notificarTelemetriaPosicion(posicion: PosicionUnidadActivaDTO): 
 export function notificarTelemetriaInactiva(payload: TelemetriaInactivaDTO): void {
   emitirYPropagarPorRedis("mapa", "telemetria:inactiva", payload);
 }
-
 /**
  * Emite una notificación en tiempo real hacia el Centro de Mando
  * cuando se adjunta nueva evidencia multimedia (HU-43).
