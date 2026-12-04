@@ -17,6 +17,8 @@ export class AsistenteSocialRepoError extends Error {
     public readonly motivo:
       | "ASISTENTE_NO_ENCONTRADO"
       | "ASISTENTE_NO_ELEGIBLE"
+      | "DELEGACION_NO_ENCONTRADA"
+      | "INCIDENTE_NO_ENCONTRADO"
       | "INCIDENTE_YA_TIENE_EVENTO_ACTIVO",
     message: string
   ) {
@@ -40,8 +42,8 @@ export interface DatosInsertarEventoAsistenciaSocialRepo {
   contactoRut?: string | null;
   delegacionId?: string | null;
   incidenteId?: string | null;
-  asistenteSocialId?: string | null;
   eventoAtpId?: string | null;
+  asistenteSocialId?: string | null;
   detallesEvaluacion?: DetallesEvaluacionSocial | null;
   creadoPorId: string;
 }
@@ -71,6 +73,10 @@ export interface FilaEventoAsistenciaSocialConRelaciones {
   detalles_evaluacion?: Record<string, unknown> | string | null;
   creado_por_id: string;
   creado_por_nombre: string | null;
+  asignado_por_id: string | null;
+  asignado_por_nombre: string | null;
+  asignado_en: Date | null;
+  actualizado_por_id: string | null;
   creado_en: Date;
   actualizado_en: Date;
 }
@@ -98,6 +104,7 @@ function consultarEventoConRelacionesBase(executor: DbExecutor) {
     .leftJoin("delegacion", "delegacion.id", "evento_asistencia_social.delegacion_id")
     .leftJoin("incidente", "incidente.id", "evento_asistencia_social.incidente_id")
     .innerJoin("usuario as creador", "creador.id", "evento_asistencia_social.creado_por_id")
+    .leftJoin("usuario as asignador", "asignador.id", "evento_asistencia_social.asignado_por_id")
     .leftJoin("usuario as asistente", "asistente.id", "evento_asistencia_social.asistente_social_id")
     .select([
       "evento_asistencia_social.id",
@@ -117,6 +124,7 @@ function consultarEventoConRelacionesBase(executor: DbExecutor) {
       "evento_asistencia_social.delegacion_id",
       sql<string | null>`COALESCE(delegacion.nombre, delegacion.nombre_delegacion)`.as("delegacion_nombre"),
       "evento_asistencia_social.incidente_id",
+      "evento_asistencia_social.incidente_id",
       "incidente.codigo as incidente_codigo",
       "evento_asistencia_social.evento_atp_id",
       "evento_asistencia_social.asistente_social_id",
@@ -124,19 +132,23 @@ function consultarEventoConRelacionesBase(executor: DbExecutor) {
       "evento_asistencia_social.detalles_evaluacion",
       "evento_asistencia_social.creado_por_id",
       "creador.nombre as creado_por_nombre",
+      "evento_asistencia_social.asignado_por_id",
+      "asignador.nombre as asignado_por_nombre",
+      "evento_asistencia_social.asignado_en",
+      "evento_asistencia_social.actualizado_por_id",
       "evento_asistencia_social.creado_en",
       "evento_asistencia_social.actualizado_en",
     ]);
 }
 
 async function validarAsistenteSocialElegibleEnTrx(
-  trx: Transaction<Database>,
+  executor: DbExecutor,
   asistenteSocialId: string
 ): Promise<
   | { ok: true; asistenteNombre: string }
   | { ok: false; motivo: "ASISTENTE_NO_ENCONTRADO" | "ASISTENTE_NO_ELEGIBLE"; detalle: string }
 > {
-  const asistente = await trx
+  const asistente = await executor
     .selectFrom("usuario")
     .innerJoin("rol", "rol.id", "usuario.rol_id")
     .select([
@@ -230,7 +242,33 @@ export async function insertarEventoAsistenciaSocial(
   const ejecutarInsercion = async (
     trx: DbExecutor
   ): Promise<FilaEventoAsistenciaSocialConRelaciones> => {
+    if (datos.delegacionId) {
+      const delegacionExiste = await trx
+        .selectFrom("delegacion")
+        .select("id")
+        .where("id", "=", datos.delegacionId)
+        .executeTakeFirst();
+      if (!delegacionExiste) {
+        throw new AsistenteSocialRepoError(
+          "DELEGACION_NO_ENCONTRADA",
+          "La delegación especificada no existe."
+        );
+      }
+    }
+
     if (datos.incidenteId) {
+      const incidenteExiste = await trx
+        .selectFrom("incidente")
+        .select("id")
+        .where("id", "=", datos.incidenteId)
+        .executeTakeFirst();
+      if (!incidenteExiste) {
+        throw new AsistenteSocialRepoError(
+          "INCIDENTE_NO_ENCONTRADO",
+          "El incidente especificado no existe."
+        );
+      }
+
       const eventoExistente = await trx
         .selectFrom("evento_asistencia_social")
         .select(["id", "codigo", "estado"])
@@ -283,6 +321,9 @@ export async function insertarEventoAsistenciaSocial(
         asistente_social_id: asistenteIdLimpio,
         detalles_evaluacion: detallesEvaluacionJson,
         creado_por_id: datos.creadoPorId,
+        asignado_por_id: asistenteIdLimpio ? datos.creadoPorId : null,
+        asignado_en: asistenteIdLimpio ? sql<Date>`CURRENT_TIMESTAMP` : null,
+        actualizado_por_id: datos.creadoPorId,
       })
       .returning("id")
       .execute();
@@ -483,7 +524,8 @@ export type ResultadoAsignacionAsistenciaSocial =
  */
 export async function asignarAsistenteSocialEventoRepo(
   eventoId: string,
-  asistenteSocialId: string
+  asistenteSocialId: string,
+  asignadoPorId: string
 ): Promise<ResultadoAsignacionAsistenciaSocial> {
   return db.transaction().execute(async (trx) => {
     const eventoActual = await trx
@@ -523,6 +565,9 @@ export async function asignarAsistenteSocialEventoRepo(
       .set({
         asistente_social_id: asistenteSocialId,
         estado: "ASIGNADO",
+        asignado_por_id: asignadoPorId,
+        asignado_en: sql`CURRENT_TIMESTAMP`,
+        actualizado_por_id: asignadoPorId,
         actualizado_en: sql`CURRENT_TIMESTAMP`,
       })
       .where("id", "=", eventoId)
