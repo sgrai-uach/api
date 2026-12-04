@@ -2145,14 +2145,14 @@ export async function aceptarMisionPatrullaRepo(
       // =====================================================
       // FLUJO HU-40: Aceptación de Asignación por Cuadrilla
       // =====================================================
+      if (!esAdmin && opcionesPermiso && opcionesPermiso.puedeEjecutarCuadrilla === false) {
+        throw new ForbiddenError("No cuenta con el permiso requerido: misiones:terreno:ejecutar");
+      }
+
       if (!misionExistente.cuadrilla_id) {
         throw new ConflictError(
           "La misión indicada no tiene una cuadrilla operativa asignada."
         );
-      }
-
-      if (!esAdmin && opcionesPermiso && opcionesPermiso.puedeEjecutarCuadrilla === false) {
-        throw new ForbiddenError("No cuenta con el permiso requerido: misiones:terreno:ejecutar");
       }
 
       // Validar pertenencia del usuario a la cuadrilla asignada, salvo Administrador (patrón HU-41)
@@ -2242,6 +2242,7 @@ export async function aceptarMisionPatrullaRepo(
         .where("id", "=", misionExistente.cuadrilla_id)
         .where("activo", "=", true)
         .where("eliminado_en", "is", null)
+        .where("estado", "!=", "NO_DISPONIBLE")
         .returning([
           "id",
           "nombre",
@@ -2251,12 +2252,18 @@ export async function aceptarMisionPatrullaRepo(
         ])
         .executeTakeFirst();
 
+      if (!cuadrillaActualizada) {
+        throw new ConflictError(
+          "La cuadrilla operativa asignada fue desactivada o modificada concurrentemente."
+        );
+      }
+
       const cuadrillaNombreFinal =
-        cuadrillaActualizada?.nombre ?? misionExistente.cuadrilla_nombre ?? "Cuadrilla Operativa";
+        cuadrillaActualizada.nombre ?? misionExistente.cuadrilla_nombre ?? "Cuadrilla Operativa";
       const cuadrillaDelegacionFinal =
-        cuadrillaActualizada?.delegacion_id ?? misionExistente.cuadrilla_delegacion_id ?? null;
+        cuadrillaActualizada.delegacion_id ?? misionExistente.cuadrilla_delegacion_id ?? null;
       const cuadrillaDelegadoFinal =
-        cuadrillaActualizada?.usuario_delegado_id ?? misionExistente.cuadrilla_delegado_id ?? null;
+        cuadrillaActualizada.usuario_delegado_id ?? misionExistente.cuadrilla_delegado_id ?? null;
 
       await marcarDotacionCuadrillaEnMision(
         trx,

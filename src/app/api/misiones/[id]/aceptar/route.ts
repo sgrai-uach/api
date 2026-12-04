@@ -44,41 +44,41 @@ export async function POST(request: NextRequest, context: RouteContext) {
       process.env.NODE_ENV !== "production" ? request.headers.get("x-user-id") : null;
     const usuarioId = tokenUserId || headerUserId;
 
-    let usuarioAutenticado: UsuarioAutenticado;
-    let soloVerificacionPatrulla = false;
+    let usuarioAutenticado: UsuarioAutenticado | null = null;
+    let puedeEjecutarCuadrilla = false;
+    let puedeVerificarPatrulla = false;
 
     try {
       usuarioAutenticado = await verificarPermiso(
         usuarioId,
         PERMISO_EJECUTAR_MISION_TERRENO
       );
+      puedeEjecutarCuadrilla = true;
     } catch (errorPermiso: unknown) {
-      if (errorPermiso instanceof ForbiddenError) {
-        let fallbackPatrulla: UsuarioAutenticado | undefined;
-        try {
-          fallbackPatrulla = await verificarPermiso(
-            usuarioId,
-            PERMISO_VERIFICAR_MISION_TERRENO
-          );
-        } catch (errorFallback: unknown) {
-          if (
-            errorFallback instanceof UnauthorizedError ||
-            errorFallback instanceof ForbiddenError
-          ) {
-            throw errorFallback;
-          }
-          throw errorPermiso;
-        }
-
-        if (!fallbackPatrulla) {
-          throw errorPermiso;
-        }
-
-        usuarioAutenticado = fallbackPatrulla;
-        soloVerificacionPatrulla = true;
-      } else {
+      if (!(errorPermiso instanceof ForbiddenError)) {
         throw errorPermiso;
       }
+    }
+
+    try {
+      const usuarioPatrulla = await verificarPermiso(
+        usuarioId,
+        PERMISO_VERIFICAR_MISION_TERRENO
+      );
+      puedeVerificarPatrulla = true;
+      if (!usuarioAutenticado) {
+        usuarioAutenticado = usuarioPatrulla;
+      }
+    } catch (errorPermiso: unknown) {
+      if (!(errorPermiso instanceof ForbiddenError)) {
+        throw errorPermiso;
+      }
+    }
+
+    if (!usuarioAutenticado) {
+      throw new ForbiddenError(
+        `No cuenta con el permiso requerido: ${PERMISO_EJECUTAR_MISION_TERRENO} o ${PERMISO_VERIFICAR_MISION_TERRENO}`
+      );
     }
 
     // 2. Validar parámetro de ruta UUID
@@ -132,20 +132,13 @@ export async function POST(request: NextRequest, context: RouteContext) {
       usuarioAutenticado.rol === "Administrador" || usuarioAutenticado.rol === "ADMIN";
 
     // 4. Ejecutar transición atómica y notificación en tiempo real
-    const resultado = soloVerificacionPatrulla
-      ? await aceptarMisionService(
-          validacionId.data,
-          usuarioAutenticado.id,
-          esAdmin,
-          validacionBody.data,
-          { puedeEjecutarCuadrilla: false, puedeVerificarPatrulla: true }
-        )
-      : await aceptarMisionService(
-          validacionId.data,
-          usuarioAutenticado.id,
-          esAdmin,
-          validacionBody.data
-        );
+    const resultado = await aceptarMisionService(
+      validacionId.data,
+      usuarioAutenticado.id,
+      esAdmin,
+      validacionBody.data,
+      { puedeEjecutarCuadrilla, puedeVerificarPatrulla }
+    );
 
     return NextResponse.json(resultado, { status: 200 });
   } catch (error: unknown) {

@@ -1577,11 +1577,6 @@ registry.registerPath({
   request: {
     headers: z.object({
       authorization: z.string().optional().describe("Token Bearer JWT de sesión de terreno (Delegado de Cuadrilla o Patrulla)"),
-      "x-user-id": z
-        .string()
-        .uuid()
-        .optional()
-        .openapi({ description: "UUID del usuario autenticado con permiso misiones:terreno:ejecutar o misiones:terreno:verificar" }),
     }),
     params: z.object({
       id: MisionIdParamSchema,
