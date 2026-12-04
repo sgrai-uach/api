@@ -325,16 +325,20 @@ describe("Route Handler POST /api/misiones/[id]/aceptar (HU-36)", () => {
     );
   });
 
-  it("debe retornar 200 OK cuando el Delegado de Cuadrilla acepta una asignación ATENCION_CUADRILLA (HU-40)", async () => {
+  it("debe retornar 200 OK cuando el Delegado de Cuadrilla acepta una asignación ATENCION_CUADRILLA (HU-40) y pasar permisos explícitos", async () => {
     const delegadoId = "d0000000-0000-4000-8000-000000000001";
     const cuadrillaId = "50000000-0000-4000-8000-000000000001";
 
     vi.mocked(authGuard.extraerUsuarioId).mockResolvedValueOnce(delegadoId);
-    vi.mocked(authService.verificarPermiso).mockResolvedValueOnce({
-      id: delegadoId,
-      nombre: "Delegado Cuadrilla Sur",
-      rol: "DELEGADO_CUADRILLA",
-    });
+    vi.mocked(authService.verificarPermiso)
+      .mockResolvedValueOnce({
+        id: delegadoId,
+        nombre: "Delegado Cuadrilla Sur",
+        rol: "DELEGADO_CUADRILLA",
+      })
+      .mockRejectedValueOnce(
+        new ForbiddenError(`No cuenta con el permiso requerido: ${PERMISO_VERIFICAR_MISION_TERRENO}`)
+      );
 
     vi.mocked(misionService.aceptarMisionService).mockResolvedValueOnce({
       message:
@@ -395,11 +399,50 @@ describe("Route Handler POST /api/misiones/[id]/aceptar (HU-36)", () => {
       delegadoId,
       PERMISO_EJECUTAR_MISION_TERRENO
     );
+    expect(authService.verificarPermiso).toHaveBeenCalledWith(
+      delegadoId,
+      PERMISO_VERIFICAR_MISION_TERRENO
+    );
+    expect(misionService.aceptarMisionService).toHaveBeenCalledWith(
+      misionId,
+      delegadoId,
+      false,
+      { latitud: -39.819588, longitud: -73.245209 },
+      { puedeEjecutarCuadrilla: true, puedeVerificarPatrulla: false }
+    );
     const json = await res.json();
     expect(json.data.mision.estado).toBe("EN_CURSO");
     expect(json.data.cuadrilla.estado).toBe("EN_MISION");
     expect(json.data.incidente.estado).toBe("EN_ATENCION");
     expect(json.data.hito.descripcion).toBe("Asignación Aceptada por Cuadrilla");
+  });
+
+  it("BUG-H40-API-02: debe ignorar el header x-user-id cuando NODE_ENV === 'production'", async () => {
+    const envAnterior = process.env.NODE_ENV;
+    (process.env as Record<string, string | undefined>).NODE_ENV = "production";
+
+    try {
+      vi.mocked(authGuard.extraerUsuarioId).mockResolvedValueOnce(null);
+      vi.mocked(authService.verificarPermiso).mockRejectedValueOnce(
+        new UnauthorizedError("Se requiere cabecera de autenticación Authorization: Bearer <token>.")
+      );
+
+      const req = new NextRequest(`http://localhost:3000/api/misiones/${misionId}/aceptar`, {
+        method: "POST",
+        headers: {
+          "x-user-id": "d0000000-0000-4000-8000-000000000001",
+        },
+      });
+
+      const res = await POST(req, { params: Promise.resolve({ id: misionId }) });
+      expect(res.status).toBe(401);
+      expect(authService.verificarPermiso).toHaveBeenCalledWith(
+        null,
+        PERMISO_EJECUTAR_MISION_TERRENO
+      );
+    } finally {
+      (process.env as Record<string, string | undefined>).NODE_ENV = envAnterior;
+    }
   });
 });
 
