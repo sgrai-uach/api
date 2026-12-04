@@ -285,6 +285,7 @@ export interface RecuperacionRecursoTable {
   recuperacion_id: string;
   recurso_id: string;
   mision_id?: string | null;
+  descontado_de_uso?: ColumnType<boolean, boolean | undefined, boolean>;
   cantidad_asignada: number;
   cantidad_consumida?: number | null;
   cantidad_devuelta?: number | null;

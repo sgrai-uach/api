@@ -997,14 +997,39 @@ export async function editarEventoRecuperacionService(
 
       const mapaActuales = new Map<
         string,
-        { cantidad: number; nombre: string; misionId: string | null }
+        {
+          cantidad: number;
+          cantidadEnUso: number;
+          cantidadDirecta: number;
+          esIndividual: boolean;
+          nombre: string;
+          misionId: string | null;
+        }
       >();
       for (const item of asignacionesActuales) {
-        mapaActuales.set(item.recursoId, {
-          cantidad: Number(item.cantidadAsignada),
-          nombre: item.nombre,
-          misionId: item.misionId ?? null,
-        });
+        const cant = Number(item.cantidadAsignada);
+        const esUso = Boolean(item.descontadoDeUso);
+        const previo = mapaActuales.get(item.recursoId);
+        if (previo) {
+          previo.cantidad += cant;
+          if (esUso) {
+            previo.cantidadEnUso += cant;
+          } else {
+            previo.cantidadDirecta += cant;
+          }
+          if (!previo.misionId && item.misionId) {
+            previo.misionId = item.misionId;
+          }
+        } else {
+          mapaActuales.set(item.recursoId, {
+            cantidad: cant,
+            cantidadEnUso: esUso ? cant : 0,
+            cantidadDirecta: esUso ? 0 : cant,
+            esIndividual: Boolean(item.esIndividual),
+            nombre: item.nombre,
+            misionId: item.misionId ?? null,
+          });
+        }
       }
 
       const todosIds = Array.from(
@@ -1066,25 +1091,80 @@ export async function editarEventoRecuperacionService(
       // Devolver stock de recursos removidos completamente
       for (const [recursoId, infoActual] of mapaActuales.entries()) {
         if (!mapaNuevos.has(recursoId)) {
-          const rAct = await repo.devolverStockRecurso(trx, recursoId, infoActual.cantidad);
-          registrarSocketRecurso(rAct);
+          if (infoActual.esIndividual) {
+            const rAct = await repo.devolverStockRecurso(trx, recursoId, infoActual.cantidad);
+            registrarSocketRecurso(rAct);
+          } else {
+            if (infoActual.cantidadEnUso > 0) {
+              const rAct = await repo.ajustarReservaGranelUso(trx, recursoId, -infoActual.cantidadEnUso);
+              registrarSocketRecurso(rAct);
+            }
+            if (infoActual.cantidadDirecta > 0) {
+              const rAct = await repo.devolverStockRecurso(trx, recursoId, infoActual.cantidadDirecta);
+              registrarSocketRecurso(rAct);
+            }
+          }
         }
       }
 
-      // Ajustar stock según delta para recursos presentes en la nueva lista
+      // Ajustar stock según delta para recursos presentes en la nueva lista,
+      // operando siempre sobre el contador correspondiente (cantidad_en_uso vs cantidad_inventario)
+      const mapaDescontadoDeUso = new Map<string, boolean>();
       for (const [recursoId, cantidadNueva] of mapaNuevos.entries()) {
-        const cantidadAnterior = mapaActuales.get(recursoId)?.cantidad ?? 0;
+        const infoActual = mapaActuales.get(recursoId);
+        const cantidadAnterior = infoActual?.cantidad ?? 0;
         const delta = cantidadNueva - cantidadAnterior;
-        if (delta > 0) {
-          const rAct = await repo.descontarStockRecurso(trx, recursoId, delta);
-          registrarSocketRecurso(rAct);
-        } else if (delta < 0) {
-          const rAct = await repo.devolverStockRecurso(trx, recursoId, -delta);
-          registrarSocketRecurso(rAct);
+        const esIndividual = Boolean(
+          mapaRecursosBd.get(recursoId)?.es_individual ?? infoActual?.esIndividual
+        );
+
+        if (esIndividual) {
+          if (delta > 0) {
+            const rAct = await repo.descontarStockRecurso(trx, recursoId, delta);
+            registrarSocketRecurso(rAct);
+          } else if (delta < 0) {
+            const rAct = await repo.devolverStockRecurso(trx, recursoId, -delta);
+            registrarSocketRecurso(rAct);
+          }
+          mapaDescontadoDeUso.set(
+            recursoId,
+            Boolean(infoActual && infoActual.cantidadEnUso > 0 && infoActual.cantidadDirecta === 0)
+          );
+        } else if (infoActual && infoActual.cantidadEnUso > 0 && infoActual.cantidadDirecta === 0) {
+          if (delta !== 0) {
+            const rAct = await repo.ajustarReservaGranelUso(trx, recursoId, delta);
+            registrarSocketRecurso(rAct);
+          }
+          mapaDescontadoDeUso.set(recursoId, true);
+        } else if (infoActual && infoActual.cantidadEnUso > 0 && infoActual.cantidadDirecta > 0) {
+          const rLiberado = await repo.ajustarReservaGranelUso(
+            trx,
+            recursoId,
+            -infoActual.cantidadEnUso
+          );
+          registrarSocketRecurso(rLiberado);
+          const netDelta = cantidadNueva - infoActual.cantidadDirecta;
+          if (netDelta > 0) {
+            const rAct = await repo.descontarStockRecurso(trx, recursoId, netDelta);
+            registrarSocketRecurso(rAct);
+          } else if (netDelta < 0) {
+            const rAct = await repo.devolverStockRecurso(trx, recursoId, -netDelta);
+            registrarSocketRecurso(rAct);
+          }
+          mapaDescontadoDeUso.set(recursoId, false);
+        } else {
+          if (delta > 0) {
+            const rAct = await repo.descontarStockRecurso(trx, recursoId, delta);
+            registrarSocketRecurso(rAct);
+          } else if (delta < 0) {
+            const rAct = await repo.devolverStockRecurso(trx, recursoId, -delta);
+            registrarSocketRecurso(rAct);
+          }
+          mapaDescontadoDeUso.set(recursoId, false);
         }
       }
 
-      // Reemplazar asignaciones en recuperacion_recurso preservando mision_id (BUG-H74-API-06)
+      // Reemplazar asignaciones en recuperacion_recurso preservando mision_id y descontado_de_uso (BUG-H75-API-01)
       await repo.eliminarRecursosRecuperacion(trx, recuperacionId);
       const nuevasAsignaciones = Array.from(mapaNuevos.entries()).map(
         ([recursoId, cantidad]) => ({
@@ -1092,6 +1172,7 @@ export async function editarEventoRecuperacionService(
           recursoId,
           cantidad,
           misionId: mapaActuales.get(recursoId)?.misionId ?? misionActual?.id ?? null,
+          descontadoDeUso: mapaDescontadoDeUso.get(recursoId) ?? false,
         })
       );
       await repo.insertarRecursosRecuperacion(trx, nuevasAsignaciones);
@@ -1334,6 +1415,7 @@ export interface AsignacionPendienteCierre {
   id: string;
   recursoId: string;
   misionId?: string | null;
+  descontadoDeUso?: boolean | null;
   nombre: string;
   esIndividual: boolean;
   cantidadAsignada: number;
@@ -1383,7 +1465,7 @@ export function calcularReintegroInventario(
 
   for (const fila of asignaciones) {
     const cant = Number(fila.cantidadAsignada);
-    const esReservaEnUso = fila.misionId !== null && fila.misionId !== undefined;
+    const esReservaEnUso = Boolean(fila.descontadoDeUso);
     const actual = mapaAgrupado.get(fila.recursoId);
     if (actual) {
       actual.totalAsignada += cant;

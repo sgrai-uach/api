@@ -17,6 +17,7 @@ import { POST } from "../route";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
 import { reportarCierreRecuperacionService } from "@/modules/misiones/mision.service";
+import { PERMISO_CREAR_REPORTE } from "@/modules/seguridad/permisos.constants";
 import {
   BadRequestError,
   ConflictError,
@@ -64,6 +65,7 @@ describe("POST /api/misiones/[id]/reportar-cierre-recuperacion (HU-75)", () => {
     );
 
     expect(res.status).toBe(200);
+    expect(verificarPermiso).toHaveBeenCalledWith(usuarioId, PERMISO_CREAR_REPORTE);
     expect(reportarCierreRecuperacionService).toHaveBeenCalledWith(
       misionId,
       usuarioId,
@@ -137,5 +139,20 @@ describe("POST /api/misiones/[id]/reportar-cierre-recuperacion (HU-75)", () => {
         )
       ).status
     ).toBe(400);
+  });
+
+  it("retorna 403 si el usuario no posee el permiso reportes:crear (BUG-H75-API-05)", async () => {
+    vi.mocked(verificarPermiso).mockRejectedValueOnce(
+      new ForbiddenError(`No cuenta con el permiso requerido: ${PERMISO_CREAR_REPORTE}`)
+    );
+
+    const res = await POST(
+      crearRequest({ resumenCierre: "Resumen válido de terreno." }),
+      { params: Promise.resolve({ id: misionId }) }
+    );
+
+    expect(res.status).toBe(403);
+    expect(verificarPermiso).toHaveBeenCalledWith(usuarioId, PERMISO_CREAR_REPORTE);
+    expect(reportarCierreRecuperacionService).not.toHaveBeenCalled();
   });
 });

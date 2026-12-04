@@ -189,7 +189,13 @@ export async function registrarHitoMisionInicial(
 
 export async function insertarRecursosRecuperacion(
   trx: KyselyTrx,
-  asignaciones: Array<{ recuperacionId: string; recursoId: string; cantidad: number; misionId?: string | null }>
+  asignaciones: Array<{
+    recuperacionId: string;
+    recursoId: string;
+    cantidad: number;
+    misionId?: string | null;
+    descontadoDeUso?: boolean;
+  }>
 ) {
   if (asignaciones.length === 0) return;
 
@@ -201,6 +207,7 @@ export async function insertarRecursosRecuperacion(
         recurso_id: item.recursoId,
         cantidad_asignada: item.cantidad,
         mision_id: item.misionId ?? null,
+        descontado_de_uso: item.descontadoDeUso ?? false,
       }))
     )
     .execute();
@@ -468,6 +475,7 @@ export async function listarRecursosAsignadosRecuperacion(
       "r.es_individual as esIndividual",
       "rr.cantidad_asignada as cantidadAsignada",
       "rr.mision_id as misionId",
+      "rr.descontado_de_uso as descontadoDeUso",
     ])
     .where("rr.recuperacion_id", "=", recuperacionId)
     .forUpdate()
@@ -706,6 +714,7 @@ export async function listarAsignacionesPendientesDevolucion(
       "rr.id",
       "rr.recurso_id as recursoId",
       "rr.mision_id as misionId",
+      "rr.descontado_de_uso as descontadoDeUso",
       "rr.cantidad_asignada as cantidadAsignada",
       "r.nombre as nombre",
       "r.es_individual as esIndividual",
@@ -763,6 +772,61 @@ export async function liberarRecursoIndividual(
   if (recurso.estado !== "EN_MANTENCION") {
     if (disponible === 0) {
       nuevoEstado = "ASIGNADO";
+    } else if (disponible <= cantidadMinima) {
+      nuevoEstado = "BAJO_STOCK";
+    } else {
+      nuevoEstado = "DISPONIBLE";
+    }
+  }
+
+  return trx
+    .updateTable("recurso")
+    .set({
+      cantidad_en_uso: nuevoEnUso,
+      estado: nuevoEstado,
+      actualizado_en: new Date(),
+    })
+    .where("id", "=", recursoId)
+    .returning([
+      "id",
+      "nombre",
+      "es_individual",
+      "estado",
+      "cantidad_inventario",
+      "cantidad_en_uso",
+      "cantidad_minima",
+    ])
+    .executeTakeFirstOrThrow();
+}
+
+export async function ajustarReservaGranelUso(
+  trx: KyselyTrx,
+  recursoId: string,
+  deltaEnUso: number
+) {
+  const recurso = await trx
+    .selectFrom("recurso")
+    .select([
+      "id",
+      "nombre",
+      "es_individual",
+      "estado",
+      "cantidad_inventario",
+      "cantidad_en_uso",
+      "cantidad_minima",
+    ])
+    .where("id", "=", recursoId)
+    .executeTakeFirstOrThrow();
+
+  const nuevoEnUso = Math.max(0, Number(recurso.cantidad_en_uso ?? 0) + deltaEnUso);
+  const inventario = Number(recurso.cantidad_inventario ?? 0);
+  const disponible = Math.max(0, inventario - nuevoEnUso);
+  const cantidadMinima = Number(recurso.cantidad_minima ?? 0);
+
+  let nuevoEstado: EstadoRecurso = recurso.estado;
+  if (recurso.estado !== "EN_MANTENCION") {
+    if (disponible === 0) {
+      nuevoEstado = "NO_DISPONIBLE";
     } else if (disponible <= cantidadMinima) {
       nuevoEstado = "BAJO_STOCK";
     } else {
@@ -1069,6 +1133,7 @@ export async function insertarRecursosRecuperacionConMision(
         recuperacion_id: item.recuperacionId,
         recurso_id: item.recursoId,
         mision_id: item.misionId,
+        descontado_de_uso: true,
         cantidad_asignada: item.cantidad,
       }))
     )

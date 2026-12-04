@@ -6,7 +6,7 @@ import {
 import { reportarCierreRecuperacionService } from "@/modules/misiones/mision.service";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
-import { PERMISO_VERIFICAR_MISION_TERRENO } from "@/modules/seguridad/permisos.constants";
+import { PERMISO_CREAR_REPORTE } from "@/modules/seguridad/permisos.constants";
 import {
   UnauthorizedError,
   ForbiddenError,
@@ -30,7 +30,7 @@ export async function POST(req: NextRequest, context: RouteContext) {
     const usuarioId = await extraerUsuarioId(req);
     const usuarioAutenticado = await verificarPermiso(
       usuarioId,
-      PERMISO_VERIFICAR_MISION_TERRENO
+      PERMISO_CREAR_REPORTE
     );
     const esAdmin =
       usuarioAutenticado.rol === "Administrador" ||

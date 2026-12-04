@@ -253,6 +253,7 @@ describe("Módulo Eventos ATP - Cierre de Operativo de Recuperación (HU-75)", (
           id: "fila-a",
           recursoId: recursoA,
           misionId: null,
+          descontadoDeUso: false,
           nombre: "Sacos de Arena",
           esIndividual: false,
           cantidadAsignada: 10,
@@ -261,6 +262,7 @@ describe("Módulo Eventos ATP - Cierre de Operativo de Recuperación (HU-75)", (
           id: "fila-b",
           recursoId: recursoB,
           misionId: null,
+          descontadoDeUso: false,
           nombre: "Frazadas",
           esIndividual: false,
           cantidadAsignada: 5,
@@ -462,6 +464,7 @@ describe("Módulo Eventos ATP - Cierre de Operativo de Recuperación (HU-75)", (
           id: "asig-ind",
           recursoId: recursoInd,
           misionId,
+          descontadoDeUso: true,
           cantidadAsignada: 1,
           nombre: "Generador 5kW",
           esIndividual: true,
@@ -470,6 +473,7 @@ describe("Módulo Eventos ATP - Cierre de Operativo de Recuperación (HU-75)", (
           id: "asig-hu32",
           recursoId: recursoA,
           misionId,
+          descontadoDeUso: true,
           cantidadAsignada: 10,
           nombre: "Sacos de Arena",
           esIndividual: false,
@@ -660,6 +664,118 @@ describe("Módulo Eventos ATP - Cierre de Operativo de Recuperación (HU-75)", (
       expect(spyPatEstado).toHaveBeenCalledWith(fakeTrx, patrullaId, "DISPONIBLE");
       expect(spySockMis).toHaveBeenCalledTimes(2);
       expect(spySockPat).toHaveBeenCalledTimes(1);
+    });
+
+    it("BUG-H75-API-01 (HU-29 -> HU-74 -> HU-75): reintegra a cantidad_inventario sin tocar cantidad_en_uso concurrente aunque misionId no sea null", async () => {
+      mockTransaccionExitosa();
+      vi.spyOn(repo, "bloquearRecuperacionPorId").mockResolvedValueOnce(operativoEnEjecucion);
+      vi.spyOn(repo, "listarAsignacionesPendientesDevolucion").mockResolvedValueOnce([
+        {
+          id: "asig-hu74",
+          recursoId: recursoA,
+          misionId,
+          descontadoDeUso: false,
+          cantidadAsignada: 12,
+          nombre: "Sacos de Arena",
+          esIndividual: false,
+        },
+      ]);
+      vi.spyOn(repo, "obtenerRecursosParaBloqueo").mockResolvedValueOnce([
+        {
+          id: recursoA,
+          nombre: "Sacos de Arena",
+          es_individual: false,
+          estado: "DISPONIBLE",
+          cantidad_inventario: 38,
+          cantidad_en_uso: 5,
+          cantidad_minima: 5,
+        },
+      ]);
+      const spyDevolverDirecto = vi
+        .spyOn(repo, "devolverStockRecursoConDetalle")
+        .mockResolvedValueOnce({
+          id: recursoA,
+          nombre: "Sacos de Arena",
+          es_individual: false,
+          estado: "DISPONIBLE",
+          cantidad_inventario: 48,
+          cantidad_en_uso: 5,
+          cantidad_minima: 5,
+        });
+      const spyLiberarUso = vi.spyOn(repo, "liberarReservaGranelEnCierre");
+      vi.spyOn(repo, "marcarDevolucionAsignacion").mockResolvedValue();
+      vi.spyOn(repo, "listarMisionesParaCierrePorRecuperacionId").mockResolvedValueOnce([]);
+      vi.spyOn(repo, "cerrarRecuperacion").mockResolvedValueOnce({
+        ...operativoEnEjecucion,
+        estado: "COMPLETADA",
+        observaciones_cierre: "Cierre con reserva concurrente intacta.",
+        fecha_cierre: new Date(),
+        cerrado_por_id: usuarioId,
+      });
+      vi.spyOn(repo, "buscarMisionPorRecuperacionId").mockResolvedValue(undefined);
+      vi.spyOn(socketModule, "emitirRecuperacionActualizada").mockImplementation(() => {});
+      vi.spyOn(socketModule, "emitirRecursoActualizado").mockImplementation(() => {});
+
+      const resultado = await cerrarRecuperacionService(
+        recuperacionId,
+        {
+          resumenCierre: "Cierre con reserva concurrente intacta.",
+          consumos: [{ recursoId: recursoA, cantidadConsumida: 2 }],
+        },
+        usuarioId
+      );
+
+      expect(spyLiberarUso).not.toHaveBeenCalled();
+      expect(spyDevolverDirecto).toHaveBeenCalledWith(fakeTrx, recursoA, 10);
+      expect(resultado.recursosReintegrados[0]).toMatchObject({
+        recursoId: recursoA,
+        cantidadConsumida: 2,
+        cantidadDevuelta: 10,
+        cantidadInventario: 48,
+        cantidadEnUso: 5,
+      });
+    });
+
+    it("calcularReintegroInventario distingue descontadoDeUso=false de descontadoDeUso=true con misionId presente", () => {
+      const res = calcularReintegroInventario(
+        [
+          {
+            id: "f-hu74",
+            recursoId: recursoA,
+            misionId,
+            descontadoDeUso: false,
+            nombre: "Sacos de Arena",
+            esIndividual: false,
+            cantidadAsignada: 12,
+          },
+          {
+            id: "f-hu32",
+            recursoId: recursoB,
+            misionId,
+            descontadoDeUso: true,
+            nombre: "Frazadas",
+            esIndividual: false,
+            cantidadAsignada: 10,
+          },
+        ],
+        [
+          { recursoId: recursoA, cantidadConsumida: 2 },
+          { recursoId: recursoB, cantidadConsumida: 4 },
+        ]
+      );
+
+      expect(res[0]).toMatchObject({
+        recursoId: recursoA,
+        cantidadReservadaEnUso: 0,
+        cantidadDescontadaDirecta: 12,
+        remanente: 10,
+      });
+      expect(res[1]).toMatchObject({
+        recursoId: recursoB,
+        cantidadReservadaEnUso: 10,
+        cantidadDescontadaDirecta: 0,
+        remanente: 6,
+      });
     });
   });
 });
