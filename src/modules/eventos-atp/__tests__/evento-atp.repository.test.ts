@@ -465,6 +465,16 @@ describe("evento-atp.repository - Filtros y resumen H62", () => {
     expect(resultado.total).toBe(1);
     expect(resultado.eventos).toHaveLength(1);
     expect(filtrosCapturados).toContainEqual([
+      "evento_atp.activo",
+      "=",
+      true,
+    ]);
+    expect(filtrosCapturados).toContainEqual([
+      "evento_atp.eliminado_en",
+      "is",
+      null,
+    ]);
+    expect(filtrosCapturados).toContainEqual([
       "evento_atp.estado",
       "=",
       "ACTIVO",

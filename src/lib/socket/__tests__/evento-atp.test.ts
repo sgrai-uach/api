@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   emitirEventoAtpCreado,
+  emitirEventoAtpEliminado,
   emitirEventoAtpVinculado,
   setSocketServer,
 } from "@/lib/socket";
@@ -38,6 +39,40 @@ describe("emitirEventoAtpCreado (H61)", () => {
     expect(to).toHaveBeenCalledWith(SALAS_ESPERADAS);
     expect(emit).toHaveBeenCalledTimes(1);
     expect(emit).toHaveBeenCalledWith("evento_atp:creado", payload);
+    expect(emitGlobal).not.toHaveBeenCalled();
+  });
+});
+
+describe("emitirEventoAtpEliminado (H63)", () => {
+  const emit = vi.fn();
+  const to = vi.fn(() => ({ emit }));
+  const emitGlobal = vi.fn();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setSocketServer({ to, emit: emitGlobal } as any);
+  });
+
+  afterEach(() => {
+    setSocketServer(null as any);
+  });
+
+  it("emite la baja lógica solo a admin, encargado y mapa, sin broadcast global", () => {
+    const payload = {
+      id: "50000000-0000-4000-8000-000000000001",
+      codigo: "ATP-2026-0001",
+      nombre: "Sistema Frontal Mayo 2026",
+      activo: false as const,
+      eliminadoPorId: "00000000-0000-4000-8000-000000000001",
+      eliminadoEn: "2026-12-04T15:30:00.000Z",
+    };
+
+    emitirEventoAtpEliminado(payload);
+
+    expect(to).toHaveBeenCalledTimes(1);
+    expect(to).toHaveBeenCalledWith(["admin", "encargado", "mapa"]);
+    expect(emit).toHaveBeenCalledTimes(1);
+    expect(emit).toHaveBeenCalledWith("evento_atp:eliminado", payload);
     expect(emitGlobal).not.toHaveBeenCalled();
   });
 });

@@ -1,14 +1,17 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   crearEventoAtpService,
+  eliminarEventoAtpService,
   listarEventosAtpService,
   obtenerEventoAtpDetalleService,
   obtenerResumenEventoAtpService,
+  MENSAJE_ACCESO_DENEGADO_ELIMINAR_EVENTO_ATP,
   MENSAJE_ACCESO_DENEGADO_EVENTO_ATP,
 } from "../evento-atp.service";
 import { seguridadService } from "@/modules/seguridad/service";
 import {
   PERMISO_CREAR_EVENTO_ATP,
+  PERMISO_ELIMINAR_EVENTO_ATP,
   PERMISO_LEER_EVENTO_ATP,
 } from "@/modules/seguridad/permisos.constants";
 import * as repository from "../evento-atp.repository";
@@ -33,10 +36,12 @@ vi.mock("../evento-atp.repository", () => ({
   obtenerVinculosEventoAtp: vi.fn(),
   contarVinculosPorEventoAtp: vi.fn(),
   contarEntidadesEventoAtp: vi.fn(),
+  eliminarEventoAtpLogicoRepo: vi.fn(),
 }));
 
 vi.mock("@/lib/socket", () => ({
   emitirEventoAtpCreado: vi.fn(),
+  emitirEventoAtpEliminado: vi.fn(),
 }));
 
 const admin = {
@@ -351,5 +356,115 @@ describe("evento-atp.service - Listado y detalle (H60)", () => {
       obtenerResumenEventoAtpService(eventoGuardado.id, admin.id)
     ).rejects.toBeInstanceOf(NotFoundError);
     expect(repository.contarEntidadesEventoAtp).not.toHaveBeenCalled();
+  });
+});
+
+describe("evento-atp.service - Baja lógica (H63)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(seguridadService.validarAccesoRoles).mockResolvedValue(admin);
+  });
+
+  it("valida el acceso con el permiso eventos_atp:eliminar", async () => {
+    vi.mocked(repository.eliminarEventoAtpLogicoRepo).mockResolvedValueOnce({
+      id: eventoGuardado.id,
+      codigo: eventoGuardado.codigo,
+      nombre: eventoGuardado.nombre,
+      eliminado_en: new Date("2026-12-04T15:30:00.000Z"),
+      eliminado_por_id: admin.id,
+    });
+
+    await eliminarEventoAtpService(eventoGuardado.id, admin.id);
+
+    expect(seguridadService.validarAccesoRoles).toHaveBeenCalledWith(
+      admin.id,
+      [PERMISO_ELIMINAR_EVENTO_ATP],
+      MENSAJE_ACCESO_DENEGADO_ELIMINAR_EVENTO_ATP
+    );
+  });
+
+  it("aplica la baja lógica y emite evento_atp:eliminado con el payload institucional", async () => {
+    vi.mocked(repository.eliminarEventoAtpLogicoRepo).mockResolvedValueOnce({
+      id: eventoGuardado.id,
+      codigo: eventoGuardado.codigo,
+      nombre: eventoGuardado.nombre,
+      eliminado_en: new Date("2026-12-04T15:30:00.000Z"),
+      eliminado_por_id: admin.id,
+    });
+
+    const resultado = await eliminarEventoAtpService(
+      eventoGuardado.id,
+      admin.id
+    );
+
+    expect(repository.eliminarEventoAtpLogicoRepo).toHaveBeenCalledWith(
+      eventoGuardado.id,
+      admin.id
+    );
+    expect(resultado).toMatchObject({
+      message: "Evento ATP dado de baja lógicamente exitosamente.",
+      data: {
+        id: eventoGuardado.id,
+        codigo: "ATP-2026-0001",
+        nombre: eventoGuardado.nombre,
+        activo: false,
+        eliminadoPorId: admin.id,
+        eliminadoEn: "2026-12-04T15:30:00.000Z",
+      },
+    });
+    expect(socket.emitirEventoAtpEliminado).toHaveBeenCalledWith(resultado.data);
+  });
+
+  it("propaga el 409 con dependencias activas y no emite WebSocket", async () => {
+    const dependencias = {
+      incidentes: [
+        {
+          id: "a0000000-0000-4000-8000-000000000001",
+          codigo: "INC-2026-0001",
+          nombre: "Inundación",
+          estado: "EN_ATENCION",
+        },
+      ],
+      eventosPrevencion: [],
+      recuperaciones: [],
+      misiones: [],
+      totales: {
+        incidentes: 1,
+        eventosPrevencion: 0,
+        recuperaciones: 0,
+        misiones: 0,
+        total: 1,
+      },
+    };
+
+    vi.mocked(repository.eliminarEventoAtpLogicoRepo).mockRejectedValueOnce(
+      new ConflictError(
+        "No es posible dar de baja el Evento ATP porque mantiene operaciones activas.",
+        "EVENTO_ATP_CON_OPERACIONES_ACTIVAS",
+        dependencias
+      )
+    );
+
+    await expect(
+      eliminarEventoAtpService(eventoGuardado.id, admin.id)
+    ).rejects.toMatchObject({
+      name: "ConflictError",
+      codigo: "EVENTO_ATP_CON_OPERACIONES_ACTIVAS",
+      detalles: dependencias,
+    });
+
+    expect(socket.emitirEventoAtpEliminado).not.toHaveBeenCalled();
+  });
+
+  it("no emite WebSocket cuando el repositorio no encuentra el evento", async () => {
+    vi.mocked(repository.eliminarEventoAtpLogicoRepo).mockRejectedValueOnce(
+      new NotFoundError("El Evento ATP no existe o ya fue dado de baja.")
+    );
+
+    await expect(
+      eliminarEventoAtpService(eventoGuardado.id, admin.id)
+    ).rejects.toBeInstanceOf(NotFoundError);
+
+    expect(socket.emitirEventoAtpEliminado).not.toHaveBeenCalled();
   });
 });
