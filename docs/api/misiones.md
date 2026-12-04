@@ -1037,3 +1037,10 @@ Al confirmarse la asignación o rechazo de misiones operativas mediante `POST /a
 - En `GET /api/misiones`, cada ítem incluye `incidenteTipoAfectacion` y proyecta `titulo` sincronizado con la tipología actual del incidente para misiones `VERIFICACION`.
 - En `GET /api/misiones/{id}`, el objeto `evaluaciones` (`{ tipologiaEvaluada, tipologiaEvaluadaEn, prioridadEvaluada, prioridadEvaluadaEn, versionReportePrioridad, personasAfectadasPrevias, reporteVerificacionEnviado, reporteVerificacionEnviadoEn, dictamenVerificacion, reporteCuadrillaEnviado, reporteCuadrillaEnviadoEn }`) expone el estado persistido en servidor de las secciones de evaluación y cierre en terreno, permitiendo que la aplicación web y la PWA precarguen `personasAfectadasPrevias` e indiquen como completados los reportes ya enviados sin depender del almacenamiento local del dispositivo.
 - Cada hito de `bitacoraTiempos` incluye `id` y `metadatos` opcionales para vincular directamente el reporte de reclasificación (`reclasificacion-{hitoId}`).
+---
+
+## 7. Catastro Preliminar por Familia y Contacto Condicional en `POST /api/misiones/{id}/reporte` (H38 / H39)
+
+- Los datos familiares y de contacto capturados en `PATCH /api/incidentes/{id}/prioridad` (H38) y `POST /api/misiones/{id}/reporte` (H39) son **estrictamente preliminares** y **NO constituyen una FIBE** (*Ficha Básica de Emergencias*).
+- Si en `POST /api/misiones/{id}/reporte` se marca `requiere_asistencia_social = true`, es obligatorio declarar al menos 1 familia en `familias[]` con `nucleoFamiliarTotal >= 1`, coherencia demográfica estricta y datos preliminares de contacto por cada familia (`contactoNombre` ≥ 2 caracteres y `contactoTelefono` ≥ 7 caracteres; `contactoRut` es opcional y se valida con Módulo 11 si se informa).
+- Cuando `requiere_asistencia_social = false`, tanto `familias[]` como sus datos de contacto son opcionales.

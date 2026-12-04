@@ -10,6 +10,7 @@ import { sembrarFixtureH38 } from "./h38";
 import { sembrarFixtureH41 } from "./h41";
 import { sembrarFixtureH73 } from "../seed-h73";
 import { sembrarFixtureH74 } from "../seed-h74";
+import { sembrarFixtureH72 } from "./h72";
 
 interface SeedModule {
   id: string;
@@ -87,6 +88,12 @@ const MODULES: SeedModule[] = [
     descripcion: "Fixture QA HU-74: planificación y reasignación de operativos",
     run: () => sembrarFixtureH74(),
   },
+  {
+    id: "h72",
+    descripcion:
+      "Fixture QA HU-72: casos sociales FIBE, finalizados y descartados",
+    run: () => sembrarFixtureH72(),
+  },
 ];
 
 function imprimirAyuda(): void {
@@ -98,6 +105,7 @@ function imprimirAyuda(): void {
   console.log("  npm run db:seed -- --only=h38        Ejecuta solo el módulo indicado");
   console.log("  npm run db:seed -- --only=h21,h38    Ejecuta varios módulos");
   console.log("  npm run db:seed -- --only=h41        Fixture H41 (rechazo de cuadrilla)");
+  console.log("  npm run db:seed -- --only=h72        Fixture H72 (cierre de casos sociales)");
   console.log("  npm run db:seed -- --skip=estados    Omite módulos");
   console.log("  npm run db:seed -- --clean           Limpia fixtures QA y vuelve a sembrar");
   console.log("");

@@ -305,6 +305,8 @@ export async function preflightSchema(): Promise<void> {
     ["mision_hito", "descripcion"],
     ["incidente", "prioridad_sugerida"],
     ["incidente", "justificacion_prioridad"],
+    ["evento_asistencia_social", "fecha_cierre"],
+    ["evento_asistencia_social", "observaciones_cierre"],
   ];
 
   const resultado = await sql<{ table_name: string; column_name: string }>`
