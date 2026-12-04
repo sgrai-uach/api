@@ -49,6 +49,19 @@ El módulo **Eventos ATP** gestiona los puntos críticos, sectores de alta vulne
     - En la misma transacción atómica de Kysely, se descuentan los recursos del inventario disponible (`cantidad_inventario`), se actualiza la patrulla al estado `'EN_RECUPERACION'`, se genera una misión táctica en estado `'DESPACHADA'` y se emite el evento WebSocket `recuperacion:creada` en tiempo real.
 12. **Sincronización Reactiva en Tiempo Real (Socket.io):**
     - Al crearse, modificarse o eliminarse lógicamente un punto crítico, o registrarse un evento de recuperación, la API emite eventos dedicados (`"punto_critico:creado"`, `"punto_critico:actualizado"`, `"punto_critico:eliminado"`, `"recuperacion:creada"`) a las salas correspondientes (`"administrador"`, `"encargado"`, `"supervisor"`, `"mapa"`), permitiendo al visor cartográfico de `sgrai-web` actualizar el mapa interactivo y las tablas instantáneamente sin recargar la página.
+13. **Marco Oficial del Fenómeno y Alcance Territorial (H61):**
+    - El Administrador (o un usuario con el permiso `eventos_atp:crear`) registra un **Evento ATP** con código único, nombre, descripción, tipo de amenaza, nivel de alerta (`VERDE`, `AMARILLA`, `ROJA`), fecha de inicio y término estimado.
+    - El evento se persiste en estado `ACTIVO` junto a sus delegaciones afectadas en la tabla puente `evento_atp_delegacion`, dentro de una sola transacción PostgreSQL. Un arreglo vacío de delegaciones representa **alcance comunal centralizado**.
+    - El correlativo `ATP-AAAA-####` se genera de forma atómica mediante un advisory lock anual; también se admite un código manual único normalizado a mayúsculas.
+    - La creación emite el evento WebSocket `evento_atp:creado` a las salas operativas y administrativas.
+14. **Vinculación y Desvinculación de Entidades (H60):**
+    - Incidentes, eventos de prevención, operativos de recuperación y casos de asistencia social pueden vincularse a un Evento ATP **ACTIVO**. La relación es opcional, reversible y se almacena en `evento_atp_id`.
+    - Una entidad puede reasignarse desde otro Evento ATP; la respuesta la informa en `reasignadas`.
+    - La desvinculación establece `evento_atp_id = NULL` y **nunca elimina** el registro. Solo afecta entidades que pertenecen al Evento ATP indicado; el resto se informa en `noDesvinculadas`.
+    - Los identificadores inexistentes se informan en `noEncontradas` con el tipo real del grupo solicitado (`INCIDENTE`, `EVENTO_PREVENCION`, `RECUPERACION`, `EVENTO_ASISTENCIA_SOCIAL`), sin abortar la operación.
+    - Las filas objetivo se bloquean con `FOR UPDATE` en orden determinista y `actualizado_en` se refresca en las cuatro tablas. La respuesta se construye desde los `UPDATE ... RETURNING` reales.
+    - Solo se emite `evento_atp:vinculado` cuando hubo filas modificadas, hacia las salas `encargado`, `sala:encargados`, `supervisor` y `mapa`.
+    - Estados válidos del Evento ATP: `ACTIVO`, `FINALIZADO`, `CANCELADO`. Solo `ACTIVO` admite nuevas vinculaciones; la desvinculación se permite también en eventos finalizados para corregir asociaciones históricas.
 
 ---
 
@@ -60,11 +73,36 @@ El módulo **Eventos ATP** gestiona los puntos críticos, sectores de alta vulne
 | `POST` | `/api/puntos-criticos` | Registrar un nuevo punto crítico con coordenadas PostGIS, código autogenerado y emisión en tiempo real vía Socket.io (HU-58). |
 | `GET` | `/api/puntos-criticos/{id}` | Obtener detalle de un punto crítico con delegación para precargar formulario de edición (HU-55). |
 | `PUT` | `/api/puntos-criticos/{id}` | Editar características, factores de riesgo y ubicación geográfica de un punto crítico con PostGIS y Socket.io (HU-55). |
+| `GET` | `/api/eventos-atp/prevencion` | Listar eventos y misiones preventivas desplegadas en puntos críticos con paginación y filtros estándar H34 (H76). |
+| `GET` | `/api/eventos-atp/prevencion/{id}` | Obtener el detalle integral de un evento de prevención, sus misiones y recursos asignados (HU-33). |
+| `PATCH` | `/api/eventos-atp/prevencion/{id}` | Modificar tareas planificadas, nombre, prioridad, fecha estimada de finalización y recursos materiales de un evento de prevención activo (H77). |
+| `POST` | `/api/eventos-atp/prevencion/{id}/recursos` | Asignar una patrulla verificadora disponible y recursos logísticos del inventario a un evento de prevención comunal con bloqueo `FOR UPDATE` (HU-33). |
+| `GET` | `/api/eventos-atp/recuperacion` | Listar operativos de recuperación post-desastre con paginación H34, filtros territoriales/temporales y desglose de insumos asignados (HU-73). |
 | `POST` | `/api/eventos-atp/recuperacion` | Registrar un nuevo evento de recuperación, reservar/descontar stock de bodega y despachar una patrulla verificadora a terreno sin incidente previo (HU-29). |
+| `GET` | `/api/eventos-atp/recuperacion/{id}` | Obtener detalle consolidado de un operativo de recuperación para drawer lateral y seguimiento táctico con recursos e historial unificado (HU-32 / HU-73 / HU-74). |
+| `PATCH` | `/api/eventos-atp/recuperacion/{id}` | Modificar descripción de tareas, fecha estimada de término, dotación de insumos y/o patrulla asignada de un operativo de recuperación activo (HU-74). |
+| `POST` | `/api/eventos-atp/recuperacion/{id}/asignar` | Asignar patrulla verificadora y recursos de bodega a un evento de recuperación con bloqueo transaccional `FOR UPDATE` (§3.6) y RBAC `misiones:asignar` (HU-32). |
 | `GET` | `/api/eventos-atp/asistencia-social` | Listar eventos de asistencia social y casos pendientes de levantamiento FIBE con filtros territoriales y paginación (H28). |
 | `POST` | `/api/eventos-atp/asistencia-social` | Registrar un nuevo evento excepcional de asistencia social para levantamiento de FIBE sin vincular a un incidente formal (H28). |
+| `PATCH` | `/api/eventos-atp/asistencia-social/{id}` | Asignar un asistente social disponible a un evento en estado `PENDIENTE`, transicionando atómicamente a `ASIGNADO` (H31). |
+| `POST` | `/api/incidentes/{id}/asistencia-social` | Derivar un incidente en estado `RESUELTO` con afectación de personas o marca social hacia Asistencia Social (DGRD / FIBE), asignando profesional en estado inicial `ASIGNADO` y registrando hito en `mision_hito` (HU-25). |
+| `POST` | `/api/eventos-atp` | Registrar el marco oficial de un Evento de Alerta Temprana Preventiva con alcance territorial, estado `ACTIVO` y notificación Socket.io (H61). |
+| `GET` | `/api/eventos-atp` | Listar Eventos ATP con filtros por estado, delegación y búsqueda, incluyendo el total de entidades vinculadas (H60). |
+| `GET` | `/api/eventos-atp/{id}` | Obtener el detalle de un Evento ATP y sus entidades vinculadas agrupadas por tipo (H60). |
+| `POST` | `/api/eventos-atp/{id}/vinculos` | Vincular o reasignar entidades a un Evento ATP ACTIVO (H60). |
+| `DELETE` | `/api/eventos-atp/{id}/vinculos` | Desvincular entidades de un Evento ATP sin eliminar sus registros (H60). |
+| `GET` | `/api/eventos-atp/prevencion` | Listar eventos de prevención con filtro `eventoAtpId`, estado, delegación y paginación `page`/`limit` (H76 / H60). |
+| `GET` | `/api/eventos-atp/recuperacion` | Listar operativos de recuperación; admite filtros `eventoAtpId`, estado, delegación y paginación `page`/`limit` (aliases `pagina`/`limite`) (H73 / H60). |
 
 > Nota: Los contratos OpenAPI 3.0 se autogeneran a partir de los esquemas Zod y están expuestos públicamente en `GET /openapi.json`.
+
+### Permisos de consulta y vinculación (H60)
+
+- `POST` y `DELETE /api/eventos-atp/{id}/vinculos` requieren exclusivamente `eventos_atp:vincular`.
+- `GET /api/eventos-atp` y `GET /api/eventos-atp/{id}` aceptan `eventos_atp:vincular` o permisos de lectura del módulo (`misiones:leer`, `incidentes:kanban`, `prevencion:eventos:leer`, `recuperacion:leer`, `asistencia_social:leer`, `eventos_atp:crear`), habilitando a perfiles como **SUPERVISOR**, **Encargado** o **Asistente Social**.
+- `GET /api/eventos-atp/prevencion` requiere `prevencion:eventos:leer` o `eventos_atp:vincular`.
+- `GET /api/eventos-atp/recuperacion` y `GET /api/eventos-atp/recuperacion/{id}` aceptan `recuperacion:leer`, `misiones:leer`, `recuperacion:crear`, `misiones:asignar` o `eventos_atp:vincular`.
+- Cuando falta autorización en `/vinculos`, el mensaje cita explícitamente el permiso requerido (`eventos_atp:vincular`).
 
 ---
 
@@ -564,6 +602,230 @@ Permite al perfil **Encargado de Operaciones** (o Administrador) crear un evento
 
 ---
 
+## 8.1 Detalle de Endpoint: `GET /api/eventos-atp/recuperacion` (H73)
+
+Retorna una lista paginada y filtrable de todos los operativos de recuperación post-desastre registrados en el sistema, diseñada para dar seguimiento al avance de los despliegues en el Centro de Incidentes bajo el estándar de contratos **H34** (`page`, `limit`, `total`, `totalPages`). Incluye el desglose de insumos asignados (`cantidadInsumosAsignados`, `totalTiposInsumos` y `recursosResumen`).
+
+### Cabeceras Requeridas
+
+| Cabecera | Tipo | Obligatorio | Descripción |
+|---|---|---|---|
+| `Authorization` | `string` | Sí | Token Bearer JWT de sesión institucional (`Bearer <token>`). El usuario debe contar con el permiso `recuperacion:leer`, `misiones:leer`, `recuperacion:crear` o `misiones:asignar`. |
+
+### Parámetros de Consulta (Query Params)
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `page` / `pagina` | `number` | No | `1` | Número de página actual (inicia en 1). |
+| `limit` / `limite` | `number` | No | `20` | Cantidad de elementos por página (máximo: 100). |
+| `delegacionId` | `UUID` | No | - | Filtra por identificador de la delegación territorial correspondiente. |
+| `estado` | `string` | No | - | Filtra por estado del ciclo de vida (`PLANIFICADA`, `EN_EJECUCION`, `COMPLETADA`, `CANCELADA`). |
+| `prioridad` | `string` | No | - | Filtra por nivel de urgencia (`BAJA`, `MEDIA`, `ALTA`, `CRITICA`). |
+| `busqueda` | `string` | No | - | Búsqueda textual insensible a mayúsculas por código (`REC-XXXX`), título descriptivo o sector. |
+| `fechaDesde` | `string` | No | - | Filtro temporal mínimo en formato ISO 8601. |
+| `fechaHasta` | `string` | No | - | Filtro temporal máximo en formato ISO 8601. |
+| `ordenarPor` | `string` | No | `creadoEn` | Campo de ordenamiento (`creadoEn`, `codigo`, `prioridad`, `familiasAfectadas`). |
+| `orden` | `string` | No | `desc` | Dirección del ordenamiento (`asc` o `desc`). |
+
+### Respuestas HTTP Esperadas
+
+#### `200 OK` — Listado obtenido exitosamente bajo estándar H34
+```json
+{
+  "message": "Listado de operativos de recuperación obtenido exitosamente",
+  "data": [
+    {
+      "id": "70000000-0000-4000-8000-000000000001",
+      "codigo": "REC-2026-0001",
+      "nombre": "Entrega de frazadas y techumbre en Sector Collico",
+      "descripcion": "Familias afectadas por temporal de viento",
+      "sector": "Collico",
+      "direccionTexto": "Calle Balmaceda 1245 con Las Palmeras",
+      "prioridad": "ALTA",
+      "estado": "PLANIFICADA",
+      "familiasAfectadas": 4,
+      "delegacion": {
+        "id": "30000000-0000-4000-8000-000000000001",
+        "codigo": "DEL-SUR",
+        "nombre": "Delegación Municipal Sur"
+      },
+      "cantidadInsumosAsignados": 15,
+      "totalTiposInsumos": 2,
+      "recursosResumen": [
+        {
+          "recursoId": "80000000-0000-4000-8000-000000000001",
+          "nombre": "Frazadas Térmicas",
+          "cantidadAsignada": 10
+        },
+        {
+          "recursoId": "80000000-0000-4000-8000-000000000002",
+          "nombre": "Sacos de Arena 25kg",
+          "cantidadAsignada": 5
+        }
+      ],
+      "creadoEn": "2026-11-01T10:00:00.000Z",
+      "actualizadoEn": "2026-11-01T10:00:00.000Z",
+      "fechaCierre": null
+    }
+  ],
+  "meta": {
+    "total": 1,
+    "page": 1,
+    "limit": 20,
+    "totalPages": 1,
+    "hasNext": false,
+    "hasPrev": false
+  }
+}
+```
+
+#### `400 Bad Request` — Parámetros de consulta inválidos
+```json
+{
+  "message": "Parámetros de consulta de listado inválidos.",
+  "errors": [
+    {
+      "campo": "limit",
+      "mensaje": "Number must be less than or equal to 100"
+    }
+  ]
+}
+```
+
+#### `401 Unauthorized` — Sin autenticación
+```json
+{
+  "message": "Token de autenticación no proporcionado o inválido."
+}
+```
+
+#### `403 Forbidden` — Sin permiso de lectura
+```json
+{
+  "message": "No cuenta con el permiso requerido: recuperacion:leer"
+}
+```
+
+---
+
+## 8.2 Detalle de Endpoint: `GET /api/eventos-atp/recuperacion/{id}` (H73 - Drawer)
+
+Consulta la información exhaustiva de un operativo de recuperación específico para desplegar en el drawer lateral de `sgrai-web`, incluyendo insumos asignados, misión, patrulla y la línea de tiempo unificada de historial.
+
+### Cabeceras Requeridas
+
+| Cabecera | Tipo | Obligatorio | Descripción |
+|---|---|---|---|
+| `Authorization` | `string` | Sí | Token Bearer JWT de sesión institucional (`Bearer <token>`). El usuario debe contar con el permiso `recuperacion:leer`, `misiones:leer`, `recuperacion:crear` o `misiones:asignar`. |
+
+### Parámetros de Ruta (Path Params)
+
+| Parámetro | Tipo | Obligatorio | Descripción |
+|---|---|---|---|
+| `id` | `UUID` | Sí | Identificador único del operativo de recuperación. |
+
+### Respuestas HTTP Esperadas
+
+#### `200 OK` — Detalle obtenido exitosamente
+```json
+{
+  "message": "Detalle de operativo de recuperación obtenido exitosamente.",
+  "data": {
+    "id": "70000000-0000-4000-8000-000000000001",
+    "codigo": "REC-2026-0001",
+    "nombre": "Entrega de frazadas y techumbre en Sector Collico",
+    "descripcion": "Familias afectadas por temporal de viento",
+    "sector": "Collico",
+    "direccionTexto": "Calle Balmaceda 1245 con Las Palmeras",
+    "prioridad": "ALTA",
+    "contactoNombre": "Don Pedro",
+    "contactoTelefono": "+56999887766",
+    "latitud": -39.8142,
+    "longitud": -73.2459,
+    "estado": "PLANIFICADA",
+    "familiasAfectadas": 4,
+    "delegacion": {
+      "id": "30000000-0000-4000-8000-000000000001",
+      "codigo": "DEL-SUR",
+      "nombre": "Delegación Municipal Sur"
+    },
+    "creadoPor": {
+      "id": "00000000-0000-4000-8000-000000000003",
+      "nombre": "Encargado de Operaciones"
+    },
+    "mision": {
+      "id": "60000000-0000-4000-8000-000000000001",
+      "codigo": "MIS-2026-0001",
+      "titulo": "Entrega de frazadas y techumbre en Sector Collico",
+      "estado": "DESPACHADA",
+      "tipoMision": "RECUPERACION"
+    },
+    "patrulla": {
+      "id": "50000000-0000-4000-8000-000000000001",
+      "nombre": "Patrulla Verificadora Alfa",
+      "estado": "EN_RECUPERACION"
+    },
+    "recursos": [
+      {
+        "recursoId": "80000000-0000-4000-8000-000000000001",
+        "nombre": "Frazadas Térmicas",
+        "cantidadAsignada": 10
+      }
+    ],
+    "cantidadInsumosAsignados": 10,
+    "totalTiposInsumos": 1,
+    "historial": [
+      {
+        "id": "rec-creacion-70000000-0000-4000-8000-000000000001",
+        "tipo": "CREACION",
+        "titulo": "Operativo Planificado y Despachado",
+        "descripcion": "Familias afectadas por temporal de viento",
+        "registradoPor": {
+          "id": "00000000-0000-4000-8000-000000000003",
+          "nombre": "Encargado de Operaciones"
+        },
+        "creadoEn": "2026-11-01T10:00:00.000Z"
+      }
+    ],
+    "creadoEn": "2026-11-01T10:00:00.000Z",
+    "actualizadoEn": "2026-11-01T10:00:00.000Z",
+    "fechaCierre": null,
+    "observacionesCierre": null
+  }
+}
+```
+
+#### `404 Not Found` — Operativo inexistente
+```json
+{
+  "message": "Operativo de recuperación con ID '70000000-0000-4000-8000-000000000099' no encontrado."
+}
+```
+
+---
+
+## 8.3 Detalle de Endpoint: `PATCH /api/eventos-atp/recuperacion/{id}` (HU-74)
+
+Permite al **Encargado de Operaciones** (o Administrador con permiso `recuperacion:editar`) modificar la planificación de un operativo de recuperación activo: descripción de tareas, fecha estimada de término (`fechaEstimadaFin`), dotación de insumos/recursos (`recursos`) y/o patrulla verificadora asignada (`patrullaId`).
+
+### Reglas de Negocio Aplicadas
+- **Bloqueo por estado culminado:** Si el operativo se encuentra en estado `COMPLETADA` o `CANCELADA`, la edición es rechazada con `409 Conflict`.
+- **Auditoría de edición:** Toda actualización persiste `actualizado_en` y `actualizado_por_id` con el UUID del usuario autenticado.
+- **Reasignación diferencial de recursos:** Si se envía `recursos`, se calcula la diferencia respecto a `recuperacion_recurso`: se devuelve al inventario lo reducido o removido y se descuenta lo agregado/incrementado previa validación de stock (`409 Conflict` si es insuficiente). Si `recursos` se omite, la dotación actual se mantiene intacta.
+- **Reasignación de patrulla verificadora (`patrullaId`):**
+  - Valida existencia (`404 Not Found`) y disponibilidad (`estado = DISPONIBLE`, `409 Conflict` si está ocupada).
+  - Libera la patrulla anterior a `DISPONIBLE` (y a su líder a `disponible`) siempre que no tenga otra misión activa.
+  - Asigna la nueva patrulla a la `mision` vinculada (pasándola a `EN_RECUPERACION` y a su líder a `en_mision`) y registra el hito `REASIGNACION_PATRULLA` en `mision_hito`.
+- **Sincronización operativa y tiempo real:** Si se modifica `descripcion`, se sincroniza `mision.descripcion`. Tras el commit, se emite `recuperacion:actualizada` (con el detalle actualizado de `patrulla` y `mision`), `mision:asignada` a la nueva patrulla y `mision:reasignada` a la patrulla liberada.
+- **Validación temporal:** Si se envía `fechaEstimadaFin` (ISO-8601), no puede ser anterior a `creado_en` (`400 Bad Request`).
+
+### Errores Esperables No Obvios
+- `403 Forbidden`: El usuario no posee el permiso `recuperacion:crear` ni `recuperacion:editar` (ni rol `Encargado` / `Administrador`).
+- `404 Not Found`: El operativo, la patrulla o alguno de los recursos no existe (o fue eliminado lógicamente).
+- `409 Conflict`: El operativo está en estado `COMPLETADA` o `CANCELADA`, la nueva patrulla no está `DISPONIBLE`, un recurso está en `EN_MANTENCION`/`NO_DISPONIBLE`, o no hay stock suficiente para incrementar un recurso solicitado.
+
+---
+
 ## 9. Detalle de Endpoint: `POST /api/eventos-atp/prevencion` (HU-30)
 
 Permite al **Encargado de Operaciones** (o Administrador) registrar un nuevo Evento de Prevención georreferenciado sobre un punto crítico o mediante coordenadas libres en una delegación de Valdivia, asignando recursos logísticos opcionales y despachando de manera atómica una misión a una patrulla verificadora disponible.
@@ -813,6 +1075,16 @@ Al completar exitosamente la transacción de creación del evento, el backend em
   - Actualizar inmediatamente el mapa interactivo (añadiendo el nuevo marcador del evento con sus coordenadas).
   - Actualizar la tabla de misiones en curso y la lista de patrullas disponibles/ocupadas sin requerir recargar la página.
 
+### Evento: `recuperacion:actualizada`
+
+Al editar exitosamente la planificación de un operativo de recuperación (`PATCH /api/eventos-atp/recuperacion/{id}`), el backend emite:
+
+* **Evento:** `recuperacion:actualizada`
+* **Salas:** `"sala:encargados"`, `"encargado"`, `"mapa"`
+* **Payload:** Objeto idéntico a la propiedad `data` de la respuesta `200 OK`.
+* **Propósito en Frontend (`sgrai-web` / `sgrai-pwa`):**
+  - Reflejar en vivo los cambios de descripción, fecha estimada de término y dotación de recursos asignados.
+
 ### Evento: `prevencion:creada`
 
 Al completar exitosamente la transacción de creación del evento preventivo, el backend emite:
@@ -827,43 +1099,64 @@ Al completar exitosamente la transacción de creación del evento preventivo, el
 
 ### Evento: `asistencia_social:creada`
 
-Al registrar exitosamente un evento de asistencia social excepcional, el backend emite:
+Al registrar exitosamente un evento excepcional de asistencia social (H28) o al derivar un incidente resuelto hacia Asistencia Social (HU-25), el backend emite:
 
 * **Evento:** `asistencia_social:creada`
-* **Salas:** `"sala:encargados"`, `"encargado"`, `"asistente_social"`, `"administrador"` y difusión general.
-* **Payload:** Objeto del evento recién registrado (idéntico a la propiedad `data` de `POST /api/eventos-atp/asistencia-social`).
+* **Salas:** `"asistente_social"`, `"encargado"`, `"sala:encargados"`, `"centro_mando"`, `"administrador"` mediante emisión única multi-sala deduplicada en Socket.io y por sala en Redis Pub/Sub (sin difusión global para proteger PII ciudadana).
+* **Payload:** Objeto completo del evento social (`EventoAsistenciaSocialResponse`, incluyendo `incidenteId` e `incidenteCodigo` si proviene de HU-25).
 * **Propósito en Frontend (`sgrai-web`):**
-  - Incorporar de forma inmediata el nuevo registro en el panel de eventos pendientes para la asignación de asistentes sociales.
-  - Notificar en tiempo real al Encargado y a los Asistentes Sociales sin necesidad de recargar la página.
+  - Incorporar de forma inmediata el nuevo caso asignado o pendiente en las bandejas de `encargado` y `asistente_social`.
+  - Notificar en tiempo real para iniciar el levantamiento de la Ficha Básica de Emergencia (FIBE) en la DGRD sin recargar la página.
 
 ---
 
-## 9. Detalle de Endpoints: Asistencia Social y FIBE (H28)
+## 9. Detalle de Endpoints: Asistencia Social y FIBE (H28 / H31)
 
 ### 9.1 `POST /api/eventos-atp/asistencia-social`
 
 Permite al rol **Encargado** (o Administrador) registrar un caso excepcional que requiere levantamiento urgente de la Ficha Básica de Emergencia (FIBE), **sin necesidad de que provenga de un incidente formal previo**.
 
+#### Reglas de Negocio Aplicadas
+- **Desglose familiar opcional y descarte de aproximación (`detallesEvaluacion`):** El cliente puede enviar una estimación aproximada (`personasAfectadas`, `familiasAfectadas`) o bien incluir el objeto estructurado `detallesEvaluacion` homologado con H38/H39. Si `detallesEvaluacion.familias` contiene 1 o más hogares, el servidor recalcula autoritativamente todos los totales demográficos (`familiasAfectadas`, `nucleoFamiliarTotal`, niños, adultos mayores, discapacidad, electrodependientes y mascotas) y **sobrescribe `personasAfectadas` y `familiasAfectadas`**, descartando la estimación aproximada previa.
+- **Asignación opcional inmediata al crear (`asistenteSocialId`, Opción A H31):** Si se envía un `asistenteSocialId` válido, la creación se ejecuta atómicamente validando que el usuario exista (`404 Not Found`), esté activo con rol `ASISTENTE_SOCIAL` y en estado `disponible` (`409 Conflict`), registrando el evento directamente en estado `ASIGNADO`.
+
 #### Cabeceras Requeridas
 | Cabecera | Tipo | Obligatorio | Descripción |
 |---|---|---|---|
-| `Authorization` | `Bearer <token>` o `X-User-Id: <UUID>` | Sí | Identificador del Encargado o Administrador con permiso `asistencia_social:crear`. |
+| `Authorization` | `Bearer <token>` | Sí | Token Bearer del Encargado o Administrador con permiso `asistencia_social:crear`. |
 
 #### Cuerpo de la Petición (Request Body)
 ```json
 {
-  "descripcion": "Familia de 4 integrantes con vivienda inundada por desborde secundario fuera de radio de incidente.",
+  "descripcion": "Familia de 5 integrantes con vivienda inundada por desborde secundario fuera de radio de incidente.",
   "tipoAfectacion": "VIVIENDA_ANEGADA",
   "direccionTexto": "Calle Los Alerces 1420, Sector Collico",
   "latitud": -39.8234,
   "longitud": -73.2189,
-  "personasAfectadas": 4,
+  "personasAfectadas": 5,
   "familiasAfectadas": 1,
   "prioridad": "ALTA",
   "contactoNombre": "María González",
   "contactoTelefono": "+56912345678",
   "contactoRut": "12.345.678-9",
-  "delegacionId": "30000000-0000-4000-8000-000000000001"
+  "delegacionId": "30000000-0000-4000-8000-000000000001",
+  "asistenteSocialId": null,
+  "detallesEvaluacion": {
+    "nivelCompromisoVivienda": "MODERADO",
+    "danosEstimados": "Ingreso de agua en dormitorio principal",
+    "familias": [
+      {
+        "referencia": "Hogar González",
+        "nucleoFamiliarTotal": 5,
+        "cantidadNinos": 2,
+        "cantidadAdultosMayores": 0,
+        "personasDiscapacitadas": 1,
+        "personasElectrodependientes": 0,
+        "mascotasAfectadas": 0,
+        "nivelCompromisoVivienda": "MODERADO"
+      }
+    ]
+  }
 }
 ```
 
@@ -875,9 +1168,9 @@ Permite al rol **Encargado** (o Administrador) registrar un caso excepcional que
   "data": {
     "id": "70000000-0000-4000-8000-000000000001",
     "codigo": "AS-2026-0001",
-    "descripcion": "Familia de 4 integrantes con vivienda inundada por desborde secundario...",
+    "descripcion": "Familia de 5 integrantes con vivienda inundada por desborde secundario...",
     "tipoAfectacion": "VIVIENDA_ANEGADA",
-    "personasAfectadas": 4,
+    "personasAfectadas": 5,
     "familiasAfectadas": 1,
     "direccionTexto": "Calle Los Alerces 1420, Sector Collico",
     "latitud": -39.8234,
@@ -892,6 +1185,29 @@ Permite al rol **Encargado** (o Administrador) registrar un caso excepcional que
     "incidenteId": null,
     "asistenteSocialId": null,
     "asistenteSocialNombre": null,
+    "detallesEvaluacion": {
+      "familias": [
+        {
+          "referencia": "Hogar González",
+          "nucleoFamiliarTotal": 5,
+          "cantidadNinos": 2,
+          "cantidadAdultosMayores": 0,
+          "personasDiscapacitadas": 1,
+          "personasElectrodependientes": 0,
+          "mascotasAfectadas": 0,
+          "nivelCompromisoVivienda": "MODERADO"
+        }
+      ],
+      "familiasAfectadas": 1,
+      "nucleoFamiliarTotal": 5,
+      "cantidadNinos": 2,
+      "cantidadAdultosMayores": 0,
+      "personasDiscapacitadas": 1,
+      "personasElectrodependientes": 0,
+      "mascotasAfectadas": 0,
+      "nivelCompromisoVivienda": "MODERADO",
+      "danosEstimados": "Ingreso de agua en dormitorio principal"
+    },
     "creadoPor": {
       "id": "00000000-0000-4000-8000-000000000003",
       "nombre": "Encargado de Operaciones"
@@ -902,9 +1218,11 @@ Permite al rol **Encargado** (o Administrador) registrar un caso excepcional que
 }
 ```
 
-* **`400 Bad Request`:** Coordenadas fuera de rango o campos obligatorios vacíos (`descripcion`, `direccionTexto`, `latitud`, `longitud`).
+* **`400 Bad Request`:** Coordenadas fuera de rango, campos obligatorios vacíos (`descripcion`, `direccionTexto`, `latitud`, `longitud`) o inconsistencia en `detallesEvaluacion.familias` (`cantidadNinos + cantidadAdultosMayores > nucleoFamiliarTotal`).
 * **`401 Unauthorized`:** Cabecera de autenticación ausente o inválida.
 * **`403 Forbidden`:** Usuario no posee permiso `asistencia_social:crear`.
+* **`404 Not Found`:** El `asistenteSocialId` especificado no existe.
+* **`409 Conflict`:** El usuario indicado en `asistenteSocialId` no posee rol `ASISTENTE_SOCIAL` activo o no se encuentra en estado `disponible`.
 
 ---
 
@@ -947,6 +1265,7 @@ Consulta los eventos de asistencia social con filtros de estado, delegación, pr
       "incidenteId": null,
       "asistenteSocialId": null,
       "asistenteSocialNombre": null,
+      "detallesEvaluacion": null,
       "creadoPor": {
         "id": "00000000-0000-4000-8000-000000000003",
         "nombre": "Encargado de Operaciones"
@@ -961,3 +1280,795 @@ Consulta los eventos de asistencia social con filtros de estado, delegación, pr
   "totalPaginas": 1
 }
 ```
+
+---
+
+## 11. Detalle de Endpoint: `POST /api/eventos-atp` (H61)
+
+Registra el marco oficial de un **Evento de Alerta Temprana Preventiva** y su alcance territorial. El evento queda disponible de inmediato para la coordinación operativa y la visualización cartográfica.
+
+### Reglas de Negocio del Endpoint
+
+1. **Control de acceso:** requiere un usuario autenticado con rol **Administrador** o el permiso explícito **`eventos_atp:crear`**. La validación se realiza con `validarAccesoRoles(usuarioId, [PERMISO_CREAR_EVENTO_ATP], "Acceso denegado. Se requiere el perfil de Administrador o el permiso eventos_atp:crear.")`.
+2. **Estado inicial:** todo evento nuevo se persiste como **`ACTIVO`**; el cliente no puede enviar otro estado.
+3. **Código único:**
+   - Si se omite `codigo` (o se envía vacío, en blanco o `null`), el backend genera el correlativo anual `ATP-AAAA-####` (ej. `ATP-2026-0001`).
+   - Si se envía manualmente, se normaliza a mayúsculas, debe cumplir `^[A-Za-z0-9-]+$` y ser único. Un duplicado retorna `409 Conflict`.
+   - La generación automática usa un advisory lock por año y considera **solo** los códigos con sufijo numérico de al menos cuatro dígitos (`^ATP-AAAA-[0-9]{4,}$`), de modo que códigos manuales como `ATP-2026-MAYO` o `ATP-2026-99` no alteran la secuencia.
+   - La unicidad se verifica **dentro de la misma transacción** (advisory lock por código) y la violación `SQLSTATE 23505` sobre `evento_atp_codigo_key` se traduce a `409 Conflict` en lugar de `500 Internal Server Error`.
+4. **Alcance territorial:** `delegacionIds` es opcional. Un arreglo vacío u omitido representa alcance comunal centralizado. Se permiten una, varias o ninguna delegación, sin duplicados.
+5. **Validación de delegaciones:** todos los UUID enviados deben existir **y estar activos** (`delegacion.activo = true`) en la tabla `delegacion`; la comprobación se ejecuta dentro de la misma transacción de inserción. De lo contrario se retorna `400 Bad Request` con el listado de IDs faltantes.
+6. **Vigencia:** `fechaTermino` debe ser mayor o igual a `fechaInicio`. Ambas fechas deben cumplir el formato ISO-8601 estricto `YYYY-MM-DDTHH:mm[:ss[.sss]][Z|±HH:mm]` con **fecha calendario real** (se rechazan textos arbitrarios como `"abc 1"`, fechas sin hora como `"2026"` y fechas inexistentes como `"2026-02-30"`). Se normalizan a `Date` en la capa de servicio.
+7. **Transacción:** el evento (`evento_atp`) y sus delegaciones (`evento_atp_delegacion`) se insertan en una única transacción PostgreSQL. Si falla cualquier inserción, se revierte todo el conjunto.
+8. **Auditoría:** se registra `creado_por_id` con el UUID del usuario autenticado.
+9. **Tiempo real:** tras el commit se emite `evento_atp:creado` **exclusivamente** a las salas `sala:encargados`, `encargado`, `supervisor`, `mapa`, `admin` y `administrador` (sin broadcast global ni entregas duplicadas).
+
+### Cabeceras Requeridas
+
+| Cabecera | Tipo | Obligatorio | Descripción |
+|---|---|---|---|
+| `Authorization` | `Bearer <token>` | Sí | Token de sesión del usuario Administrador o portador del permiso `eventos_atp:crear`. |
+
+### Cuerpo de la Petición (JSON Body)
+
+| Campo | Tipo | Obligatorio | Reglas |
+|---|---|---|---|
+| `codigo` | `string` | No | 3–30 caracteres, solo letras, números y guiones. Si se omite, se envía vacío o `null`, se autogenera `ATP-AAAA-####`. |
+| `nombre` | `string` | Sí | 3–150 caracteres. |
+| `descripcion` | `string` | Sí | 10–2.000 caracteres. |
+| `tipoAmenaza` | `string` | Sí | `METEOROLOGICA`, `MAREJADAS`, `REMOCION_EN_MASA`, `INUNDACION`, `INCENDIO_FORESTAL`, `SISMICA` u `OTRO`. |
+| `nivelAlerta` | `string` | Sí | `VERDE`, `AMARILLA` o `ROJA`. |
+| `fechaInicio` | `string` | Sí | ISO-8601 estricto `YYYY-MM-DDTHH:mm[:ss[.sss]][Z|±HH:mm]` con fecha calendario real. |
+| `fechaTermino` | `string` | Sí | Mismo formato ISO-8601 estricto; debe ser `>= fechaInicio`. |
+| `delegacionIds` | `string[]` | No | UUIDs de delegaciones existentes y activas, sin duplicados. Vacío u omitido = alcance comunal. |
+
+#### Ejemplo de Petición
+
+```http
+POST /api/eventos-atp HTTP/1.1
+Host: localhost:3001
+Authorization: Bearer <token>
+Content-Type: application/json
+
+{
+  "codigo": "ATP-2026-0001",
+  "nombre": "Sistema Frontal Mayo 2026",
+  "descripcion": "Sistema frontal con precipitaciones intensas y vientos moderados a fuertes durante 48 horas.",
+  "tipoAmenaza": "METEOROLOGICA",
+  "nivelAlerta": "AMARILLA",
+  "fechaInicio": "2026-05-01T10:00",
+  "fechaTermino": "2026-05-03T18:00",
+  "delegacionIds": [
+    "30000000-0000-4000-8000-000000000001",
+    "30000000-0000-4000-8000-000000000003"
+  ]
+}
+```
+
+#### Ejemplo de Petición con Alcance Comunal y Código Automático
+
+```json
+{
+  "nombre": "Alerta Comunal por Marejadas",
+  "descripcion": "Oleaje anormal con riesgo de sobrepaso en el borde costero comunal durante las próximas 24 horas.",
+  "tipoAmenaza": "MAREJADAS",
+  "nivelAlerta": "ROJA",
+  "fechaInicio": "2026-06-10T18:00",
+  "fechaTermino": "2026-06-11T18:00"
+}
+```
+
+### Respuestas HTTP Esperadas
+
+#### `201 Created`
+
+```json
+{
+  "message": "Evento ATP registrado exitosamente.",
+  "data": {
+    "id": "50000000-0000-4000-8000-000000000001",
+    "codigo": "ATP-2026-0001",
+    "nombre": "Sistema Frontal Mayo 2026",
+    "descripcion": "Sistema frontal con precipitaciones intensas y vientos moderados a fuertes durante 48 horas.",
+    "tipoAmenaza": "METEOROLOGICA",
+    "nivelAlerta": "AMARILLA",
+    "fechaInicio": "2026-05-01T10:00:00.000Z",
+    "fechaTermino": "2026-05-03T18:00:00.000Z",
+    "estado": "ACTIVO",
+    "delegaciones": [
+      {
+        "id": "30000000-0000-4000-8000-000000000003",
+        "codigo": "DEL_COSTA",
+        "nombre": "Delegación Municipal Costa"
+      },
+      {
+        "id": "30000000-0000-4000-8000-000000000001",
+        "codigo": "DEL_NORTE",
+        "nombre": "Delegación Municipal Norte"
+      }
+    ],
+    "creadoPorId": "00000000-0000-4000-8000-000000000001",
+    "creadoEn": "2026-05-01T09:55:00.000Z",
+    "actualizadoEn": "2026-05-01T09:55:00.000Z"
+  }
+}
+```
+
+#### `400 Bad Request` — Validación de esquema
+
+```json
+{
+  "message": "Datos de creación de Evento ATP inválidos.",
+  "errors": [
+    {
+      "campo": "fechaTermino",
+      "mensaje": "La fecha y hora de término debe ser mayor o igual a la fecha y hora de inicio"
+    }
+  ]
+}
+```
+
+#### `400 Bad Request` — JSON malformado
+
+```json
+{
+  "message": "El cuerpo de la solicitud no es un JSON válido."
+}
+```
+
+#### `400 Bad Request` — Delegaciones inexistentes
+
+```json
+{
+  "message": "Las siguientes delegaciones no existen en el sistema: 30000000-0000-4000-8000-999999999999."
+}
+```
+
+#### `401 Unauthorized`
+
+```json
+{
+  "message": "Se requiere cabecera de autenticación Authorization: Bearer <token>."
+}
+```
+
+#### `403 Forbidden`
+
+```json
+{
+  "message": "Acceso denegado. Se requiere el perfil de Administrador o el permiso eventos_atp:crear."
+}
+```
+
+#### `409 Conflict` — Código duplicado
+
+```json
+{
+  "message": "Ya existe un Evento ATP registrado con el código 'ATP-2026-0001'."
+}
+```
+
+#### `500 Internal Server Error`
+
+```json
+{
+  "message": "Error interno del servidor al procesar la creación del Evento ATP."
+}
+```
+
+### Evento WebSocket: `evento_atp:creado`
+
+Al completar exitosamente la transacción, el backend emite:
+
+- **Evento:** `evento_atp:creado`
+- **Salas:** `sala:encargados`, `encargado`, `supervisor`, `mapa`, `admin` y `administrador`. La emisión se realiza en una sola llamada multi-sala, **sin broadcast global** y **sin entregas duplicadas** para los sockets que pertenecen a más de una sala.
+- **Payload:** objeto idéntico a la propiedad `data` de la respuesta `201 Created`.
+- **Propósito en Frontend (`sgrai-web`):**
+  - Incorporar el nuevo evento ATP a los tableros operativos y administrativos sin recargar la página.
+  - Actualizar el contexto territorial y el mapa comunal con el nivel de alerta vigente.
+  - Notificar a Encargados, Supervisores y Administradores para la coordinación de acciones preventivas.
+
+#### Consumo en Frontend
+
+```typescript
+socket.on("evento_atp:creado", (eventoAtp) => {
+  // 1. Registrar el evento en el estado global de alertas activas
+  alertasAtp.agregar(eventoAtp);
+  // 2. Refrescar el indicador de nivel de alerta comunal
+  mapa.actualizarNivelAlerta(eventoAtp.nivelAlerta, eventoAtp.delegaciones);
+});
+```
+
+### Contrato OpenAPI
+
+La ruta y sus esquemas quedan publicados en `GET /openapi.json`:
+
+- Operación: `post` sobre `/api/eventos-atp`.
+- Seguridad: `security: [{ bearerAuth: [] }]`.
+- Esquemas: `CrearEventoAtpInput`, `EventoAtpResponse` y `CrearEventoAtpResponse`.
+- Respuestas documentadas: `201`, `400`, `401`, `403`, `409` y `500`.
+
+---
+
+## 12. Detalle de Endpoint: `GET /api/eventos-atp/recuperacion/{id}` (HU-32)
+
+Permite consultar la ficha completa y consolidada de un evento de recuperación comunal, incluyendo sus coordenadas geográficas, estado operativo, delegación municipal, misiones tácticas desplegadas y el historial de recursos logísticos asignados.
+
+### Cabeceras Requeridas
+
+| Cabecera | Tipo | Obligatorio | Descripción |
+|---|---|---|---|
+| `Authorization` | `string` | Sí | Token Bearer JWT (`Bearer <token>`). Requiere permiso `recuperacion:leer`, `misiones:leer`, `recuperacion:crear`, `misiones:asignar` o `eventos_atp:vincular` (Encargado, Administrador o Supervisor). |
+
+### Respuestas HTTP
+
+#### `200 OK` — Consulta Exitosa
+```json
+{
+  "message": "Detalle del evento de recuperación obtenido exitosamente.",
+  "data": {
+    "id": "70000000-0000-4000-8000-000000000001",
+    "codigo": "REC-2026-0001",
+    "nombre": "Entrega de frazadas y techumbre en Sector Collico",
+    "descripcion": "Familias afectadas por temporal de viento",
+    "sector": "Collico",
+    "direccionTexto": "Calle Balmaceda 1245 con Las Palmeras",
+    "prioridad": "ALTA",
+    "contactoNombre": "Juan Pérez (Presidente JJVV)",
+    "contactoTelefono": "+56912345678",
+    "latitud": -39.8142,
+    "longitud": -73.2459,
+    "estado": "PLANIFICADA",
+    "eventoAtpId": "50000000-0000-4000-8000-000000000001",
+    "familiasAfectadas": 4,
+    "delegacion": {
+      "id": "30000000-0000-4000-8000-000000000001",
+      "codigo": "DEL-SUR",
+      "nombre": "Delegación Sur"
+    },
+    "misiones": [
+      {
+        "id": "60000000-0000-4000-8000-000000000001",
+        "codigo": "MIS-2026-0045",
+        "titulo": "Despacho operativo: Entrega de frazadas",
+        "estado": "DESPACHADA",
+        "tipoMision": "RECUPERACION",
+        "patrulla": {
+          "id": "50000000-0000-4000-8000-000000000001",
+          "nombre": "Patrulla Verificadora Alfa",
+          "estado": "EN_RECUPERACION"
+        },
+        "creadoEn": "2026-10-04T12:30:00.000Z"
+      }
+    ],
+    "recursosAsignados": [
+      {
+        "id": "90000000-0000-4000-8000-000000000001",
+        "recursoId": "80000000-0000-4000-8000-000000000001",
+        "nombre": "Frazadas Térmicas",
+        "esIndividual": false,
+        "cantidadAsignada": 10,
+        "misionId": "60000000-0000-4000-8000-000000000001",
+        "creadoEn": "2026-10-04T12:30:00.000Z"
+      }
+    ],
+    "creadoPorId": "00000000-0000-4000-8000-000000000003",
+    "creadoEn": "2026-10-04T12:00:00.000Z",
+    "actualizadoEn": "2026-10-04T12:30:00.000Z"
+  }
+}
+```
+
+---
+
+## 13. Detalle de Endpoint: `POST /api/eventos-atp/recuperacion/{id}/asignar` (HU-32)
+
+Permite al **Encargado de Operaciones** asignar una patrulla verificadora disponible y materiales/herramientas del inventario logístico a un evento de recuperación previamente planificado.
+
+### Reglas de Negocio Aplicadas (§3.6 y Operaciones)
+
+1. **Permiso RBAC:** Requiere estrictamente el permiso `misiones:asignar` (asignado a los roles `Encargado de Operaciones` y `Administrador`).
+2. **Bloqueo Transaccional Concurrente (`SELECT ... FOR UPDATE`):**
+   - La API bloquea a nivel de fila todos los registros involucrados de la tabla `recurso` dentro de una transacción atómica de Kysely, impidiendo que peticiones concurrentes generen sobregiro de stock (colisiones de carrera).
+3. **Insumos a Granel (`es_individual = false`):**
+   - Se valida que exista stock disponible real: `cantidad_inventario - cantidad_en_uso >= cantidad_solicitada`.
+   - Si no alcanza, la transacción aborta inmediatamente retornando `409 Conflict`.
+   - Al confirmar, incrementa `cantidad_en_uso` en la tabla `recurso`. Si el remanente disponible llega a 0, transiciona a `NO_DISPONIBLE`; si es $\le$ `cantidad_minima`, transiciona a `BAJO_STOCK`.
+4. **Activos Individuales (`es_individual = true`, vehículos, bombas, motosierras):**
+   - La cantidad asignada debe ser exactamente 1 (`400 Bad Request` si es mayor).
+   - Se prohíbe la asignación si el activo se encuentra en estado `EN_MANTENCION`, `NO_DISPONIBLE` o `ASIGNADO` (`409 Conflict`), o si `cantidad_inventario - cantidad_en_uso < 1`.
+   - Al asignarse, incrementa `cantidad_en_uso` en 1. Si el stock disponible remanente llega a 0, transiciona a estado `ASIGNADO` o `NO_DISPONIBLE`.
+5. **Transición Táctica de Misión y Patrulla:**
+   - La patrulla verificadora seleccionada debe estar en estado `'DISPONIBLE'` (`409 Conflict` si está ocupada o no disponible).
+   - Se genera una misión táctica con `tipo_mision = 'RECUPERACION'` en estado `'DESPACHADA'` con `fecha_inicio = null` (inicia al arribar a terreno), registrando el hito inicial en `mision_hito`.
+   - La patrulla transiciona automáticamente al estado `'EN_RECUPERACION'`.
+   - El funcionario líder pasa a `usuario.estado_operativo = 'en_mision'`.
+   - Los materiales asignados se persisten en la tabla `recuperacion_recurso` vinculados a la `mision_id`.
+   - El evento de recuperación permanece en estado `PLANIFICADA` hasta que la patrulla confirme la llegada a terreno.
+6. **Sincronización en Tiempo Real:**
+   - Emite el evento WebSocket `recuperacion:actualizada` hacia las salas `"sala:encargados"`, `"encargado"` y `"mapa"`.
+   - Emite el evento WebSocket `recurso:actualizado` por cada recurso modificado en bodega hacia `"encargado"` y `"supervisor"` (payload con nomenclatura camelCase y `cantidadDisponible`).
+   - Emite el evento WebSocket `patrulla:actualizada` con el estado `EN_RECUPERACION`.
+
+### Cabeceras Requeridas
+
+| Cabecera | Tipo | Obligatorio | Descripción |
+|---|---|---|---|
+| `Authorization` | `string` | Sí | Token Bearer JWT (`Bearer <token>`). Requiere permiso `misiones:asignar`. |
+
+### Cuerpo de la Petición (Request Body JSON)
+
+```json
+{
+  "patrullaId": "50000000-0000-4000-8000-000000000001",
+  "recursos": [
+    {
+      "recursoId": "80000000-0000-4000-8000-000000000001",
+      "cantidad": 10
+    },
+    {
+      "recursoId": "80000000-0000-4000-8000-000000000002",
+      "cantidad": 1
+    }
+  ]
+}
+```
+
+### Respuestas HTTP
+
+#### `200 OK` — Asignación Exitosa y Misión Creada
+```json
+{
+  "message": "Patrulla y recursos logísticos asignados exitosamente al evento de recuperación.",
+  "data": {
+    "evento": {
+      "id": "70000000-0000-4000-8000-000000000001",
+      "codigo": "REC-2026-0001",
+      "nombre": "Entrega de frazadas y techumbre en Sector Collico",
+      "estado": "PLANIFICADA"
+    },
+    "mision": {
+      "id": "60000000-0000-4000-8000-000000000001",
+      "codigo": "MIS-2026-0045",
+      "titulo": "Despacho operativo: Entrega de frazadas y techumbre en Sector Collico",
+      "estado": "DESPACHADA",
+      "tipoMision": "RECUPERACION"
+    },
+    "patrulla": {
+      "id": "50000000-0000-4000-8000-000000000001",
+      "nombre": "Patrulla Verificadora Alfa",
+      "estado": "EN_RECUPERACION"
+    },
+    "recursos": [
+      {
+        "recursoId": "80000000-0000-4000-8000-000000000001",
+        "nombre": "Frazadas Térmicas",
+        "esIndividual": false,
+        "cantidadAsignada": 10,
+        "cantidadEnUso": 15,
+        "estadoRecurso": "DISPONIBLE"
+      },
+      {
+        "recursoId": "80000000-0000-4000-8000-000000000002",
+        "nombre": "Camioneta 4x4 Patrulla",
+        "esIndividual": true,
+        "cantidadAsignada": 1,
+        "cantidadEnUso": 1,
+        "estadoRecurso": "ASIGNADO"
+      }
+    ],
+    "asignadoEn": "2026-10-04T12:30:00.000Z"
+  }
+}
+```
+
+#### `400 Bad Request` — Datos de Entrada Inválidos
+```json
+{
+  "message": "El activo individual o vehículo \"Camioneta 4x4 Patrulla\" solo admite una cantidad asignada de 1 unidad."
+}
+```
+
+#### `401 Unauthorized` — No Autenticado
+```json
+{
+  "message": "Se requiere cabecera de autenticación Authorization: Bearer <token>."
+}
+```
+
+#### `403 Forbidden` — Permiso Insuficiente
+```json
+{
+  "message": "No posee el permiso requerido: misiones:asignar"
+}
+```
+
+#### `404 Not Found` — Entidad No Encontrada
+```json
+{
+  "message": "El evento de recuperación indicado no fue encontrado."
+}
+```
+
+#### `409 Conflict` — Conflicto Operativo de Stock o Estado
+* **Stock insuficiente a granel (§3.6):**
+```json
+{
+  "message": "Stock insuficiente para el recurso \"Frazadas Térmicas\". Solicitado: 10, Disponible: 3."
+}
+```
+* **Activo individual en mantención o no disponible (§3.6):**
+```json
+{
+  "message": "El activo individual \"Camioneta 4x4 Patrulla\" se encuentra en mantención y no puede ser asignado."
+}
+```
+* **Patrulla no disponible:**
+```json
+{
+  "message": "La patrulla \"Patrulla Verificadora Alfa\" no está disponible para asignación (estado actual: EN_VERIFICACION)."
+}
+```
+
+
+---
+
+## 14. Detalle de Endpoints de Vinculación (H60)
+
+### `POST /api/eventos-atp/{id}/vinculos`
+
+Vincula en lote una o más entidades al Evento ATP indicado. Si una entidad ya pertenecía a otro Evento ATP, se reasigna y se informa en `reasignadas`.
+
+**Permiso:** `eventos_atp:vincular`.
+
+**Cuerpo de la petición:**
+
+```json
+{
+  "incidenteIds": ["a0000000-0000-4000-8000-000000000001"],
+  "eventoPrevencionIds": [],
+  "recuperacionIds": [],
+  "eventoAsistenciaSocialIds": []
+}
+```
+
+Al menos uno de los cuatro arreglos debe contener identificadores. Cada arreglo admite hasta 200 UUIDs.
+
+**Respuesta `200 OK`:**
+
+```json
+{
+  "message": "Entidades vinculadas al Evento ATP exitosamente.",
+  "data": {
+    "eventoAtpId": "50000000-0000-4000-8000-000000000001",
+    "accion": "VINCULADO",
+    "entidades": {
+      "incidentes": [
+        {
+          "tipo": "INCIDENTE",
+          "id": "a0000000-0000-4000-8000-000000000001",
+          "codigo": "INC-2026-0001",
+          "nombre": "Inundación",
+          "eventoAtpIdAnterior": null
+        }
+      ],
+      "eventosPrevencion": [],
+      "recuperaciones": [],
+      "eventosAsistenciaSocial": []
+    },
+    "reasignadas": [],
+    "noEncontradas": [
+      {
+        "tipo": "EVENTO_PREVENCION",
+        "id": "99999999-9999-4999-8999-999999999991"
+      }
+    ],
+    "noDesvinculadas": [],
+    "vinculadoPorId": "00000000-0000-4000-8000-000000000003",
+    "ocurridoEn": "2026-11-26T12:00:00.000Z"
+  }
+}
+```
+
+**Errores esperados:**
+
+| Código | Causa |
+|---|---|
+| `400` | UUID inválido, cuerpo JSON inválido, sin entidades o más de 200 identificadores por grupo. La respuesta incluye `{ message, errors: [{ campo, mensaje }] }`. |
+| `401` | Sin autenticación. |
+| `403` | El usuario no posee `eventos_atp:vincular`; el mensaje cita el permiso. |
+| `404` | El Evento ATP indicado no existe. |
+| `409` | El Evento ATP está `FINALIZADO` o `CANCELADO` y no admite nuevas vinculaciones. |
+
+### `DELETE /api/eventos-atp/{id}/vinculos`
+
+Establece `evento_atp_id = NULL` en las entidades indicadas que pertenezcan al Evento ATP. Las entidades vinculadas a otro evento se informan en `noDesvinculadas` y no se modifican.
+
+**Permiso:** `eventos_atp:vincular`.
+
+La estructura del cuerpo y de la respuesta es la misma que en `POST`, con `accion: "DESVINCULADO"` y `reasignadas: []`. La desvinculación se permite incluso si el Evento ATP está `FINALIZADO`, para corregir asociaciones históricas.
+
+Solamente se emite `evento_atp:vinculado` cuando al menos una fila fue modificada.
+
+### `GET /api/eventos-atp` y `GET /api/eventos-atp/{id}`
+
+- El listado admite `estado`, `delegacionId`, `busqueda`, `page` y `limit`. Cada elemento incluye `totalVinculados`, calculado con una consulta agrupada por tabla para evitar N+1.
+- El detalle devuelve `vinculos` agrupados en `incidentes`, `eventosPrevencion`, `recuperaciones` y `eventosAsistenciaSocial`, además de `totalVinculados`.
+- Ambos endpoints aceptan `eventos_atp:vincular` o un permiso de consulta del módulo.
+
+---
+
+## 15. Filtros por Evento ATP en Centro de Mando y Operativos (H60)
+
+| Endpoint | Parámetros principales | Respuesta |
+|---|---|---|
+| `GET /api/incidentes` | `eventoAtpId`, `estado`, `prioridad`, `delegacionId`, `page`, `limit` | Listado paginado H34 con `eventoAtpId` por fila. |
+| `GET /api/misiones` | `eventoAtpId`, `estado`, `tipoMision`, `prioridad`, `delegacionId`, `page`, `limit` | Misiones cuya entidad de origen (`incidente`, `evento_prevencion` o `recuperacion`) está vinculada al Evento ATP. |
+| `GET /api/eventos-atp/prevencion` | `eventoAtpId`, `estado`, `delegacionId`, `busqueda`, `page`, `limit` | Listado paginado H34 con `eventoAtpId` por fila. |
+| `GET /api/eventos-atp/recuperacion` | `eventoAtpId`, `estado`, `prioridad`, `delegacionId`, `page`, `limit` (`pagina`/`limite`) | Listado paginado H34 de operativos con insumos, delegación y `eventoAtpId`. |
+| `GET /api/eventos-atp/asistencia-social` | `eventoAtpId`, `estado`, `delegacionId`, `prioridad`, `pagina`, `limite` | Listado paginado de casos vigentes con `eventoAtpId` por fila. |
+
+El filtro `eventoAtpId` se combina con el resto de criterios mediante `AND`. Si no se envía, se retornan todos los registros permitidos por el rol.
+
+---
+
+## 16. Detalle de Endpoint: `GET /api/eventos-atp/prevencion` (H76 — Estándar H34)
+
+Retorna el listado paginado de eventos y misiones preventivas activas (excluyendo registros con borrado lógico `activo = false` o `eliminado_en IS NOT NULL`), incluyendo delegación municipal, estado, `eventoAtpId` vinculado, unidad a cargo (patrulla verificadora o cuadrilla), fechas operativas, recursos asignados y detalle georreferenciado PostGIS del punto crítico asociado.
+
+### Reglas de Negocio Aplicadas
+- **Despacho preventivo sin incidente previo** (`GEMINI.md` §6): Los eventos preventivos pueden existir vinculados a un punto crítico (`prevencion`) o mediante coordenadas libres sin incidente formal previo.
+- **Control de Acceso (RBAC):** Requiere permiso `prevencion:eventos:leer` o `eventos_atp:vincular` (asignado a `Administrador`, `Encargado` y `Supervisor`).
+- **Estándar H34 (`docs/api/estandar-filtros-listados.md`):** Paginación mediante `page` (default `1`) y `limit` (default `20`, máximo `100`), devolviendo `data` y `meta`.
+- **Lista vacía:** Si no hay registros coincidentes, responde `200 OK` con `data: []` y `meta.total: 0`.
+
+### Parámetros de Consulta (Query Params)
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `page` | `number` | No | `1` | Número de página (1-indexed). |
+| `limit` | `number` | No | `20` | Cantidad de elementos por página (máximo `100`). |
+| `delegacionId` | `UUID` | No | - | Filtra por UUID de la delegación municipal asignada. |
+| `estado` | `string` | No | - | Filtra por estado operativo (`PLANIFICADA`, `EN_EJECUCION`, `COMPLETADA`, `CANCELADA`). |
+| `eventoAtpId` | `UUID` | No | - | Filtra eventos de prevención vinculados al Evento ATP especificado (H60). |
+| `busqueda` | `string` | No | - | Búsqueda case-insensitive sobre código, nombre, sector o código/nombre del punto crítico asociado. |
+
+### Errores Esperables
+- `400 Bad Request`: `delegacionId` o `eventoAtpId` no es un UUID válido, `estado` fuera del enum permitido, o parámetros de paginación fuera de rango.
+- `401 Unauthorized`: Cabecera de autenticación ausente o token inválido.
+- `403 Forbidden`: El usuario autenticado no posee el permiso `prevencion:eventos:leer` ni `eventos_atp:vincular`.
+
+
+---
+
+## Detalle de Endpoint: `PATCH /api/eventos-atp/prevencion/{id}` (H77)
+
+Permite al Encargado modificar las tareas planificadas (`descripcion`), nombre (`nombre`), prioridad territorial (`prioridad`), fecha estimada de finalización (`fechaEstimadaFin`) y recursos materiales vinculados (`recursos`) de un evento de prevención activo ante alertas meteorológicas o cambios operacionales.
+
+### Reglas de Negocio Aplicadas
+- **Control de Acceso (RBAC):** Requiere permiso `prevencion:eventos:crear` (`401 Unauthorized` / `403 Forbidden`).
+- **Restricción de Estado (`409 Conflict`):** La edición está bloqueada si el evento se encuentra en estado `COMPLETADA` o `CANCELADA`, o si fue desactivado lógicamente (`activo = false`). Solo son editables eventos activos en estado `PLANIFICADA` o `EN_CURSO`.
+- **Reasignación Diferencial de Recursos e Inventario:** Si se envía el arreglo `recursos`, el sistema calcula el *delta* respecto a los recursos actualmente asignados en `evento_prevencion_recurso`: devuelve stock a bodega para recursos removidos o reducidos, y valida disponibilidad con bloqueo transaccional (`FOR UPDATE`) antes de descontar incrementos (`409 Conflict` si el stock es insuficiente). Si se omite `recursos`, las asignaciones actuales no se alteran; enviar `recursos: []` desvincula todos los materiales devolviendo su stock.
+- **Sincronización con Misión y Tiempo Real:** Los cambios en `nombre`, `descripcion` y `prioridad` se sincronizan con la misión táctica asociada (`mision.evento_prevencion_id`), y tras el commit se emite el evento Socket.io `"prevencion:actualizada"` a las salas operativas (`sala:encargados`, `encargado`, `mapa` y sala de la patrulla asignada).
+- **Auditoría:** Cada actualización registra `actualizado_en` y `actualizado_por_id` con el UUID del usuario autenticado.
+
+### Errores Esperables
+- `400 Bad Request`: `id` no es UUID válido, cuerpo JSON malformado, payload vacío (sin campos a actualizar) o validaciones Zod fallidas.
+- `401 Unauthorized`: Cabecera de autenticación ausente o token inválido.
+- `403 Forbidden`: El usuario autenticado no posee el permiso `prevencion:eventos:crear`.
+- `404 Not Found`: El evento de prevención o alguno de los recursos solicitados no existe (o fue eliminado).
+- `409 Conflict`: El evento se encuentra en estado `COMPLETADA`, `CANCELADA` o `activo = false`, o bien no existe stock suficiente en bodega para incrementar un recurso.
+
+---
+
+## Detalle de Endpoint: `GET /api/eventos-atp/prevencion/{id}` (HU-33)
+
+Consulta la ficha integral de un evento programado de prevención comunal activo (`activo = true` y `eliminado_en IS NULL`), incluyendo los datos georreferenciados PostGIS del punto crítico asociado, delegación municipal, historial de misiones preventivas (`mision`) y detalle de insumos/activos asignados (`evento_prevencion_recurso`).
+
+### Reglas de Negocio Aplicadas
+- **Control de Acceso (RBAC):** Requiere alguno de los permisos `prevencion:eventos:leer`, `prevencion:eventos:crear`, `misiones:leer` o `misiones:asignar`.
+- **Trazabilidad por Misión:** Cada elemento en `recursosAsignados` incluye `esIndividual` y `misionId` (Migración `060`) para correlacionar el material con la orden táctica correspondiente.
+
+### Errores Esperables
+- `400 Bad Request`: `id` no es un UUID válido.
+- `401 Unauthorized`: Falta token Bearer o expiró.
+- `403 Forbidden`: Usuario sin permisos de lectura o asignación sobre prevención/misiones.
+- `404 Not Found`: Evento de prevención inexistente o dado de baja lógicamente.
+
+---
+
+## Detalle de Endpoint: `POST /api/eventos-atp/prevencion/{id}/recursos` (HU-33)
+
+Permite al **Encargado de Operaciones** asignar una patrulla verificadora disponible e insumos o activos del inventario logístico a un evento de prevención programado, despachando una misión preventiva en terreno sin requerir un incidente previo.
+
+### Diagrama de Secuencia
+
+```mermaid
+sequenceDiagram
+    actor Encargado
+    participant API as "POST /api/eventos-atp/prevencion/[id]/recursos"
+    participant DB as "PostgreSQL (Kysely TRX)"
+    participant WS as "Socket.io / Redis"
+
+    Encargado->>API: POST { patrullaId, recursos[] } (Bearer JWT)
+    API->>API: Validar RBAC ('misiones:asignar'), UUID y Zod
+    API->>DB: BEGIN + SELECT evento_prevencion FOR UPDATE
+    API->>DB: SELECT patrulla_verificadora FOR UPDATE (DISPONIBLE)
+    API->>DB: SELECT recurso ORDER BY id ASC FOR UPDATE (§3.6)
+    API->>DB: INSERT mision (tipo_mision='PREVENCION', estado='DESPACHADA')
+    API->>DB: INSERT evento_prevencion_recurso (con mision_id)
+    API->>DB: UPDATE recurso (cantidad_en_uso / estado='ASIGNADO')
+    API->>DB: UPDATE patrulla_verificadora SET estado='EN_PREVENCION'
+    API->>DB: COMMIT
+    API->>WS: Emitir prevencion:actualizada, recurso:actualizado, patrulla:actualizada
+    API-->>Encargado: 200 OK { message, data }
+```
+
+### Reglas de Negocio Aplicadas (§3.4 y §3.6)
+1. **Control de Acceso (RBAC):** Exige estrictamente el permiso **`misiones:asignar`**.
+2. **Despacho Preventivo sin Incidente Previo (§3.4):** Crea una nueva fila en `mision` con `tipo_mision = 'PREVENCION'`, `estado = 'DESPACHADA'`, `evento_prevencion_id` poblado, `prevencion_id` heredado de `evento_prevencion.punto_critico_id` (si existe) e `incidente_id = NULL`.
+3. **Transición de Patrulla y Líder:** La patrulla debe estar en estado `'DISPONIBLE'` (`409 Conflict` en otro caso) y transiciona atómicamente a `'EN_PREVENCION'`. Si la patrulla posee `usuario_lider_id`, actualiza `usuario.estado_operativo = 'en_mision'` y `personal.disponible_terreno = false`.
+4. **Control de Concurrencia e Inventario Híbrido (§3.6):**
+   - Bloquea filas involucradas en `recurso` mediante `SELECT ... FOR UPDATE` en orden determinista por `id ASC` dentro de la transacción Kysely.
+   - **Insumos a granel (`es_individual = false`):** prohíbe asignación si `estado = 'EN_MANTENCION'` (`409`) y valida disponibilidad efectiva `cantidad_inventario - cantidad_en_uso >= cantidad_solicitada` (`409 Conflict` ante sobregiro). Incrementa atómicamente `cantidad_en_uso` y recalcula `estado` (`NO_DISPONIBLE` si disponible = 0; `BAJO_STOCK` si `cantidad_minima > 0` y disponible ≤ `cantidad_minima`; sino `DISPONIBLE`).
+   - **Activos individuales (`es_individual = true`):** exige `cantidad === 1` (`400 Bad Request` si es distinta de 1); prohíbe asignación si está en `EN_MANTENCION`, `NO_DISPONIBLE`, `ASIGNADO` o `cantidad_en_uso >= 1` (`409 Conflict`). Al confirmar pasa a `estado = 'ASIGNADO'` y `cantidad_en_uso = 1`.
+5. **Trazabilidad (`evento_prevencion_recurso`):** Persiste la asignación vinculada a `evento_prevencion_id` y `mision_id` (Migración `060`), además de estampar `actualizado_en` y `actualizado_por_id` en `evento_prevencion`.
+6. **Eventos WebSocket en Tiempo Real:** Tras confirmar la transacción, emite hacia las salas `"encargado"`, `"sala:encargados"`, `"mapa"` (además de `"supervisor"` y `"patrulla:<patrullaId>"`):
+   - `prevencion:actualizada`: payload completo con `{ id, codigo, nombre, evento, mision, patrulla, recursos, asignadoEn }`.
+   - `recurso:actualizado`: por cada recurso modificado con sus nuevos valores de `cantidad_en_uso` y `estado`.
+   - `patrulla:actualizada`: con `estado: "EN_PREVENCION"` y `misionActivaId`.
+
+### Cuerpo de la Petición (Request Body JSON)
+```json
+{
+  "patrullaId": "50000000-0000-4000-8000-000000000001",
+  "recursos": [
+    {
+      "recursoId": "80000000-0000-4000-8000-000000000001",
+      "cantidad": 10
+    },
+    {
+      "recursoId": "80000000-0000-4000-8000-000000000002",
+      "cantidad": 1
+    }
+  ]
+}
+```
+
+### Respuesta Exitosa (`200 OK`)
+```json
+{
+  "message": "Patrulla y recursos logísticos asignados exitosamente al evento de prevención.",
+  "data": {
+    "evento": {
+      "id": "80000000-0000-4000-8000-000000000010",
+      "codigo": "PREV-2026-0001",
+      "nombre": "Limpieza preventiva de colectores en Angachilla",
+      "estado": "PLANIFICADA"
+    },
+    "mision": {
+      "id": "60000000-0000-4000-8000-000000000099",
+      "codigo": "MIS-2026-0099",
+      "titulo": "Despacho preventivo: Limpieza preventiva de colectores en Angachilla",
+      "estado": "DESPACHADA",
+      "tipoMision": "PREVENCION"
+    },
+    "patrulla": {
+      "id": "50000000-0000-4000-8000-000000000001",
+      "nombre": "Patrulla Sur 1",
+      "estado": "EN_PREVENCION"
+    },
+    "recursos": [
+      {
+        "recursoId": "80000000-0000-4000-8000-000000000001",
+        "nombre": "Sacos de Arena 25kg",
+        "esIndividual": false,
+        "cantidadAsignada": 10,
+        "cantidadEnUso": 15,
+        "estadoRecurso": "DISPONIBLE"
+      },
+      {
+        "recursoId": "80000000-0000-4000-8000-000000000002",
+        "nombre": "Motobomba 4 pulgadas",
+        "esIndividual": true,
+        "cantidadAsignada": 1,
+        "cantidadEnUso": 1,
+        "estadoRecurso": "ASIGNADO"
+      }
+    ],
+    "asignadoEn": "2026-11-19T21:00:00.000Z"
+  }
+}
+```
+
+### Errores Esperables
+- `400 Bad Request`: UUID inválido, payload vacío/inválido (ej. `recursos: []`), o activo individual (`es_individual = true`) solicitado con `cantidad !== 1`.
+- `401 Unauthorized`: Cabecera de autenticación ausente o token JWT inválido.
+- `403 Forbidden`: El usuario autenticado no posee el permiso `misiones:asignar`.
+- `404 Not Found`: El evento de prevención, la patrulla o alguno de los recursos solicitados no existe o fue eliminado.
+- `409 Conflict`: El evento se encuentra en estado `COMPLETADA`, `CANCELADA` o `activo = false`; la patrulla no está `DISPONIBLE`; un activo individual está en `EN_MANTENCION`, `ASIGNADO` o `NO_DISPONIBLE`; o el stock disponible (`cantidad_inventario - cantidad_en_uso`) no cubre la cantidad solicitada.
+
+---
+
+## Ciclo de Estados y Asignación de Eventos de Asistencia Social (H31 / HU-25)
+
+### Ciclo de Vida del Evento de Asistencia Social
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDIENTE: Creación manual sin profesional (H28)
+    [*] --> ASIGNADO: Derivación post-incidente resuelto (HU-25) o creación con asignación inmediata (H31)
+    PENDIENTE --> ASIGNADO: Asignar Asistente Social (H31 PATCH o HU-25 Upsert)
+    PENDIENTE --> DESCARTADO: Descarte administrativo
+    ASIGNADO --> ASIGNADO: Reasignación o actualización post-incidente antes de FIBE (HU-25)
+    ASIGNADO --> EN_EVALUACION_FIBE: Inicio evaluación FIBE
+    EN_EVALUACION_FIBE --> FINALIZADO: Cierre de caso social (DGRD)
+    FINALIZADO --> [*]
+    DESCARTADO --> [*]
+```
+
+### Diagrama de Secuencia — Derivación Post-Incidente Resuelto (HU-25)
+
+```mermaid
+sequenceDiagram
+    actor Encargado
+    participant Web as sgrai-web
+    participant API as sgrai-api
+    participant DB as PostgreSQL / Kysely
+    participant WS as Socket.io / Redis PubSub
+
+    Encargado->>Web: Presiona "Derivar a Asistencia Social" en incidente RESUELTO
+    Web->>API: GET /api/personal?rolCodigo=ASISTENTE_SOCIAL&estadoOperativo=disponible
+    API-->>Web: 200 OK (profesionales elegibles)
+    Encargado->>Web: Selecciona Asistente Social y confirma
+    Web->>API: POST /api/incidentes/{id}/asistencia-social { asistenteSocialId, observaciones?, prioridad? }
+    API->>API: Auth + verificarPermiso("asistencia_social:crear")
+    API->>DB: Transacción FOR UPDATE incidente + reportes + validar ASISTENTE_SOCIAL disponible
+    API->>DB: Upsert evento_asistencia_social (estado = ASIGNADO, contacto, dirección, PostGIS, detalles)
+    API->>DB: UPDATE incidente.requiere_asistencia_social = true + INSERT mision_hito (DERIVACION_ASISTENCIA_SOCIAL)
+    API->>WS: asistencia_social:creada (asistente_social, encargado, sala:encargados, centro_mando, administrador)
+    API->>WS: incidente:actualizado (sala:encargados, encargado, mapa)
+    API-->>Web: 201 Created / 200 OK { message, accion, data, hito }
+```
+
+### Detalle de Endpoint: `POST /api/incidentes/{id}/asistencia-social` (HU-25 / Issue #59)
+
+Deriva formalmente un incidente cerrado en estado **`RESUELTO`** con afectación a personas (`personas_afectadas > 0`) o marca social (`requiere_asistencia_social = true`) hacia `evento_asistencia_social` en estado inicial **`ASIGNADO`**, asignando un profesional con rol `ASISTENTE_SOCIAL` en estado `disponible`.
+
+#### Reglas de Negocio Aplicadas
+1. **Control de Acceso RBAC:** Requiere el permiso `asistencia_social:crear` (`Encargado` o `Administrador`).
+2. **Elegibilidad del Incidente:** Exige que el incidente se encuentre en estado `RESUELTO` y registre al menos 1 persona damnificada (`personas_afectadas > 0`) o `requiere_asistencia_social = true` (a nivel de incidente o reporte en terreno). En caso contrario retorna `409 Conflict`.
+3. **Upsert Transaccional e Índice Único Parcial (Migración `084`):** Dentro de transacción con bloqueo pesimista (`FOR UPDATE` sobre `incidente`), inserta un nuevo registro en `ASIGNADO` (`201 Created`, `accion: "CREADO"`) o actualiza un registro previo en `PENDIENTE`/`ASIGNADO` (`200 OK`, `accion: "ACTUALIZADO"`). Si el evento vinculado ya se encuentra en `EN_EVALUACION_FIBE` o `FINALIZADO`, rechaza con `409 Conflict`.
+4. **Copiado de Contacto, Dirección y Catastro Preliminar:** Copia dirección, coordenadas PostGIS (`EPSG:4326`), prioridad y contacto del incidente/reportes (`familias[]`, `informante`, `aviso_incidente`, `asterisk_caller_phone`), fijando `incidente.requiere_asistencia_social = true`.
+5. **Trazabilidad en Bitácora (`mision_hito`):** Inserta el hito `DERIVACION_ASISTENCIA_SOCIAL` con el código del evento y profesional asignado (expuesto además en `GET /api/incidentes/{id}` mediante `bitacoraHitos`).
+6. **Regla de Negocio §3.5 (Exclusividad FIBE / DGRD):** No existe módulo ni entidad de albergues; toda vulnerabilidad derivada mediante este flujo corresponde exclusivamente al levantamiento de la **Ficha Básica de Emergencia (FIBE)** y beneficios administrados por la **DGRD**.
+7. **Notificación en Tiempo Real:** Emite `asistencia_social:creada` (y `asistencia_social:actualizada` cuando `accion === "ACTUALIZADO"`) hacia `asistente_social`, `encargado`, `sala:encargados`, `centro_mando` y `administrador` (Socket.io y Redis Pub/Sub), además de `incidente:actualizado`.
+
+#### Filtros Adicionales en `GET /api/eventos-atp/asistencia-social`
+- `incidenteId` (UUID): filtra eventos vinculados a un incidente específico.
+- `asistenteSocialId` (UUID): filtra eventos asignados a un profesional de Asistencia Social específico.
+
+### Detalle de Endpoint: `PATCH /api/eventos-atp/asistencia-social/{id}` (H31)
+
+Asigna formalmente un profesional con rol `ASISTENTE_SOCIAL` en estado operativo `disponible` a un evento de asistencia social que se encuentre en estado `PENDIENTE`.
+
+#### Reglas de Negocio Aplicadas
+1. **Control de Acceso RBAC:** Requiere el permiso `asistencia_social:crear` (`Encargado` o `Administrador`).
+2. **Transición Atómica:** Mediante transacción PostgreSQL con bloqueo de fila (`FOR UPDATE`), verifica que el evento exista, no esté eliminado lógicamente y se encuentre en estado `PENDIENTE`, actualizando `asistente_social_id`, `estado = 'ASIGNADO'` y `actualizado_en = CURRENT_TIMESTAMP`.
+3. **Elegibilidad del Profesional:** Valida que `asistenteSocialId` corresponda a un usuario activo, con rol `ASISTENTE_SOCIAL` y `estado_operativo = 'disponible'`.
+4. **Notificación en Tiempo Real:** Emite el evento WebSocket `asistencia_social:actualizada` hacia las salas `asistente_social`, `centro_mando`, `sala:encargados`, `encargado` y `administrador` con la entidad actualizada.
+
+#### Errores Esperables
+- `400 Bad Request`: UUID de ruta o `asistenteSocialId` inválido.
+- `401 Unauthorized`: Ausencia de cabecera de autenticación.
+- `403 Forbidden`: El usuario no cuenta con el permiso `asistencia_social:crear`.
+- `404 Not Found`: El evento o el usuario asistente social no existe.
+- `409 Conflict`: El evento ya no está en estado `PENDIENTE`, o el usuario seleccionado no posee rol `ASISTENTE_SOCIAL` / no está en estado `disponible`.
+
+### Catastro Preliminar por Familia, Coherencia Demográfica y Alcance frente a la FIBE
+
+> **Nota crítica de dominio:** Todos los datos familiares, demográficos y de contacto capturados en `POST /api/eventos-atp/asistencia-social` (`detallesEvaluacion.familias[]`) son **estrictamente preliminares** y **NO corresponden a la FIBE** (*Ficha Básica de Emergencias*), cuyo levantamiento formal por familia corresponde a una historia de usuario aparte.
+
+- **Coherencia demográfica estricta por familia:** `nucleoFamiliarTotal >= 1`, `cantidadNinos + cantidadAdultosMayores <= nucleoFamiliarTotal`, `personasDiscapacitadas <= nucleoFamiliarTotal`, `personasElectrodependientes <= nucleoFamiliarTotal`, `mascotasAfectadas >= 0`, y `contactoRut` validado con Módulo 11 si se informa.
+- **Separación de contacto por familia:** cuando `detallesEvaluacion.familias[]` contiene elementos, cada familia almacena su propio contacto preliminar (`contactoNombre`, `contactoTelefono`, `contactoRut`), se descarta cualquier contacto global aproximado y las columnas raíz `contacto_nombre`, `contacto_telefono` y `contacto_rut` se sincronizan desde la primera familia que registre contacto.
+- **Búsqueda en JSONB:** el filtro `busqueda` en `GET /api/eventos-atp/asistencia-social` busca también sobre el texto serializado de `detalles_evaluacion` (`CAST(detalles_evaluacion AS TEXT) ILIKE`).

@@ -4,6 +4,11 @@ import {
   EstadoNotificacionMisionEnum,
   NotificacionMisionDetalleSchema,
 } from "./notificacion-mision.schema";
+import {
+  FamiliaAfectadaInputSchema,
+  validarCoherenciaFamilia,
+  validarContactosFamiliasFibe,
+} from "@/modules/shared/familia-afectada.schema";
 
 extendZodWithOpenApi(z);
 
@@ -206,8 +211,6 @@ export const IncidenteMisionResumenSchema = z.object({
   longitud: z.number().openapi({ description: "Longitud WGS84" }),
   estado: z.string().openapi({ description: "Estado actual del incidente (REPORTADO, VERIFICANDO, EN_ATENCION, RESUELTO)" }),
   prioridad: z.string().openapi({ description: "Prioridad del incidente (BAJA, MEDIA, ALTA, CRITICA)" }),
-  prioridadSugerida: z.string().nullable().optional().openapi({ description: "Prioridad sugerida preliminarmente por el sistema (HU-38)" }),
-  justificacionPrioridad: z.string().nullable().optional().openapi({ description: "Justificación técnica del ajuste de prioridad en terreno (HU-38)" }),
   requiereAsistenciaSocial: z.boolean().openapi({ description: "Requiere derivación social / ficha FIBE" }),
   fechaCierre: z.string().nullable().optional().openapi({ description: "Fecha y hora de cierre del incidente si fue cerrado o declarado NO_ABORDABLE" }),
   motivoNoAbordable: z.string().nullable().optional().openapi({ description: "Motivo fundado registrado si el incidente fue declarado NO_ABORDABLE" }),
@@ -229,14 +232,15 @@ export const PrevencionMisionResumenSchema = z.object({
 
 export type PrevencionMisionResumen = z.infer<typeof PrevencionMisionResumenSchema>;
 
-// Recursos logísticos asignados a la cuadrilla
+// Recursos logísticos asignados a la cuadrilla o patrulla
 export const RecursoAsignadoMisionSchema = z.object({
   id: z.string().uuid().openapi({ description: "Identificador del recurso" }),
   nombre: z.string().openapi({ description: "Nombre o descripción del recurso o vehículo" }),
   tipo: z.string().openapi({ description: "Categoría del recurso (HERRAMIENTA, VEHICULO, EQUIPO, etc.)" }),
-  cantidadAsignada: z.number().openapi({ description: "Cantidad física asignada a la cuadrilla" }),
+  cantidadAsignada: z.number().openapi({ description: "Cantidad física asignada a la unidad" }),
   esIndividual: z.boolean().optional().openapi({ description: "Indica si es maquinaria/vehículo individual (true) o insumo consumible/granel (false)" }),
   unidad: z.string().nullable().optional().openapi({ description: "Unidad de medida declarada en el detalle del recurso" }),
+  estadoRecurso: z.string().nullable().optional().openapi({ description: "Estado actual del recurso en inventario" }),
 });
 
 export type RecursoAsignadoMision = z.infer<typeof RecursoAsignadoMisionSchema>;
@@ -261,13 +265,14 @@ export type CuadrillaMisionDetalle = z.infer<typeof CuadrillaMisionDetalleSchema
 export const PatrullaMisionDetalleSchema = z.object({
   id: z.string().uuid().openapi({ description: "Identificador único UUID de la patrulla" }),
   nombre: z.string().openapi({ description: "Nombre identificador de la patrulla verificadora" }),
-  estado: z.string().openapi({ description: "Estado operativo (DISPONIBLE, EN_VERIFICACION, NO_DISPONIBLE)" }),
+  estado: z.string().openapi({ description: "Estado operativo (DISPONIBLE, EN_VERIFICACION, EN_PREVENCION, NO_DISPONIBLE)" }),
   delegacionNombre: z.string().nullable().openapi({ description: "Delegación territorial base" }),
   lider: z.object({
     id: z.string().uuid(),
     nombre: z.string(),
     email: z.string().email(),
   }).nullable().openapi({ description: "Líder de patrulla a cargo de la evaluación primaria" }),
+  recursos: z.array(RecursoAsignadoMisionSchema).optional().openapi({ description: "Recursos logísticos asignados a la misión preventiva de la patrulla" }),
 });
 
 export type PatrullaMisionDetalle = z.infer<typeof PatrullaMisionDetalleSchema>;
@@ -281,6 +286,9 @@ export const MisionDetalleCompletoSchema = z.object({
   tipoMision: TipoMisionEnum.openapi({ description: "Clasificación de la misión" }),
   estado: EstadoMisionEnum.openapi({ description: "Estado de ejecución actual de la misión" }),
   prioridad: PrioridadMisionEnum.openapi({ description: "Nivel de prioridad o urgencia" }),
+  eventoPrevencionId: z.string().uuid().nullable().optional().openapi({
+    description: "UUID del evento de prevención asociado cuando tipoMision es PREVENCION",
+  }),
   justificacionRechazo: z.string().nullable().openapi({ description: "Motivo documentado en caso de rechazo por la cuadrilla" }),
   trazabilidadNotificacion: EstadoNotificacionMisionEnum.optional().openapi({
     description: "Estado actual de entrega y lectura de la notificación de esta misión (HU-35)",
@@ -318,7 +326,7 @@ export const MisionDetalleCompletoSchema = z.object({
     description: "Informes técnicos levantados en terreno con su respectiva evidencia multimedia (vacío si no hay reportes)",
   }),
   adjuntos: z.array(AdjuntoEvidenciaSchema).optional().openapi({
-    description: "Evidencia multimedia cargada durante la misión o vinculada al incidente asociado (HU-43)",
+    description: "Evidencias multimedia consolidadas de la misión y su incidente asociado (HU-43)",
   }),
   evaluaciones: z
     .object({
@@ -664,144 +672,36 @@ export const AsignarCuadrillaMisionResponseSchema = z
 export type AsignarCuadrillaMisionResponse = z.infer<typeof AsignarCuadrillaMisionResponseSchema>;
 
 // ==========================================
-// HU-41: Rechazo de Asignación de Misión por Cuadrilla (Regla §3.3)
-// ==========================================
-
-export const RechazarMisionBodySchema = z
-  .object({
-    justificacion_rechazo: z
-      .string()
-      .trim()
-      .min(5, "El motivo de rechazo (justificacion_rechazo) debe contener al menos 5 caracteres.")
-      .openapi({
-        description:
-          "Justificación técnica obligatoria del rechazo de la misión (mínimo 5 caracteres según Regla §3.3)",
-        example: "Camión tolva presenta falla hidráulica en ruta de salida desde base.",
-      }),
-    latitud: z
-      .number({ message: "La latitud debe ser un número válido." })
-      .finite("La latitud debe ser un número finito.")
-      .min(-90, "La latitud debe estar entre -90 y 90.")
-      .max(90, "La latitud debe estar entre -90 y 90.")
-      .optional()
-      .openapi({
-        description: "Latitud WGS84 opcional de la cuadrilla al momento del rechazo (-90 a 90)",
-        example: -39.81422,
-      }),
-    longitud: z
-      .number({ message: "La longitud debe ser un número válido." })
-      .finite("La longitud debe ser un número finito.")
-      .min(-180, "La longitud debe estar entre -180 y 180.")
-      .max(180, "La longitud debe estar entre -180 y 180.")
-      .optional()
-      .openapi({
-        description: "Longitud WGS84 opcional de la cuadrilla al momento del rechazo (-180 a 180)",
-        example: -73.24589,
-      }),
-  })
-  .openapi("RechazarMisionBody");
-
-export const RechazarMisionInputSchema = z
-  .object({
-    justificacion_rechazo: z.string().optional(),
-    justificacionRechazo: z.string().optional(),
-    latitud: z
-      .number({ message: "La latitud debe ser un número válido." })
-      .finite("La latitud debe ser un número finito.")
-      .min(-90, "La latitud debe estar entre -90 y 90.")
-      .max(90, "La latitud debe estar entre -90 y 90.")
-      .optional(),
-    longitud: z
-      .number({ message: "La longitud debe ser un número válido." })
-      .finite("La longitud debe ser un número finito.")
-      .min(-180, "La longitud debe estar entre -180 y 180.")
-      .max(180, "La longitud debe estar entre -180 y 180.")
-      .optional(),
-  })
-  .superRefine((data, ctx) => {
-    const motivo = (data.justificacion_rechazo ?? data.justificacionRechazo ?? "").trim();
-    if (motivo.length < 5) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "El motivo de rechazo (justificacion_rechazo) debe contener al menos 5 caracteres.",
-        path: ["justificacion_rechazo"],
-      });
-    }
-    if ((data.latitud !== undefined) !== (data.longitud !== undefined)) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        message: "Debe proporcionar tanto latitud como longitud si incluye coordenadas GPS.",
-        path: ["longitud"],
-      });
-    }
-  })
-  .transform((data) => ({
-    justificacionRechazo: (data.justificacion_rechazo ?? data.justificacionRechazo ?? "").trim(),
-    latitud: data.latitud,
-    longitud: data.longitud,
-  }));
-
-export type RechazarMisionInput = {
-  justificacionRechazo: string;
-  latitud?: number;
-  longitud?: number;
-};
-
-export const RechazarMisionResponseSchema = z
-  .object({
-    message: z.string().openapi({
-      example:
-        "Misión rechazada exitosamente. La cuadrilla ha vuelto a estado DISPONIBLE y el incidente ha retornado a VERIFICANDO para su reasignación.",
-    }),
-    data: z.object({
-      mision: z.object({
-        id: z.string().uuid(),
-        codigo: z.string(),
-        tipoMision: TipoMisionEnum,
-        estado: EstadoMisionEnum.openapi({ example: "RECHAZADA" }),
-        justificacionRechazo: z.string(),
-        fechaCierre: z.string(),
-        actualizadoEn: z.string(),
-      }),
-      cuadrilla: z.object({
-        id: z.string().uuid(),
-        nombre: z.string(),
-        estado: z.string().openapi({ example: "DISPONIBLE" }),
-        delegacionId: z.string().uuid().nullable().optional(),
-        usuarioDelegadoId: z.string().uuid().nullable().optional(),
-      }),
-      incidente: z
-        .object({
-          id: z.string().uuid(),
-          codigo: z.string(),
-          estado: z.string().openapi({ example: "VERIFICANDO" }),
-          prioridad: z.string(),
-        })
-        .nullable(),
-      hito: MisionHitoRegistradoSchema,
-    }),
-  })
-  .openapi("RechazarMisionResponse");
-
-export type RechazarMisionResponse = z.infer<typeof RechazarMisionResponseSchema>;
-
-// ==========================================
 // HU-39: Informe Técnico de Verificación en Terreno y Cierre de Misión
 // ==========================================
 
 /**
  * Sección preparada para integración con subida de evidencia fotográfica (HU-43).
  */
+const URL_ADJUNTO_REGEX = /^(\/uploads\/[^\s]+|https?:\/\/[^\s]+)$/i;
+
 export const AdjuntoReporteInputSchema = z
   .object({
     id: z.string().uuid("El identificador del adjunto debe ser un UUID válido.").optional(),
     nombreArchivo: z.string().max(255).optional(),
     nombre_archivo: z.string().max(255).optional(),
-    url: z.string().max(500).optional(),
+    url: z
+      .string()
+      .trim()
+      .max(500)
+      .regex(
+        URL_ADJUNTO_REGEX,
+        "La URL del adjunto debe iniciar con '/uploads/' o 'http(s)://'."
+      )
+      .optional(),
     tipoMime: z.string().max(100).optional(),
     tipo_mime: z.string().max(100).optional(),
     tamanoBytes: z.number().int().nonnegative().optional(),
     tamano_bytes: z.number().int().nonnegative().optional(),
+  })
+  .refine((a) => Boolean(a.id || (a.url && a.url.trim().length > 0)), {
+    message: "Cada adjunto debe incluir un 'id' existente o una 'url' válida.",
+    path: ["url"],
   })
   .openapi("AdjuntoReporteInput");
 
@@ -844,31 +744,23 @@ export const CrearReporteVerificacionInputSchema = z
       .string()
       .max(2000, "El resumen técnico no puede exceder los 2000 caracteres.")
       .optional(),
-    estadoTerreno: z
-      .string()
-      .trim()
-      .min(1, "El estado del terreno no puede estar vacío.")
-      .max(50, "El estado del terreno no puede exceder los 50 caracteres.")
+    estadoTerreno: EstadoTerrenoVerificacionEnum.nullable()
       .optional()
       .openapi({
         description: "Estado operativo constatado del terreno (ej. CRITICO, ESTABLE, INACCESIBLE, CONTROLADO, FINALIZADO)",
         example: "CRITICO",
       }),
-    estado_terreno: z
-      .string()
-      .trim()
-      .min(1, "El estado del terreno no puede estar vacío.")
-      .max(50, "El estado del terreno no puede exceder los 50 caracteres.")
-      .optional(),
+    estado_terreno: EstadoTerrenoVerificacionEnum.nullable().optional(),
     personasAfectadas: z
       .number({ message: "La cantidad de personas afectadas debe ser un número entero." })
       .int("La cantidad de personas afectadas debe ser un número entero.")
       .min(0, "La cantidad de personas afectadas no puede ser negativa.")
       .max(5000, "La cantidad de personas afectadas excede el máximo permitido.")
+      .nullable()
       .optional()
       .openapi({
         description:
-          "Estimación de personas damnificadas. Si se omite, se rescata automáticamente del reporte de prioridad previo (HU-38); si se envía, permite confirmar o rectificar dicho conteo.",
+          "Estimación de personas damnificadas. Si se omite o es null, se rescata automáticamente del reporte de prioridad previo (HU-38); si se envía, permite confirmar o rectificar dicho conteo.",
         example: 4,
       }),
     personas_afectadas: z
@@ -876,6 +768,7 @@ export const CrearReporteVerificacionInputSchema = z
       .int("La cantidad de personas afectadas debe ser un número entero.")
       .min(0, "La cantidad de personas afectadas no puede ser negativa.")
       .max(5000, "La cantidad de personas afectadas excede el máximo permitido.")
+      .nullable()
       .optional(),
     danosEstimados: z
       .string()
@@ -922,6 +815,13 @@ export const CrearReporteVerificacionInputSchema = z
         example: true,
       }),
     requiere_asistencia_social: z.boolean().optional(),
+    familias: z
+      .array(FamiliaAfectadaInputSchema)
+      .optional()
+      .openapi({
+        description:
+          "Desglose preliminar por familia u hogar afectado. Cuando requiere_asistencia_social es true, se exige al menos 1 familia coherente con nombre y teléfono de contacto preliminares (no constituye una FIBE).",
+      }),
     adjuntoIds: z
       .array(z.string().uuid("Cada identificador de adjunto debe ser un UUID válido."))
       .max(20, "No se pueden vincular más de 20 adjuntos por reporte.")
@@ -945,6 +845,7 @@ export const CrearReporteVerificacionInputSchema = z
       .finite("La latitud debe ser un número finito válido.")
       .min(-90, "La latitud no puede ser menor a -90.")
       .max(90, "La latitud no puede ser mayor a 90.")
+      .nullable()
       .optional()
       .openapi({
         description: "Coordenada GPS opcional de latitud (WGS84) al cerrar la verificación",
@@ -955,6 +856,7 @@ export const CrearReporteVerificacionInputSchema = z
       .finite("La longitud debe ser un número finito válido.")
       .min(-180, "La longitud no puede ser menor a -180.")
       .max(180, "La longitud no puede ser mayor a 180.")
+      .nullable()
       .optional()
       .openapi({
         description: "Coordenada GPS opcional de longitud (WGS84) al cerrar la verificación",
@@ -962,6 +864,17 @@ export const CrearReporteVerificacionInputSchema = z
       }),
   })
   .superRefine((data, ctx) => {
+    const tieneLat = data.latitud !== undefined && data.latitud !== null;
+    const tieneLng = data.longitud !== undefined && data.longitud !== null;
+    if (tieneLat !== tieneLng) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: tieneLat ? ["longitud"] : ["latitud"],
+        message:
+          "Debe proporcionar tanto 'latitud' como 'longitud' en conjunto, o omitir ambas coordenadas GPS.",
+      });
+    }
+
     const dictamen =
       data.dictamen ?? data.dictamenAtencion ?? data.dictamen_atencion;
 
@@ -993,6 +906,26 @@ export const CrearReporteVerificacionInputSchema = z
         path: ["motivo_no_abordable"],
         message:
           "Cuando el dictamen es 'NO_ABORDABLE', el campo 'motivo_no_abordable' es obligatorio y debe contener al menos 15 caracteres.",
+      });
+    }
+
+    const requiereAsistenciaSocial = Boolean(
+      data.requiereAsistenciaSocial ?? data.requiere_asistencia_social ?? false
+    );
+    if (requiereAsistenciaSocial) {
+      validarContactosFamiliasFibe(
+        data.familias as Array<Record<string, unknown>> | undefined,
+        ctx,
+        ["familias"]
+      );
+    } else if (Array.isArray(data.familias) && data.familias.length > 0) {
+      data.familias.forEach((fam, idx) => {
+        validarCoherenciaFamilia(
+          fam as Record<string, unknown>,
+          ctx,
+          ["familias", idx],
+          { minimoIntegrantes: 0, validarRutSiExiste: true }
+        );
       });
     }
   })
@@ -1051,6 +984,165 @@ export type EnviarReporteVerificacionResponse = z.infer<
 >;
 
 // ==========================================
+// HU-41 / HU-69: Rechazo Motivado de Misión (Cuadrilla y Patrulla, Regla §3.3)
+// ==========================================
+
+export const RechazarMisionBodySchema = z
+  .object({
+    justificacion_rechazo: z
+      .string()
+      .trim()
+      .min(5, "El motivo de rechazo (justificacion_rechazo) debe contener al menos 5 caracteres.")
+      .max(1000, "El motivo de rechazo (justificacion_rechazo) no puede exceder los 1000 caracteres.")
+      .openapi({
+        description:
+          "Justificación técnica obligatoria del rechazo de la misión (mínimo 5 caracteres según Regla §3.3)",
+        example: "Camión tolva presenta falla hidráulica en ruta de salida desde base.",
+      }),
+    latitud: z
+      .number({ message: "La latitud debe ser un número válido." })
+      .finite("La latitud debe ser un número finito.")
+      .min(-90, "La latitud debe estar entre -90 y 90.")
+      .max(90, "La latitud debe estar entre -90 y 90.")
+      .optional()
+      .openapi({
+        description: "Latitud WGS84 opcional de la unidad al momento del rechazo (-90 a 90)",
+        example: -39.81422,
+      }),
+    longitud: z
+      .number({ message: "La longitud debe ser un número válido." })
+      .finite("La longitud debe ser un número finito.")
+      .min(-180, "La longitud debe estar entre -180 y 180.")
+      .max(180, "La longitud debe estar entre -180 y 180.")
+      .optional()
+      .openapi({
+        description: "Longitud WGS84 opcional de la unidad al momento del rechazo (-180 a 180)",
+        example: -73.24589,
+      }),
+  })
+  .refine(
+    (data) => (data.latitud !== undefined) === (data.longitud !== undefined),
+    {
+      message: "Debe proporcionar tanto latitud como longitud si incluye coordenadas GPS.",
+      path: ["longitud"],
+    }
+  )
+  .openapi("RechazarMisionBody");
+
+export const RechazarMisionInputSchema = z
+  .object({
+    justificacion_rechazo: z.string().optional(),
+    justificacionRechazo: z.string().optional(),
+    latitud: z
+      .number({ message: "La latitud debe ser un número válido." })
+      .finite("La latitud debe ser un número finito.")
+      .min(-90, "La latitud debe estar entre -90 y 90.")
+      .max(90, "La latitud debe estar entre -90 y 90.")
+      .optional(),
+    longitud: z
+      .number({ message: "La longitud debe ser un número válido." })
+      .finite("La longitud debe ser un número finito.")
+      .min(-180, "La longitud debe estar entre -180 y 180.")
+      .max(180, "La longitud debe estar entre -180 y 180.")
+      .optional(),
+  })
+  .superRefine((data, ctx) => {
+    const motivo = (data.justificacion_rechazo ?? data.justificacionRechazo ?? "").trim();
+    if (motivo.length < 5) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "El motivo de rechazo (justificacion_rechazo) debe contener al menos 5 caracteres.",
+        path: ["justificacion_rechazo"],
+      });
+    }
+    if (motivo.length > 1000) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "El motivo de rechazo (justificacion_rechazo) no puede exceder los 1000 caracteres.",
+        path: ["justificacion_rechazo"],
+      });
+    }
+    if ((data.latitud !== undefined) !== (data.longitud !== undefined)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Debe proporcionar tanto latitud como longitud si incluye coordenadas GPS.",
+        path: ["longitud"],
+      });
+    }
+  })
+  .transform((data) => ({
+    justificacionRechazo: (data.justificacion_rechazo ?? data.justificacionRechazo ?? "").trim(),
+    latitud: data.latitud,
+    longitud: data.longitud,
+  }));
+
+export type RechazarMisionInput = {
+  justificacionRechazo: string;
+  latitud?: number;
+  longitud?: number;
+};
+
+export const RechazarMisionResponseSchema = z
+  .object({
+    message: z.string().openapi({
+      example:
+        "Misión rechazada exitosamente. La unidad ha vuelto a estado DISPONIBLE y el incidente ha retornado para su reasignación.",
+    }),
+    data: z.object({
+      mision: z.object({
+        id: z.string().uuid(),
+        codigo: z.string(),
+        tipoMision: TipoMisionEnum.optional(),
+        estado: EstadoMisionEnum.openapi({ example: "RECHAZADA" }),
+        justificacionRechazo: z.string(),
+        fechaCierre: z.string().optional(),
+        actualizadoEn: z.string(),
+      }),
+      cuadrilla: z
+        .object({
+          id: z.string().uuid(),
+          nombre: z.string(),
+          estado: z.string().openapi({ example: "DISPONIBLE" }),
+          delegacionId: z.string().uuid().nullable().optional(),
+          usuarioDelegadoId: z.string().uuid().nullable().optional(),
+        })
+        .nullable()
+        .optional(),
+      patrulla: z
+        .object({
+          id: z.string().uuid(),
+          nombre: z.string(),
+          estado: z.string().openapi({ example: "DISPONIBLE" }),
+          delegacionId: z.string().uuid().nullable().optional(),
+          usuarioLiderId: z.string().uuid().nullable().optional(),
+        })
+        .nullable()
+        .optional(),
+      incidente: z
+        .object({
+          id: z.string().uuid(),
+          codigo: z.string(),
+          estado: z.string().openapi({ example: "VERIFICANDO" }),
+          prioridad: z.string().optional(),
+        })
+        .nullable(),
+      hito: z.object({
+        id: z.string().uuid(),
+        misionId: z.string().uuid().optional(),
+        hito: z.string(),
+        descripcion: z.string(),
+        registradoPorId: z.string().uuid().nullable().optional(),
+        latitud: z.number().nullable().optional(),
+        longitud: z.number().nullable().optional(),
+        creadoEn: z.string(),
+      }),
+    }),
+  })
+  .openapi("RechazarMisionResponse");
+
+export type RechazarMisionResponse = z.infer<typeof RechazarMisionResponseSchema>;
+
+// ==========================================
 // HU-68: Informe Técnico Final y Cierre de Misión de Cuadrilla
 // ==========================================
 
@@ -1077,7 +1169,7 @@ export const CerrarMisionCuadrillaBodySchema = z
     horas_hombre: z
       .number({ message: "Las horas hombre invertidas son obligatorias y deben ser un número válido." })
       .finite("Las horas hombre invertidas deben ser un número finito.")
-      .positive("Las horas hombre invertidas deben ser mayores a 0.")
+      .min(0.01, "Las horas hombre invertidas deben ser mayores o iguales a 0.01.")
       .max(1000, "Las horas hombre invertidas no pueden exceder las 1000 horas.")
       .openapi({
         description: "Horas hombre totales invertidas por la cuadrilla en la faena (admite decimales)",
@@ -1120,6 +1212,24 @@ export const CerrarMisionCuadrillaBodySchema = z
       .openapi({
         description: "Indica si durante los trabajos se detectó vulnerabilidad social que requiera Ficha FIBE",
         example: false,
+      }),
+    personas_afectadas: z
+      .number({ message: "La cantidad de personas afectadas debe ser un número entero." })
+      .int("La cantidad de personas afectadas debe ser un número entero.")
+      .min(0, "La cantidad de personas afectadas no puede ser negativa.")
+      .max(5000, "La cantidad de personas afectadas excede el máximo permitido.")
+      .optional()
+      .openapi({
+        description:
+          "Cantidad de personas afectadas constatadas o actualizadas al cerrar la misión de cuadrilla (opcional; si se omite hereda reportes previos del incidente)",
+        example: 4,
+      }),
+    familias: z
+      .array(FamiliaAfectadaInputSchema)
+      .optional()
+      .openapi({
+        description:
+          "Desglose preliminar opcional por familia afectada para derivación social DGRD / FIBE",
       }),
     adjunto_ids: z
       .array(z.string().uuid("Cada identificador de adjunto debe ser un UUID válido."))
@@ -1184,6 +1294,8 @@ export type CerrarMisionCuadrillaInput = {
   danosEstimados: string | null;
   requiereApoyoAdicional: boolean;
   requiereAsistenciaSocial: boolean;
+  personasAfectadas?: number;
+  familias?: Array<z.infer<typeof FamiliaAfectadaInputSchema>>;
   adjuntoIds: string[];
   adjuntos: AdjuntoReporteInput[];
   latitud?: number;
@@ -1209,6 +1321,19 @@ export const CerrarMisionCuadrillaInputSchema = z
     requiereApoyoAdicional: z.boolean().optional(),
     requiere_asistencia_social: z.boolean().optional(),
     requiereAsistenciaSocial: z.boolean().optional(),
+    personas_afectadas: z
+      .number({ message: "La cantidad de personas afectadas debe ser un número entero." })
+      .int("La cantidad de personas afectadas debe ser un número entero.")
+      .min(0, "La cantidad de personas afectadas no puede ser negativa.")
+      .max(5000, "La cantidad de personas afectadas excede el máximo permitido.")
+      .optional(),
+    personasAfectadas: z
+      .number({ message: "La cantidad de personas afectadas debe ser un número entero." })
+      .int("La cantidad de personas afectadas debe ser un número entero.")
+      .min(0, "La cantidad de personas afectadas no puede ser negativa.")
+      .max(5000, "La cantidad de personas afectadas excede el máximo permitido.")
+      .optional(),
+    familias: z.array(FamiliaAfectadaInputSchema).optional(),
     adjunto_ids: z.array(z.string().uuid("Cada identificador de adjunto debe ser un UUID válido.")).max(20, "No se pueden vincular más de 20 adjuntos por informe.").optional(),
     adjuntoIds: z.array(z.string().uuid("Cada identificador de adjunto debe ser un UUID válido.")).max(20, "No se pueden vincular más de 20 adjuntos por informe.").optional(),
     adjuntos: z.array(AdjuntoReporteInputSchema).max(20, "No se pueden adjuntar más de 20 archivos por informe.").optional(),
@@ -1251,7 +1376,7 @@ export const CerrarMisionCuadrillaInputSchema = z
       }
     }
 
-    // 2. Validar horas_hombre (obligatorio, finito, > 0 y <= 1000)
+    // 2. Validar horas_hombre (obligatorio, finito, >= 0.01 efectivo tras redondeo a 2 decimales y <= 1000)
     const horasRaw = data.horas_hombre ?? data.horasHombre;
     if (typeof horasRaw !== "number" || !Number.isFinite(horasRaw)) {
       ctx.addIssue({
@@ -1259,11 +1384,11 @@ export const CerrarMisionCuadrillaInputSchema = z
         path: ["horas_hombre"],
         message: "Las horas hombre invertidas son obligatorias y deben ser un número válido.",
       });
-    } else if (horasRaw <= 0) {
+    } else if (horasRaw < 0.01 || Math.round(horasRaw * 100) / 100 <= 0) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["horas_hombre"],
-        message: "Las horas hombre invertidas deben ser mayores a 0.",
+        message: "Las horas hombre invertidas deben ser mayores o iguales a 0.01.",
       });
     } else if (horasRaw > 1000) {
       ctx.addIssue({
@@ -1285,11 +1410,11 @@ export const CerrarMisionCuadrillaInputSchema = z
       });
     }
 
-    // 4. Validar materiales_consumidos y prohibir recurso_id duplicados
+    // 4. Validar materiales_consumidos y prohibir recurso_id duplicados (case-insensitive)
     const materialesRaw = data.materiales_consumidos ?? data.materialesConsumidos ?? [];
     const recursosVistos = new Set<string>();
     materialesRaw.forEach((item, idx) => {
-      const recursoId = (item.recurso_id ?? item.recursoId ?? "").trim();
+      const recursoId = (item.recurso_id ?? item.recursoId ?? "").trim().toLowerCase();
       if (!uuidV4OrGenericSchema.safeParse(recursoId).success) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
@@ -1343,6 +1468,18 @@ export const CerrarMisionCuadrillaInputSchema = z
         message: "Debe proporcionar tanto latitud como longitud si incluye coordenadas GPS.",
       });
     }
+
+    // 6. Coherencia demográfica opcional de familias afectadas (HU-25 / H39)
+    if (Array.isArray(data.familias) && data.familias.length > 0) {
+      data.familias.forEach((fam, idx) => {
+        validarCoherenciaFamilia(
+          fam as Record<string, unknown>,
+          ctx,
+          ["familias", idx],
+          { minimoIntegrantes: 0, validarRutSiExiste: true }
+        );
+      });
+    }
   })
   .transform((data): CerrarMisionCuadrillaInput => {
     const resumenFaenas = String(data.resumen_faenas ?? data.resumenFaenas ?? "").trim();
@@ -1352,7 +1489,7 @@ export const CerrarMisionCuadrillaInputSchema = z
       data.estadoTerreno) as z.infer<typeof EstadoTerrenoCierreEnum>;
     const materialesRaw = data.materiales_consumidos ?? data.materialesConsumidos ?? [];
     const materialesConsumidos: MaterialConsumidoInput[] = materialesRaw.map((item) => ({
-      recursoId: String(item.recurso_id ?? item.recursoId).trim(),
+      recursoId: String(item.recurso_id ?? item.recursoId).trim().toLowerCase(),
       cantidad: Number(item.cantidad),
       unidad: typeof item.unidad === "string" && item.unidad.trim() ? item.unidad.trim() : null,
       observacion:
@@ -1367,6 +1504,7 @@ export const CerrarMisionCuadrillaInputSchema = z
     const danosRaw = data.danos_estimados ?? data.danosEstimados;
     const danosEstimados =
       typeof danosRaw === "string" && danosRaw.trim().length > 0 ? danosRaw.trim() : null;
+    const personasAfectadas = data.personas_afectadas ?? data.personasAfectadas;
 
     return {
       resumenFaenas,
@@ -1381,6 +1519,8 @@ export const CerrarMisionCuadrillaInputSchema = z
       requiereAsistenciaSocial: Boolean(
         data.requiere_asistencia_social ?? data.requiereAsistenciaSocial ?? false
       ),
+      ...(personasAfectadas !== undefined ? { personasAfectadas } : {}),
+      ...(Array.isArray(data.familias) ? { familias: data.familias } : {}),
       adjuntoIds: data.adjunto_ids ?? data.adjuntoIds ?? [],
       adjuntos: data.adjuntos ?? [],
       latitud: data.latitud,

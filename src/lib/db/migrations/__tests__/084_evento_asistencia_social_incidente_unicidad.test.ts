@@ -10,7 +10,7 @@ import {
   type Driver,
   type QueryResult,
 } from "kysely";
-import { up, down } from "../059_cierre_mision_cuadrilla_campos_reporte";
+import { up, down } from "../084_evento_asistencia_social_incidente_unicidad";
 
 class CapturingConnection implements DatabaseConnection {
   constructor(public queries: CompiledQuery[]) {}
@@ -21,7 +21,7 @@ class CapturingConnection implements DatabaseConnection {
   }
 
   async *streamQuery(): AsyncIterableIterator<never> {
-    // No se emiten filas en las pruebas de migración
+    // No se emiten filas en las pruebas unitarias de migración
   }
 }
 
@@ -58,37 +58,32 @@ function crearDbDePruebas() {
   return { db, sql: () => driver.queries.map((q) => q.sql).join("\n") };
 }
 
-describe("Migración 059 - Cierre de misión de cuadrilla y reporte técnico final (HU-68)", () => {
-  it("debe agregar columnas horas_hombre y materiales_consumidos en reporte_terreno, restricción y permisos RBAC", async () => {
+describe("Migración 084 - Índice único parcial de asistencia social activa por incidente (HU-25)", () => {
+  it("debe crear el índice único parcial uq_evento_asistencia_social_incidente_activo en up", async () => {
     const { db, sql } = crearDbDePruebas();
 
     await up(db);
 
     const sqlEjecutado = sql();
 
-    expect(sqlEjecutado).toContain("ALTER TABLE reporte_terreno");
-    expect(sqlEjecutado).toContain("ADD COLUMN IF NOT EXISTS horas_hombre NUMERIC(6, 2) NULL");
     expect(sqlEjecutado).toContain(
-      "ADD COLUMN IF NOT EXISTS materiales_consumidos JSONB NOT NULL DEFAULT '[]'::jsonb"
+      "CREATE UNIQUE INDEX IF NOT EXISTS uq_evento_asistencia_social_incidente_activo"
     );
-    expect(sqlEjecutado).toContain("chk_reporte_terreno_horas_hombre");
-    expect(sqlEjecutado).toContain("misiones:terreno:ejecutar");
-    expect(sqlEjecutado).toContain("recursos:leer");
-    expect(sqlEjecutado).toContain("20000000-0000-4000-8000-000000000005");
+    expect(sqlEjecutado).toContain("ON evento_asistencia_social (incidente_id)");
+    expect(sqlEjecutado).toContain("incidente_id IS NOT NULL");
+    expect(sqlEjecutado).toContain("eliminado_en IS NULL");
+    expect(sqlEjecutado).toContain("estado <> 'DESCARTADO'");
   });
 
-  it("debe revertir la asociación recursos:leer de DELEGADO_CUADRILLA, la restricción y las columnas en down", async () => {
+  it("debe eliminar el índice único parcial en down", async () => {
     const { db, sql } = crearDbDePruebas();
 
     await down(db);
 
     const sqlEjecutado = sql();
 
-    expect(sqlEjecutado).toContain("DELETE FROM rol_permiso");
-    expect(sqlEjecutado).toContain("20000000-0000-4000-8000-000000000005");
-    expect(sqlEjecutado).toContain("recursos:leer");
-    expect(sqlEjecutado).toContain("DROP CONSTRAINT IF EXISTS chk_reporte_terreno_horas_hombre");
-    expect(sqlEjecutado).toContain("DROP COLUMN IF EXISTS materiales_consumidos");
-    expect(sqlEjecutado).toContain("DROP COLUMN IF EXISTS horas_hombre");
+    expect(sqlEjecutado).toContain(
+      "DROP INDEX IF EXISTS uq_evento_asistencia_social_incidente_activo"
+    );
   });
 });

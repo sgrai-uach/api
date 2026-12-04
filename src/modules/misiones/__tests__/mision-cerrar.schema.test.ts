@@ -92,14 +92,31 @@ describe("Esquema CerrarMisionCuadrilla (HU-68)", () => {
     expect(bodyCheck.success).toBe(false);
   });
 
-  it("debe rechazar horas_hombre menores o iguales a 0, no numéricas o superiores a 1000", () => {
-    for (const horas of [0, -2, 1000.5, "4"]) {
+  it("debe rechazar horas_hombre menores o iguales a 0, redondeos a 0 (0.001), no numéricas o superiores a 1000 (BUG-H68-API-05)", () => {
+    for (const horas of [0, -2, 0.001, 0.004, 0.009, 1000.5, "4"]) {
       const res = CerrarMisionCuadrillaInputSchema.safeParse({
         resumen_faenas: "Despeje total de calzada principal y retiro de escombros.",
         horas_hombre: horas,
         estado_terreno: "CONTROLADO",
       });
       expect(res.success).toBe(false);
+    }
+
+    const bodyZero = CerrarMisionCuadrillaBodySchema.safeParse({
+      resumen_faenas: "Despeje total de calzada principal y retiro de escombros.",
+      horas_hombre: 0.001,
+      estado_terreno: "CONTROLADO",
+    });
+    expect(bodyZero.success).toBe(false);
+
+    const minimoValido = CerrarMisionCuadrillaInputSchema.safeParse({
+      resumen_faenas: "Despeje total de calzada principal y retiro de escombros.",
+      horas_hombre: 0.01,
+      estado_terreno: "CONTROLADO",
+    });
+    expect(minimoValido.success).toBe(true);
+    if (minimoValido.success) {
+      expect(minimoValido.data.horasHombre).toBe(0.01);
     }
   });
 
@@ -162,11 +179,75 @@ describe("Esquema CerrarMisionCuadrilla (HU-68)", () => {
     });
     expect(soloLatitud.success).toBe(false);
 
+    const duplicadosCaseInsensitive = CerrarMisionCuadrillaInputSchema.safeParse({
+      resumen_faenas: "Despeje total de calzada principal y retiro de escombros.",
+      horas_hombre: 5,
+      estado_terreno: "CONTROLADO",
+      materiales_consumidos: [
+        { recurso_id: recursoId1.toLowerCase(), cantidad: 3 },
+        { recurso_id: recursoId1.toUpperCase(), cantidad: 4 },
+      ],
+    });
+    expect(duplicadosCaseInsensitive.success).toBe(false);
+
+    const normalizadoLower = CerrarMisionCuadrillaInputSchema.safeParse({
+      resumen_faenas: "Despeje total de calzada principal y retiro de escombros.",
+      horas_hombre: 5,
+      estado_terreno: "CONTROLADO",
+      materiales_consumidos: [{ recurso_id: recursoId1.toUpperCase(), cantidad: 2 }],
+    });
+    expect(normalizadoLower.success).toBe(true);
+    if (normalizadoLower.success) {
+      expect(normalizadoLower.data.materialesConsumidos[0].recursoId).toBe(
+        recursoId1.toLowerCase()
+      );
+    }
+
+    const urlInsegura = CerrarMisionCuadrillaInputSchema.safeParse({
+      resumen_faenas: "Despeje total de calzada principal y retiro de escombros.",
+      horas_hombre: 5,
+      estado_terreno: "CONTROLADO",
+      adjuntos: [{ url: "javascript:alert(1)" }],
+    });
+    expect(urlInsegura.success).toBe(false);
+
     const sinCoordenadas = CerrarMisionCuadrillaInputSchema.safeParse({
       resumen_faenas: "Despeje total de calzada principal y retiro de escombros.",
       horas_hombre: 4,
       estado_terreno: "ESTABLE",
     });
     expect(sinCoordenadas.success).toBe(true);
+  });
+
+  it("debe aceptar personas_afectadas y familias opcionales válidas en cierre de cuadrilla (HU-25 / H68)", () => {
+    const valido = CerrarMisionCuadrillaInputSchema.safeParse({
+      resumen_faenas: "Despeje total de calzada y verificación de viviendas aledañas.",
+      horas_hombre: 3.5,
+      estado_terreno: "FINALIZADO",
+      personas_afectadas: 4,
+      requiere_asistencia_social: true,
+      familias: [
+        {
+          referencia: "Casa #14",
+          nucleoFamiliarTotal: 4,
+          cantidadNinos: 2,
+          contactoNombre: "Juana Soto",
+          contactoTelefono: "+56912345678",
+        },
+      ],
+    });
+    expect(valido.success).toBe(true);
+    if (valido.success) {
+      expect(valido.data.personasAfectadas).toBe(4);
+      expect(valido.data.familias).toHaveLength(1);
+    }
+
+    const negativo = CerrarMisionCuadrillaInputSchema.safeParse({
+      resumen_faenas: "Despeje total de calzada y verificación de viviendas aledañas.",
+      horas_hombre: 3.5,
+      estado_terreno: "FINALIZADO",
+      personas_afectadas: -1,
+    });
+    expect(negativo.success).toBe(false);
   });
 });

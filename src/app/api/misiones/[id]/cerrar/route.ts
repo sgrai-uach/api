@@ -42,8 +42,10 @@ interface RouteContext {
 export async function POST(request: NextRequest, context: RouteContext) {
   try {
     // 1. Validar autenticación y permiso RBAC `misiones:terreno:ejecutar`
+    //    (fallback x-user-id únicamente fuera de producción)
     const tokenUserId = await extraerUsuarioId(request);
-    const headerUserId = request.headers.get("x-user-id");
+    const headerUserId =
+      process.env.NODE_ENV !== "production" ? request.headers.get("x-user-id") : null;
     const usuarioId = tokenUserId || headerUserId;
 
     const usuarioAutenticado = await verificarPermiso(

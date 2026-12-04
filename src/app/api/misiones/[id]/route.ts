@@ -19,7 +19,7 @@ interface RouteContext {
  * GET /api/misiones/[id]
  * Consulta el detalle estructurado de una misión específica mediante su ID.
  * Permite el acceso a Centro de Mando/Supervisión (`misiones:leer`) y al personal de terreno
- * de la patrulla o cuadrilla (`misiones:terreno:verificar` o `reportes:crear`).
+ * de la patrulla o cuadrilla (`misiones:terreno:verificar`, `misiones:terreno:ejecutar` o `reportes:crear`).
  */
 export async function GET(req: NextRequest, props: RouteContext) {
   try {

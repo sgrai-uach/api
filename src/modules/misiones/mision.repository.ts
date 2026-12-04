@@ -1,12 +1,11 @@
 import { db } from "@/lib/db";
-import { sql, type Transaction } from "kysely";
+import { sql, type ExpressionBuilder, type Transaction } from "kysely";
 import {
   BadRequestError,
   NotFoundError,
   ConflictError,
   ForbiddenError,
 } from "@/modules/seguridad/errors";
-import { asegurarColumnasHu38EnEsquema } from "@/modules/incidentes/prioridad.repository";
 import { calcularDisponibilidadOperativa } from "@/modules/recursos-y-personal/recurso.utils";
 import type {
   Database,
@@ -15,8 +14,8 @@ import type {
   PrioridadIncidente,
 } from "@/lib/db/types";
 import type {
-  AceptarMisionInput,
   CrearMisionVerificacionInput,
+  AceptarMisionInput,
   AsignarCuadrillaMisionInput,
   CrearReporteVerificacionInput,
   CerrarMisionCuadrillaInput,
@@ -24,15 +23,11 @@ import type {
 } from "./mision.schema";
 import { crearNotificacionMisionRepo } from "./notificacion-mision.repository";
 import type { NotificacionMisionDetalle } from "./notificacion-mision.schema";
-
-function esErrorColumnaInexistente(err: unknown): boolean {
-  return (
-    typeof err === "object" &&
-    err !== null &&
-    "code" in err &&
-    (err as { code?: string }).code === "42703"
-  );
-}
+import { consolidarFamiliasCanonicas } from "@/modules/shared/familia-afectada.schema";
+import {
+  PERMISO_EJECUTAR_MISION_TERRENO,
+  PERMISO_VERIFICAR_MISION_TERRENO,
+} from "@/modules/seguridad/permisos.constants";
 
 export type MisionTrx = Transaction<Database>;
 
@@ -49,6 +44,7 @@ export interface MisionDetalleQueryResult {
     trazabilidad_notificacion?: string | null;
     incidente_id: string | null;
     prevencion_id: string | null;
+    evento_prevencion_id?: string | null;
     cuadrilla_id: string | null;
     patrulla_id: string | null;
     encargado_id: string | null;
@@ -117,6 +113,14 @@ export interface MisionDetalleQueryResult {
     esIndividual?: boolean;
     unidad?: string | null;
   }>;
+  recursosPatrulla?: Array<{
+    id: string;
+    nombre: string;
+    tipo: string;
+    cantidadAsignada: number;
+    esIndividual?: boolean;
+    estadoRecurso?: string | null;
+  }>;
   reportesTerreno: Array<{
     id: string;
     mision_id: string;
@@ -156,24 +160,23 @@ export interface MisionDetalleQueryResult {
   }>;
   hitos?: Array<{
     id: string;
-    mision_id?: string;
+    mision_id: string;
     hito: string;
     descripcion: string;
     registrado_por_id?: string | null;
-    latitud: number | null;
-    longitud: number | null;
+    latitud: number | string | null;
+    longitud: number | string | null;
     metadatos?: Record<string, unknown> | string | null;
     creado_en: Date | string;
     registrador_nombre?: string | null;
     registrador_email?: string | null;
   }>;
-  adjuntosMision?: Array<{
+  adjuntosIncidente?: Array<{
     id: string;
     nombre_archivo: string;
     url: string;
     tipo_mime: string;
     tamano_bytes: number | string | bigint;
-    reporte_terreno_id?: string | null;
     creado_en: Date | string;
   }>;
 }
@@ -219,6 +222,7 @@ export async function obtenerMisionDetallePorIdRepo(
         )`.as("trazabilidad_notificacion"),
         "mision.incidente_id",
         "mision.prevencion_id",
+        "mision.evento_prevencion_id",
         "mision.cuadrilla_id",
         "mision.patrulla_id",
         "mision.encargado_id",
@@ -282,17 +286,7 @@ export async function obtenerMisionDetallePorIdRepo(
       .where("mision.id", "=", id)
       .executeTakeFirst();
 
-  let mision;
-  try {
-    mision = await ejecutarConsultaMision();
-  } catch (err) {
-    if (esErrorColumnaInexistente(err)) {
-      await asegurarColumnasHu38EnEsquema();
-      mision = await ejecutarConsultaMision();
-    } else {
-      throw err;
-    }
-  }
+  const mision = await ejecutarConsultaMision();
 
   if (!mision) {
     return null;
@@ -342,6 +336,44 @@ export async function obtenerMisionDetallePorIdRepo(
     });
   }
 
+  // Recursos asignados directamente a la misión (ej. misiones preventivas de patrulla)
+  let recursosPatrulla: Array<{
+    id: string;
+    nombre: string;
+    tipo: string;
+    cantidadAsignada: number;
+    esIndividual: boolean;
+    estadoRecurso: string | null;
+  }> = [];
+
+  if (mision.patrulla_id) {
+    try {
+      const filasRecursosMision = await db
+        .selectFrom("evento_prevencion_recurso as epr")
+        .innerJoin("recurso as r", "r.id", "epr.recurso_id")
+        .select([
+          "r.id",
+          "r.nombre",
+          "r.es_individual",
+          "r.estado",
+          "epr.cantidad_asignada",
+        ])
+        .where("epr.mision_id", "=", mision.id)
+        .execute();
+
+      recursosPatrulla = filasRecursosMision.map((r) => ({
+        id: r.id,
+        nombre: r.nombre,
+        tipo: r.es_individual ? "INDIVIDUAL" : "GRUPAL",
+        cantidadAsignada: Number(r.cantidad_asignada),
+        esIndividual: Boolean(r.es_individual),
+        estadoRecurso: r.estado ?? null,
+      }));
+    } catch {
+      recursosPatrulla = [];
+    }
+  }
+
   // Reportes de terreno elaborados para esta misión
   const ejecutarConsultaReportes = () =>
     db
@@ -380,17 +412,7 @@ export async function obtenerMisionDetallePorIdRepo(
       .orderBy("reporte_terreno.creado_en", "asc")
       .execute();
 
-  let reportesFilas;
-  try {
-    reportesFilas = await ejecutarConsultaReportes();
-  } catch (err) {
-    if (esErrorColumnaInexistente(err)) {
-      await asegurarColumnasHu38EnEsquema();
-      reportesFilas = await ejecutarConsultaReportes();
-    } else {
-      throw err;
-    }
-  }
+  const reportesFilas = await ejecutarConsultaReportes();
 
   const reporteIds = reportesFilas.map((r) => r.id);
   type AdjuntoFila = {
@@ -440,11 +462,12 @@ export async function obtenerMisionDetallePorIdRepo(
   // Consultar trazabilidad cronológica en mision_hito (ej. TIPOLOGIA_RECLASIFICADA, MISION_ACEPTADA)
   let hitos: Array<{
     id: string;
+    mision_id: string;
     hito: string;
     descripcion: string;
     registrado_por_id?: string | null;
-    latitud: number | null;
-    longitud: number | null;
+    latitud: number | string | null;
+    longitud: number | string | null;
     metadatos?: Record<string, unknown> | string | null;
     creado_en: Date | string;
     registrador_nombre?: string | null;
@@ -452,54 +475,29 @@ export async function obtenerMisionDetallePorIdRepo(
   }> = [];
 
   try {
-    let filasHitos;
-    try {
-      filasHitos = await db
-        .selectFrom("mision_hito")
-        .leftJoin("usuario as registrador", "registrador.id", "mision_hito.registrado_por_id")
-        .select([
-          "mision_hito.id",
-          "mision_hito.hito",
-          "mision_hito.descripcion",
-          "mision_hito.registrado_por_id",
-          "mision_hito.latitud",
-          "mision_hito.longitud",
-          "mision_hito.metadatos",
-          "mision_hito.creado_en",
-          "registrador.nombre as registrador_nombre",
-          "registrador.email as registrador_email",
-        ])
-        .where("mision_hito.mision_id", "=", id)
-        .orderBy("mision_hito.creado_en", "asc")
-        .execute();
-    } catch (err) {
-      if (esErrorColumnaInexistente(err)) {
-        await asegurarColumnasHu38EnEsquema();
-        filasHitos = await db
-          .selectFrom("mision_hito")
-          .leftJoin("usuario as registrador", "registrador.id", "mision_hito.registrado_por_id")
-          .select([
-            "mision_hito.id",
-            "mision_hito.hito",
-            "mision_hito.descripcion",
-            "mision_hito.registrado_por_id",
-            "mision_hito.latitud",
-            "mision_hito.longitud",
-            "mision_hito.metadatos",
-            "mision_hito.creado_en",
-            "registrador.nombre as registrador_nombre",
-            "registrador.email as registrador_email",
-          ])
-          .where("mision_hito.mision_id", "=", id)
-          .orderBy("mision_hito.creado_en", "asc")
-          .execute();
-      } else {
-        throw err;
-      }
-    }
+    const filasHitos = await db
+      .selectFrom("mision_hito")
+      .leftJoin("usuario as registrador", "registrador.id", "mision_hito.registrado_por_id")
+      .select([
+        "mision_hito.id",
+        "mision_hito.mision_id",
+        "mision_hito.hito",
+        "mision_hito.descripcion",
+        "mision_hito.registrado_por_id",
+        "mision_hito.latitud",
+        "mision_hito.longitud",
+        "mision_hito.metadatos",
+        "mision_hito.creado_en",
+        "registrador.nombre as registrador_nombre",
+        "registrador.email as registrador_email",
+      ])
+      .where("mision_hito.mision_id", "=", id)
+      .orderBy("mision_hito.creado_en", "asc")
+      .execute();
 
     hitos = filasHitos.map((h) => ({
       id: h.id,
+      mision_id: h.mision_id,
       hito: h.hito,
       descripcion: h.descripcion,
       registrado_por_id: h.registrado_por_id ?? null,
@@ -514,11 +512,19 @@ export async function obtenerMisionDetallePorIdRepo(
     // Si la tabla o mock no está presente en algún test unitario aislado
   }
 
-  // Adjuntos preliminares vinculados al incidente de la misión (antes o durante el informe de terreno)
-  let adjuntosMision: MisionDetalleQueryResult["adjuntosMision"];
+  // Adjuntos directos asociados al incidente de la misión (HU-43)
+  let adjuntosIncidente: Array<{
+    id: string;
+    nombre_archivo: string;
+    url: string;
+    tipo_mime: string;
+    tamano_bytes: number | string | bigint;
+    creado_en: Date | string;
+  }> = [];
+
   if (mision.incidente_id) {
     try {
-      const filasAdjMision = await db
+      adjuntosIncidente = await db
         .selectFrom("adjunto")
         .select([
           "id",
@@ -526,27 +532,23 @@ export async function obtenerMisionDetallePorIdRepo(
           "url",
           "tipo_mime",
           "tamano_bytes",
-          "reporte_terreno_id",
           "creado_en",
         ])
         .where("incidente_id", "=", mision.incidente_id)
         .orderBy("creado_en", "asc")
         .execute();
-
-      if (Array.isArray(filasAdjMision)) {
-        adjuntosMision = filasAdjMision;
-      }
     } catch {
-      adjuntosMision = undefined;
+      adjuntosIncidente = [];
     }
   }
 
   return {
     mision,
     recursosCuadrilla,
+    recursosPatrulla,
     reportesTerreno,
     hitos,
-    ...(adjuntosMision !== undefined ? { adjuntosMision } : {}),
+    adjuntosIncidente,
   };
 }
 
@@ -627,6 +629,20 @@ export async function crearMisionVerificacionRepo(
     if (incidente.estado !== "REPORTADO") {
       throw new ConflictError(
         `El incidente se encuentra en estado '${incidente.estado}', por lo que no puede ser asignado a una patrulla verificadora. Solo se pueden verificar incidentes en estado 'REPORTADO'.`
+      );
+    }
+
+    // Validar que no posea ya una misión activa en curso o pendiente de confirmación
+    const misionActiva = await trx
+      .selectFrom("mision")
+      .select(["id", "codigo", "estado"])
+      .where("incidente_id", "=", input.incidenteId)
+      .where("estado", "in", ["PLANIFICADA", "DESPACHADA", "EN_CURSO"])
+      .executeTakeFirst();
+
+    if (misionActiva) {
+      throw new ConflictError(
+        `El incidente ya posee una misión activa (${misionActiva.codigo} en estado '${misionActiva.estado}').`
       );
     }
 
@@ -1379,6 +1395,7 @@ export async function crearReporteVerificacionYCerrarMisionRepo(
           "incidente.requiere_asistencia_social as incidente_requiere_asistencia_social",
         ])
         .where("mision.id", "=", misionId)
+        .forUpdate("mision")
         .executeTakeFirst();
 
       if (!misionExistente) {
@@ -1387,7 +1404,17 @@ export async function crearReporteVerificacionYCerrarMisionRepo(
         );
       }
 
-      // 2. Validar estado de la misión
+      // 2. Validar invariantes ICS de tipo de misión, patrulla e incidente asociado
+      if (
+        misionExistente.tipo_mision !== "VERIFICACION" ||
+        !misionExistente.patrulla_id
+      ) {
+        throw new ConflictError(
+          "La misión indicada no corresponde a una verificación con patrulla asignada."
+        );
+      }
+
+      // 2b. Validar estado de la misión
       if (misionExistente.estado !== "EN_CURSO") {
         if (misionExistente.estado === "DESPACHADA") {
           throw new ConflictError(
@@ -1404,8 +1431,28 @@ export async function crearReporteVerificacionYCerrarMisionRepo(
         );
       }
 
+      if (
+        misionExistente.patrulla_activo === false ||
+        misionExistente.patrulla_estado !== "EN_VERIFICACION"
+      ) {
+        throw new ConflictError(
+          "La patrulla verificadora asignada no se encuentra activa o en estado 'EN_VERIFICACION'."
+        );
+      }
+
+      if (
+        misionExistente.incidente_id &&
+        !["REPORTADO", "VERIFICANDO"].includes(
+          String(misionExistente.incidente_estado)
+        )
+      ) {
+        throw new ConflictError(
+          `El incidente asociado no puede cerrarse por verificación porque su estado actual es '${misionExistente.incidente_estado}'.`
+        );
+      }
+
       // 3. Validar pertenencia del usuario a la patrulla asignada (salvo Administrador)
-      if (!esAdmin && misionExistente.patrulla_id) {
+      if (!esAdmin) {
         const esLiderDirecto = misionExistente.patrulla_lider_id === usuarioId;
         if (!esLiderDirecto) {
           const integrante = await trx
@@ -1463,33 +1510,20 @@ export async function crearReporteVerificacionYCerrarMisionRepo(
       const requiereApoyoAdicionalFinal = dictamen === "REQUIERE_CUADRILLA";
 
       // 5. Consultar reportes previos de la misión para versionado y rescate de personas_afectadas (HU-38)
-      let reportesPrevios: Array<{
-        id: string;
-        tipo_reporte?: string | null;
-        personas_afectadas: number;
-        version_reporte?: number | null;
-        detalles_evaluacion?: unknown;
-        creado_en?: Date | string;
-      }> = [];
-
-      try {
-        reportesPrevios = await trx
-          .selectFrom("reporte_terreno")
-          .select([
-            "id",
-            "tipo_reporte",
-            "personas_afectadas",
-            "version_reporte",
-            "detalles_evaluacion",
-            "creado_en",
-          ])
-          .where("mision_id", "=", misionExistente.id)
-          .orderBy("version_reporte", "desc")
-          .orderBy("creado_en", "desc")
-          .execute();
-      } catch {
-        reportesPrevios = [];
-      }
+      const reportesPrevios = await trx
+        .selectFrom("reporte_terreno")
+        .select([
+          "id",
+          "tipo_reporte",
+          "personas_afectadas",
+          "version_reporte",
+          "detalles_evaluacion",
+          "creado_en",
+        ])
+        .where("mision_id", "=", misionExistente.id)
+        .orderBy("version_reporte", "desc")
+        .orderBy("creado_en", "desc")
+        .execute();
 
       const versionReporte = reportesPrevios.length + 1;
       const reportePrioridadPrevio =
@@ -1501,15 +1535,25 @@ export async function crearReporteVerificacionYCerrarMisionRepo(
         ? Number(reportePrioridadPrevio.personas_afectadas ?? 0)
         : 0;
 
+      const consolidadoFamilias =
+        Array.isArray(input.familias) && input.familias.length > 0
+          ? consolidarFamiliasCanonicas(
+              input.familias as Array<Record<string, unknown>>
+            )
+          : null;
+
       const personasAfectadasInput =
         input.personasAfectadas ?? input.personas_afectadas;
-      const personasAfectadasFinal =
-        personasAfectadasInput !== undefined
+      const personasAfectadasFinal = consolidadoFamilias
+        ? consolidadoFamilias.nucleoFamiliarTotal
+        : personasAfectadasInput !== undefined
           ? Number(personasAfectadasInput)
           : personasAfectadasPrevias;
       const personasAfectadasModificadas =
-        personasAfectadasInput !== undefined &&
-        Number(personasAfectadasInput) !== personasAfectadasPrevias;
+        consolidadoFamilias !== null
+          ? consolidadoFamilias.nucleoFamiliarTotal !== personasAfectadasPrevias
+          : personasAfectadasInput !== undefined &&
+            Number(personasAfectadasInput) !== personasAfectadasPrevias;
 
       const evaluacionPrioridadPreviaObj = reportePrioridadPrevio
         ? parsearObjetoJson(reportePrioridadPrevio.detalles_evaluacion)
@@ -1524,6 +1568,20 @@ export async function crearReporteVerificacionYCerrarMisionRepo(
         personasAfectadas: personasAfectadasFinal,
         personasAfectadasModificadas,
         requiereAsistenciaSocial: requiereAsistenciaSocialReportada,
+        ...(consolidadoFamilias
+          ? {
+              familias: consolidadoFamilias.familias,
+              familiasAfectadas: consolidadoFamilias.familiasAfectadas,
+              nucleoFamiliarTotal: consolidadoFamilias.nucleoFamiliarTotal,
+              cantidadNinos: consolidadoFamilias.cantidadNinos,
+              cantidadAdultosMayores: consolidadoFamilias.cantidadAdultosMayores,
+              personasDiscapacitadas: consolidadoFamilias.personasDiscapacitadas,
+              personasElectrodependientes:
+                consolidadoFamilias.personasElectrodependientes,
+              mascotasAfectadas: consolidadoFamilias.mascotasAfectadas,
+              nivelCompromisoVivienda: consolidadoFamilias.nivelCompromisoVivienda,
+            }
+          : {}),
         ...(evaluacionPrioridadPreviaObj
           ? { evaluacionPrioridadPrevia: evaluacionPrioridadPreviaObj }
           : {}),
@@ -1568,113 +1626,121 @@ export async function crearReporteVerificacionYCerrarMisionRepo(
       // 7. Sección preparada para integración de evidencia fotográfica (HU-43)
       const adjuntosMapeados: CrearReporteVerificacionResult["reporteTerreno"]["adjuntos"] =
         [];
-      const adjuntoIds = input.adjuntoIds ?? input.adjunto_ids ?? [];
-      if (adjuntoIds.length > 0) {
-        try {
-          const adjuntosVinculados = await trx
-            .updateTable("adjunto")
-            .set({
-              reporte_terreno_id: reporteInsertado.id,
-              ...(misionExistente.incidente_id
-                ? { incidente_id: misionExistente.incidente_id }
-                : {}),
-            })
-            .where("id", "in", adjuntoIds)
-            .returningAll()
-            .execute();
+      const adjuntoIdsDirectos = input.adjuntoIds ?? input.adjunto_ids ?? [];
+      const adjuntoIdsDesdeObjetos = (input.adjuntos ?? [])
+        .map((a) => a.id)
+        .filter((id): id is string => Boolean(id));
+      const todosLosAdjuntoIds = Array.from(
+        new Set([...adjuntoIdsDirectos, ...adjuntoIdsDesdeObjetos])
+      );
 
-          for (const adj of adjuntosVinculados) {
-            adjuntosMapeados.push({
-              id: adj.id,
-              nombreArchivo: adj.nombre_archivo,
-              url: adj.url,
-              tipoMime: adj.tipo_mime,
-              tamanoBytes: Number(adj.tamano_bytes),
-              creadoEn: adj.creado_en
-                ? new Date(adj.creado_en).toISOString()
-                : new Date().toISOString(),
-            });
+      if (todosLosAdjuntoIds.length > 0) {
+        const adjuntosExistentes = await trx
+          .selectFrom("adjunto")
+          .select(["id", "incidente_id", "reporte_terreno_id"])
+          .where("id", "in", todosLosAdjuntoIds)
+          .execute();
+
+        const mapaExistentes = new Map(
+          adjuntosExistentes.map((adj) => [adj.id, adj])
+        );
+
+        for (const reqId of todosLosAdjuntoIds) {
+          const existente = mapaExistentes.get(reqId);
+          if (!existente) {
+            throw new NotFoundError(
+              `El adjunto '${reqId}' no existe en el sistema.`
+            );
           }
-        } catch {
-          // Si la tabla adjunto no está mockeada en tests unitarios aislados, continuar
+          if (existente.reporte_terreno_id !== null) {
+            throw new ConflictError(
+              `El adjunto '${reqId}' ya se encuentra vinculado a otro reporte de terreno.`
+            );
+          }
+          if (
+            existente.incidente_id !== null &&
+            misionExistente.incidente_id &&
+            existente.incidente_id !== misionExistente.incidente_id
+          ) {
+            throw new ForbiddenError(
+              `El adjunto '${reqId}' pertenece a otro incidente y no puede vincularse a esta misión.`
+            );
+          }
+        }
+
+        const adjuntosVinculados = await trx
+          .updateTable("adjunto")
+          .set({
+            reporte_terreno_id: reporteInsertado.id,
+            ...(misionExistente.incidente_id
+              ? { incidente_id: misionExistente.incidente_id }
+              : {}),
+          })
+          .where("id", "in", todosLosAdjuntoIds)
+          .returningAll()
+          .execute();
+
+        for (const adj of adjuntosVinculados) {
+          adjuntosMapeados.push({
+            id: adj.id,
+            nombreArchivo: adj.nombre_archivo,
+            url: adj.url,
+            tipoMime: adj.tipo_mime,
+            tamanoBytes: Number(adj.tamano_bytes),
+            creadoEn: adj.creado_en
+              ? new Date(adj.creado_en).toISOString()
+              : new Date().toISOString(),
+          });
         }
       }
 
       if (input.adjuntos && input.adjuntos.length > 0) {
         for (const adjInput of input.adjuntos) {
-          const urlAdj = normalizarTextoOpcional(adjInput.url);
-          if (adjInput.id && !adjuntoIds.includes(adjInput.id)) {
-            try {
-              const adjVinc = await trx
-                .updateTable("adjunto")
-                .set({
-                  reporte_terreno_id: reporteInsertado.id,
-                  ...(misionExistente.incidente_id
-                    ? { incidente_id: misionExistente.incidente_id }
-                    : {}),
-                })
-                .where("id", "=", adjInput.id)
-                .returningAll()
-                .executeTakeFirst();
-
-              if (adjVinc) {
-                adjuntosMapeados.push({
-                  id: adjVinc.id,
-                  nombreArchivo: adjVinc.nombre_archivo,
-                  url: adjVinc.url,
-                  tipoMime: adjVinc.tipo_mime,
-                  tamanoBytes: Number(adjVinc.tamano_bytes),
-                  creadoEn: adjVinc.creado_en
-                    ? new Date(adjVinc.creado_en).toISOString()
-                    : new Date().toISOString(),
-                });
-              }
-            } catch {
-              // Ignorar en mocks parciales
-            }
-          } else if (!adjInput.id && urlAdj) {
-            try {
-              const nombreArchivo =
-                normalizarTextoOpcional(
-                  adjInput.nombreArchivo ?? adjInput.nombre_archivo
-                ) ?? "evidencia.jpg";
-              const tipoMime =
-                normalizarTextoOpcional(adjInput.tipoMime ?? adjInput.tipo_mime) ??
-                "image/jpeg";
-              const tamanoBytes = Number(
-                adjInput.tamanoBytes ?? adjInput.tamano_bytes ?? 0
-              );
-
-              const adjCreado = await trx
-                .insertInto("adjunto")
-                .values({
-                  nombre_archivo: nombreArchivo,
-                  url: urlAdj,
-                  tipo_mime: tipoMime,
-                  tamano_bytes: tamanoBytes,
-                  aviso_id: null,
-                  incidente_id: misionExistente.incidente_id ?? null,
-                  reporte_terreno_id: reporteInsertado.id,
-                })
-                .returningAll()
-                .executeTakeFirst();
-
-              if (adjCreado) {
-                adjuntosMapeados.push({
-                  id: adjCreado.id,
-                  nombreArchivo: adjCreado.nombre_archivo,
-                  url: adjCreado.url,
-                  tipoMime: adjCreado.tipo_mime,
-                  tamanoBytes: Number(adjCreado.tamano_bytes),
-                  creadoEn: adjCreado.creado_en
-                    ? new Date(adjCreado.creado_en).toISOString()
-                    : new Date().toISOString(),
-                });
-              }
-            } catch {
-              // Ignorar en mocks parciales
-            }
+          if (adjInput.id) {
+            continue;
           }
+          const urlAdj = normalizarTextoOpcional(adjInput.url);
+          if (!urlAdj) {
+            throw new BadRequestError(
+              "Cada adjunto nuevo debe incluir una URL válida."
+            );
+          }
+
+          const nombreArchivo =
+            normalizarTextoOpcional(
+              adjInput.nombreArchivo ?? adjInput.nombre_archivo
+            ) ?? "evidencia.jpg";
+          const tipoMime =
+            normalizarTextoOpcional(adjInput.tipoMime ?? adjInput.tipo_mime) ??
+            "image/jpeg";
+          const tamanoBytes = Number(
+            adjInput.tamanoBytes ?? adjInput.tamano_bytes ?? 0
+          );
+
+          const adjCreado = await trx
+            .insertInto("adjunto")
+            .values({
+              nombre_archivo: nombreArchivo,
+              url: urlAdj,
+              tipo_mime: tipoMime,
+              tamano_bytes: tamanoBytes,
+              aviso_id: null,
+              incidente_id: misionExistente.incidente_id ?? null,
+              reporte_terreno_id: reporteInsertado.id,
+            })
+            .returningAll()
+            .executeTakeFirstOrThrow();
+
+          adjuntosMapeados.push({
+            id: adjCreado.id,
+            nombreArchivo: adjCreado.nombre_archivo,
+            url: adjCreado.url,
+            tipoMime: adjCreado.tipo_mime,
+            tamanoBytes: Number(adjCreado.tamano_bytes),
+            creadoEn: adjCreado.creado_en
+              ? new Date(adjCreado.creado_en).toISOString()
+              : new Date().toISOString(),
+          });
         }
       }
 
@@ -1718,11 +1784,7 @@ export async function crearReporteVerificacionYCerrarMisionRepo(
           .where("estado", "in", ["DESPACHADA", "EN_CURSO"])
           .executeTakeFirst();
 
-        if (
-          !otraMisionActiva &&
-          misionExistente.patrulla_estado !== "NO_DISPONIBLE" &&
-          misionExistente.patrulla_activo !== false
-        ) {
+        if (!otraMisionActiva) {
           await trx
             .updateTable("patrulla_verificadora")
             .set({
@@ -1822,18 +1884,14 @@ export async function crearReporteVerificacionYCerrarMisionRepo(
       let evaluadorEmail = "patrulla@valdivia.cl";
       let evaluadorRut: string | null = null;
 
-      try {
-        const usr = await trx
-          .selectFrom("usuario")
-          .select(["nombre", "email", "rut"])
-          .where("id", "=", usuarioId)
-          .executeTakeFirst();
-        if (usr?.nombre) evaluadorNombre = usr.nombre;
-        if (usr?.email) evaluadorEmail = usr.email;
-        if (usr?.rut) evaluadorRut = usr.rut;
-      } catch {
-        // Ignorar si usuario no está mockeado en pruebas unitarias aisladas
-      }
+      const usr = await trx
+        .selectFrom("usuario")
+        .select(["nombre", "email", "rut"])
+        .where("id", "=", usuarioId)
+        .executeTakeFirst();
+      if (usr?.nombre) evaluadorNombre = usr.nombre;
+      if (usr?.email) evaluadorEmail = usr.email;
+      if (usr?.rut) evaluadorRut = usr.rut;
 
       const fechaCierreIso = misionActualizada.fecha_cierre
         ? new Date(misionActualizada.fecha_cierre).toISOString()
@@ -1934,15 +1992,7 @@ export async function crearReporteVerificacionYCerrarMisionRepo(
     });
   };
 
-  try {
-    return await ejecutarTransaccion();
-  } catch (err) {
-    if (esErrorColumnaInexistente(err)) {
-      await asegurarColumnasHu38EnEsquema();
-      return await ejecutarTransaccion();
-    }
-    throw err;
-  }
+  return await ejecutarTransaccion();
 }
 
 export interface AceptarMisionPatrullaResult {
@@ -1997,6 +2047,37 @@ export interface OpcionesPermisoAceptarMision {
   puedeVerificarPatrulla?: boolean;
 }
 
+const ETIQUETAS_ESTADO_MISION_REPO: Record<string, string> = {
+  DISPONIBLE: "Disponible",
+  EN_VERIFICACION: "En verificación",
+  EN_PREVENCION: "En prevención",
+  EN_RECUPERACION: "En recuperación",
+  EN_MISION: "En misión",
+  NO_DISPONIBLE: "No disponible",
+  PLANIFICADA: "Planificada",
+  DESPACHADA: "Despachada",
+  EN_CURSO: "En curso",
+  COMPLETADA: "Completada",
+  CANCELADA: "Cancelada",
+  RECHAZADA: "Rechazada",
+  REPORTADO: "Reportado",
+  VERIFICANDO: "Verificando",
+  EN_ATENCION: "En atención",
+  RESUELTO: "Resuelto",
+  NO_ABORDABLE: "No abordable",
+};
+
+function formatearEstadoAmigableRepo(estado?: string | null): string {
+  if (!estado) return "Desconocido";
+  return ETIQUETAS_ESTADO_MISION_REPO[estado] ?? estado.replace(/_/g, " ");
+}
+
+function obtenerEstadoEsperadoPatrulla(tipoMision?: string | null): string {
+  if (tipoMision === "PREVENCION") return "EN_PREVENCION";
+  if (tipoMision === "RECUPERACION") return "EN_RECUPERACION";
+  return "EN_VERIFICACION";
+}
+
 /**
  * HU-36 / HU-40 - Ejecuta la transición atómica cuando una patrulla verificadora (HU-36)
  * o un delegado de cuadrilla (HU-40) confirma y acepta la misión asignada desde la PWA:
@@ -2006,9 +2087,9 @@ export interface OpcionesPermisoAceptarMision {
  *    - Actualiza `cuadrilla.estado = 'EN_MISION'` y sincroniza dotación humana (`usuario.estado_operativo = 'en_mision'`).
  *    - Actualiza `incidente.estado = 'EN_ATENCION'`.
  *    - Registra el hito `'MISION_ACEPTADA'` (`'Asignación Aceptada por Cuadrilla'`) en `mision_hito`.
- * 3. Para Patrulla Verificadora (`VERIFICACION` / `patrulla_id !== null`):
- *    - Mantiene las invariantes ICS de HU-36 (`patrulla = EN_VERIFICACION`, `incidente = VERIFICANDO`,
- *      hito `'Misión Aceptada por Patrulla'`).
+ * 3. Para Patrulla Verificadora (`VERIFICACION` / `PREVENCION` / `RECUPERACION`):
+ *    - Mantiene las invariantes operativas según tipo de misión (EN_VERIFICACION / EN_PREVENCION / EN_RECUPERACION),
+ *      transiciona el evento de prevención si aplica y registra el hito `'Misión Aceptada por Patrulla'`.
  */
 export async function aceptarMisionPatrullaRepo(
   misionId: string,
@@ -2033,6 +2114,7 @@ export async function aceptarMisionPatrullaRepo(
         "mision.cuadrilla_id",
         "mision.patrulla_id",
         "mision.incidente_id",
+        "mision.evento_prevencion_id",
         "cuadrilla.nombre as cuadrilla_nombre",
         "cuadrilla.estado as cuadrilla_estado",
         "cuadrilla.activo as cuadrilla_activo",
@@ -2308,7 +2390,7 @@ export async function aceptarMisionPatrullaRepo(
       }
     }
 
-    // 4. Validar invariantes ICS sobre el estado activo de la patrulla (EN_VERIFICACION) y del incidente (VERIFICANDO) (BUG-H36-API-04)
+    // 4. Validar invariantes operativas de la patrulla según tipo de misión y del incidente (si aplica)
     if (
       misionExistente.patrulla_eliminado_en !== undefined &&
       misionExistente.patrulla_eliminado_en !== null
@@ -2318,13 +2400,14 @@ export async function aceptarMisionPatrullaRepo(
       );
     }
 
+    const estadoEsperadoPatrulla = obtenerEstadoEsperadoPatrulla(misionExistente.tipo_mision);
     if (
       misionExistente.patrulla_estado !== undefined &&
       misionExistente.patrulla_estado !== null &&
-      misionExistente.patrulla_estado !== "EN_VERIFICACION"
+      misionExistente.patrulla_estado !== estadoEsperadoPatrulla
     ) {
       throw new ConflictError(
-        `La patrulla verificadora asignada no se encuentra en estado 'EN_VERIFICACION' (estado actual: '${misionExistente.patrulla_estado}').`
+        `La patrulla verificadora asignada no se encuentra en estado ${formatearEstadoAmigableRepo(estadoEsperadoPatrulla)} (estado actual: ${formatearEstadoAmigableRepo(misionExistente.patrulla_estado)}).`
       );
     }
 
@@ -2335,7 +2418,7 @@ export async function aceptarMisionPatrullaRepo(
       misionExistente.incidente_estado !== "VERIFICANDO"
     ) {
       throw new ConflictError(
-        `El incidente asociado no se encuentra en estado 'VERIFICANDO' (estado actual: '${misionExistente.incidente_estado}').`
+        `El incidente asociado no se encuentra en estado Verificando (estado actual: ${formatearEstadoAmigableRepo(misionExistente.incidente_estado)}).`
       );
     }
 
@@ -2361,8 +2444,21 @@ export async function aceptarMisionPatrullaRepo(
 
       const estadoActual = misionReciente?.estado ?? misionExistente.estado;
       throw new ConflictError(
-        `La misión no puede ser aceptada porque su estado actual es '${estadoActual}'. Solo se pueden aceptar misiones en estado 'DESPACHADA'.`
+        `La misión no puede ser aceptada porque su estado actual es ${formatearEstadoAmigableRepo(estadoActual)}. Solo se pueden aceptar misiones en estado Despachada.`
       );
+    }
+
+    // 5.1. Si es misión preventiva asociada a un evento en PLANIFICADA, pasarlo a EN_CURSO
+    if (misionExistente.evento_prevencion_id) {
+      await trx
+        .updateTable("evento_prevencion")
+        .set({
+          estado: "EN_CURSO",
+          actualizado_en: sql`CURRENT_TIMESTAMP`,
+        })
+        .where("id", "=", misionExistente.evento_prevencion_id)
+        .where("estado", "=", "PLANIFICADA")
+        .execute();
     }
 
     // 6. Registrar el hito automático en mision_hito vinculando al usuario en sesión
@@ -2389,6 +2485,8 @@ export async function aceptarMisionPatrullaRepo(
       ? new Date(hitoRegistrado.creado_en).toISOString()
       : new Date().toISOString();
 
+    const estadoPatrullaResult = misionExistente.patrulla_estado || estadoEsperadoPatrulla;
+
     return {
       mision: {
         id: misionActualizada.id,
@@ -2406,14 +2504,14 @@ export async function aceptarMisionPatrullaRepo(
       patrulla: {
         id: misionExistente.patrulla_id,
         nombre: misionExistente.patrulla_nombre ?? "Patrulla Verificadora",
-        estado: "EN_VERIFICACION",
+        estado: estadoPatrullaResult,
       },
       incidente: misionExistente.incidente_id
         ? {
-            id: misionExistente.incidente_id,
-            codigo: misionExistente.incidente_codigo ?? "",
-            estado: "VERIFICANDO",
-          }
+          id: misionExistente.incidente_id,
+          codigo: misionExistente.incidente_codigo ?? "",
+          estado: "VERIFICANDO",
+        }
         : null,
       hito: {
         id: hitoRegistrado.id,
@@ -2432,7 +2530,7 @@ export async function aceptarMisionPatrullaRepo(
 export const aceptarMisionCuadrillaRepo = aceptarMisionPatrullaRepo;
 
 // ========================================================
-// HU-41: Rechazar Asignación de Misión por Cuadrilla
+// HU-41 / HU-69: Rechazar Asignación de Misión (Cuadrilla y Patrulla)
 // ========================================================
 
 export interface RechazarMisionCuadrillaResult {
@@ -2458,6 +2556,7 @@ export interface RechazarMisionCuadrillaResult {
     estado: string;
     prioridad: "BAJA" | "MEDIA" | "ALTA" | "CRITICA";
   } | null;
+  incidenteActualizado?: boolean;
   hito: {
     id: string;
     misionId: string;
@@ -2470,9 +2569,165 @@ export interface RechazarMisionCuadrillaResult {
   };
 }
 
+export interface RechazarMisionPatrullaResult {
+  mision: {
+    id: string;
+    codigo: string;
+    tipoMision?: "VERIFICACION" | "ATENCION_CUADRILLA" | "PREVENCION" | "RECUPERACION" | "ASISTENCIA_SOCIAL";
+    estado: "PLANIFICADA" | "DESPACHADA" | "EN_CURSO" | "COMPLETADA" | "CANCELADA" | "RECHAZADA";
+    justificacionRechazo: string;
+    fechaCierre?: string;
+    actualizadoEn: string;
+  };
+  patrulla: {
+    id: string;
+    nombre: string;
+    estado: string;
+    delegacionId?: string | null;
+    usuarioLiderId?: string | null;
+  };
+  incidente: {
+    id: string;
+    codigo: string;
+    estado: string;
+    prioridad: "BAJA" | "MEDIA" | "ALTA" | "CRITICA";
+  };
+  incidenteActualizado?: boolean;
+  hito: {
+    id: string;
+    misionId?: string;
+    hito: string;
+    descripcion: string;
+    registradoPorId?: string | null;
+    latitud?: number | null;
+    longitud?: number | null;
+    creadoEn: string;
+  };
+}
+
+export type RechazarMisionResult =
+  | (RechazarMisionCuadrillaResult & { patrulla?: never })
+  | (RechazarMisionPatrullaResult & { cuadrilla?: never });
+
+const ESTADOS_PATRULLA_DESPLEGADA = [
+  "EN_VERIFICACION",
+  "EN_PREVENCION",
+  "EN_RECUPERACION",
+  "EN_MISION",
+] as const;
+
+function condicionSinOtrasUnidadesActivas(
+  eb: ExpressionBuilder<Database, "usuario">,
+  cuadrillaId: string
+) {
+  return eb.and([
+    // 1. No ser delegado de otra cuadrilla activa en misión o con misión activa
+    eb.not(
+      eb.exists(
+        eb
+          .selectFrom("cuadrilla as c_otra")
+          .select("c_otra.id")
+          .whereRef("c_otra.usuario_delegado_id", "=", "usuario.id")
+          .where("c_otra.id", "!=", cuadrillaId)
+          .where("c_otra.activo", "=", true)
+          .where("c_otra.eliminado_en", "is", null)
+          .where((ebC) =>
+            ebC.or([
+              ebC("c_otra.estado", "=", "EN_MISION"),
+              ebC.exists(
+                ebC
+                  .selectFrom("mision as m_cd")
+                  .select("m_cd.id")
+                  .whereRef("m_cd.cuadrilla_id", "=", "c_otra.id")
+                  .where("m_cd.estado", "in", ["DESPACHADA", "EN_CURSO"])
+              ),
+            ])
+          )
+      )
+    ),
+    // 2. No ser integrante activo de otra cuadrilla activa en misión o con misión activa
+    eb.not(
+      eb.exists(
+        eb
+          .selectFrom("cuadrilla_personal as cp_otra")
+          .innerJoin("personal as p_otra", "p_otra.id", "cp_otra.personal_id")
+          .innerJoin("cuadrilla as c_p_otra", "c_p_otra.id", "cp_otra.cuadrilla_id")
+          .select("cp_otra.id")
+          .whereRef("p_otra.usuario_id", "=", "usuario.id")
+          .where("cp_otra.cuadrilla_id", "!=", cuadrillaId)
+          .where("cp_otra.activo", "=", true)
+          .where("cp_otra.desvinculado_en", "is", null)
+          .where("c_p_otra.activo", "=", true)
+          .where("c_p_otra.eliminado_en", "is", null)
+          .where((ebCp) =>
+            ebCp.or([
+              ebCp("c_p_otra.estado", "=", "EN_MISION"),
+              ebCp.exists(
+                ebCp
+                  .selectFrom("mision as m_cp")
+                  .select("m_cp.id")
+                  .whereRef("m_cp.cuadrilla_id", "=", "c_p_otra.id")
+                  .where("m_cp.estado", "in", ["DESPACHADA", "EN_CURSO"])
+              ),
+            ])
+          )
+      )
+    ),
+    // 3. No ser líder de una patrulla verificadora activa desplegada o con misión activa
+    eb.not(
+      eb.exists(
+        eb
+          .selectFrom("patrulla_verificadora as pv_l")
+          .select("pv_l.id")
+          .whereRef("pv_l.usuario_lider_id", "=", "usuario.id")
+          .where("pv_l.activo", "=", true)
+          .where("pv_l.eliminado_en", "is", null)
+          .where((ebPv) =>
+            ebPv.or([
+              ebPv("pv_l.estado", "in", [...ESTADOS_PATRULLA_DESPLEGADA]),
+              ebPv.exists(
+                ebPv
+                  .selectFrom("mision as m_pvl")
+                  .select("m_pvl.id")
+                  .whereRef("m_pvl.patrulla_id", "=", "pv_l.id")
+                  .where("m_pvl.estado", "in", ["DESPACHADA", "EN_CURSO"])
+              ),
+            ])
+          )
+      )
+    ),
+    // 4. No ser integrante de una patrulla verificadora activa desplegada o con misión activa
+    eb.not(
+      eb.exists(
+        eb
+          .selectFrom("patrulla_personal as pp_o")
+          .innerJoin("personal as p_pp", "p_pp.id", "pp_o.personal_id")
+          .innerJoin("patrulla_verificadora as pv_p", "pv_p.id", "pp_o.patrulla_id")
+          .select("pp_o.id")
+          .whereRef("p_pp.usuario_id", "=", "usuario.id")
+          .where("pv_p.activo", "=", true)
+          .where("pv_p.eliminado_en", "is", null)
+          .where((ebPpv) =>
+            ebPpv.or([
+              ebPpv("pv_p.estado", "in", [...ESTADOS_PATRULLA_DESPLEGADA]),
+              ebPpv.exists(
+                ebPpv
+                  .selectFrom("mision as m_pvp")
+                  .select("m_pvp.id")
+                  .whereRef("m_pvp.patrulla_id", "=", "pv_p.id")
+                  .where("m_pvp.estado", "in", ["DESPACHADA", "EN_CURSO"])
+              ),
+            ])
+          )
+      )
+    ),
+  ]);
+}
+
 /**
  * Libera la disponibilidad operativa de la dotación humana de una cuadrilla
- * cuando su misión es rechazada o finalizada, retornando a `'disponible'`.
+ * cuando su misión es rechazada o finalizada, retornando a `'disponible'` solo si
+ * el usuario no participa simultáneamente en otra cuadrilla o patrulla activa.
  */
 export async function liberarDotacionCuadrillaDeMision(
   trx: MisionTrx,
@@ -2498,6 +2753,7 @@ export async function liberarDotacionCuadrillaDeMision(
         .where("cuadrilla_personal.activo", "=", true)
         .where("cuadrilla_personal.desvinculado_en", "is", null)
     )
+    .where((eb) => condicionSinOtrasUnidadesActivas(eb, cuadrillaId))
     .execute();
 
   if (usuarioDelegadoId) {
@@ -2510,21 +2766,505 @@ export async function liberarDotacionCuadrillaDeMision(
       .where("id", "=", usuarioDelegadoId)
       .where("activo", "=", true)
       .where("estado_operativo", "=", "en_mision")
+      .where((eb) => condicionSinOtrasUnidadesActivas(eb, cuadrillaId))
       .execute();
   }
 }
 
+interface MisionCuadrillaRow {
+  id: string;
+  codigo: string;
+  estado: string;
+  tipo_mision: string;
+  cuadrilla_id: string | null;
+  incidente_id: string | null;
+  cuadrilla_nombre?: string | null;
+  cuadrilla_estado?: string | null;
+  cuadrilla_activo?: boolean | null;
+  cuadrilla_eliminado_en?: Date | string | null;
+  cuadrilla_delegacion_id?: string | null;
+  cuadrilla_delegado_id?: string | null;
+  incidente_codigo?: string | null;
+  incidente_estado?: string | null;
+  incidente_prioridad?: string | null;
+}
+
+interface MisionPatrullaRow {
+  id: string;
+  codigo: string;
+  estado: string;
+  tipo_mision: string;
+  patrulla_id: string | null;
+  incidente_id: string | null;
+  patrulla_nombre?: string | null;
+  patrulla_estado?: string | null;
+  patrulla_activo?: boolean | null;
+  patrulla_eliminado_en?: Date | string | null;
+  patrulla_delegacion_id?: string | null;
+  patrulla_lider_id?: string | null;
+  incidente_codigo?: string | null;
+  incidente_estado?: string | null;
+  incidente_prioridad?: string | null;
+}
+
+async function ejecutarRechazoCuadrillaEnTrx(
+  trx: MisionTrx,
+  misionExistente: MisionCuadrillaRow,
+  misionId: string,
+  usuarioId: string,
+  justificacionRechazo: string,
+  esAdmin: boolean,
+  input?: { latitud?: number; longitud?: number }
+): Promise<RechazarMisionCuadrillaResult> {
+  if (!misionExistente.cuadrilla_id) {
+    throw new ConflictError(
+      "La misión indicada no tiene una cuadrilla operativa asignada para ser rechazada."
+    );
+  }
+
+  if (!esAdmin) {
+    const esDelegadoDirecto = misionExistente.cuadrilla_delegado_id === usuarioId;
+    if (!esDelegadoDirecto) {
+      const integrante = await trx
+        .selectFrom("cuadrilla_personal")
+        .innerJoin("personal", "personal.id", "cuadrilla_personal.personal_id")
+        .select("cuadrilla_personal.id")
+        .where("cuadrilla_personal.cuadrilla_id", "=", misionExistente.cuadrilla_id)
+        .where("cuadrilla_personal.activo", "=", true)
+        .where("cuadrilla_personal.desvinculado_en", "is", null)
+        .where("personal.usuario_id", "=", usuarioId)
+        .executeTakeFirst();
+
+      if (!integrante) {
+        throw new ForbiddenError(
+          "No está autorizado para rechazar una misión asignada a otra cuadrilla operativa."
+        );
+      }
+    }
+  }
+
+  if (misionExistente.estado === "RECHAZADA") {
+    throw new ConflictError("La misión ya ha sido rechazada previamente.");
+  }
+
+  if (misionExistente.estado !== "DESPACHADA") {
+    throw new ConflictError(
+      `La misión no se encuentra en estado 'DESPACHADA' para ser rechazada (estado actual: '${misionExistente.estado}').`
+    );
+  }
+
+  if (
+    misionExistente.incidente_id &&
+    (misionExistente.incidente_estado === "RESUELTO" ||
+      misionExistente.incidente_estado === "NO_ABORDABLE")
+  ) {
+    throw new ConflictError(
+      `No es posible rechazar la misión porque el incidente asociado ya se encuentra en estado terminal '${misionExistente.incidente_estado}'.`
+    );
+  }
+
+  const misionActualizada = await trx
+    .updateTable("mision")
+    .set({
+      estado: "RECHAZADA",
+      justificacion_rechazo: justificacionRechazo,
+      fecha_cierre: sql`CURRENT_TIMESTAMP`,
+      actualizado_en: sql`CURRENT_TIMESTAMP`,
+    })
+    .where("id", "=", misionId)
+    .where("estado", "=", "DESPACHADA")
+    .returning([
+      "id",
+      "codigo",
+      "tipo_mision",
+      "estado",
+      "justificacion_rechazo",
+      "fecha_cierre",
+      "actualizado_en",
+    ])
+    .executeTakeFirst();
+
+  if (!misionActualizada) {
+    throw new ConflictError(
+      "La misión ya no se encuentra en estado 'DESPACHADA' debido a una actualización concurrente."
+    );
+  }
+
+  let cuadrillaNombre = misionExistente.cuadrilla_nombre ?? "Cuadrilla Operativa";
+  let cuadrillaEstado = misionExistente.cuadrilla_estado ?? "DISPONIBLE";
+  let cuadrillaDelegacionId = misionExistente.cuadrilla_delegacion_id ?? null;
+  let cuadrillaDelegadoId = misionExistente.cuadrilla_delegado_id ?? null;
+
+  if (misionExistente.cuadrilla_activo !== false && !misionExistente.cuadrilla_eliminado_en) {
+    const otraMisionActiva = await trx
+      .selectFrom("mision")
+      .select("id")
+      .where("cuadrilla_id", "=", misionExistente.cuadrilla_id)
+      .where("id", "!=", misionId)
+      .where("estado", "in", ["DESPACHADA", "EN_CURSO"])
+      .executeTakeFirst();
+
+    if (!otraMisionActiva) {
+      const cuadrillaRes = await trx
+        .updateTable("cuadrilla")
+        .set({
+          estado: "DISPONIBLE",
+          actualizado_en: sql`CURRENT_TIMESTAMP`,
+          actualizado_por_id: usuarioId,
+        })
+        .where("id", "=", misionExistente.cuadrilla_id)
+        .where("activo", "=", true)
+        .where("eliminado_en", "is", null)
+        .returning([
+          "id",
+          "nombre",
+          "estado",
+          "delegacion_id",
+          "usuario_delegado_id",
+        ])
+        .executeTakeFirst();
+
+      if (cuadrillaRes) {
+        cuadrillaNombre = cuadrillaRes.nombre;
+        cuadrillaEstado = cuadrillaRes.estado;
+        cuadrillaDelegacionId = cuadrillaRes.delegacion_id;
+        cuadrillaDelegadoId = cuadrillaRes.usuario_delegado_id;
+      }
+
+      await liberarDotacionCuadrillaDeMision(
+        trx,
+        misionExistente.cuadrilla_id,
+        cuadrillaDelegadoId
+      );
+    }
+  }
+
+  let incidenteResultado: RechazarMisionCuadrillaResult["incidente"] = null;
+  let incidenteActualizado = false;
+
+  if (misionExistente.incidente_id) {
+    const otraMisionActivaIncidente = await trx
+      .selectFrom("mision")
+      .select("id")
+      .where("incidente_id", "=", misionExistente.incidente_id)
+      .where("id", "!=", misionId)
+      .where("estado", "in", ["DESPACHADA", "EN_CURSO"])
+      .executeTakeFirst();
+
+    let incidenteCodigo = misionExistente.incidente_codigo ?? "";
+    let incidenteEstado = misionExistente.incidente_estado ?? "EN_ATENCION";
+    let incidentePrioridad = (misionExistente.incidente_prioridad ?? "MEDIA") as
+      | "BAJA"
+      | "MEDIA"
+      | "ALTA"
+      | "CRITICA";
+
+    if (!otraMisionActivaIncidente) {
+      const verificacionCompletada = await trx
+        .selectFrom("mision")
+        .select("id")
+        .where("incidente_id", "=", misionExistente.incidente_id)
+        .where("tipo_mision", "=", "VERIFICACION")
+        .where("estado", "=", "COMPLETADA")
+        .executeTakeFirst();
+
+      const estadoDestino = verificacionCompletada ? "VERIFICANDO" : "REPORTADO";
+      incidenteEstado = estadoDestino;
+
+      const incidenteRes = await trx
+        .updateTable("incidente")
+        .set({
+          estado: estadoDestino,
+          actualizado_en: sql`CURRENT_TIMESTAMP`,
+        })
+        .where("id", "=", misionExistente.incidente_id)
+        .where("estado", "in", ["EN_ATENCION", "VERIFICANDO", "REPORTADO"])
+        .returning(["id", "codigo", "estado", "prioridad"])
+        .executeTakeFirst();
+
+      if (incidenteRes) {
+        incidenteCodigo = incidenteRes.codigo;
+        incidenteEstado = incidenteRes.estado;
+        if (incidenteRes.prioridad) {
+          incidentePrioridad = incidenteRes.prioridad as "BAJA" | "MEDIA" | "ALTA" | "CRITICA";
+        }
+        incidenteActualizado = true;
+      } else if (misionExistente.incidente_estado) {
+        incidenteEstado = misionExistente.incidente_estado;
+      }
+    }
+
+    incidenteResultado = {
+      id: misionExistente.incidente_id,
+      codigo: incidenteCodigo,
+      estado: incidenteEstado,
+      prioridad: incidentePrioridad,
+    };
+  }
+
+  const hito = await trx
+    .insertInto("mision_hito")
+    .values({
+      mision_id: misionId,
+      hito: "RECHAZADA",
+      descripcion: `Misión rechazada por cuadrilla: ${justificacionRechazo}`,
+      registrado_por_id: usuarioId,
+      latitud: input?.latitud != null ? String(input.latitud) : null,
+      longitud: input?.longitud != null ? String(input.longitud) : null,
+    })
+    .returningAll()
+    .executeTakeFirstOrThrow();
+
+  const fechaCierreIso = misionActualizada.fecha_cierre
+    ? new Date(misionActualizada.fecha_cierre).toISOString()
+    : new Date().toISOString();
+  const actualizadoEnIso = misionActualizada.actualizado_en
+    ? new Date(misionActualizada.actualizado_en).toISOString()
+    : new Date().toISOString();
+  const hitoCreadoEnIso = hito.creado_en
+    ? new Date(hito.creado_en).toISOString()
+    : new Date().toISOString();
+
+  return {
+    mision: {
+      id: misionActualizada.id,
+      codigo: misionActualizada.codigo,
+      tipoMision: misionActualizada.tipo_mision as RechazarMisionCuadrillaResult["mision"]["tipoMision"],
+      estado: misionActualizada.estado as RechazarMisionCuadrillaResult["mision"]["estado"],
+      justificacionRechazo: misionActualizada.justificacion_rechazo ?? justificacionRechazo,
+      fechaCierre: fechaCierreIso,
+      actualizadoEn: actualizadoEnIso,
+    },
+    cuadrilla: {
+      id: misionExistente.cuadrilla_id,
+      nombre: cuadrillaNombre,
+      estado: cuadrillaEstado,
+      delegacionId: cuadrillaDelegacionId,
+      usuarioDelegadoId: cuadrillaDelegadoId,
+    },
+    incidente: incidenteResultado,
+    incidenteActualizado,
+    hito: {
+      id: hito.id,
+      misionId: hito.mision_id,
+      hito: hito.hito,
+      descripcion: hito.descripcion,
+      registradoPorId: hito.registrado_por_id,
+      latitud: hito.latitud !== null ? Number(hito.latitud) : null,
+      longitud: hito.longitud !== null ? Number(hito.longitud) : null,
+      creadoEn: hitoCreadoEnIso,
+    },
+  };
+}
+
+async function ejecutarRechazoPatrullaEnTrx(
+  trx: MisionTrx,
+  misionExistente: MisionPatrullaRow,
+  misionId: string,
+  usuarioId: string,
+  justificacionRechazo: string,
+  esAdmin: boolean,
+  input?: { latitud?: number; longitud?: number }
+): Promise<RechazarMisionPatrullaResult> {
+  if (misionExistente.tipo_mision !== "VERIFICACION" || !misionExistente.patrulla_id) {
+    throw new ConflictError(
+      "Solo es posible rechazar por esta vía misiones de verificación asignadas a una patrulla verificadora."
+    );
+  }
+
+  if (!misionExistente.incidente_id) {
+    throw new ConflictError("La misión de verificación no tiene un incidente asociado válido.");
+  }
+
+  if (!esAdmin) {
+    const esLiderDirecto = misionExistente.patrulla_lider_id === usuarioId;
+    if (!esLiderDirecto) {
+      const integrante = await trx
+        .selectFrom("patrulla_personal")
+        .innerJoin("personal", "personal.id", "patrulla_personal.personal_id")
+        .select("patrulla_personal.id")
+        .where("patrulla_personal.patrulla_id", "=", misionExistente.patrulla_id)
+        .where("personal.usuario_id", "=", usuarioId)
+        .executeTakeFirst();
+
+      if (!integrante) {
+        throw new ForbiddenError(
+          "No está autorizado para rechazar una misión asignada a otra patrulla verificadora."
+        );
+      }
+    }
+  }
+
+  if (misionExistente.estado === "RECHAZADA") {
+    throw new ConflictError("La misión ya ha sido rechazada previamente.");
+  }
+
+  if (misionExistente.estado !== "DESPACHADA") {
+    throw new ConflictError(
+      `La misión no se encuentra en estado 'DESPACHADA' para ser rechazada (estado actual: '${misionExistente.estado}').`
+    );
+  }
+
+  if (
+    misionExistente.incidente_id &&
+    (misionExistente.incidente_estado === "RESUELTO" ||
+      misionExistente.incidente_estado === "NO_ABORDABLE")
+  ) {
+    throw new ConflictError(
+      `No es posible rechazar la misión porque el incidente asociado ya se encuentra en estado terminal '${misionExistente.incidente_estado}'.`
+    );
+  }
+
+  const misionActualizada = await trx
+    .updateTable("mision")
+    .set({
+      estado: "RECHAZADA",
+      justificacion_rechazo: justificacionRechazo,
+      fecha_cierre: sql`CURRENT_TIMESTAMP`,
+      actualizado_en: sql`CURRENT_TIMESTAMP`,
+    })
+    .where("id", "=", misionId)
+    .where("estado", "=", "DESPACHADA")
+    .returning([
+      "id",
+      "codigo",
+      "estado",
+      "justificacion_rechazo",
+      "patrulla_id",
+      "incidente_id",
+      "actualizado_en",
+    ])
+    .executeTakeFirst();
+
+  if (!misionActualizada) {
+    throw new ConflictError(
+      "La misión ya no se encuentra en estado 'DESPACHADA' debido a una actualización concurrente."
+    );
+  }
+
+  let patrullaNombre = misionExistente.patrulla_nombre ?? "Patrulla Verificadora";
+  let patrullaEstado = misionExistente.patrulla_estado ?? "DISPONIBLE";
+  let patrullaDelegacionId = misionExistente.patrulla_delegacion_id ?? null;
+  let patrullaLiderId = misionExistente.patrulla_lider_id ?? null;
+
+  if (misionExistente.patrulla_activo && !misionExistente.patrulla_eliminado_en) {
+    const patrullaRes = await trx
+      .updateTable("patrulla_verificadora")
+      .set({
+        estado: "DISPONIBLE",
+        actualizado_en: sql`CURRENT_TIMESTAMP`,
+      })
+      .where("id", "=", misionExistente.patrulla_id)
+      .where("activo", "=", true)
+      .where("eliminado_en", "is", null)
+      .returning(["id", "nombre", "estado", "delegacion_id", "usuario_lider_id"])
+      .executeTakeFirst();
+
+    if (patrullaRes) {
+      patrullaNombre = patrullaRes.nombre;
+      patrullaEstado = patrullaRes.estado;
+      patrullaDelegacionId = patrullaRes.delegacion_id;
+      patrullaLiderId = patrullaRes.usuario_lider_id;
+    }
+  }
+
+  const otraMisionActivaIncidente = await trx
+    .selectFrom("mision")
+    .select("id")
+    .where("incidente_id", "=", misionExistente.incidente_id)
+    .where("id", "!=", misionId)
+    .where("estado", "in", ["DESPACHADA", "EN_CURSO"])
+    .executeTakeFirst();
+
+  let incidenteCodigo = misionExistente.incidente_codigo ?? "";
+  let incidenteEstado = misionExistente.incidente_estado ?? "REPORTADO";
+  let incidentePrioridad = (misionExistente.incidente_prioridad ?? "MEDIA") as
+    | "BAJA"
+    | "MEDIA"
+    | "ALTA"
+    | "CRITICA";
+  let incidenteActualizado = false;
+
+  if (!otraMisionActivaIncidente) {
+    incidenteEstado = "REPORTADO";
+    const incidenteRes = await trx
+      .updateTable("incidente")
+      .set({
+        estado: "REPORTADO",
+        actualizado_en: sql`CURRENT_TIMESTAMP`,
+      })
+      .where("id", "=", misionExistente.incidente_id)
+      .where("estado", "in", ["REPORTADO", "VERIFICANDO"])
+      .returning(["id", "codigo", "estado", "prioridad"])
+      .executeTakeFirst();
+
+    if (incidenteRes) {
+      incidenteCodigo = incidenteRes.codigo;
+      incidenteEstado = incidenteRes.estado;
+      if (incidenteRes.prioridad) {
+        incidentePrioridad = incidenteRes.prioridad as "BAJA" | "MEDIA" | "ALTA" | "CRITICA";
+      }
+      incidenteActualizado = true;
+    } else if (misionExistente.incidente_estado) {
+      incidenteEstado = misionExistente.incidente_estado;
+    }
+  }
+
+  const hito = await trx
+    .insertInto("mision_hito")
+    .values({
+      mision_id: misionId,
+      hito: "RECHAZADA",
+      descripcion: `Misión rechazada por patrulla: ${justificacionRechazo}`,
+      registrado_por_id: usuarioId,
+      latitud: input?.latitud != null ? String(input.latitud) : null,
+      longitud: input?.longitud != null ? String(input.longitud) : null,
+    })
+    .returningAll()
+    .executeTakeFirstOrThrow();
+
+  const actualizadoEnIso = new Date(misionActualizada.actualizado_en).toISOString();
+
+  return {
+    mision: {
+      id: misionActualizada.id,
+      codigo: misionActualizada.codigo,
+      tipoMision: "VERIFICACION",
+      estado: misionActualizada.estado as RechazarMisionPatrullaResult["mision"]["estado"],
+      justificacionRechazo: misionActualizada.justificacion_rechazo ?? justificacionRechazo,
+      fechaCierre: actualizadoEnIso,
+      actualizadoEn: actualizadoEnIso,
+    },
+    patrulla: {
+      id: misionExistente.patrulla_id,
+      nombre: patrullaNombre,
+      estado: patrullaEstado,
+      delegacionId: patrullaDelegacionId,
+      usuarioLiderId: patrullaLiderId,
+    },
+    incidente: {
+      id: misionExistente.incidente_id,
+      codigo: incidenteCodigo,
+      estado: incidenteEstado,
+      prioridad: incidentePrioridad,
+    },
+    incidenteActualizado,
+    hito: {
+      id: hito.id,
+      misionId: hito.mision_id ?? misionId,
+      hito: hito.hito,
+      descripcion: hito.descripcion,
+      registradoPorId: hito.registrado_por_id ?? usuarioId,
+      latitud: hito.latitud != null ? Number(hito.latitud) : null,
+      longitud: hito.longitud != null ? Number(hito.longitud) : null,
+      creadoEn: new Date(hito.creado_en).toISOString(),
+    },
+  };
+}
+
 /**
  * HU-41 - Ejecuta la transacción atómica cuando un Delegado de Cuadrilla rechaza
- * una misión asignada ingresando una justificación técnica obligatoria (Regla §3.3):
- *
- * 1. Bloquea la misión (`FOR UPDATE OF mision`) y valida existencia y asignación a cuadrilla.
- * 2. Valida pertenencia del usuario como delegado o integrante activo de la cuadrilla (salvo ADMIN).
- * 3. Valida que la misión se encuentre en estado `DESPACHADA`.
- * 4. Actualiza `mision.estado = 'RECHAZADA'`, `justificacion_rechazo` y `fecha_cierre`.
- * 5. Devuelve la cuadrilla activa a `DISPONIBLE` (si no posee otra misión activa) y libera su dotación.
- * 6. Retorna el incidente asociado a `VERIFICANDO` (si tuvo verificación previa completada) o `REPORTADO`.
- * 7. Registra el hito `'RECHAZADA'` con la justificación en `mision_hito`.
+ * una misión asignada ingresando una justificación técnica obligatoria (Regla §3.3).
  */
 export async function rechazarMisionCuadrillaRepo(
   misionId: string,
@@ -2534,7 +3274,6 @@ export async function rechazarMisionCuadrillaRepo(
   input?: { latitud?: number; longitud?: number }
 ): Promise<RechazarMisionCuadrillaResult> {
   return await db.transaction().execute(async (trx) => {
-    // 1. Consultar misión con bloqueo pesimista
     const misionExistente = await trx
       .selectFrom("mision")
       .leftJoin("cuadrilla", "cuadrilla.id", "mision.cuadrilla_id")
@@ -2564,228 +3303,172 @@ export async function rechazarMisionCuadrillaRepo(
       throw new NotFoundError("No se encontró ninguna misión con el identificador proporcionado.");
     }
 
-    // 2. Validar que la misión esté asignada a una cuadrilla operativa
-    if (!misionExistente.cuadrilla_id) {
-      throw new ConflictError(
-        "La misión indicada no tiene una cuadrilla operativa asignada para ser rechazada."
-      );
-    }
+    return ejecutarRechazoCuadrillaEnTrx(
+      trx,
+      misionExistente,
+      misionId,
+      usuarioId,
+      justificacionRechazo,
+      esAdmin,
+      input
+    );
+  });
+}
 
-    // 3. Validar pertenencia del usuario a la cuadrilla asignada (salvo Administrador)
-    if (!esAdmin) {
-      const esDelegadoDirecto = misionExistente.cuadrilla_delegado_id === usuarioId;
-      if (!esDelegadoDirecto) {
-        const integrante = await trx
-          .selectFrom("cuadrilla_personal")
-          .innerJoin("personal", "personal.id", "cuadrilla_personal.personal_id")
-          .select("cuadrilla_personal.id")
-          .where("cuadrilla_personal.cuadrilla_id", "=", misionExistente.cuadrilla_id)
-          .where("cuadrilla_personal.activo", "=", true)
-          .where("cuadrilla_personal.desvinculado_en", "is", null)
-          .where("personal.usuario_id", "=", usuarioId)
-          .executeTakeFirst();
-
-        if (!integrante) {
-          throw new ForbiddenError(
-            "No está autorizado para rechazar una misión asignada a otra cuadrilla operativa."
-          );
-        }
-      }
-    }
-
-    // 4. Validar estado actual de la misión
-    if (misionExistente.estado === "RECHAZADA") {
-      throw new ConflictError("La misión ya ha sido rechazada previamente.");
-    }
-
-    if (misionExistente.estado !== "DESPACHADA") {
-      throw new ConflictError(
-        `La misión no se encuentra en estado 'DESPACHADA' para ser rechazada (estado actual: '${misionExistente.estado}').`
-      );
-    }
-
-    // 5. Actualizar misión a RECHAZADA con control de concurrencia
-    const misionActualizada = await trx
-      .updateTable("mision")
-      .set({
-        estado: "RECHAZADA",
-        justificacion_rechazo: justificacionRechazo,
-        fecha_cierre: sql`CURRENT_TIMESTAMP`,
-        actualizado_en: sql`CURRENT_TIMESTAMP`,
-      })
-      .where("id", "=", misionId)
-      .where("estado", "=", "DESPACHADA")
-      .returning([
-        "id",
-        "codigo",
-        "tipo_mision",
-        "estado",
-        "justificacion_rechazo",
-        "fecha_cierre",
-        "actualizado_en",
+/**
+ * HU-69 - Transacción atómica para rechazar una misión asignada a una patrulla verificadora.
+ */
+export async function rechazarMisionPatrullaRepo(
+  misionId: string,
+  usuarioId: string,
+  justificacionRechazo: string,
+  esAdmin: boolean,
+  input?: { latitud?: number; longitud?: number }
+): Promise<RechazarMisionPatrullaResult> {
+  return await db.transaction().execute(async (trx) => {
+    const misionExistente = await trx
+      .selectFrom("mision")
+      .leftJoin("patrulla_verificadora", "patrulla_verificadora.id", "mision.patrulla_id")
+      .leftJoin("usuario as lider", "lider.id", "patrulla_verificadora.usuario_lider_id")
+      .leftJoin("rol as rol_lider", "rol_lider.id", "lider.rol_id")
+      .leftJoin("incidente", "incidente.id", "mision.incidente_id")
+      .select([
+        "mision.id",
+        "mision.codigo",
+        "mision.estado",
+        "mision.tipo_mision",
+        "mision.cuadrilla_id",
+        "mision.patrulla_id",
+        "mision.incidente_id",
+        "patrulla_verificadora.nombre as patrulla_nombre",
+        "patrulla_verificadora.estado as patrulla_estado",
+        "patrulla_verificadora.activo as patrulla_activo",
+        "patrulla_verificadora.eliminado_en as patrulla_eliminado_en",
+        "patrulla_verificadora.delegacion_id as patrulla_delegacion_id",
+        "patrulla_verificadora.usuario_lider_id as patrulla_lider_id",
+        "rol_lider.codigo as lider_rol_codigo",
+        "rol_lider.nombre as lider_rol_nombre",
+        "incidente.codigo as incidente_codigo",
+        "incidente.estado as incidente_estado",
+        "incidente.prioridad as incidente_prioridad",
       ])
+      .where("mision.id", "=", misionId)
+      .forUpdate("mision")
       .executeTakeFirst();
 
-    if (!misionActualizada) {
-      throw new ConflictError(
-        "La misión ya no se encuentra en estado 'DESPACHADA' debido a una actualización concurrente."
+    if (!misionExistente) {
+      throw new NotFoundError("No se encontró ninguna misión con el identificador proporcionado.");
+    }
+
+    return ejecutarRechazoPatrullaEnTrx(
+      trx,
+      misionExistente,
+      misionId,
+      usuarioId,
+      justificacionRechazo,
+      esAdmin,
+      input
+    );
+  });
+}
+
+/**
+ * Repositorio unificado (HU-41 Cuadrilla / HU-69 Patrulla) para rechazar una misión
+ * con bloqueo pesimista y validación cruzada de permiso RBAC según la unidad asignada.
+ */
+export async function rechazarMisionRepo(
+  misionId: string,
+  usuarioId: string,
+  justificacionRechazo: string,
+  esAdmin: boolean,
+  input?: { latitud?: number; longitud?: number },
+  permisosUsuario?: string[]
+): Promise<RechazarMisionResult> {
+  return await db.transaction().execute(async (trx) => {
+    const misionExistente = await trx
+      .selectFrom("mision")
+      .leftJoin("cuadrilla", "cuadrilla.id", "mision.cuadrilla_id")
+      .leftJoin("patrulla_verificadora", "patrulla_verificadora.id", "mision.patrulla_id")
+      .leftJoin("incidente", "incidente.id", "mision.incidente_id")
+      .select([
+        "mision.id",
+        "mision.codigo",
+        "mision.estado",
+        "mision.tipo_mision",
+        "mision.cuadrilla_id",
+        "mision.patrulla_id",
+        "mision.incidente_id",
+        "cuadrilla.nombre as cuadrilla_nombre",
+        "cuadrilla.estado as cuadrilla_estado",
+        "cuadrilla.activo as cuadrilla_activo",
+        "cuadrilla.eliminado_en as cuadrilla_eliminado_en",
+        "cuadrilla.delegacion_id as cuadrilla_delegacion_id",
+        "cuadrilla.usuario_delegado_id as cuadrilla_delegado_id",
+        "patrulla_verificadora.nombre as patrulla_nombre",
+        "patrulla_verificadora.estado as patrulla_estado",
+        "patrulla_verificadora.activo as patrulla_activo",
+        "patrulla_verificadora.eliminado_en as patrulla_eliminado_en",
+        "patrulla_verificadora.delegacion_id as patrulla_delegacion_id",
+        "patrulla_verificadora.usuario_lider_id as patrulla_lider_id",
+        "incidente.codigo as incidente_codigo",
+        "incidente.estado as incidente_estado",
+        "incidente.prioridad as incidente_prioridad",
+      ])
+      .where("mision.id", "=", misionId)
+      .forUpdate("mision")
+      .executeTakeFirst();
+
+    if (!misionExistente) {
+      throw new NotFoundError("No se encontró ninguna misión con el identificador proporcionado.");
+    }
+
+    if (misionExistente.cuadrilla_id && misionExistente.tipo_mision !== "VERIFICACION") {
+      if (
+        !esAdmin &&
+        permisosUsuario &&
+        !permisosUsuario.includes(PERMISO_EJECUTAR_MISION_TERRENO)
+      ) {
+        throw new ForbiddenError(
+          `No cuenta con el permiso requerido para rechazar misiones de cuadrilla: ${PERMISO_EJECUTAR_MISION_TERRENO}`
+        );
+      }
+
+      return ejecutarRechazoCuadrillaEnTrx(
+        trx,
+        misionExistente,
+        misionId,
+        usuarioId,
+        justificacionRechazo,
+        esAdmin,
+        input
       );
     }
 
-    // 6. Devolver cuadrilla a estado DISPONIBLE (si está activa y no tiene otra misión activa)
-    let cuadrillaNombre = misionExistente.cuadrilla_nombre ?? "Cuadrilla Operativa";
-    let cuadrillaEstado = misionExistente.cuadrilla_estado ?? "DISPONIBLE";
-    let cuadrillaDelegacionId = misionExistente.cuadrilla_delegacion_id ?? null;
-    let cuadrillaDelegadoId = misionExistente.cuadrilla_delegado_id ?? null;
-
-    if (misionExistente.cuadrilla_activo !== false && !misionExistente.cuadrilla_eliminado_en) {
-      const otraMisionActiva = await trx
-        .selectFrom("mision")
-        .select("id")
-        .where("cuadrilla_id", "=", misionExistente.cuadrilla_id)
-        .where("id", "!=", misionId)
-        .where("estado", "in", ["DESPACHADA", "EN_CURSO"])
-        .executeTakeFirst();
-
-      if (!otraMisionActiva) {
-        const cuadrillaRes = await trx
-          .updateTable("cuadrilla")
-          .set({
-            estado: "DISPONIBLE",
-            actualizado_en: sql`CURRENT_TIMESTAMP`,
-            actualizado_por_id: usuarioId,
-          })
-          .where("id", "=", misionExistente.cuadrilla_id)
-          .where("activo", "=", true)
-          .where("eliminado_en", "is", null)
-          .returning([
-            "id",
-            "nombre",
-            "estado",
-            "delegacion_id",
-            "usuario_delegado_id",
-          ])
-          .executeTakeFirst();
-
-        if (cuadrillaRes) {
-          cuadrillaNombre = cuadrillaRes.nombre;
-          cuadrillaEstado = cuadrillaRes.estado;
-          cuadrillaDelegacionId = cuadrillaRes.delegacion_id;
-          cuadrillaDelegadoId = cuadrillaRes.usuario_delegado_id;
-        }
-
-        await liberarDotacionCuadrillaDeMision(
-          trx,
-          misionExistente.cuadrilla_id,
-          cuadrillaDelegadoId
+    if (misionExistente.tipo_mision === "VERIFICACION" && misionExistente.patrulla_id) {
+      if (
+        !esAdmin &&
+        permisosUsuario &&
+        !permisosUsuario.includes(PERMISO_VERIFICAR_MISION_TERRENO)
+      ) {
+        throw new ForbiddenError(
+          `No cuenta con el permiso requerido para rechazar misiones de patrulla: ${PERMISO_VERIFICAR_MISION_TERRENO}`
         );
       }
+
+      return ejecutarRechazoPatrullaEnTrx(
+        trx,
+        misionExistente,
+        misionId,
+        usuarioId,
+        justificacionRechazo,
+        esAdmin,
+        input
+      );
     }
 
-    // 7. Retornar incidente a VERIFICANDO (si ya fue verificado) o REPORTADO para reasignación
-    let incidenteResultado: RechazarMisionCuadrillaResult["incidente"] = null;
-
-    if (misionExistente.incidente_id) {
-      const verificacionCompletada = await trx
-        .selectFrom("mision")
-        .select("id")
-        .where("incidente_id", "=", misionExistente.incidente_id)
-        .where("tipo_mision", "=", "VERIFICACION")
-        .where("estado", "=", "COMPLETADA")
-        .executeTakeFirst();
-
-      const estadoDestino = verificacionCompletada ? "VERIFICANDO" : "REPORTADO";
-
-      let incidenteCodigo = misionExistente.incidente_codigo ?? "";
-      let incidenteEstado = estadoDestino;
-      let incidentePrioridad = (misionExistente.incidente_prioridad ?? "MEDIA") as
-        | "BAJA"
-        | "MEDIA"
-        | "ALTA"
-        | "CRITICA";
-
-      const incidenteRes = await trx
-        .updateTable("incidente")
-        .set({
-          estado: estadoDestino,
-          actualizado_en: sql`CURRENT_TIMESTAMP`,
-        })
-        .where("id", "=", misionExistente.incidente_id)
-        .where("estado", "in", ["EN_ATENCION", "VERIFICANDO", "REPORTADO"])
-        .returning(["id", "codigo", "estado", "prioridad"])
-        .executeTakeFirst();
-
-      if (incidenteRes) {
-        incidenteCodigo = incidenteRes.codigo;
-        incidenteEstado = incidenteRes.estado;
-        if (incidenteRes.prioridad) {
-          incidentePrioridad = incidenteRes.prioridad as "BAJA" | "MEDIA" | "ALTA" | "CRITICA";
-        }
-      } else if (misionExistente.incidente_estado) {
-        incidenteEstado = misionExistente.incidente_estado;
-      }
-
-      incidenteResultado = {
-        id: misionExistente.incidente_id,
-        codigo: incidenteCodigo,
-        estado: incidenteEstado,
-        prioridad: incidentePrioridad,
-      };
-    }
-
-    // 8. Registrar el hito de rechazo en mision_hito
-    const hito = await trx
-      .insertInto("mision_hito")
-      .values({
-        mision_id: misionId,
-        hito: "RECHAZADA",
-        descripcion: `Misión rechazada por cuadrilla: ${justificacionRechazo}`,
-        registrado_por_id: usuarioId,
-        latitud: input?.latitud != null ? String(input.latitud) : null,
-        longitud: input?.longitud != null ? String(input.longitud) : null,
-      })
-      .returningAll()
-      .executeTakeFirstOrThrow();
-
-    const fechaCierreIso = misionActualizada.fecha_cierre
-      ? new Date(misionActualizada.fecha_cierre).toISOString()
-      : new Date().toISOString();
-    const actualizadoEnIso = misionActualizada.actualizado_en
-      ? new Date(misionActualizada.actualizado_en).toISOString()
-      : new Date().toISOString();
-    const hitoCreadoEnIso = hito.creado_en
-      ? new Date(hito.creado_en).toISOString()
-      : new Date().toISOString();
-
-    return {
-      mision: {
-        id: misionActualizada.id,
-        codigo: misionActualizada.codigo,
-        tipoMision: misionActualizada.tipo_mision as RechazarMisionCuadrillaResult["mision"]["tipoMision"],
-        estado: misionActualizada.estado as RechazarMisionCuadrillaResult["mision"]["estado"],
-        justificacionRechazo: misionActualizada.justificacion_rechazo ?? justificacionRechazo,
-        fechaCierre: fechaCierreIso,
-        actualizadoEn: actualizadoEnIso,
-      },
-      cuadrilla: {
-        id: misionExistente.cuadrilla_id,
-        nombre: cuadrillaNombre,
-        estado: cuadrillaEstado,
-        delegacionId: cuadrillaDelegacionId,
-        usuarioDelegadoId: cuadrillaDelegadoId,
-      },
-      incidente: incidenteResultado,
-      hito: {
-        id: hito.id,
-        misionId: hito.mision_id,
-        hito: hito.hito,
-        descripcion: hito.descripcion,
-        registradoPorId: hito.registrado_por_id,
-        latitud: hito.latitud !== null ? Number(hito.latitud) : null,
-        longitud: hito.longitud !== null ? Number(hito.longitud) : null,
-        creadoEn: hitoCreadoEnIso,
-      },
-    };
+    throw new ConflictError(
+      "La misión indicada no tiene una unidad operativa asignada compatible para ser rechazada."
+    );
   });
 }
 
@@ -3038,6 +3721,12 @@ export async function cerrarMisionCuadrillaRepo(
             );
           }
 
+          if (recurso.estado === "EN_MANTENCION") {
+            throw new ConflictError(
+              `El recurso '${recurso.nombre}' se encuentra en estado EN_MANTENCION y no puede consumirse en terreno.`
+            );
+          }
+
           const asignacion = await trx
             .selectFrom("cuadrilla_recurso")
             .select(["id", "cantidad_asignada"])
@@ -3143,18 +3832,71 @@ export async function cerrarMisionCuadrillaRepo(
         }
       }
 
-      // 6. Calcular versión correlativa e insertar informe técnico en `reporte_terreno`
+      // 6. Calcular versión correlativa, heredar/consolidar afectación social e insertar informe técnico en `reporte_terreno`
       let totalReportesPrevios = 0;
+      let personasAfectadasHeredadas = 0;
+      let familiasHeredadas: Array<Record<string, unknown>> = [];
       try {
-        const reportesPrevios = await trx
+        let consultaPrevios = trx
           .selectFrom("reporte_terreno")
-          .select("id")
-          .where("mision_id", "=", misionExistente.id)
-          .execute();
-        totalReportesPrevios = reportesPrevios.length;
+          .select([
+            "reporte_terreno.id",
+            "reporte_terreno.mision_id",
+            "reporte_terreno.personas_afectadas",
+            "reporte_terreno.detalles_evaluacion",
+            "reporte_terreno.creado_en",
+          ]);
+
+        if (misionExistente.incidente_id) {
+          consultaPrevios = consultaPrevios
+            .innerJoin("mision", "mision.id", "reporte_terreno.mision_id")
+            .where("mision.incidente_id", "=", misionExistente.incidente_id);
+        } else {
+          consultaPrevios = consultaPrevios.where(
+            "reporte_terreno.mision_id",
+            "=",
+            misionExistente.id
+          );
+        }
+
+        const reportesPrevios = await consultaPrevios.execute();
+        const reportesMision = reportesPrevios.filter(
+          (r) => !r.mision_id || r.mision_id === misionExistente.id
+        );
+        totalReportesPrevios = reportesMision.length;
+
+        const ordenadosDesc = [...reportesPrevios].sort(
+          (a, b) =>
+            new Date(b.creado_en ?? 0).getTime() - new Date(a.creado_en ?? 0).getTime()
+        );
+        for (const repPrevio of ordenadosDesc) {
+          const pers = Number(repPrevio.personas_afectadas ?? 0);
+          if (pers > 0 && personasAfectadasHeredadas === 0) {
+            personasAfectadasHeredadas = Math.trunc(pers);
+          }
+          if (familiasHeredadas.length === 0 && repPrevio.detalles_evaluacion) {
+            const detPrev = parsearObjetoJson(repPrevio.detalles_evaluacion);
+            if (Array.isArray(detPrev?.familias) && detPrev.familias.length > 0) {
+              familiasHeredadas = detPrev.familias as Array<Record<string, unknown>>;
+            }
+          }
+        }
       } catch {
         totalReportesPrevios = 0;
       }
+
+      const consolidadoFamilias =
+        Array.isArray(input.familias) && input.familias.length > 0
+          ? consolidarFamiliasCanonicas(
+              input.familias as Array<Record<string, unknown>>
+            )
+          : null;
+
+      const personasAfectadasFinal = consolidadoFamilias
+        ? consolidadoFamilias.nucleoFamiliarTotal
+        : input.personasAfectadas !== undefined
+          ? Math.max(0, Math.trunc(Number(input.personasAfectadas)))
+          : personasAfectadasHeredadas;
 
       const versionReporte = totalReportesPrevios + 1;
       const prioridadSugeridaInc =
@@ -3172,6 +3914,23 @@ export async function cerrarMisionCuadrillaRepo(
         materialesConsumidos: materialesPersistidos,
         requiereApoyoAdicional: input.requiereApoyoAdicional,
         requiereAsistenciaSocial: input.requiereAsistenciaSocial,
+        personasAfectadas: personasAfectadasFinal,
+        ...(consolidadoFamilias
+          ? {
+              familias: consolidadoFamilias.familias,
+              familiasAfectadas: consolidadoFamilias.familiasAfectadas,
+              nucleoFamiliarTotal: consolidadoFamilias.nucleoFamiliarTotal,
+              cantidadNinos: consolidadoFamilias.cantidadNinos,
+              cantidadAdultosMayores: consolidadoFamilias.cantidadAdultosMayores,
+              personasDiscapacitadas: consolidadoFamilias.personasDiscapacitadas,
+              personasElectrodependientes:
+                consolidadoFamilias.personasElectrodependientes,
+              mascotasAfectadas: consolidadoFamilias.mascotasAfectadas,
+              nivelCompromisoVivienda: consolidadoFamilias.nivelCompromisoVivienda,
+            }
+          : familiasHeredadas.length > 0
+            ? { familias: familiasHeredadas }
+            : {}),
       };
 
       const reporteInsertado = await trx
@@ -3193,7 +3952,7 @@ export async function cerrarMisionCuadrillaRepo(
           requiere_apoyo_adicional: input.requiereApoyoAdicional,
           danos_estimados: input.danosEstimados,
           observaciones: input.observaciones,
-          personas_afectadas: 0,
+          personas_afectadas: personasAfectadasFinal,
           estado_terreno: input.estadoTerreno,
           horas_hombre: input.horasHombre,
           materiales_consumidos: JSON.stringify(materialesPersistidos),
@@ -3202,111 +3961,120 @@ export async function cerrarMisionCuadrillaRepo(
         .returningAll()
         .executeTakeFirstOrThrow();
 
-      // 7. Vincular evidencia multimedia (HU-43)
+      // 7. Vincular evidencia multimedia (HU-43) con validación de existencia y propiedad anti-IDOR
       const adjuntosMapeados: CerrarMisionCuadrillaResult["reporteTerreno"]["adjuntos"] = [];
-      const adjuntoIds = input.adjuntoIds ?? [];
-      if (adjuntoIds.length > 0) {
-        try {
-          const adjuntosVinculados = await trx
-            .updateTable("adjunto")
-            .set({
-              reporte_terreno_id: reporteInsertado.id,
-              ...(misionExistente.incidente_id
-                ? { incidente_id: misionExistente.incidente_id }
-                : {}),
-            })
-            .where("id", "in", adjuntoIds)
-            .returningAll()
-            .execute();
+      const adjuntoIdsDirectos = input.adjuntoIds ?? [];
+      const adjuntoIdsDesdeObjetos = (input.adjuntos ?? [])
+        .map((a) => a.id)
+        .filter((id): id is string => Boolean(id));
+      const todosLosAdjuntoIds = Array.from(
+        new Set([...adjuntoIdsDirectos, ...adjuntoIdsDesdeObjetos])
+      );
 
-          for (const adj of adjuntosVinculados) {
-            adjuntosMapeados.push({
-              id: adj.id,
-              nombreArchivo: adj.nombre_archivo,
-              url: adj.url,
-              tipoMime: adj.tipo_mime,
-              tamanoBytes: Number(adj.tamano_bytes),
-              creadoEn: adj.creado_en
-                ? new Date(adj.creado_en).toISOString()
-                : new Date().toISOString(),
-            });
+      if (todosLosAdjuntoIds.length > 0) {
+        const adjuntosExistentes = await trx
+          .selectFrom("adjunto")
+          .select(["id", "incidente_id", "reporte_terreno_id"])
+          .where("id", "in", todosLosAdjuntoIds)
+          .forUpdate()
+          .execute();
+
+        const mapaExistentes = new Map(adjuntosExistentes.map((adj) => [adj.id, adj]));
+
+        for (const reqId of todosLosAdjuntoIds) {
+          const existente = mapaExistentes.get(reqId);
+          if (!existente) {
+            throw new NotFoundError(`El adjunto '${reqId}' no existe en el sistema.`);
           }
-        } catch {
-          // Tolerancia si la tabla adjunto no está mockeada en pruebas unitarias aisladas
+          if (existente.reporte_terreno_id !== null) {
+            throw new ConflictError(
+              `El adjunto '${reqId}' ya se encuentra vinculado a otro reporte de terreno.`
+            );
+          }
+          if (
+            existente.incidente_id !== null &&
+            existente.incidente_id !== (misionExistente.incidente_id ?? null)
+          ) {
+            throw new ForbiddenError(
+              `El adjunto '${reqId}' pertenece a otro incidente y no puede vincularse a esta misión.`
+            );
+          }
+        }
+
+        const adjuntosVinculados = await trx
+          .updateTable("adjunto")
+          .set({
+            reporte_terreno_id: reporteInsertado.id,
+            ...(misionExistente.incidente_id
+              ? { incidente_id: misionExistente.incidente_id }
+              : {}),
+          })
+          .where("id", "in", todosLosAdjuntoIds)
+          .where("reporte_terreno_id", "is", null)
+          .returningAll()
+          .execute();
+
+        if (adjuntosVinculados.length !== todosLosAdjuntoIds.length) {
+          throw new ConflictError(
+            "Uno o más adjuntos fueron vinculados concurrentemente a otro reporte."
+          );
+        }
+
+        for (const adj of adjuntosVinculados) {
+          adjuntosMapeados.push({
+            id: adj.id,
+            nombreArchivo: adj.nombre_archivo,
+            url: adj.url,
+            tipoMime: adj.tipo_mime,
+            tamanoBytes: Number(adj.tamano_bytes),
+            creadoEn: adj.creado_en
+              ? new Date(adj.creado_en).toISOString()
+              : new Date().toISOString(),
+          });
         }
       }
 
       if (input.adjuntos && input.adjuntos.length > 0) {
         for (const adjInput of input.adjuntos) {
-          const urlAdj = normalizarTextoOpcional(adjInput.url);
-          if (adjInput.id && !adjuntoIds.includes(adjInput.id)) {
-            try {
-              const adjVinc = await trx
-                .updateTable("adjunto")
-                .set({
-                  reporte_terreno_id: reporteInsertado.id,
-                  ...(misionExistente.incidente_id
-                    ? { incidente_id: misionExistente.incidente_id }
-                    : {}),
-                })
-                .where("id", "=", adjInput.id)
-                .returningAll()
-                .executeTakeFirst();
-
-              if (adjVinc) {
-                adjuntosMapeados.push({
-                  id: adjVinc.id,
-                  nombreArchivo: adjVinc.nombre_archivo,
-                  url: adjVinc.url,
-                  tipoMime: adjVinc.tipo_mime,
-                  tamanoBytes: Number(adjVinc.tamano_bytes),
-                  creadoEn: adjVinc.creado_en
-                    ? new Date(adjVinc.creado_en).toISOString()
-                    : new Date().toISOString(),
-                });
-              }
-            } catch {
-              // Ignorar en mocks parciales
-            }
-          } else if (!adjInput.id && urlAdj) {
-            try {
-              const nombreArchivo =
-                normalizarTextoOpcional(adjInput.nombreArchivo ?? adjInput.nombre_archivo) ??
-                "evidencia.jpg";
-              const tipoMime =
-                normalizarTextoOpcional(adjInput.tipoMime ?? adjInput.tipo_mime) ?? "image/jpeg";
-              const tamanoBytes = Number(adjInput.tamanoBytes ?? adjInput.tamano_bytes ?? 0);
-
-              const adjCreado = await trx
-                .insertInto("adjunto")
-                .values({
-                  nombre_archivo: nombreArchivo,
-                  url: urlAdj,
-                  tipo_mime: tipoMime,
-                  tamano_bytes: tamanoBytes,
-                  aviso_id: null,
-                  incidente_id: misionExistente.incidente_id ?? null,
-                  reporte_terreno_id: reporteInsertado.id,
-                })
-                .returningAll()
-                .executeTakeFirst();
-
-              if (adjCreado) {
-                adjuntosMapeados.push({
-                  id: adjCreado.id,
-                  nombreArchivo: adjCreado.nombre_archivo,
-                  url: adjCreado.url,
-                  tipoMime: adjCreado.tipo_mime,
-                  tamanoBytes: Number(adjCreado.tamano_bytes),
-                  creadoEn: adjCreado.creado_en
-                    ? new Date(adjCreado.creado_en).toISOString()
-                    : new Date().toISOString(),
-                });
-              }
-            } catch {
-              // Ignorar en mocks parciales
-            }
+          if (adjInput.id) {
+            continue;
           }
+          const urlAdj = normalizarTextoOpcional(adjInput.url);
+          if (!urlAdj) {
+            throw new BadRequestError("Cada adjunto nuevo debe incluir una URL válida.");
+          }
+
+          const nombreArchivo =
+            normalizarTextoOpcional(adjInput.nombreArchivo ?? adjInput.nombre_archivo) ??
+            "evidencia.jpg";
+          const tipoMime =
+            normalizarTextoOpcional(adjInput.tipoMime ?? adjInput.tipo_mime) ?? "image/jpeg";
+          const tamanoBytes = Number(adjInput.tamanoBytes ?? adjInput.tamano_bytes ?? 0);
+
+          const adjCreado = await trx
+            .insertInto("adjunto")
+            .values({
+              nombre_archivo: nombreArchivo,
+              url: urlAdj,
+              tipo_mime: tipoMime,
+              tamano_bytes: tamanoBytes,
+              aviso_id: null,
+              incidente_id: misionExistente.incidente_id ?? null,
+              reporte_terreno_id: reporteInsertado.id,
+            })
+            .returningAll()
+            .executeTakeFirstOrThrow();
+
+          adjuntosMapeados.push({
+            id: adjCreado.id,
+            nombreArchivo: adjCreado.nombre_archivo,
+            url: adjCreado.url,
+            tipoMime: adjCreado.tipo_mime,
+            tamanoBytes: Number(adjCreado.tamano_bytes),
+            creadoEn: adjCreado.creado_en
+              ? new Date(adjCreado.creado_en).toISOString()
+              : new Date().toISOString(),
+          });
         }
       }
 
@@ -3329,16 +4097,27 @@ export async function cerrarMisionCuadrillaRepo(
         );
       }
 
-      // 9. Transicionar `cuadrilla.estado = 'DISPONIBLE'` y liberar dotación humana si no hay otra misión activa
-      let cuadrillaNombre = misionExistente.cuadrilla_nombre ?? "Cuadrilla Operativa";
-      let cuadrillaEstado = misionExistente.cuadrilla_estado ?? "EN_MISION";
-      let cuadrillaDelegacionId = misionExistente.cuadrilla_delegacion_id ?? null;
+      // 9. Bloquear cuadrilla (mision -> recurso -> cuadrilla) y transicionar a DISPONIBLE si no hay otra misión activa
+      const cuadrillaBloqueada = await trx
+        .selectFrom("cuadrilla")
+        .select(["id", "nombre", "estado", "activo", "eliminado_en", "delegacion_id"])
+        .where("id", "=", misionExistente.cuadrilla_id)
+        .forUpdate()
+        .executeTakeFirst();
+
+      let cuadrillaNombre =
+        cuadrillaBloqueada?.nombre ?? misionExistente.cuadrilla_nombre ?? "Cuadrilla Operativa";
+      let cuadrillaEstado =
+        cuadrillaBloqueada?.estado ?? misionExistente.cuadrilla_estado ?? "EN_MISION";
+      let cuadrillaDelegacionId =
+        cuadrillaBloqueada?.delegacion_id ?? misionExistente.cuadrilla_delegacion_id ?? null;
       const cuadrillaDelegadoId = misionExistente.cuadrilla_delegado_id ?? null;
 
       if (
-        misionExistente.cuadrilla_activo !== false &&
-        !misionExistente.cuadrilla_eliminado_en &&
-        misionExistente.cuadrilla_estado !== "NO_DISPONIBLE"
+        cuadrillaBloqueada &&
+        cuadrillaBloqueada.activo !== false &&
+        !cuadrillaBloqueada.eliminado_en &&
+        cuadrillaBloqueada.estado !== "NO_DISPONIBLE"
       ) {
         const otraMisionActiva = await trx
           .selectFrom("mision")
@@ -3440,18 +4219,14 @@ export async function cerrarMisionCuadrillaRepo(
       let evaluadorEmail = "cuadrilla@valdivia.cl";
       let evaluadorRut: string | null = null;
 
-      try {
-        const usr = await trx
-          .selectFrom("usuario")
-          .select(["nombre", "email", "rut"])
-          .where("id", "=", usuarioId)
-          .executeTakeFirst();
-        if (usr?.nombre) evaluadorNombre = usr.nombre;
-        if (usr?.email) evaluadorEmail = usr.email;
-        if (usr?.rut) evaluadorRut = usr.rut;
-      } catch {
-        // Ignorar si usuario no está mockeado en pruebas unitarias aisladas
-      }
+      const usr = await trx
+        .selectFrom("usuario")
+        .select(["nombre", "email", "rut"])
+        .where("id", "=", usuarioId)
+        .executeTakeFirst();
+      if (usr?.nombre) evaluadorNombre = usr.nombre;
+      if (usr?.email) evaluadorEmail = usr.email;
+      if (usr?.rut) evaluadorRut = usr.rut;
 
       const fechaCierreIso = misionActualizada.fecha_cierre
         ? new Date(misionActualizada.fecha_cierre).toISOString()
@@ -3497,7 +4272,9 @@ export async function cerrarMisionCuadrillaRepo(
           ),
           danosEstimados: reporteInsertado.danos_estimados ?? input.danosEstimados,
           observaciones: reporteInsertado.observaciones ?? input.observaciones,
-          personasAfectadas: Number(reporteInsertado.personas_afectadas ?? 0),
+          personasAfectadas: Number(
+            reporteInsertado.personas_afectadas ?? personasAfectadasFinal
+          ),
           estadoTerreno: reporteInsertado.estado_terreno ?? input.estadoTerreno,
           horasHombre: Number(reporteInsertado.horas_hombre ?? input.horasHombre),
           materialesConsumidos: materialesPersistidos,
@@ -3551,13 +4328,5 @@ export async function cerrarMisionCuadrillaRepo(
     });
   };
 
-  try {
-    return await ejecutarTransaccion();
-  } catch (err) {
-    if (esErrorColumnaInexistente(err)) {
-      await asegurarColumnasHu38EnEsquema();
-      return await ejecutarTransaccion();
-    }
-    throw err;
-  }
+  return await ejecutarTransaccion();
 }

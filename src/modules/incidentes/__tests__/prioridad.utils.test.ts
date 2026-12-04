@@ -87,16 +87,28 @@ describe("Motor de Cálculo de Prioridad Sugerida en Terreno (HU-38)", () => {
     );
   });
 
-  it("debe ajustar nucleoFamiliarTotal si la suma de subgrupos vulnerables supera el total declarado y generar resumen técnico versionado", () => {
+  it("debe preservar nucleoFamiliarTotal declarado sin inflarlo con subgrupos no disjuntos y generar resumen técnico versionado", () => {
     const ev = normalizarEvaluacionTerreno({
-      nucleoFamiliarTotal: 1,
+      nucleoFamiliarTotal: 5,
       cantidadNinos: 2,
       personasDiscapacitadas: 1,
       mascotasAfectadas: 3,
       nivelCompromisoVivienda: "MODERADO",
+      familias: [
+        {
+          referencia: "Veas",
+          nucleoFamiliarTotal: 5,
+          cantidadNinos: 2,
+          personasDiscapacitadas: 1,
+          mascotasAfectadas: 3,
+          contactoNombre: "Ana Veas",
+          contactoTelefono: "+56912345678",
+        },
+      ],
     });
 
-    expect(ev.nucleoFamiliarTotal).toBe(3);
+    expect(ev.nucleoFamiliarTotal).toBe(5);
+    expect(ev.familias?.[0].contactoNombre).toBe("Ana Veas");
 
     const resumenV1 = generarResumenTecnicoEvaluacion(1, ev, "ALTA", "CRITICA");
     expect(resumenV1).toContain("Evaluación en Terreno #1 (Inicial)");
@@ -106,6 +118,42 @@ describe("Motor de Cálculo de Prioridad Sugerida en Terreno (HU-38)", () => {
 
     const resumenV2 = generarResumenTecnicoEvaluacion(2, ev, "ALTA", "CRITICA");
     expect(resumenV2).toContain("Evaluación en Terreno #2 (Rectificación)");
+  });
+
+  it("debe conservar alias snake_case en riesgosActivos y validar autoritativamente prioridadSugerida en schema (BUG-H38-API-01)", async () => {
+    const { CalcularPrioridadInputSchema, ActualizarPrioridadIncidenteInputSchema } = await import(
+      "../prioridad.schema"
+    );
+
+    const parsedCalc = CalcularPrioridadInputSchema.parse({
+      riesgosActivos: {
+        riesgo_electrico: true,
+        riesgo_estructural: true,
+        aislamiento_vial: true,
+      },
+    });
+    const calc = calcularPrioridadSugerida(parsedCalc as unknown as Record<string, unknown>);
+    expect(calc.prioridadSugerida).toBe("CRITICA");
+    expect(calc.puntajeTotal).toBeGreaterThanOrEqual(60);
+
+    // Rechazar bypass cuando cliente envía prioridadSugerida: "BAJA" junto a evaluación crítica sin justificación
+    const resBypass = ActualizarPrioridadIncidenteInputSchema.safeParse({
+      prioridad: "BAJA",
+      prioridadSugerida: "BAJA",
+      evaluacion: {
+        personasElectrodependientes: 2,
+        nivelCompromisoVivienda: "GRAVE_INHABITABLE",
+        requiereEvacuacion: true,
+      },
+    });
+    expect(resBypass.success).toBe(false);
+
+    // Rechazar familias en raíz sin justificacion_prioridad
+    const resFamilias = ActualizarPrioridadIncidenteInputSchema.safeParse({
+      prioridad: "BAJA",
+      familias: [{ nucleoFamiliarTotal: 3, personasElectrodependientes: 1 }],
+    });
+    expect(resFamilias.success).toBe(false);
   });
 });
 
