@@ -16,6 +16,7 @@
     "seed:legacy": "tsx scripts/seed.ts",
     "seed:estados": "tsx scripts/seed/index.ts --only=estados",
     "seed:puntos-criticos": "tsx scripts/seed/index.ts --only=puntos-criticos",
+    "seed:eventos-atp": "tsx scripts/seed/index.ts --only=eventos-atp",
     "seed:patrullas": "tsx scripts/seed/index.ts --only=patrullas",
     "seed:h21": "tsx scripts/seed/index.ts --only=h21",
     "seed:h25": "tsx scripts/seed/index.ts --only=h25",

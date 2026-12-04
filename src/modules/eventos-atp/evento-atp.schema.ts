@@ -340,12 +340,58 @@ export type CrearEventoAtpResponse = z.infer<
    ========================================================================== */
 
 /**
- * Parámetros de consulta del catálogo de Eventos ATP.
+ * Estados admitidos por el filtro del catálogo. `TODOS` equivale a omitir el
+ * filtro y se mantiene explícito para que la interfaz pueda representarlo.
+ */
+export const EstadoEventoAtpFiltroSchema = z.enum([
+  "ACTIVO",
+  "FINALIZADO",
+  "CANCELADO",
+  "TODOS",
+]);
+
+export type EstadoEventoAtpFiltro = z.infer<typeof EstadoEventoAtpFiltroSchema>;
+
+/**
+ * Fechas opcionales de filtro. Acepta fecha calendario (`YYYY-MM-DD`) o una
+ * fecha ISO 8601 completa. Los valores vacíos se normalizan a `undefined`.
+ */
+const FechaFiltroEventoAtpSchema = z
+  .string()
+  .trim()
+  .refine(
+    (valor) => valor === "" || !Number.isNaN(Date.parse(valor)),
+    "El formato de fecha no es válido. Se espera una fecha ISO 8601."
+  )
+  .transform((valor) => (valor === "" ? undefined : valor))
+  .optional();
+
+/**
+ * Parámetros de consulta del catálogo de Eventos ATP (H60 / H62).
+ *
+ * El filtro de fechas se interpreta por superposición de vigencia: se incluyen
+ * los eventos cuyo período `[fechaInicio, fechaTermino]` intersecta el rango
+ * solicitado.
  */
 export const ListarEventosAtpQuerySchema = PaginationQuerySchema.extend({
-  estado: EstadoEventoAtpSchema.optional().openapi({
-    description: "Filtrar por estado del ciclo de vida del Evento ATP",
+  estado: EstadoEventoAtpFiltroSchema.optional().openapi({
+    description:
+      "Filtrar por estado del ciclo de vida. Usar TODOS u omitir para no filtrar",
     example: "ACTIVO",
+  }),
+  tipoAmenaza: TipoAmenazaEventoAtpSchema.optional().openapi({
+    description: "Filtrar por tipo de amenaza homologado",
+    example: "METEOROLOGICA",
+  }),
+  fechaDesde: FechaFiltroEventoAtpSchema.openapi({
+    description:
+      "Inicio del rango de vigencia (fecha calendario o ISO 8601). Se incluyen eventos cuyo término sea igual o posterior",
+    example: "2026-05-01",
+  }),
+  fechaHasta: FechaFiltroEventoAtpSchema.openapi({
+    description:
+      "Fin del rango de vigencia (fecha calendario o ISO 8601). Se incluyen eventos cuyo inicio sea igual o anterior",
+    example: "2026-05-31",
   }),
   delegacionId: z
     .string()
@@ -359,7 +405,21 @@ export const ListarEventosAtpQuerySchema = PaginationQuerySchema.extend({
     description: "Búsqueda textual por código o nombre del evento",
     example: "Sistema frontal",
   }),
-});
+}).refine(
+  (datos) => {
+    if (datos.fechaDesde && datos.fechaHasta) {
+      return (
+        new Date(datos.fechaDesde).getTime() <=
+        new Date(datos.fechaHasta).getTime()
+      );
+    }
+    return true;
+  },
+  {
+    message: "fechaDesde debe ser menor o igual a fechaHasta.",
+    path: ["fechaDesde"],
+  }
+);
 
 export type ListarEventosAtpQuery = z.infer<typeof ListarEventosAtpQuerySchema>;
 
@@ -418,10 +478,70 @@ export const ListarEventosAtpResponseSchema = z.object({
   }),
   data: z.array(EventoAtpResumenSchema),
   meta: PaginationMetaSchema,
+  total: z.number().int().openapi({
+    description: "Total general de registros coincidentes (alias raíz H34)",
+    example: 1,
+  }),
+  totalPages: z.number().int().openapi({
+    description: "Cantidad total de páginas (alias raíz H34)",
+    example: 1,
+  }),
 });
 
 export type ListarEventosAtpResponse = z.infer<
   typeof ListarEventosAtpResponseSchema
+>;
+
+/**
+ * Contadores agregados de entidades asociadas a un Evento ATP (H62).
+ */
+export const ContadoresEntidadesEventoAtpSchema = z.object({
+  incidentes: z.number().int().nonnegative().openapi({
+    description: "Cantidad de incidentes vinculados al Evento ATP",
+    example: 8,
+  }),
+  eventosPrevencion: z.number().int().nonnegative().openapi({
+    description: "Cantidad de eventos de prevención vinculados",
+    example: 3,
+  }),
+  recuperaciones: z.number().int().nonnegative().openapi({
+    description: "Cantidad de operativos de recuperación vinculados",
+    example: 2,
+  }),
+  eventosAsistenciaSocial: z.number().int().nonnegative().openapi({
+    description: "Cantidad de eventos de asistencia social vinculados",
+    example: 1,
+  }),
+  total: z.number().int().nonnegative().openapi({
+    description: "Suma total de entidades vinculadas",
+    example: 14,
+  }),
+});
+
+export type ContadoresEntidadesEventoAtp = z.infer<
+  typeof ContadoresEntidadesEventoAtpSchema
+>;
+
+/**
+ * Resumen liviano de un Evento ATP para el drawer lateral de H62.
+ */
+export const EventoAtpResumenEntidadesSchema = EventoAtpResponseSchema.extend({
+  contadores: ContadoresEntidadesEventoAtpSchema,
+});
+
+export type EventoAtpResumenEntidades = z.infer<
+  typeof EventoAtpResumenEntidadesSchema
+>;
+
+export const ObtenerResumenEventoAtpResponseSchema = z.object({
+  message: z.string().openapi({
+    example: "Resumen de Evento ATP obtenido exitosamente.",
+  }),
+  data: EventoAtpResumenEntidadesSchema,
+});
+
+export type ObtenerResumenEventoAtpResponse = z.infer<
+  typeof ObtenerResumenEventoAtpResponseSchema
 >;
 
 export const ObtenerEventoAtpResponseSchema = z.object({

@@ -243,6 +243,8 @@ describe("Route Handler GET /api/eventos-atp (H60)", () => {
       hasNext: false,
       hasPrev: false,
     },
+    total: 1,
+    totalPages: 1,
   };
 
   beforeEach(() => {
@@ -310,5 +312,45 @@ describe("Route Handler GET /api/eventos-atp (H60)", () => {
     const res = await GET(req);
 
     expect(res.status).toBe(403);
+  });
+
+  it("debe responder 200 con data vacío y total 0 cuando no hay registros", async () => {
+    vi.spyOn(authGuard, "extraerUsuarioId").mockResolvedValueOnce(encargadoId);
+    vi.spyOn(eventoAtpService, "listarEventosAtpService").mockResolvedValueOnce({
+      message: "Listado de Eventos ATP obtenido exitosamente.",
+      data: [],
+      meta: {
+        total: 0,
+        page: 1,
+        limit: 20,
+        totalPages: 0,
+        hasNext: false,
+        hasPrev: false,
+      },
+      total: 0,
+      totalPages: 0,
+    });
+
+    const req = new NextRequest(
+      "http://localhost:3000/api/eventos-atp?estado=TODOS&tipoAmenaza=METEOROLOGICA&fechaDesde=2026-05-01&fechaHasta=2026-05-31",
+      { method: "GET" }
+    );
+
+    const res = await GET(req);
+    const json = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(json.data).toEqual([]);
+    expect(json.total).toBe(0);
+    expect(json.meta.total).toBe(0);
+    expect(eventoAtpService.listarEventosAtpService).toHaveBeenCalledWith(
+      expect.objectContaining({
+        estado: "TODOS",
+        tipoAmenaza: "METEOROLOGICA",
+        fechaDesde: "2026-05-01",
+        fechaHasta: "2026-05-31",
+      }),
+      encargadoId
+    );
   });
 });
