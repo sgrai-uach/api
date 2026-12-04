@@ -349,6 +349,9 @@ export interface EventoAtpTable {
   fecha_inicio: Date;
   fecha_termino: Date;
   estado: ColumnType<EstadoEventoAtp, EstadoEventoAtp | undefined, EstadoEventoAtp>;
+  activo: ColumnType<boolean, boolean | undefined, boolean>;
+  eliminado_en: Date | null;
+  eliminado_por_id: string | null;
   creado_por_id: string | null;
   creado_en: Generated<Date>;
   actualizado_en: Generated<Date>;
