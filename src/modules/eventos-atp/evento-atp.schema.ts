@@ -592,11 +592,11 @@ export type VincularEntidadesResponse = z.infer<
    ========================================================================== */
 
 /**
- * Entidad activa vinculada que impide la baja lógica de un Evento ATP.
+ * Entidad vinculada que impide la baja lógica de un Evento ATP.
  */
 export const DependenciaActivaEventoAtpSchema = z.object({
   id: z.string().uuid().openapi({
-    description: "Identificador de la entidad activa vinculada",
+    description: "Identificador de la entidad vinculada",
   }),
   codigo: z.string().openapi({
     description: "Código institucional de la entidad",
@@ -632,17 +632,20 @@ export type MisionActivaEventoAtp = z.infer<
 >;
 
 /**
- * Conjunto detallado de operaciones activas que bloquean la baja del Evento ATP.
+ * Conjunto detallado de entidades vinculadas que bloquean la baja del Evento
+ * ATP, sin importar su estado.
  */
 export const DependenciasActivasEventoAtpSchema = z.object({
   incidentes: z.array(DependenciaActivaEventoAtpSchema),
   eventosPrevencion: z.array(DependenciaActivaEventoAtpSchema),
   recuperaciones: z.array(DependenciaActivaEventoAtpSchema),
+  eventosAsistenciaSocial: z.array(DependenciaActivaEventoAtpSchema),
   misiones: z.array(MisionActivaEventoAtpSchema),
   totales: z.object({
     incidentes: z.number().int().nonnegative(),
     eventosPrevencion: z.number().int().nonnegative(),
     recuperaciones: z.number().int().nonnegative(),
+    eventosAsistenciaSocial: z.number().int().nonnegative(),
     misiones: z.number().int().nonnegative(),
     total: z.number().int().nonnegative(),
   }),
@@ -683,7 +686,7 @@ export type EliminarEventoAtpResponse = z.infer<
 >;
 
 /**
- * Cuerpo HTTP 409 con el detalle de las operaciones activas que impiden la baja.
+ * Cuerpo HTTP 409 con el detalle de las entidades vinculadas que impiden la baja.
  */
 export const EventoAtpConflictoEliminacionSchema = z.object({
   statusCode: z.literal(409),
@@ -691,7 +694,7 @@ export const EventoAtpConflictoEliminacionSchema = z.object({
   codigo: z.literal("EVENTO_ATP_CON_OPERACIONES_ACTIVAS"),
   message: z.string().openapi({
     example:
-      "No es posible dar de baja el Evento ATP 'ATP-2026-0001' porque mantiene operaciones activas vinculadas.",
+      "No es posible dar de baja el Evento ATP 'ATP-2026-0001' porque mantiene entidades vinculadas.",
   }),
   detalles: DependenciasActivasEventoAtpSchema,
 });

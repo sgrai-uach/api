@@ -3255,7 +3255,7 @@ registry.registerPath({
   path: "/api/eventos-atp/{id}",
   summary: "Dar de baja lógicamente un Evento ATP",
   description:
-    "Aplica la baja lógica de un Evento ATP registrado por error o ya no requerido. Requiere rol Administrador o el permiso eventos_atp:eliminar. Antes de modificar el registro valida, dentro de una transacción con bloqueo FOR UPDATE, que no existan incidentes activos (distintos de RESUELTO o NO_ABORDABLE), eventos de prevención activos, operaciones de recuperación en ejecución ni misiones en curso. Si existen operaciones activas responde 409 Conflict con el detalle estructurado de las entidades que impiden la baja. En caso exitoso aplica activo=false, eliminado_en=CURRENT_TIMESTAMP y eliminado_por_id, preserva los vínculos históricos y emite evento_atp:eliminado a las salas admin, encargado y mapa.",
+    "Aplica la baja lógica de un Evento ATP registrado por error o ya no requerido. Requiere rol Administrador o el permiso eventos_atp:eliminar. Antes de modificar el registro valida, dentro de una transacción con bloqueo FOR UPDATE, que no existan entidades vinculadas: incidentes en cualquier estado, eventos de prevención activos, operaciones de recuperación, asistencias sociales o misiones vinculadas. Si existen entidades vinculadas responde 409 Conflict con el detalle estructurado de las entidades que impiden la baja. En caso exitoso aplica activo=false, eliminado_en=CURRENT_TIMESTAMP y eliminado_por_id y emite evento_atp:eliminado a las salas admin, encargado y mapa.",
   tags: ["Eventos ATP"],
   security: [{ BearerAuth: [] }],
   request: {

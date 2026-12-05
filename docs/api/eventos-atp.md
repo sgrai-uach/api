@@ -66,11 +66,12 @@ El módulo **Eventos ATP** gestiona los puntos críticos, sectores de alta vulne
     - El Administrador (o un usuario con el permiso `eventos_atp:eliminar`) puede dar de baja un Evento ATP registrado por error o que ya no sea requerido.
     - La baja es **estrictamente lógica**: actualiza `activo = false`, `eliminado_en = CURRENT_TIMESTAMP` y `eliminado_por_id = usuario.id` en `evento_atp`. No ejecuta `DELETE` físico ni altera `evento_atp_id` en las entidades históricas.
     - Antes de aplicar la baja, dentro de una transacción con bloqueo `FOR UPDATE`, se rechaza con `409 Conflict` si existen:
-      - incidentes vinculados en estado distinto de `RESUELTO` o `NO_ABORDABLE`;
-      - eventos de prevención activos en estado `PLANIFICADA` o `EN_EJECUCION`;
-      - operaciones de recuperación no eliminadas en estado `EN_EJECUCION`;
+      - incidentes vinculados en cualquier estado, incluidos `RESUELTO` y `NO_ABORDABLE`;
+      - eventos de prevención activos y no eliminados, sin importar su estado;
+      - operaciones de recuperación no eliminadas, sin importar su estado;
+      - eventos de asistencia social no eliminados, sin importar su estado;
       - misiones en estado `PLANIFICADA`, `DESPACHADA` o `EN_CURSO`, vinculadas a través de su incidente, evento de prevención u operación de recuperación.
-    - El `409` incluye `detalles` con las entidades activas agrupadas y sus totales.
+    - El `409` incluye `detalles` con las entidades vinculadas agrupadas y sus totales.
     - Tras el commit se emite `evento_atp:eliminado` a las salas `admin`, `encargado` y `mapa`, sin broadcast global.
     - Los eventos eliminados se excluyen del listado, detalle, resumen, selectores y de nuevos procesos de vinculación. El código de un evento dado de baja no se reutiliza para preservar la trazabilidad.
 
@@ -98,7 +99,7 @@ El módulo **Eventos ATP** gestiona los puntos críticos, sectores de alta vulne
 | `GET` | `/api/eventos-atp/{id}` | Obtener el detalle de un Evento ATP y sus entidades vinculadas agrupadas por tipo (H60). |
 | `POST` | `/api/eventos-atp/{id}/vinculos` | Vincular o reasignar entidades a un Evento ATP ACTIVO (H60). |
 | `DELETE` | `/api/eventos-atp/{id}/vinculos` | Desvincular entidades de un Evento ATP sin eliminar sus registros (H60). |
-| `DELETE` | `/api/eventos-atp/{id}` | Dar de baja lógicamente un Evento ATP, rechazando operaciones activas y preservando los vínculos históricos (H63). |
+| `DELETE` | `/api/eventos-atp/{id}` | Dar de baja lógicamente un Evento ATP, rechazando cualquier entidad vinculada para evitar referencias huérfanas (H63). |
 | `GET` | `/api/eventos-atp/prevencion` | Listar eventos de prevención con filtro `eventoAtpId`, estado, delegación y paginación `page`/`limit` (H76 / H60). |
 | `GET` | `/api/eventos-atp/recuperacion` | Listar operativos de recuperación; admite filtros `eventoAtpId`, estado, delegación y paginación `page`/`limit` (aliases `pagina`/`limite`) (H73 / H60). |
 
@@ -1893,7 +1894,7 @@ Retorna el listado paginado de eventos y misiones preventivas activas (excluyend
 
 ## 17. Detalle de Endpoint: `DELETE /api/eventos-atp/{id}` (H63)
 
-Aplica la baja lógica de un Evento ATP registrado por error o que ya no sea requerido, preservando la trazabilidad histórica y evitando la eliminación accidental de alertas con operaciones activas.
+Aplica la baja lógica de un Evento ATP registrado por error o que ya no sea requerido. Para evitar referencias huérfanas, la baja se bloquea mientras exista cualquier entidad vinculada, sin importar su estado. Las entidades deben desvincularse desde el detalle H60 antes de reintentar.
 
 ### Permiso
 
@@ -1904,9 +1905,10 @@ Aplica la baja lógica de un Evento ATP registrado por error o que ya no sea req
 
 | Entidad | Condición que impide la baja |
 |---|---|
-| `incidente` | `evento_atp_id = :id` y `REPLACE(UPPER(estado),' ','_') NOT IN ('RESUELTO','NO_ABORDABLE')`, tolerando datos legacy. |
-| `evento_prevencion` | `evento_atp_id = :id`, `activo = true`, `eliminado_en IS NULL` y `estado IN ('PLANIFICADA','EN_EJECUCION')`. |
-| `recuperacion` | `evento_atp_id = :id`, `eliminado_en IS NULL` y `estado = 'EN_EJECUCION'`. |
+| `incidente` | `evento_atp_id = :id`, sin importar su estado (incluye `RESUELTO` y `NO_ABORDABLE`). |
+| `evento_prevencion` | `evento_atp_id = :id`, `activo = true` y `eliminado_en IS NULL`, sin importar su estado. |
+| `recuperacion` | `evento_atp_id = :id` y `eliminado_en IS NULL`, sin importar su estado. |
+| `evento_asistencia_social` | `evento_atp_id = :id` y `eliminado_en IS NULL`, sin importar su estado. |
 | `mision` | `estado IN ('PLANIFICADA','DESPACHADA','EN_CURSO')` y entidad de origen vinculada al ATP (`incidente`, `evento_prevencion` o `recuperacion`). |
 
 La verificación y la actualización se ejecutan en una única transacción PostgreSQL. El Evento ATP se bloquea con `FOR UPDATE` para serializar la baja con las operaciones de vinculación y creación que usan bloqueo compartido.
@@ -1927,7 +1929,7 @@ La verificación y la actualización se ejecutan en una única transacción Post
 }
 ```
 
-La baja actualiza `activo = false`, `eliminado_en = CURRENT_TIMESTAMP` y `eliminado_por_id`. No elimina físicamente el registro ni modifica el `evento_atp_id` de incidentes, prevenciones, recuperaciones o asistencias sociales históricas.
+La baja actualiza `activo = false`, `eliminado_en = CURRENT_TIMESTAMP` y `eliminado_por_id`. No elimina físicamente el registro. Solo se permite cuando el evento no tiene entidades vinculadas, por lo que no quedan referencias huérfanas.
 
 ### Respuesta `409 Conflict`
 
@@ -1936,7 +1938,7 @@ La baja actualiza `activo = false`, `eliminado_en = CURRENT_TIMESTAMP` y `elimin
   "statusCode": 409,
   "error": "Conflict",
   "codigo": "EVENTO_ATP_CON_OPERACIONES_ACTIVAS",
-  "message": "No es posible dar de baja el Evento ATP 'ATP-2026-0001' porque mantiene operaciones activas vinculadas: 1 incidente activo (INC-2026-0001); 1 misión en curso (MIS-2026-0001). Resuelva o desvincule esas operaciones antes de reintentar.",
+  "message": "No es posible dar de baja el Evento ATP 'ATP-2026-0001' porque mantiene entidades vinculadas: 1 incidente vinculado (INC-2026-0001); 1 evento de asistencia social vinculado (AS-2026-0001); 1 misión vinculada (MIS-2026-0001). Desvincule esas entidades desde el detalle del Evento ATP antes de reintentar.",
   "detalles": {
     "incidentes": [
       {
@@ -1948,6 +1950,14 @@ La baja actualiza `activo = false`, `eliminado_en = CURRENT_TIMESTAMP` y `elimin
     ],
     "eventosPrevencion": [],
     "recuperaciones": [],
+    "eventosAsistenciaSocial": [
+      {
+        "id": "e0000000-0000-4000-8000-000000000001",
+        "codigo": "AS-2026-0001",
+        "nombre": "Vivienda afectada",
+        "estado": "ENTREGADA"
+      }
+    ],
     "misiones": [
       {
         "id": "d0000000-0000-4000-8000-000000000001",
@@ -1961,8 +1971,9 @@ La baja actualiza `activo = false`, `eliminado_en = CURRENT_TIMESTAMP` y `elimin
       "incidentes": 1,
       "eventosPrevencion": 0,
       "recuperaciones": 0,
+      "eventosAsistenciaSocial": 1,
       "misiones": 1,
-      "total": 2
+      "total": 3
     }
   }
 }

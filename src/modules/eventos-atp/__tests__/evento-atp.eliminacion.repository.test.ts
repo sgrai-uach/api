@@ -17,6 +17,7 @@ interface DependenciasFake {
   incidentes?: any[];
   eventosPrevencion?: any[];
   recuperaciones?: any[];
+  eventosAsistenciaSocial?: any[];
   misiones?: any[];
 }
 
@@ -49,6 +50,9 @@ function crearTransaccionFalsa(opciones: OpcionesFake = {}) {
     }
     if (tabla.startsWith("recuperacion")) {
       return dependencias.recuperaciones ?? [];
+    }
+    if (tabla.startsWith("evento_asistencia_social")) {
+      return dependencias.eventosAsistenciaSocial ?? [];
     }
     if (tabla.startsWith("mision")) {
       return dependencias.misiones ?? [];
@@ -143,6 +147,104 @@ describe("evento-atp.repository - Baja lógica y dependencias activas (H63)", ()
 
     expect(actualizaciones).toHaveLength(0);
     expect(deletes).toHaveLength(0);
+  });
+
+  it("rechaza con 409 un incidente RESUELTO o NO_ABORDABLE vinculado", async () => {
+    const resuelto = {
+      id: "a0000000-0000-4000-8000-000000000006",
+      codigo: "INC-2026-0006",
+      nombre: "Inundación",
+      estado: "RESUELTO",
+    };
+    const noAbordable = {
+      id: "a0000000-0000-4000-8000-000000000007",
+      codigo: "INC-2026-0007",
+      nombre: "Falsa alarma",
+      estado: "NO_ABORDABLE",
+    };
+    const { trx, actualizaciones } = crearTransaccionFalsa({
+      dependencias: { incidentes: [resuelto, noAbordable] },
+    });
+    configurarTransaccion(trx);
+
+    await expect(
+      eliminarEventoAtpLogicoRepo(eventoBase.id, "usuario-admin")
+    ).rejects.toMatchObject({
+      name: "ConflictError",
+      detalles: {
+        incidentes: [resuelto, noAbordable],
+        totales: {
+          incidentes: 2,
+          eventosAsistenciaSocial: 0,
+          total: 2,
+        },
+      },
+    });
+
+    expect(actualizaciones).toHaveLength(0);
+  });
+
+  it("rechaza con 409 prevenciones y recuperaciones en cualquier estado", async () => {
+    const prevencionCancelada = {
+      id: "c0000000-0000-4000-8000-000000000002",
+      codigo: "PREV-2026-0002",
+      nombre: "Operativo cancelado",
+      estado: "CANCELADA",
+    };
+    const recuperacionCompletada = {
+      id: "b0000000-0000-4000-8000-000000000002",
+      codigo: "REC-2026-0002",
+      nombre: "Recuperación completada",
+      estado: "COMPLETADA",
+    };
+    const { trx, actualizaciones } = crearTransaccionFalsa({
+      dependencias: {
+        eventosPrevencion: [prevencionCancelada],
+        recuperaciones: [recuperacionCompletada],
+      },
+    });
+    configurarTransaccion(trx);
+
+    await expect(
+      eliminarEventoAtpLogicoRepo(eventoBase.id, "usuario-admin")
+    ).rejects.toMatchObject({
+      name: "ConflictError",
+      detalles: {
+        eventosPrevencion: [prevencionCancelada],
+        recuperaciones: [recuperacionCompletada],
+      },
+    });
+
+    expect(actualizaciones).toHaveLength(0);
+  });
+
+  it("rechaza con 409 un evento de asistencia social vinculado", async () => {
+    const asistencia = {
+      id: "e0000000-0000-4000-8000-000000000001",
+      codigo: "AS-2026-0001",
+      nombre: "Vivienda afectada",
+      estado: "ENTREGADA",
+    };
+    const { trx, actualizaciones } = crearTransaccionFalsa({
+      dependencias: { eventosAsistenciaSocial: [asistencia] },
+    });
+    configurarTransaccion(trx);
+
+    await expect(
+      eliminarEventoAtpLogicoRepo(eventoBase.id, "usuario-admin")
+    ).rejects.toMatchObject({
+      name: "ConflictError",
+      detalles: {
+        eventosAsistenciaSocial: [asistencia],
+        totales: {
+          eventosAsistenciaSocial: 1,
+          total: 1,
+        },
+      },
+      message: expect.stringContaining("AS-2026-0001"),
+    });
+
+    expect(actualizaciones).toHaveLength(0);
   });
 
   it("rechaza con 409 cuando existe una recuperación en ejecución o una prevención activa", async () => {

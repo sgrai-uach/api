@@ -791,8 +791,8 @@ function describirDependencias(
 
 /**
  * Construye el mensaje institucional del 409 incluyendo los códigos de las
- * entidades activas que impiden la baja. El detalle estructurado completo se
- * entrega en `ConflictError.detalles`.
+ * entidades vinculadas que impiden la baja. El detalle estructurado completo
+ * se entrega en `ConflictError.detalles`.
  */
 export function construirMensajeDependenciasActivas(
   codigoEventoAtp: string,
@@ -800,44 +800,51 @@ export function construirMensajeDependenciasActivas(
 ): string {
   const causas = [
     describirDependencias(
-      "incidente activo",
-      "incidentes activos",
+      "incidente vinculado",
+      "incidentes vinculados",
       dependencias.incidentes
     ),
     describirDependencias(
-      "evento de prevención activo",
-      "eventos de prevención activos",
+      "evento de prevención vinculado",
+      "eventos de prevención vinculados",
       dependencias.eventosPrevencion
     ),
     describirDependencias(
-      "operación de recuperación en ejecución",
-      "operaciones de recuperación en ejecución",
+      "operación de recuperación vinculada",
+      "operaciones de recuperación vinculadas",
       dependencias.recuperaciones
     ),
     describirDependencias(
-      "misión en curso",
-      "misiones en curso",
+      "evento de asistencia social vinculado",
+      "eventos de asistencia social vinculados",
+      dependencias.eventosAsistenciaSocial
+    ),
+    describirDependencias(
+      "misión vinculada",
+      "misiones vinculadas",
       dependencias.misiones
     ),
   ].filter((causa): causa is string => Boolean(causa));
 
-  return `No es posible dar de baja el Evento ATP '${codigoEventoAtp}' porque mantiene operaciones activas vinculadas: ${causas.join(
+  return `No es posible dar de baja el Evento ATP '${codigoEventoAtp}' porque mantiene entidades vinculadas: ${causas.join(
     "; "
-  )}. Resuelva o desvincule esas operaciones antes de reintentar.`;
+  )}. Desvincule esas entidades desde el detalle del Evento ATP antes de reintentar.`;
 }
 
 /**
- * Consulta las entidades activas vinculadas al Evento ATP que impiden la baja
- * lógica (H63).
+ * Consulta las entidades vinculadas al Evento ATP que impiden la baja lógica
+ * (H63), sin importar el estado de la entidad.
  *
  * Criterios:
- * - Incidentes: cualquier estado distinto de RESUELTO o NO_ABORDABLE.
- *   Se normaliza con UPPER y se reemplazan espacios por guiones bajos para
- *   tolerar registros legacy como "Resuelto" o "No Abordable".
- * - Recuperaciones: no eliminadas lógicamente y en estado EN_EJECUCION.
- * - Eventos de prevención: activos, no eliminados y PLANIFICADA/EN_EJECUCION.
+ * - Incidentes: cualquier estado, incluidos RESUELTO y NO_ABORDABLE.
+ * - Eventos de prevención: activos y no eliminados, sin importar su estado.
+ * - Recuperaciones: no eliminadas lógicamente, sin importar su estado.
+ * - Asistencia social: no eliminada lógicamente, sin importar su estado.
  * - Misiones: PLANIFICADA, DESPACHADA o EN_CURSO, vinculadas a través de
  *   incidente, evento_prevencion o recuperacion.
+ *
+ * La consulta se alinea con `obtenerVinculosEventoAtp` para que toda entidad
+ * que bloquee la baja sea visible y desvinculable desde el detalle H60.
  *
  * Debe ejecutarse dentro de la transacción que mantiene bloqueado el Evento ATP
  * con FOR UPDATE, para serializar la baja con las operaciones de vinculación.
@@ -855,9 +862,6 @@ export async function obtenerDependenciasActivasEventoAtp(
       "estado as estado",
     ])
     .where("evento_atp_id", "=", eventoAtpId)
-    .where(
-      sql<boolean>`REPLACE(UPPER(COALESCE(estado, '')), ' ', '_') NOT IN ('RESUELTO', 'NO_ABORDABLE')`
-    )
     .orderBy("creado_en", "desc")
     .execute();
 
@@ -872,7 +876,6 @@ export async function obtenerDependenciasActivasEventoAtp(
     .where("evento_atp_id", "=", eventoAtpId)
     .where("activo", "=", true)
     .where("eliminado_en", "is", null)
-    .where("estado", "in", ["PLANIFICADA", "EN_EJECUCION"])
     .orderBy("creado_en", "desc")
     .execute();
 
@@ -886,7 +889,19 @@ export async function obtenerDependenciasActivasEventoAtp(
     ])
     .where("evento_atp_id", "=", eventoAtpId)
     .where("eliminado_en", "is", null)
-    .where("estado", "=", "EN_EJECUCION")
+    .orderBy("creado_en", "desc")
+    .execute();
+
+  const eventosAsistenciaSocial = await trx
+    .selectFrom("evento_asistencia_social")
+    .select([
+      "id as id",
+      "codigo as codigo",
+      "tipo_afectacion as nombre",
+      "estado as estado",
+    ])
+    .where("evento_atp_id", "=", eventoAtpId)
+    .where("eliminado_en", "is", null)
     .orderBy("creado_en", "desc")
     .execute();
 
@@ -920,6 +935,9 @@ export async function obtenerDependenciasActivasEventoAtp(
   const incidentesMapeados = incidentes.map(mapearDependencia);
   const prevencionMapeada = eventosPrevencion.map(mapearDependencia);
   const recuperacionesMapeadas = recuperaciones.map(mapearDependencia);
+  const asistenciaSocialMapeada = eventosAsistenciaSocial.map(
+    mapearDependencia
+  );
   const misionesMapeadas: MisionActivaEventoAtp[] = misiones.map((fila) => ({
     ...mapearDependencia(fila),
     tipoMision: fila.tipo_mision ?? "",
@@ -929,16 +947,19 @@ export async function obtenerDependenciasActivasEventoAtp(
     incidentes: incidentesMapeados,
     eventosPrevencion: prevencionMapeada,
     recuperaciones: recuperacionesMapeadas,
+    eventosAsistenciaSocial: asistenciaSocialMapeada,
     misiones: misionesMapeadas,
     totales: {
       incidentes: incidentesMapeados.length,
       eventosPrevencion: prevencionMapeada.length,
       recuperaciones: recuperacionesMapeadas.length,
+      eventosAsistenciaSocial: asistenciaSocialMapeada.length,
       misiones: misionesMapeadas.length,
       total:
         incidentesMapeados.length +
         prevencionMapeada.length +
         recuperacionesMapeadas.length +
+        asistenciaSocialMapeada.length +
         misionesMapeadas.length,
     },
   };
@@ -948,7 +969,7 @@ export async function obtenerDependenciasActivasEventoAtp(
  * Ejecuta la baja lógica transaccional de un Evento ATP (H63).
  *
  * - Bloquea la fila del evento con FOR UPDATE.
- * - Verifica dependencias activas antes de modificar.
+ * - Verifica cualquier entidad vinculada antes de modificar.
  * - Aplica `activo = false`, `eliminado_en = CURRENT_TIMESTAMP` y
  *   `eliminado_por_id = usuarioId`.
  * - No elimina físicamente el registro ni altera los vínculos históricos.

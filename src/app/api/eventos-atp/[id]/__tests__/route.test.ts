@@ -221,11 +221,13 @@ describe("Route DELETE /api/eventos-atp/[id] (H63)", () => {
       ],
       eventosPrevencion: [],
       recuperaciones: [],
+      eventosAsistenciaSocial: [],
       misiones: [],
       totales: {
         incidentes: 1,
         eventosPrevencion: 0,
         recuperaciones: 0,
+        eventosAsistenciaSocial: 0,
         misiones: 0,
         total: 1,
       },
@@ -236,7 +238,7 @@ describe("Route DELETE /api/eventos-atp/[id] (H63)", () => {
       "eliminarEventoAtpService"
     ).mockRejectedValueOnce(
       new ConflictError(
-        "No es posible dar de baja el Evento ATP porque mantiene operaciones activas.",
+        "No es posible dar de baja el Evento ATP porque mantiene entidades vinculadas.",
         "EVENTO_ATP_CON_OPERACIONES_ACTIVAS",
         dependencias
       )
