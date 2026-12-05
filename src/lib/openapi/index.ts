@@ -248,7 +248,17 @@ import {
   PosicionesActivasResponseSchema,
   ListarPosicionesQuerySchema,
   TelemetriaInactivaPayloadSchema,
+  ActualizarUbicacionPersonalSchema,
+  ActualizarUbicacionPersonalResponseSchema,
 } from "@/modules/geolocalizacion/telemetria.schema";
+import {
+  ListarIncidentesMapaQuerySchema,
+  IncidentesMapaResponseSchema,
+} from "@/modules/incidentes/incidente-mapa.schema";
+import {
+  ListarRecursosTerrenoMapaQuerySchema,
+  RecursosTerrenoMapaResponseSchema,
+} from "@/modules/recursos-y-personal/terreno-mapa.schema";
 
 extendZodWithOpenApi(z);
 
@@ -3808,6 +3818,97 @@ registry.registerPath({
     500: {
       description: "Error interno del servidor al consultar posiciones activas",
     },
+  },
+});
+
+// GET /api/incidentes/mapa (H19: Capa cartográfica de incidentes activos en GeoJSON)
+registry.registerPath({
+  method: "get",
+  path: "/api/incidentes/mapa",
+  summary: "Obtener incidentes activos georreferenciados en formato GeoJSON (H19)",
+  description:
+    "Retorna un FeatureCollection GeoJSON (EPSG:4326) con los incidentes activos (REPORTADO, VERIFICANDO, EN_ATENCION), soportando filtros por estado, prioridad, delegación territorial, requerimiento de ficha FIBE (requiereAsistenciaSocial) y bounding box espacial (bbox). Requiere permiso RBAC 'incidentes:kanban'.",
+  tags: ["Incidentes", "Geolocalizacion"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    query: ListarIncidentesMapaQuerySchema,
+  },
+  responses: {
+    200: {
+      description: "FeatureCollection GeoJSON de incidentes activos obtenida exitosamente",
+      content: {
+        "application/json": {
+          schema: IncidentesMapaResponseSchema,
+        },
+      },
+    },
+    400: { description: "Parámetros de consulta inválidos" },
+    401: { description: "No autenticado" },
+    403: { description: "Acceso denegado. Requiere permiso 'incidentes:kanban'." },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// GET /api/recursos/terreno/mapa (H19: Capa cartográfica de unidades en terreno en GeoJSON)
+registry.registerPath({
+  method: "get",
+  path: "/api/recursos/terreno/mapa",
+  summary: "Obtener unidades en terreno georreferenciadas en formato GeoJSON (H19)",
+  description:
+    "Retorna un FeatureCollection GeoJSON (EPSG:4326) con patrullas verificadoras, cuadrillas operativas y asistentes sociales en terreno consumiendo personal.ultima_ubicacion (combinado con telemetría activa en Redis). Soporta filtros por tipoUnidad, delegacionId, estado, soloUbicacionReciente y bbox. Requiere permiso RBAC 'incidentes:kanban'.",
+  tags: ["Recursos y Personal", "Geolocalizacion"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    query: ListarRecursosTerrenoMapaQuerySchema,
+  },
+  responses: {
+    200: {
+      description: "FeatureCollection GeoJSON de unidades en terreno obtenida exitosamente",
+      content: {
+        "application/json": {
+          schema: RecursosTerrenoMapaResponseSchema,
+        },
+      },
+    },
+    400: { description: "Parámetros de consulta inválidos" },
+    401: { description: "No autenticado" },
+    403: { description: "Acceso denegado. Requiere permiso 'incidentes:kanban'." },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// PATCH /api/personal/ubicacion (H19: Actualización puntual de ubicación en terreno)
+registry.registerPath({
+  method: "patch",
+  path: "/api/personal/ubicacion",
+  summary: "Actualizar última ubicación GPS del funcionario autenticado (H19)",
+  description:
+    "Actualiza personal.ultima_ubicacion (PostGIS EPSG:4326) y personal.ultima_actualizacion_ubicacion para el funcionario autenticado (ej. Asistente Social en terreno) y retransmite la posición a la sala WebSocket 'mapa'.",
+  tags: ["Recursos y Personal", "Geolocalizacion"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    body: {
+      required: true,
+      content: {
+        "application/json": {
+          schema: ActualizarUbicacionPersonalSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Ubicación personal actualizada exitosamente",
+      content: {
+        "application/json": {
+          schema: ActualizarUbicacionPersonalResponseSchema,
+        },
+      },
+    },
+    400: { description: "Coordenadas inválidas" },
+    401: { description: "No autenticado" },
+    404: { description: "El usuario no posee ficha en personal" },
+    500: { description: "Error interno del servidor" },
   },
 });
 
