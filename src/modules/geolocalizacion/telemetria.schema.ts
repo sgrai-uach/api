@@ -6,7 +6,7 @@ extendZodWithOpenApi(z);
 const MIN_TIMESTAMP_MS = Date.UTC(2000, 0, 1);
 const MAX_TIMESTAMP_MS = Date.UTC(2100, 0, 1);
 
-export const TipoUnidadTelemetriaEnum = z.enum(["PATRULLA", "CUADRILLA"]);
+export const TipoUnidadTelemetriaEnum = z.enum(["PATRULLA", "CUADRILLA", "ASISTENTE_SOCIAL"]);
 export type TipoUnidadTelemetria = z.infer<typeof TipoUnidadTelemetriaEnum>;
 
 /**
@@ -181,4 +181,46 @@ export type PosicionUnidadActivaDTO = z.infer<typeof PosicionUnidadActivaSchema>
 export const PosicionesActivasResponseSchema = z.object({
   message: z.string().openapi({ example: "Posiciones activas obtenidas exitosamente." }),
   data: z.array(PosicionUnidadActivaSchema),
+});
+
+/**
+ * Payload para actualización directa de ubicación de personal en terreno (PATCH /api/personal/ubicacion).
+ */
+export const ActualizarUbicacionPersonalSchema = z
+  .object({
+    lat: z
+      .number({ message: "La latitud debe ser un número decimal válido." })
+      .finite({ message: "La latitud debe ser un número finito." })
+      .min(-90, { message: "La latitud no puede ser menor a -90 grados." })
+      .max(90, { message: "La latitud no puede ser mayor a 90 grados." })
+      .openapi({
+        description: "Latitud actual en sistema WGS84 (EPSG:4326)",
+        example: -39.81422,
+      }),
+    lng: z
+      .number({ message: "La longitud debe ser un número decimal válido." })
+      .finite({ message: "La longitud debe ser un número finito." })
+      .min(-180, { message: "La longitud no puede ser menor a -180 grados." })
+      .max(180, { message: "La longitud no puede ser mayor a 180 grados." })
+      .openapi({
+        description: "Longitud actual en sistema WGS84 (EPSG:4326)",
+        example: -73.24589,
+      }),
+    timestamp: TimestampTelemetriaSchema.optional(),
+  })
+  .openapi({
+    description: "Coordenadas WGS84 reportadas por un funcionario en terreno (ej. Asistente Social)",
+  });
+
+export type ActualizarUbicacionPersonalDTO = z.infer<typeof ActualizarUbicacionPersonalSchema>;
+
+export const ActualizarUbicacionPersonalResponseSchema = z.object({
+  message: z.string().openapi({ example: "Ubicación personal actualizada exitosamente." }),
+  data: z.object({
+    personalId: z.string().uuid(),
+    usuarioId: z.string().uuid(),
+    lat: z.number(),
+    lng: z.number(),
+    ultimaActualizacionUbicacion: z.string(),
+  }),
 });

@@ -148,3 +148,9 @@ Documentación técnica de los endpoints, eventos en tiempo real y lógica de ne
       -H "Content-Type: application/json" \
       -d '{"prioridad":"ALTA","justificacion_prioridad":"Se estabilizó suministro de respaldo para paciente electrodependiente.","familias":[{"nucleoFamiliarTotal":3,"personasElectrodependientes":1}]}'
     ```
+
+---
+
+## Capa Cartográfica de Incidentes Activos (H19)
+
+- `GET /api/incidentes/mapa`: Retorna un `FeatureCollection` GeoJSON (EPSG:4326) con incidentes activos (`REPORTADO`, `VERIFICANDO`, `EN_ATENCION`), filtro por delegación territorial (`delegacionId`), filtro FIBE (`requiereAsistenciaSocial=true`) y recorte espacial `bbox`. Requiere permiso `incidentes:kanban`. Ver detalle en [`docs/api/geolocalizacion.md`](./geolocalizacion.md).
