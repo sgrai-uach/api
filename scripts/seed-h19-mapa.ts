@@ -1,0 +1,177 @@
+import { loadEnvConfig } from "@next/env";
+import { sql } from "kysely";
+import { db } from "../src/lib/db";
+
+loadEnvConfig(process.cwd());
+
+/**
+ * Seed idempotente para poblar ubicaciones georreferenciadas de prueba (EPSG:4326)
+ * en Valdivia para todas las capas del mapa interactivo (H19):
+ * - Patrullas verificadoras (`patrulla_verificadora` + `personal` del líder)
+ * - Cuadrillas operativas (`personal` del delegado)
+ * - Asistentes sociales en terreno (`personal` con `disponible_terreno = true`)
+ */
+
+const COORDS_PATRULLAS: Record<string, { lat: number; lng: number }> = {
+  "f1000000-0000-4000-8000-000000000001": { lat: -39.8585, lng: -73.3945 }, // Costa - Niebla
+  "f1000000-0000-4000-8000-000000000002": { lat: -39.8261, lng: -73.2355 }, // Centro-Sur
+  "f1000000-0000-4000-8000-000000000010": { lat: -39.7975, lng: -73.2265 }, // Las Ánimas (Norte)
+  "f1000000-0000-4000-8000-000000000020": { lat: -39.8442, lng: -73.2295 }, // Angachilla (Sur)
+  "f1000000-0000-4000-8000-000000000030": { lat: -39.8655, lng: -73.3892 }, // Niebla-Costa
+  "f1000000-0000-4000-8000-000000000040": { lat: -39.8112, lng: -73.2145 }, // Collico-Corvi
+  "f1000000-0000-4000-8000-000000000050": { lat: -39.8058, lng: -73.2582 }, // Isla Teja
+  "74500000-0000-4000-8000-000000000001": { lat: -39.8512, lng: -73.3721 }, // Costa H74
+  "74500000-0000-4000-8000-000000000002": { lat: -39.7921, lng: -73.2315 }, // Norte H74
+};
+
+const COORDS_CUADRILLAS: Record<string, { lat: number; lng: number }> = {
+  "c1000000-0000-4000-8000-000000000001": { lat: -39.8192, lng: -73.2412 }, // Aguas Lluvias Alfa
+  "c1000000-0000-4000-8000-000000000002": { lat: -39.8135, lng: -73.2485 }, // Vías y Despeje Urbano
+  "c1000000-0000-4000-8000-000000000003": { lat: -39.8395, lng: -73.2255 }, // Operativa Sur
+  "c1000000-0000-4000-8000-000000000004": { lat: -39.8168, lng: -73.2085 }, // Cuenca Calle Calle
+  "c1000000-0000-4000-8000-000000000005": { lat: -39.8691, lng: -73.3965 }, // Mitigación Costera Niebla
+  "50000000-0000-4000-8000-000000000001": { lat: -39.7998, lng: -73.2215 }, // Vías Urbano Norte
+  "50000000-0000-4000-8000-000000000003": { lat: -39.8089, lng: -73.1952 }, // Bombeo Calle Calle
+};
+
+const COORDS_ASISTENTES: Array<{
+  usuarioId: string;
+  delegacionId: string;
+  lat: number;
+  lng: number;
+}> = [
+  {
+    usuarioId: "00000000-0000-4000-8000-000000000019", // Claudia Rojas Vidal
+    delegacionId: "30000000-0000-4000-8000-000000000001",
+    lat: -39.8025,
+    lng: -73.2355,
+  },
+  {
+    usuarioId: "06b3cf5b-a07b-4891-9ede-4d0ed4fa0c19", // Cristóbal Veas
+    delegacionId: "30000000-0000-4000-8000-000000000003",
+    lat: -39.8615,
+    lng: -73.3855,
+  },
+];
+
+async function upsertUbicacionPersonal(
+  usuarioId: string,
+  delegacionId: string,
+  lat: number,
+  lng: number,
+  cargo: string
+): Promise<void> {
+  const existente = await db
+    .selectFrom("personal")
+    .select("id")
+    .where("usuario_id", "=", usuarioId)
+    .executeTakeFirst();
+
+  if (existente) {
+    await db
+      .updateTable("personal")
+      .set({
+        disponible_terreno: true,
+        ultima_ubicacion: sql`ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)` as unknown as string,
+        ultima_actualizacion_ubicacion: new Date(),
+      })
+      .where("id", "=", existente.id)
+      .execute();
+    return;
+  }
+
+  await db
+    .insertInto("personal")
+    .values({
+      usuario_id: usuarioId,
+      delegacion_id: delegacionId,
+      cargo,
+      especialidad: "Operaciones en terreno",
+      disponible_terreno: true,
+      ultima_ubicacion: sql`ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)` as unknown as string,
+      ultima_actualizacion_ubicacion: new Date(),
+    })
+    .execute();
+}
+
+async function main() {
+  console.log("Poblando ubicaciones de mapa H19 (Valdivia, EPSG:4326)...");
+
+  // 1. Patrullas verificadoras
+  const patrullas = await db
+    .selectFrom("patrulla_verificadora")
+    .select(["id", "delegacion_id", "usuario_lider_id"])
+    .where("activo", "=", true)
+    .where("eliminado_en", "is", null)
+    .execute();
+
+  for (const pv of patrullas) {
+    const coord = COORDS_PATRULLAS[pv.id] ?? { lat: -39.8142, lng: -73.2459 };
+    await db
+      .updateTable("patrulla_verificadora")
+      .set({
+        latitud: coord.lat,
+        longitud: coord.lng,
+        ubicacion: sql`ST_SetSRID(ST_MakePoint(${coord.lng}, ${coord.lat}), 4326)`,
+        ultima_actualizacion_ubicacion: new Date(),
+      })
+      .where("id", "=", pv.id)
+      .execute();
+
+    if (pv.usuario_lider_id) {
+      await upsertUbicacionPersonal(
+        pv.usuario_lider_id,
+        pv.delegacion_id ?? "30000000-0000-4000-8000-000000000001",
+        coord.lat,
+        coord.lng,
+        "Líder de Patrulla Verificadora"
+      );
+    }
+  }
+
+  // 2. Cuadrillas operativas
+  const cuadrillas = await db
+    .selectFrom("cuadrilla")
+    .select(["id", "delegacion_id", "usuario_delegado_id"])
+    .where("eliminado_en", "is", null)
+    .execute();
+
+  for (const c of cuadrillas) {
+    const coord = COORDS_CUADRILLAS[c.id] ?? { lat: -39.8215, lng: -73.241 };
+    if (c.usuario_delegado_id) {
+      await upsertUbicacionPersonal(
+        c.usuario_delegado_id,
+        c.delegacion_id ?? "30000000-0000-4000-8000-000000000001",
+        coord.lat,
+        coord.lng,
+        "Delegado de Cuadrilla"
+      );
+    }
+  }
+
+  // 3. Asistentes sociales en terreno
+  for (const asis of COORDS_ASISTENTES) {
+    const usuario = await db
+      .selectFrom("usuario")
+      .select("id")
+      .where("id", "=", asis.usuarioId)
+      .executeTakeFirst();
+    if (usuario) {
+      await upsertUbicacionPersonal(
+        asis.usuarioId,
+        asis.delegacionId,
+        asis.lat,
+        asis.lng,
+        "Asistente Social en Terreno"
+      );
+    }
+  }
+
+  console.log("Seed de ubicaciones H19 completado exitosamente.");
+  process.exit(0);
+}
+
+main().catch((err) => {
+  console.error("Error ejecutando seed H19:", err);
+  process.exit(1);
+});
