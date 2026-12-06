@@ -208,9 +208,9 @@ npx vitest run \
   src/modules/misiones/__tests__/mision-apoyo.service.test.ts \
   src/modules/misiones/__tests__/mision-apoyo.repository.test.ts \
   src/app/api/misiones/\[id\]/apoyo/__tests__/route.test.ts \
-  src/lib/db/migrations/__tests__/085_reporte_terreno_detalle_apoyo.test.ts \
-  src/lib/db/migrations/__tests__/086_reporte_terreno_requiere_cuadrilla_adicional.test.ts \
-  src/lib/db/migrations/__tests__/087_notificaciones_mision_cuadrillas.test.ts \
+  src/lib/db/migrations/__tests__/089_reporte_terreno_detalle_apoyo.test.ts \
+  src/lib/db/migrations/__tests__/090_reporte_terreno_requiere_cuadrilla_adicional.test.ts \
+  src/lib/db/migrations/__tests__/091_notificaciones_mision_cuadrillas.test.ts \
   src/modules/incidentes/__tests__/incidente-kanban.service.test.ts \
   src/modules/incidentes/__tests__/incidente-kanban.repository.test.ts \
   src/lib/socket/__tests__/socket-rooms.test.ts

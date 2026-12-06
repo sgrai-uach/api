@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+
 import {
   setSocketServer,
   setRedisPublisherForTest,
@@ -12,15 +13,39 @@ import {
   registrarSocketEnSala,
   removerSocketDeSala,
   REDIS_SOCKET_ROOM_PREFIX,
+  emitirAsistenciaSocialCreada,
+  emitirAsistenciaSocialActualizada,
+  emitirRecursoActualizado,
+  SALAS_ASISTENCIA_SOCIAL,
+  REDIS_SOCKET_CHANNEL,
 } from "../index";
+import { esSalaRestringida } from "../telemetria.handler";
+
+const publishSpy = vi.fn().mockResolvedValue(1);
+
+vi.mock("ioredis", () => {
+  return {
+    default: vi.fn().mockImplementation(() => ({
+      on: vi.fn(),
+      publish: publishSpy,
+    })),
+  };
+});
 
 describe("Socket.io Salas Destino - mision:actualizada, incidente:actualizado y cuadrilla:actualizada (HU-68)", () => {
+  const originalRedisUrl = process.env.REDIS_URL;
+
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
   afterEach(() => {
     setSocketServer(null as any);
+    if (originalRedisUrl === undefined) {
+      delete process.env.REDIS_URL;
+    } else {
+      process.env.REDIS_URL = originalRedisUrl;
+    }
   });
 
   it("debe emitir mision:actualizada hacia las salas encargado y mapa (además de sala:encargados, supervisor y cuadrilla)", () => {
@@ -193,6 +218,75 @@ describe("Socket.io Salas Destino - mision:actualizada, incidente:actualizado y 
     );
   });
 
+  it("debe emitir asistencia_social:creada y asistencia_social:actualizada solo a las salas autorizadas (sin broadcast global ni duplicación) vía Socket.io y Redis Pub/Sub (HU-25 / BUG-H25-API-01)", () => {
+    const roomEmitMock = vi.fn();
+    const globalEmitMock = vi.fn();
+    const ioMock: any = {
+      to: vi.fn(() => ({ emit: roomEmitMock })),
+      emit: globalEmitMock,
+    };
+
+    setSocketServer(ioMock);
+    const payload = { id: "ev-1", codigo: "AS-2026-0001", estado: "ASIGNADO" };
+    emitirAsistenciaSocialCreada(payload);
+
+    expect(ioMock.to).toHaveBeenCalledTimes(1);
+    expect(ioMock.to).toHaveBeenCalledWith(
+      expect.arrayContaining([...SALAS_ASISTENCIA_SOCIAL])
+    );
+    expect(roomEmitMock).toHaveBeenCalledTimes(1);
+    expect(roomEmitMock).toHaveBeenCalledWith("asistencia_social:creada", payload);
+    expect(globalEmitMock).not.toHaveBeenCalled();
+
+    ioMock.to.mockClear();
+    roomEmitMock.mockClear();
+    globalEmitMock.mockClear();
+
+    emitirAsistenciaSocialActualizada(payload);
+    expect(ioMock.to).toHaveBeenCalledTimes(1);
+    expect(ioMock.to).toHaveBeenCalledWith(
+      expect.arrayContaining([...SALAS_ASISTENCIA_SOCIAL])
+    );
+    expect(roomEmitMock).toHaveBeenCalledTimes(1);
+    expect(roomEmitMock).toHaveBeenCalledWith("asistencia_social:actualizada", payload);
+    expect(globalEmitMock).not.toHaveBeenCalled();
+
+    // Rama Redis Pub/Sub multi-sala sin instancia directa de Socket.io
+    setSocketServer(null as any);
+    const redisAnterior = process.env.REDIS_URL;
+    process.env.REDIS_URL = "redis://localhost:6379";
+
+    try {
+      emitirAsistenciaSocialCreada(payload);
+      const canalesPublicados = publishSpy.mock.calls.map(([canal, msg]) => ({
+        canal,
+        parsed: JSON.parse(msg as string),
+      }));
+      expect(
+        canalesPublicados.some(
+          (c) =>
+            c.canal === REDIS_SOCKET_CHANNEL &&
+            c.parsed.event === "asistencia_social:creada" &&
+            c.parsed.room === "asistente_social"
+        )
+      ).toBe(true);
+      expect(
+        canalesPublicados.some(
+          (c) =>
+            c.canal === REDIS_SOCKET_CHANNEL &&
+            c.parsed.event === "asistencia_social:creada" &&
+            c.parsed.room === "encargado"
+        )
+      ).toBe(true);
+    } finally {
+      if (redisAnterior === undefined) {
+        delete process.env.REDIS_URL;
+      } else {
+        process.env.REDIS_URL = redisAnterior;
+      }
+    }
+  });
+
   it("no debe emitir broadcast global io.emit en notificarMisionAsignada y debe incluir incidenteId/tipoUnidad en trazabilidad", () => {
     const roomsEmitidos: string[] = [];
     const emitSalaMock = vi.fn();
@@ -279,5 +373,119 @@ describe("Socket.io Salas Destino - mision:actualizada, incidente:actualizado y 
     } finally {
       setRedisPublisherForTest(null);
     }
+  });
+
+  it("BUG-H68-API-06: notificarIncidenteActualizado y emitirRecursoActualizado no deben hacer broadcast global y deben mantener simetría memoria/Redis", () => {
+    const roomsEmitidos: string[] = [];
+    const emitSalaMock = vi.fn();
+    const emitGlobalMock = vi.fn();
+
+    const ioMock: any = {
+      to: vi.fn((room: string) => {
+        roomsEmitidos.push(room);
+        return { emit: emitSalaMock };
+      }),
+      emit: emitGlobalMock,
+    };
+
+    setSocketServer(ioMock);
+
+    notificarIncidenteActualizado({
+      id: "30000000-0000-4000-8000-000000000001",
+      codigo: "INC-2026-0042",
+      nuevoEstado: "EN_ATENCION",
+      prioridad: "ALTA",
+      actualizadoEn: "2026-11-18T19:00:00.000Z",
+    });
+
+    expect(emitGlobalMock).not.toHaveBeenCalled();
+    expect(roomsEmitidos).toEqual(["sala:encargados", "encargado", "mapa"]);
+
+    roomsEmitidos.length = 0;
+
+    emitirRecursoActualizado({
+      id: "b0000000-0000-4000-8000-000000000010",
+      nombre: "Sacos de arena",
+      estado: "BAJO_STOCK",
+    });
+
+    expect(emitGlobalMock).not.toHaveBeenCalled();
+    expect(roomsEmitidos).toEqual(["encargado", "sala:encargados", "supervisor", "mapa"]);
+
+    // Modo Redis Pub/Sub (sin io en memoria)
+    setSocketServer(null as any);
+    process.env.REDIS_URL = "redis://localhost:6379";
+
+    notificarIncidenteActualizado({
+      id: "30000000-0000-4000-8000-000000000001",
+      codigo: "INC-2026-0042",
+      nuevoEstado: "EN_ATENCION",
+      prioridad: "ALTA",
+      actualizadoEn: "2026-11-18T19:00:00.000Z",
+    });
+
+    const roomsIncRedis = publishSpy.mock.calls.map(
+      (c) => JSON.parse(String(c[1])).room
+    );
+    expect(publishSpy).toHaveBeenCalledWith(REDIS_SOCKET_CHANNEL, expect.any(String));
+    expect(roomsIncRedis).toEqual(["sala:encargados", "encargado", "mapa"]);
+
+    publishSpy.mockClear();
+
+    emitirRecursoActualizado({
+      id: "b0000000-0000-4000-8000-000000000010",
+      nombre: "Sacos de arena",
+      estado: "BAJO_STOCK",
+    });
+
+    const roomsRecRedis = publishSpy.mock.calls.map(
+      (c) => JSON.parse(String(c[1])).room
+    );
+    expect(roomsRecRedis).toEqual(["encargado", "sala:encargados", "supervisor", "mapa"]);
+  });
+
+  it("BUG-H31-API-03: asistencia_social:creada y actualizada NO hacen broadcast global, usan las mismas 5 salas en memoria/Redis y están restringidas", () => {
+    expect(esSalaRestringida("asistente_social")).toBe(true);
+    expect(esSalaRestringida("centro_mando")).toBe(true);
+
+    const roomsTo: unknown[] = [];
+    const emitSalaMock = vi.fn();
+    const emitGlobalMock = vi.fn();
+
+    const ioMock: any = {
+      to: vi.fn((rooms: unknown) => {
+        roomsTo.push(rooms);
+        return { emit: emitSalaMock };
+      }),
+      emit: emitGlobalMock,
+    };
+
+    setSocketServer(ioMock);
+
+    emitirAsistenciaSocialCreada({ id: "ev-1", estado: "PENDIENTE" });
+    emitirAsistenciaSocialActualizada({ id: "ev-1", estado: "ASIGNADO" });
+
+    expect(emitGlobalMock).not.toHaveBeenCalled();
+    expect(roomsTo).toEqual([[...SALAS_ASISTENCIA_SOCIAL], [...SALAS_ASISTENCIA_SOCIAL]]);
+    expect(emitSalaMock).toHaveBeenCalledTimes(2);
+
+    // Modo Redis Pub/Sub
+    setSocketServer(null as any);
+    process.env.REDIS_URL = "redis://localhost:6379";
+    publishSpy.mockClear();
+
+    emitirAsistenciaSocialCreada({ id: "ev-2", estado: "ASIGNADO" });
+    const roomsCreadaRedis = publishSpy.mock.calls.map(
+      (c) => JSON.parse(String(c[1])).room
+    );
+    expect(roomsCreadaRedis).toEqual([...SALAS_ASISTENCIA_SOCIAL]);
+
+    publishSpy.mockClear();
+
+    emitirAsistenciaSocialActualizada({ id: "ev-2", estado: "ASIGNADO" });
+    const roomsActRedis = publishSpy.mock.calls.map(
+      (c) => JSON.parse(String(c[1])).room
+    );
+    expect(roomsActRedis).toEqual([...SALAS_ASISTENCIA_SOCIAL]);
   });
 });

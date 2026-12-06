@@ -249,13 +249,14 @@ describe("Mision Service - obtenerDetalleMisionService (HU-17)", () => {
       hitos: [
         {
           id: "hito-1",
+          mision_id: "60000000-0000-4000-8000-000000000003",
           hito: "TIPOLOGIA_RECLASIFICADA",
           descripcion:
             "Tipología reclasificada en terreno a: Corte de agua potable. Justificación: Se constata matriz rota y sin suministro de agua en el sector.",
+          registrado_por_id: "00000000-0000-4000-8000-000000000004",
           latitud: -39.82,
           longitud: -73.24,
           creado_en: new Date("2026-11-10T05:15:00Z"),
-          registrador_nombre: "Cristóbal Felipe Veas Huequemán",
         },
       ],
     });
@@ -322,7 +323,6 @@ describe("Mision Service - obtenerDetalleMisionService (HU-17)", () => {
           latitud: null,
           longitud: null,
           creado_en: new Date("2026-10-27T17:00:00Z"),
-          registrador_nombre: null,
         },
       ],
     });
@@ -555,6 +555,140 @@ describe("Mision Service - asignarPatrullaVerificacionService (HU-20)", () => {
         estado: "EN_VERIFICACION",
       })
     );
+  });
+
+  it("debe proyectar adjuntos directos del incidente en obtenerDetalleMisionService cuando reportesTerreno está vacío (BUG-H43-API-01)", async () => {
+    vi.mocked(misionRepo.obtenerMisionDetallePorIdRepo).mockResolvedValueOnce({
+      mision: {
+        id: "60000000-0000-4000-8000-000000000002",
+        codigo: "MIS-2026-002",
+        titulo: "Atención cuadrilla",
+        descripcion: null,
+        tipo_mision: "ATENCION_CUADRILLA",
+        estado: "EN_CURSO",
+        prioridad: "ALTA",
+        justificacion_rechazo: null,
+        incidente_id: "a1000000-0000-4000-8000-000000000004",
+        prevencion_id: null,
+        cuadrilla_id: "50000000-0000-4000-8000-000000000001",
+        patrulla_id: null,
+        encargado_id: null,
+        creado_por_id: null,
+        fecha_inicio: null,
+        fecha_cierre: null,
+        creado_en: new Date("2026-11-10T10:00:00Z"),
+        actualizado_en: new Date("2026-11-10T10:00:00Z"),
+        incidente_codigo: "INC-2026-004",
+        incidente_codigo_seguimiento: "00000004",
+        incidente_tipo_afectacion: "Inundación",
+        incidente_descripcion: null,
+        incidente_direccion: "Valdivia",
+        incidente_latitud: "-39.82",
+        incidente_longitud: "-73.24",
+        incidente_estado: "EN_ATENCION",
+        incidente_prioridad: "ALTA",
+        incidente_requiere_asistencia_social: false,
+        incidente_delegacion_nombre: "Sur",
+        creador_id: null,
+        creador_nombre: null,
+        creador_email: null,
+        encargado_id_res: null,
+        encargado_nombre: null,
+        encargado_email: null,
+        cuadrilla_nombre: "Cuadrilla 1",
+        cuadrilla_estado: "EN_MISION",
+        cuadrilla_delegacion_nombre: "Sur",
+        delegado_id: null,
+        delegado_nombre: null,
+        delegado_email: null,
+      },
+      recursosCuadrilla: [],
+      reportesTerreno: [],
+      hitos: [],
+      adjuntosIncidente: [
+        {
+          id: "80000000-0000-4000-8000-000000000010",
+          nombre_archivo: "evidencia_cuadrilla.pdf",
+          url: "/uploads/evidencia/evidencia_cuadrilla.pdf",
+          tipo_mime: "application/pdf",
+          tamano_bytes: 5120,
+          creado_en: new Date("2026-11-10T12:00:00Z"),
+        },
+      ],
+    } as never);
+
+    const detalle = await obtenerDetalleMisionService("60000000-0000-4000-8000-000000000002");
+
+    expect(detalle?.adjuntos).toEqual([
+      {
+        id: "80000000-0000-4000-8000-000000000010",
+        nombreArchivo: "evidencia_cuadrilla.pdf",
+        url: "/uploads/evidencia/evidencia_cuadrilla.pdf",
+        tipoMime: "application/pdf",
+        tamanoBytes: 5120,
+        creadoEn: "2026-11-10T12:00:00.000Z",
+      },
+    ]);
+  });
+
+  it("debe exponer eventoPrevencionId y patrulla.recursos con esIndividual y estadoRecurso en misiones preventivas (BUG-H33-PWA-04)", async () => {
+    vi.mocked(misionRepo.obtenerMisionDetallePorIdRepo).mockResolvedValueOnce({
+      mision: {
+        id: "60000000-0000-4000-8000-000000000010",
+        codigo: "MIS-2026-0099",
+        titulo: "Despacho preventivo Angachilla",
+        descripcion: "Operativo preventivo",
+        tipo_mision: "PREVENCION",
+        estado: "DESPACHADA",
+        prioridad: "ALTA",
+        justificacion_rechazo: null,
+        incidente_id: null,
+        prevencion_id: "40000000-0000-4000-8000-000000000001",
+        evento_prevencion_id: "80000000-0000-4000-8000-000000000010",
+        cuadrilla_id: null,
+        patrulla_id: "f1000000-0000-4000-8000-000000000001",
+        encargado_id: "00000000-0000-4000-8000-000000000003",
+        creado_por_id: "00000000-0000-4000-8000-000000000003",
+        fecha_inicio: null,
+        fecha_cierre: null,
+        creado_en: new Date("2026-11-20T10:00:00Z"),
+        actualizado_en: new Date("2026-11-20T10:00:00Z"),
+        patrulla_nombre: "Patrulla Sur 1",
+        patrulla_estado: "EN_PREVENCION",
+        patrulla_delegacion_nombre: "Sur",
+        lider_id: null,
+        lider_nombre: null,
+        lider_email: null,
+      },
+      recursosCuadrilla: [],
+      recursosPatrulla: [
+        {
+          id: "90000000-0000-4000-8000-000000000001",
+          nombre: "Sacos de Arena 25kg",
+          tipo: "GRUPAL",
+          cantidadAsignada: 10,
+          esIndividual: false,
+          estadoRecurso: "BAJO_STOCK",
+        },
+      ],
+      reportesTerreno: [],
+      hitos: [],
+      adjuntosIncidente: [],
+    } as never);
+
+    const detalle = await obtenerDetalleMisionService("60000000-0000-4000-8000-000000000010");
+
+    expect(detalle?.eventoPrevencionId).toBe("80000000-0000-4000-8000-000000000010");
+    expect(detalle?.patrulla?.recursos).toEqual([
+      {
+        id: "90000000-0000-4000-8000-000000000001",
+        nombre: "Sacos de Arena 25kg",
+        tipo: "GRUPAL",
+        cantidadAsignada: 10,
+        esIndividual: false,
+        estadoRecurso: "BAJO_STOCK",
+      },
+    ]);
   });
 });
 

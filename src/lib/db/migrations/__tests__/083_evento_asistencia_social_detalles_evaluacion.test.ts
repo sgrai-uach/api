@@ -10,7 +10,7 @@ import {
   type Driver,
   type QueryResult,
 } from "kysely";
-import { up, down } from "../087_notificaciones_mision_cuadrillas";
+import { up, down } from "../083_evento_asistencia_social_detalles_evaluacion";
 
 class CapturingConnection implements DatabaseConnection {
   constructor(public queries: CompiledQuery[]) {}
@@ -20,16 +20,20 @@ class CapturingConnection implements DatabaseConnection {
     return { rows: [] };
   }
 
-  async *streamQuery(): AsyncIterableIterator<never> {}
+  async *streamQuery(): AsyncIterableIterator<never> {
+    // No se emiten filas en las pruebas de migración
+  }
 }
 
 class CapturingDriver implements Driver {
   public queries: CompiledQuery[] = [];
 
   async init(): Promise<void> {}
+
   async acquireConnection(): Promise<DatabaseConnection> {
     return new CapturingConnection(this.queries);
   }
+
   async beginTransaction(): Promise<void> {}
   async commitTransaction(): Promise<void> {}
   async rollbackTransaction(): Promise<void> {}
@@ -55,31 +59,24 @@ function crearDbDePruebas() {
   return { db, sql: () => driver.queries.map((q) => q.sql).join("\n") };
 }
 
-describe("Migración 087 - Soporte de notificaciones_mision para cuadrillas", () => {
-  it("debe permitir patrulla_id NULL, agregar cuadrilla_id, constraint excluyente e índice parcial", async () => {
+describe("Migración 083 - detalles_evaluacion JSONB en evento_asistencia_social", () => {
+  it("up debe agregar la columna nullable detalles_evaluacion JSONB", async () => {
     const { db, sql } = crearDbDePruebas();
 
     await up(db);
 
-    const ddl = sql();
-    expect(ddl).toContain("ALTER COLUMN patrulla_id DROP NOT NULL");
-    expect(ddl).toContain("ADD COLUMN IF NOT EXISTS cuadrilla_id UUID REFERENCES cuadrilla(id) ON DELETE CASCADE");
-    expect(ddl).toContain("ADD CONSTRAINT chk_notificaciones_mision_destinatario");
-    expect(ddl).toContain("(patrulla_id IS NOT NULL AND cuadrilla_id IS NULL)");
-    expect(ddl).toContain("(patrulla_id IS NULL AND cuadrilla_id IS NOT NULL)");
-    expect(ddl).toContain("CREATE INDEX IF NOT EXISTS idx_notificaciones_mision_cuadrilla_estado");
-    expect(ddl).toContain("WHERE cuadrilla_id IS NOT NULL");
+    const sqlEjecutado = sql().toLowerCase();
+    expect(sqlEjecutado).toContain("alter table evento_asistencia_social");
+    expect(sqlEjecutado).toContain("add column if not exists detalles_evaluacion jsonb null");
   });
 
-  it("debe revertir el índice, constraint y columna cuadrilla_id en down()", async () => {
+  it("down debe eliminar la columna detalles_evaluacion", async () => {
     const { db, sql } = crearDbDePruebas();
 
     await down(db);
 
-    const ddl = sql();
-    expect(ddl).toContain("DROP INDEX IF EXISTS idx_notificaciones_mision_cuadrilla_estado");
-    expect(ddl).toContain("DROP CONSTRAINT IF EXISTS chk_notificaciones_mision_destinatario");
-    expect(ddl).toContain("DROP COLUMN IF EXISTS cuadrilla_id");
-    expect(ddl).toContain("ALTER TABLE notificaciones_mision ALTER COLUMN patrulla_id SET NOT NULL");
+    const sqlEjecutado = sql().toLowerCase();
+    expect(sqlEjecutado).toContain("alter table evento_asistencia_social");
+    expect(sqlEjecutado).toContain("drop column if exists detalles_evaluacion");
   });
 });

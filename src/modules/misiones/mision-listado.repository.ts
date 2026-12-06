@@ -36,6 +36,8 @@ export async function listarMisionesPaginadoRepo(filtros: ListarMisionesQuery) {
   let baseQuery = db
     .selectFrom("mision")
     .leftJoin("incidente", "incidente.id", "mision.incidente_id")
+    .leftJoin("evento_prevencion", "evento_prevencion.id", "mision.evento_prevencion_id")
+    .leftJoin("recuperacion", "recuperacion.id", "mision.recuperacion_id")
     .leftJoin("cuadrilla", "cuadrilla.id", "mision.cuadrilla_id")
     .leftJoin("patrulla_verificadora", "patrulla_verificadora.id", "mision.patrulla_id")
     .leftJoin("delegacion", (join) =>
@@ -79,6 +81,16 @@ export async function listarMisionesPaginadoRepo(filtros: ListarMisionesQuery) {
 
   if (filtros.patrullaId) {
     baseQuery = baseQuery.where("mision.patrulla_id", "=", filtros.patrullaId);
+  }
+
+  if (filtros.eventoAtpId) {
+    baseQuery = baseQuery.where((eb) =>
+      eb.or([
+        eb("incidente.evento_atp_id", "=", filtros.eventoAtpId!),
+        eb("evento_prevencion.evento_atp_id", "=", filtros.eventoAtpId!),
+        eb("recuperacion.evento_atp_id", "=", filtros.eventoAtpId!),
+      ])
+    );
   }
 
   if (filtros.busqueda && filtros.busqueda.trim() !== "") {

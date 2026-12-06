@@ -1,31 +1,34 @@
 import { db } from "./index";
 import { sql } from "kysely";
+import { upsertUsuarioSeed } from "../../../scripts/seed/core";
 
 export async function sembrarDatosKanban() {
   console.log("Iniciando inserción de datos de prueba para el Tablero Kanban...");
 
   // 1. Obtener IDs de delegaciones maestras (por código oficial o coincidencia parcial de nombre)
   const delegaciones = await db.selectFrom("delegacion").selectAll().execute();
-  const delNorte =
-    delegaciones.find((d) => d.codigo === "DEL_NORTE" || d.nombre?.includes("Norte"))?.id ??
-    "30000000-0000-4000-8000-000000000001";
-  const delSur =
-    delegaciones.find((d) => d.codigo === "DEL_SUR" || d.nombre?.includes("Sur"))?.id ??
-    "30000000-0000-4000-8000-000000000002";
-  const delCosta =
-    delegaciones.find((d) => d.codigo === "DEL_COSTA" || d.nombre?.includes("Costa"))?.id ??
-    "30000000-0000-4000-8000-000000000003";
-  const delCalleCalle =
-    delegaciones.find((d) => d.codigo === "DEL_CALLE_CALLE" || d.nombre?.includes("Calle"))?.id ??
-    "30000000-0000-4000-8000-000000000004";
+  const delNorte = delegaciones.find((d) => d.codigo === "DEL_NORTE" || d.nombre.includes("Norte"))?.id;
+  const delSur = delegaciones.find((d) => d.codigo === "DEL_SUR" || d.nombre.includes("Sur"))?.id;
+  const delCosta = delegaciones.find((d) => d.codigo === "DEL_COSTA" || d.nombre.includes("Costa"))?.id;
+  const delCalleCalle = delegaciones.find((d) => d.codigo === "DEL_CALLE_CALLE" || d.nombre.includes("Calle Calle"))?.id;
 
   // 2. Obtener IDs de tipos de incidente
   const tipos = await db.selectFrom("tipo_incidente").selectAll().execute();
-  const tipoInundacion = tipos.find((t) => t.nombre === "Inundación")?.id;
-  const tipoArbol = tipos.find((t) => t.nombre === "Caída de árbol")?.id;
-  const tipoDeslizamiento = tipos.find((t) => t.nombre === "Deslizamiento de tierra")?.id;
-  const tipoAnegamiento = tipos.find((t) => t.nombre === "Anegamiento de calzada")?.id;
-  const tipoOtro = tipos.find((t) => t.nombre === "Otro")?.id;
+  const tipoInundacion =
+    tipos.find((t) => t.nombre === "Inundación")?.id ??
+    tipos.find((t) => t.nombre.toLowerCase().includes("inundac"))?.id;
+  const tipoArbol =
+    tipos.find((t) => t.nombre === "Caída de árbol")?.id ??
+    tipos.find((t) => t.nombre.toLowerCase().includes("árbol") || t.nombre.toLowerCase().includes("arbol"))?.id;
+  const tipoDeslizamiento =
+    tipos.find((t) => t.nombre === "Deslizamiento de tierra")?.id ??
+    tipos.find((t) => t.nombre.toLowerCase().includes("deslizam"))?.id;
+  const tipoAnegamiento =
+    tipos.find((t) => t.nombre === "Anegamiento de calzada")?.id ??
+    tipos.find((t) => t.nombre.toLowerCase().includes("anegam"))?.id;
+  const tipoOtro =
+    tipos.find((t) => t.nombre === "Otro")?.id ??
+    tipos.find((t) => t.nombre.toLowerCase().includes("otro"))?.id;
 
   // 3. Obtener IDs de fuentes
   const fuentes = await db.selectFrom("fuente_incidente").selectAll().execute();
@@ -39,7 +42,7 @@ export async function sembrarDatosKanban() {
     .where("email", "=", "admin@valdivia.cl")
     .selectAll()
     .executeTakeFirst();
-  const adminId = usuarioAdmin?.id ?? "00000000-0000-0000-0000-000000000001";
+  const adminId = usuarioAdmin?.id ?? "00000000-0000-4000-8000-000000000001";
 
   const usuarioEncargado = await db
     .selectFrom("usuario")
@@ -48,38 +51,35 @@ export async function sembrarDatosKanban() {
     .executeTakeFirst();
   const encargadoId = usuarioEncargado?.id ?? "00000000-0000-4000-8000-000000000003";
 
-  // 4.b. Usuario Delegado de Cuadrilla (para pruebas operativas de H42 en PWA)
-  const delegadoId = "00000000-0000-4000-8000-000000000005";
-  await sql`
-    INSERT INTO usuario (id, rut, nombres, apellidos, email, rol_id, delegacion_id, password_hash, activo)
-    VALUES (
-      ${delegadoId},
-      '15555555-5',
-      'Pedro',
-      'Delegado Cuadrilla',
-      'delegado@valdivia.cl',
-      '20000000-0000-4000-8000-000000000005',
-      ${delSur ?? null},
-      '$2b$10$dMlhpX4QFpPonWcTHVNo0usyfRLusunVKj6LsxLc9PaZ9JZkN5asm',
-      true
-    )
-    ON CONFLICT (id) DO UPDATE SET
-      password_hash = EXCLUDED.password_hash,
-      rol_id = EXCLUDED.rol_id;
-  `.execute(db);
+  // 4.1 Líderes reales de patrulla (creados por scripts/seed-patrullas.ts) y rol brigadista
+  const usuariosPatrulla = await db
+    .selectFrom("usuario")
+    .select(["id", "email"])
+    .where("email", "in", ["matias.patrulla@valdivia.cl", "loreto.patrulla@valdivia.cl"])
+    .execute();
 
-  await sql`
-    INSERT INTO personal (id, usuario_id, delegacion_id, especialidad, cargo, disponible_terreno)
-    VALUES (
-      '70000000-0000-4000-8000-000000000005',
-      ${delegadoId},
-      ${delSur ?? null},
-      'Emergencias y Despeje',
-      'Delegado de Cuadrilla',
-      true
-    )
-    ON CONFLICT (usuario_id) DO NOTHING;
-  `.execute(db);
+  const liderCosta =
+    usuariosPatrulla.find((u) => u.email === "matias.patrulla@valdivia.cl")?.id ??
+    encargadoId;
+  const liderSur =
+    usuariosPatrulla.find((u) => u.email === "loreto.patrulla@valdivia.cl")?.id ??
+    encargadoId;
+
+  const rolBrigadista = await db
+    .selectFrom("rol")
+    .select("id")
+    .where("codigo", "=", "BRIGADISTA")
+    .executeTakeFirst();
+  const rolBrigadistaId =
+    rolBrigadista?.id ?? "20000000-0000-4000-8000-000000000009";
+
+  const rolDelegado = await db
+    .selectFrom("rol")
+    .select("id")
+    .where("codigo", "=", "DELEGADO_CUADRILLA")
+    .executeTakeFirst();
+  const rolDelegadoId =
+    rolDelegado?.id ?? "20000000-0000-4000-8000-000000000005";
 
   // 5. Informantes Ciudadanos
   await sql`
@@ -159,10 +159,21 @@ export async function sembrarDatosKanban() {
     ON CONFLICT (id) DO NOTHING;
   `.execute(db);
 
-  // 7. Usuarios Operativos de Terreno (Delegados de Cuadrilla, Brigadistas y Patrullas Verificadoras)
-  const rolPatrullaId = "20000000-0000-4000-8000-000000000004";
-  const rolDelegadoId = "20000000-0000-4000-8000-000000000005";
-  const rolBrigadistaId = "20000000-0000-4000-8000-000000000009";
+  // 7. Usuarios Operativos de Terreno y Equipos Operativos (Patrullas Verificadoras, Cuadrillas y Asistencia Social)
+  const rolPatrulla = await db
+    .selectFrom("rol")
+    .select("id")
+    .where("codigo", "=", "PATRULLA_VERIFICADORA")
+    .executeTakeFirst();
+  const rolPatrullaId =
+    rolPatrulla?.id ?? "20000000-0000-4000-8000-000000000004";
+  const rolAsistenteSocial = await db
+    .selectFrom("rol")
+    .select("id")
+    .where("codigo", "=", "ASISTENTE_SOCIAL")
+    .executeTakeFirst();
+  const rolAsistenteSocialId =
+    rolAsistenteSocial?.id ?? "20000000-0000-4000-8000-000000000006";
 
   const delegadoSurId = "00000000-0000-4000-8000-000000000005";
   const delegadoNorteId = "00000000-0000-4000-8000-000000000006";
@@ -171,25 +182,86 @@ export async function sembrarDatosKanban() {
   const brigadista2Id = "00000000-0000-4000-8000-000000000013";
   const patrullaCostaLiderId = "00000000-0000-4000-8000-000000000017";
   const patrullaSurLiderId = "00000000-0000-4000-8000-000000000018";
+  const asistenteSocialId = "00000000-0000-4000-8000-000000000019";
 
-  await sql`
-    INSERT INTO usuario (id, rut, nombres, apellidos, email, rol_id, delegacion_id, activo, estado_operativo)
-    VALUES
-      (${delegadoSurId}, '15.111.222-3', 'Carlos', 'Delegado', 'delegado@valdivia.cl', ${rolDelegadoId}, ${delSur ?? null}, true, 'disponible'),
-      (${delegadoNorteId}, '16.789.012-3', 'Andrés', 'Morales Ríos', 'delegado.norte@valdivia.cl', ${rolDelegadoId}, ${delNorte ?? null}, true, 'disponible'),
-      (${delegadoCostaId}, '18.123.789-4', 'Matías', 'Oyarzún Vera', 'delegado.costa@valdivia.cl', ${rolDelegadoId}, ${delCosta ?? null}, true, 'disponible'),
-      (${brigadista1Id}, '16.222.333-4', 'Pedro', 'Obrero', 'brigadista1@valdivia.cl', ${rolBrigadistaId}, ${delNorte ?? null}, true, 'disponible'),
-      (${brigadista2Id}, '17.333.444-5', 'Jorge', 'Almonacid', 'brigadista2@valdivia.cl', ${rolBrigadistaId}, ${delSur ?? null}, true, 'disponible'),
-      (${patrullaCostaLiderId}, '19.111.222-3', 'Matías', 'Alarcón', 'patrulla.costa@valdivia.cl', ${rolPatrullaId}, ${delCosta ?? null}, true, 'disponible'),
-      (${patrullaSurLiderId}, '18.999.000-2', 'Loreto', 'Sánchez', 'patrulla.sur@valdivia.cl', ${rolPatrullaId}, ${delSur ?? null}, true, 'disponible')
-    ON CONFLICT (email) DO UPDATE SET
-      nombres = EXCLUDED.nombres,
-      apellidos = EXCLUDED.apellidos,
-      rol_id = EXCLUDED.rol_id,
-      delegacion_id = EXCLUDED.delegacion_id,
-      activo = true,
-      estado_operativo = 'disponible';
-  `.execute(db);
+  const usuariosOperativos = [
+    {
+      id: delegadoSurId,
+      rut: "15.111.222-3",
+      nombres: "Carlos",
+      apellidos: "Delegado",
+      email: "delegado@valdivia.cl",
+      rolId: rolDelegadoId,
+      delegacionId: delSur ?? null,
+    },
+    {
+      id: delegadoNorteId,
+      rut: "16.789.012-3",
+      nombres: "Andrés",
+      apellidos: "Morales Ríos",
+      email: "delegado.norte@valdivia.cl",
+      rolId: rolDelegadoId,
+      delegacionId: delNorte ?? null,
+    },
+    {
+      id: delegadoCostaId,
+      rut: "18.123.789-4",
+      nombres: "Matías",
+      apellidos: "Oyarzún Vera",
+      email: "delegado.costa@valdivia.cl",
+      rolId: rolDelegadoId,
+      delegacionId: delCosta ?? null,
+    },
+    {
+      id: brigadista1Id,
+      rut: "16.222.333-4",
+      nombres: "Pedro",
+      apellidos: "Obrero",
+      email: "brigadista1@valdivia.cl",
+      rolId: rolBrigadistaId,
+      delegacionId: delNorte ?? null,
+    },
+    {
+      id: brigadista2Id,
+      rut: "17.333.444-5",
+      nombres: "Jorge",
+      apellidos: "Almonacid",
+      email: "brigadista2@valdivia.cl",
+      rolId: rolBrigadistaId,
+      delegacionId: delSur ?? null,
+    },
+    {
+      id: patrullaCostaLiderId,
+      rut: "19.111.222-3",
+      nombres: "Matías",
+      apellidos: "Alarcón",
+      email: "patrulla.costa@valdivia.cl",
+      rolId: rolPatrullaId,
+      delegacionId: delCosta ?? null,
+    },
+    {
+      id: patrullaSurLiderId,
+      rut: "18.999.000-2",
+      nombres: "Loreto",
+      apellidos: "Sánchez",
+      email: "patrulla.sur@valdivia.cl",
+      rolId: rolPatrullaId,
+      delegacionId: delSur ?? null,
+    },
+    {
+      id: asistenteSocialId,
+      rut: "17.444.555-6",
+      nombres: "Claudia",
+      apellidos: "Rojas Vidal",
+      email: "asistente.social@valdivia.cl",
+      rolId: rolAsistenteSocialId,
+      delegacionId: delSur ?? null,
+    },
+  ];
+
+  for (const usuario of usuariosOperativos) {
+    await upsertUsuarioSeed(usuario);
+  }
 
   // Obtener los IDs reales de los usuarios por email (por si algún usuario preexistía con otro ID)
   const usuariosTerreno = await db
@@ -234,32 +306,294 @@ export async function sembrarDatosKanban() {
     `.execute(db);
   }
 
-  // Equipos Operativos: Patrullas Verificadoras y Cuadrillas
+  // Dotación de apoyo y delegados adicionales Kanban para que las cuadrillas demo tengan
+  // personal y encargados utilizables desde la PWA de terreno.
   await sql`
-    INSERT INTO patrulla_verificadora (id, nombre, estado, delegacion_id, usuario_lider_id)
+    INSERT INTO usuario (
+      id, rut, nombres, apellidos, email, rol_id, delegacion_id, activo, estado_operativo
+    )
     VALUES
-      ('f1000000-0000-4000-8000-000000000001', 'Patrulla Rápida Costa-1', 'EN_VERIFICACION', ${delCosta ?? null}, ${realPatrullaCostaId}),
-      ('f1000000-0000-4000-8000-000000000002', 'Patrulla Rápida Centro-Sur', 'DISPONIBLE', ${delSur ?? null}, ${realPatrullaSurId})
+      (
+        'd1000000-0000-4000-8000-000000000006',
+        '19.555.001-1',
+        'Brigadista',
+        'Kanban Sur',
+        'brigadista.kanban1@valdivia.cl',
+        ${rolBrigadistaId},
+        ${delSur ?? null},
+        true,
+        'en_mision'
+      ),
+      (
+        'd1000000-0000-4000-8000-000000000007',
+        '19.555.002-2',
+        'Brigadista',
+        'Kanban Norte',
+        'brigadista.kanban2@valdivia.cl',
+        ${rolBrigadistaId},
+        ${delNorte ?? null},
+        true,
+        'en_mision'
+      ),
+      (
+        'd1000000-0000-4000-8000-000000000008',
+        '19.555.003-3',
+        'Delegado',
+        'Kanban Sur',
+        'delegado.kanban1@valdivia.cl',
+        ${rolDelegadoId},
+        ${delSur ?? null},
+        true,
+        'en_mision'
+      ),
+      (
+        'd1000000-0000-4000-8000-000000000009',
+        '19.555.004-4',
+        'Delegado',
+        'Kanban Norte',
+        'delegado.kanban2@valdivia.cl',
+        ${rolDelegadoId},
+        ${delNorte ?? null},
+        true,
+        'en_mision'
+      ),
+      (
+        'd1000000-0000-4000-8000-000000000010',
+        '19.555.005-5',
+        'Brigadista',
+        'Kanban Sur Dos',
+        'brigadista.kanban3@valdivia.cl',
+        ${rolBrigadistaId},
+        ${delSur ?? null},
+        true,
+        'en_mision'
+      ),
+      (
+        'd1000000-0000-4000-8000-000000000011',
+        '19.555.006-6',
+        'Brigadista',
+        'Kanban Sur Tres',
+        'brigadista.kanban4@valdivia.cl',
+        ${rolBrigadistaId},
+        ${delSur ?? null},
+        true,
+        'en_mision'
+      ),
+      (
+        'd1000000-0000-4000-8000-000000000012',
+        '19.555.007-7',
+        'Brigadista',
+        'Kanban Norte Dos',
+        'brigadista.kanban5@valdivia.cl',
+        ${rolBrigadistaId},
+        ${delNorte ?? null},
+        true,
+        'en_mision'
+      ),
+      (
+        'd1000000-0000-4000-8000-000000000013',
+        '19.555.008-8',
+        'Brigadista',
+        'Kanban Norte Tres',
+        'brigadista.kanban6@valdivia.cl',
+        ${rolBrigadistaId},
+        ${delNorte ?? null},
+        true,
+        'en_mision'
+      )
     ON CONFLICT (id) DO UPDATE SET
-      nombre = EXCLUDED.nombre,
-      estado = EXCLUDED.estado,
+      rol_id = EXCLUDED.rol_id,
       delegacion_id = EXCLUDED.delegacion_id,
-      usuario_lider_id = EXCLUDED.usuario_lider_id;
+      activo = true,
+      estado_operativo = EXCLUDED.estado_operativo;
   `.execute(db);
 
   await sql`
-    INSERT INTO cuadrilla (id, nombre, estado, delegacion_id, usuario_delegado_id, activo, eliminado_en)
+    INSERT INTO personal (id, usuario_id, delegacion_id, especialidad, cargo, disponible_terreno)
     VALUES
-      ('c1000000-0000-4000-8000-000000000001', 'Cuadrilla Aguas Lluvias Alfa', 'EN_MISION', ${delSur ?? null}, ${realDelegadoSurId}, true, NULL),
-      ('c1000000-0000-4000-8000-000000000002', 'Cuadrilla Vías y Despeje Urbano', 'EN_MISION', ${delNorte ?? null}, ${realDelegadoNorteId}, true, NULL),
-      ('c1000000-0000-4000-8000-000000000003', 'Cuadrilla Mitigación Costera', 'DISPONIBLE', ${delCosta ?? null}, ${realDelegadoCostaId}, true, NULL)
+      (
+        'c1000000-0000-4000-8000-000000000006',
+        'd1000000-0000-4000-8000-000000000006',
+        ${delSur ?? null},
+        'Despeje, bombeo y mitigación',
+        'Brigadista Operativo',
+        true
+      ),
+      (
+        'c1000000-0000-4000-8000-000000000007',
+        'd1000000-0000-4000-8000-000000000007',
+        ${delNorte ?? null},
+        'Despeje, bombeo y mitigación',
+        'Brigadista Operativo',
+        true
+      ),
+      (
+        'c1000000-0000-4000-8000-000000000008',
+        'd1000000-0000-4000-8000-000000000008',
+        ${delSur ?? null},
+        'Mando y coordinación de cuadrilla',
+        'Delegado de Cuadrilla',
+        true
+      ),
+      (
+        'c1000000-0000-4000-8000-000000000009',
+        'd1000000-0000-4000-8000-000000000009',
+        ${delNorte ?? null},
+        'Mando y coordinación de cuadrilla',
+        'Delegado de Cuadrilla',
+        true
+      ),
+      (
+        'c1000000-0000-4000-8000-000000000010',
+        'd1000000-0000-4000-8000-000000000010',
+        ${delSur ?? null},
+        'Control de tránsito y perímetro',
+        'Brigadista Operativo',
+        true
+      ),
+      (
+        'c1000000-0000-4000-8000-000000000011',
+        'd1000000-0000-4000-8000-000000000011',
+        ${delSur ?? null},
+        'Operación de motobomba y achique',
+        'Brigadista Operativo',
+        true
+      ),
+      (
+        'c1000000-0000-4000-8000-000000000012',
+        'd1000000-0000-4000-8000-000000000012',
+        ${delNorte ?? null},
+        'Control de tránsito y perímetro',
+        'Brigadista Operativo',
+        true
+      ),
+      (
+        'c1000000-0000-4000-8000-000000000013',
+        'd1000000-0000-4000-8000-000000000013',
+        ${delNorte ?? null},
+        'Operación de motobomba y achique',
+        'Brigadista Operativo',
+        true
+      )
+    ON CONFLICT (usuario_id) DO UPDATE SET
+      delegacion_id = EXCLUDED.delegacion_id,
+      especialidad = EXCLUDED.especialidad,
+      cargo = EXCLUDED.cargo,
+      disponible_terreno = true;
+  `.execute(db);
+
+  await sql`
+    INSERT INTO patrulla_verificadora (
+      id, codigo, nombre, estado, delegacion_id, usuario_lider_id,
+      vehiculo_id, activo, eliminado_en, creado_en, actualizado_en
+    )
+    VALUES
+      (
+        'f1000000-0000-4000-8000-000000000001',
+        'PV-COSTA-01',
+        'Patrulla Rápida Costa-1',
+        'EN_VERIFICACION',
+        ${delCosta ?? null},
+        ${liderCosta},
+        (SELECT id FROM recurso WHERE id = 'b1000000-0000-4000-8000-000000000003'::uuid),
+        true,
+        NULL,
+        CURRENT_TIMESTAMP - interval '3 days',
+        CURRENT_TIMESTAMP
+      ),
+      (
+        'f1000000-0000-4000-8000-000000000002',
+        'PV-CENTROSUR-01',
+        'Patrulla Rápida Centro-Sur',
+        'DISPONIBLE',
+        ${delSur ?? null},
+        ${liderSur},
+        (SELECT id FROM recurso WHERE id = 'b1000000-0000-4000-8000-000000000002'::uuid),
+        true,
+        NULL,
+        CURRENT_TIMESTAMP - interval '3 days',
+        CURRENT_TIMESTAMP
+      )
+    ON CONFLICT (id) DO UPDATE SET
+      codigo = COALESCE(patrulla_verificadora.codigo, EXCLUDED.codigo),
+      nombre = EXCLUDED.nombre,
+      estado = EXCLUDED.estado,
+      delegacion_id = EXCLUDED.delegacion_id,
+      usuario_lider_id = EXCLUDED.usuario_lider_id,
+      vehiculo_id = COALESCE(patrulla_verificadora.vehiculo_id, EXCLUDED.vehiculo_id),
+      activo = true,
+      eliminado_en = NULL,
+      actualizado_en = CURRENT_TIMESTAMP;
+  `.execute(db);
+
+  await sql`
+    INSERT INTO cuadrilla (
+      id, nombre, estado, delegacion_id, usuario_delegado_id,
+      creado_por_id, creado_en, actualizado_por_id, actualizado_en,
+      eliminado_en, activo
+    )
+    VALUES
+      (
+        'c1000000-0000-4000-8000-000000000001',
+        'Cuadrilla Aguas Lluvias Alfa',
+        'EN_MISION',
+        ${delSur ?? null},
+        'd1000000-0000-4000-8000-000000000008',
+        ${adminId},
+        CURRENT_TIMESTAMP - interval '3 days',
+        ${adminId},
+        CURRENT_TIMESTAMP,
+        NULL,
+        true
+      ),
+      (
+        'c1000000-0000-4000-8000-000000000002',
+        'Cuadrilla Vías y Despeje Urbano',
+        'EN_MISION',
+        ${delNorte ?? null},
+        'd1000000-0000-4000-8000-000000000009',
+        ${adminId},
+        CURRENT_TIMESTAMP - interval '3 days',
+        ${adminId},
+        CURRENT_TIMESTAMP,
+        NULL,
+        true
+      ),
+      (
+        'c1000000-0000-4000-8000-000000000003',
+        'Cuadrilla Mitigación Costera',
+        'DISPONIBLE',
+        ${delCosta ?? null},
+        ${realDelegadoCostaId},
+        ${adminId},
+        CURRENT_TIMESTAMP - interval '3 days',
+        ${adminId},
+        CURRENT_TIMESTAMP,
+        NULL,
+        true
+      )
     ON CONFLICT (id) DO UPDATE SET
       nombre = EXCLUDED.nombre,
       estado = EXCLUDED.estado,
       delegacion_id = EXCLUDED.delegacion_id,
       usuario_delegado_id = EXCLUDED.usuario_delegado_id,
-      activo = true,
-      eliminado_en = NULL;
+      actualizado_por_id = EXCLUDED.actualizado_por_id,
+      actualizado_en = CURRENT_TIMESTAMP,
+      eliminado_en = NULL,
+      activo = true;
+  `.execute(db);
+
+  await sql`
+    INSERT INTO cuadrilla_personal (cuadrilla_id, personal_id, activo)
+    VALUES
+      ('c1000000-0000-4000-8000-000000000001', 'c1000000-0000-4000-8000-000000000006', true),
+      ('c1000000-0000-4000-8000-000000000001', 'c1000000-0000-4000-8000-000000000010', true),
+      ('c1000000-0000-4000-8000-000000000001', 'c1000000-0000-4000-8000-000000000011', true),
+      ('c1000000-0000-4000-8000-000000000002', 'c1000000-0000-4000-8000-000000000007', true),
+      ('c1000000-0000-4000-8000-000000000002', 'c1000000-0000-4000-8000-000000000012', true),
+      ('c1000000-0000-4000-8000-000000000002', 'c1000000-0000-4000-8000-000000000013', true)
+    ON CONFLICT (cuadrilla_id, personal_id) WHERE desvinculado_en IS NULL DO UPDATE SET
+      activo = true;
   `.execute(db);
 
   // Asignación de Personal Operativo a Cuadrillas
@@ -298,13 +632,15 @@ export async function sembrarDatosKanban() {
 
   // 8. Asignación de Recursos a Cuadrillas
   await sql`
-    INSERT INTO cuadrilla_recurso (id, cuadrilla_id, recurso_id, cantidad_asignada)
+    INSERT INTO cuadrilla_recurso (id, cuadrilla_id, recurso_id, cantidad_asignada, activo)
     VALUES
-      ('cd100000-0000-4000-8000-000000000001', 'c1000000-0000-4000-8000-000000000001', 'e1000000-0000-4000-8000-000000000001', 1),
-      ('cd100000-0000-4000-8000-000000000002', 'c1000000-0000-4000-8000-000000000001', 'e1000000-0000-4000-8000-000000000002', 1),
-      ('cd100000-0000-4000-8000-000000000003', 'c1000000-0000-4000-8000-000000000002', 'e1000000-0000-4000-8000-000000000003', 2),
-      ('cd100000-0000-4000-8000-000000000004', 'c1000000-0000-4000-8000-000000000001', 'e1000000-0000-4000-8000-000000000004', 50)
-    ON CONFLICT (id) DO NOTHING;
+      ('cd100000-0000-4000-8000-000000000001', 'c1000000-0000-4000-8000-000000000001', 'e1000000-0000-4000-8000-000000000001', 1, true),
+      ('cd100000-0000-4000-8000-000000000002', 'c1000000-0000-4000-8000-000000000001', 'e1000000-0000-4000-8000-000000000002', 1, true),
+      ('cd100000-0000-4000-8000-000000000003', 'c1000000-0000-4000-8000-000000000002', 'e1000000-0000-4000-8000-000000000003', 2, true),
+      ('cd100000-0000-4000-8000-000000000004', 'c1000000-0000-4000-8000-000000000001', 'e1000000-0000-4000-8000-000000000004', 50, true)
+    ON CONFLICT (id) DO UPDATE SET
+      cantidad_asignada = EXCLUDED.cantidad_asignada,
+      activo = true;
   `.execute(db);
 
   // 9. Incidentes de Prueba (Cubriendo todos los estados del Tablero Kanban)
@@ -453,7 +789,7 @@ export async function sembrarDatosKanban() {
         ST_SetSRID(ST_MakePoint(-73.2380000, -39.8310000), 4326),
         'RESUELTO',
         'MEDIA',
-        false,
+        true,
         'CHATBOT',
         ${adminId},
         ${encargadoId},
@@ -603,54 +939,6 @@ export async function sembrarDatosKanban() {
         ${encargadoId},
         CURRENT_TIMESTAMP - interval '4 days 2 hours',
         CURRENT_TIMESTAMP - interval '4 days 2 hours'
-      ),
-      -- 13. INCIDENTE ACTIVO DESPACHADO (HU-42: Misión despachada en trayecto a terreno)
-      (
-        'a1000000-0000-4000-8000-000000000013',
-        'INC-2026-0013',
-        '10000013',
-        'b1000000-0000-4000-8000-000000000001',
-        ${tipoAnegamiento ?? null},
-        ${delSur ?? null},
-        ${fuenteChatbot ?? null},
-        'Anegamiento de calzada',
-        'Colapso de rejillas colectoras en Av. Picarte con ingreso de agua lluvia hacia acera comercial. Cuadrilla despachada en camino.',
-        'Av. Ramón Picarte 2450, Valdivia',
-        -39.8320000,
-        -73.2310000,
-        ST_SetSRID(ST_MakePoint(-73.2310000, -39.8320000), 4326),
-        'EN_ATENCION',
-        'ALTA',
-        false,
-        'CHATBOT',
-        ${adminId},
-        ${encargadoId},
-        CURRENT_TIMESTAMP - interval '30 minutes',
-        CURRENT_TIMESTAMP - interval '10 minutes'
-      ),
-      -- 14. INCIDENTE CRÍTICO DESPACHADO (HU-42: Misión despachada para tala y despeje)
-      (
-        'a1000000-0000-4000-8000-000000000014',
-        'INC-2026-0014',
-        '10000014',
-        'b1000000-0000-4000-8000-000000000002',
-        ${tipoArbol ?? null},
-        ${delSur ?? null},
-        ${fuenteLlamada ?? null},
-        'Caída de árbol',
-        'Especie arbórea de gran tamaño caída sobre calzada principal, corte de tránsito total. Cuadrilla despachada con motosierras.',
-        'Los Robles 620, Isla Teja, Valdivia',
-        -39.8142000,
-        -73.2459000,
-        ST_SetSRID(ST_MakePoint(-73.2459000, -39.8142000), 4326),
-        'EN_ATENCION',
-        'CRITICA',
-        false,
-        'LLAMADA_TELEFONICA',
-        ${adminId},
-        ${encargadoId},
-        CURRENT_TIMESTAMP - interval '45 minutes',
-        CURRENT_TIMESTAMP - interval '15 minutes'
       )
     ON CONFLICT (id) DO UPDATE SET
       creado_en = EXCLUDED.creado_en,
@@ -659,6 +947,7 @@ export async function sembrarDatosKanban() {
       tipo_incidente_id = EXCLUDED.tipo_incidente_id,
       delegacion_id = EXCLUDED.delegacion_id,
       fuente_incidente_id = EXCLUDED.fuente_incidente_id,
+      requiere_asistencia_social = EXCLUDED.requiere_asistencia_social,
       actualizado_en = EXCLUDED.actualizado_en;
   `.execute(db);
 
@@ -667,7 +956,7 @@ export async function sembrarDatosKanban() {
     INSERT INTO mision (
       id, codigo, titulo, descripcion, tipo_mision, estado, prioridad,
       incidente_id, patrulla_id, cuadrilla_id, encargado_id, creado_por_id,
-      fecha_inicio, fecha_cierre, creado_en
+      fecha_inicio, fecha_cierre, creado_en, actualizado_en
     )
     VALUES
       -- Misión de verificación para incidente 3
@@ -686,7 +975,8 @@ export async function sembrarDatosKanban() {
         ${adminId},
         CURRENT_TIMESTAMP - interval '25 minutes',
         NULL,
-        CURRENT_TIMESTAMP - interval '30 minutes'
+        CURRENT_TIMESTAMP - interval '30 minutes',
+        CURRENT_TIMESTAMP - interval '5 minutes'
       ),
       -- Misión de desagüe con motobomba para incidente 4
       (
@@ -704,7 +994,8 @@ export async function sembrarDatosKanban() {
         ${adminId},
         CURRENT_TIMESTAMP - interval '1 hour',
         NULL,
-        CURRENT_TIMESTAMP - interval '1 hour 15 minutes'
+        CURRENT_TIMESTAMP - interval '1 hour 15 minutes',
+        CURRENT_TIMESTAMP - interval '10 minutes'
       ),
       -- Misión de trozado de árbol para incidente 5
       (
@@ -722,7 +1013,8 @@ export async function sembrarDatosKanban() {
         ${adminId},
         CURRENT_TIMESTAMP - interval '2 hours',
         NULL,
-        CURRENT_TIMESTAMP - interval '2 hours 15 minutes'
+        CURRENT_TIMESTAMP - interval '2 hours 15 minutes',
+        CURRENT_TIMESTAMP - interval '15 minutes'
       ),
       -- Misión completada para incidente 6
       (
@@ -740,47 +1032,52 @@ export async function sembrarDatosKanban() {
         ${adminId},
         CURRENT_TIMESTAMP - interval '4 hours',
         CURRENT_TIMESTAMP - interval '1 hour',
-        CURRENT_TIMESTAMP - interval '4 hours 30 minutes'
-      ),
-      -- Misión 5: Despachada para incidente 13 (Caso principal HU-42 - Llegada a terreno de cuadrilla)
-      (
-        'd1000000-0000-4000-8000-000000000005',
-        'MIS-2026-0005',
-        'Despeje de sumidero y vía anegada en Av. Picarte',
-        'Cuadrilla despachada con camión tolva y herramientas de despeje. En trayecto hacia el lugar.',
-        'ATENCION_CUADRILLA',
-        'DESPACHADA',
-        'ALTA',
-        'a1000000-0000-4000-8000-000000000013',
-        NULL,
-        'c1000000-0000-4000-8000-000000000001',
-        ${encargadoId},
-        ${adminId},
-        NULL,
-        NULL,
-        CURRENT_TIMESTAMP - interval '15 minutes'
-      ),
-      -- Misión 6: Despachada para incidente 14 (Segundo caso de prueba HU-42 - Cuadrilla con motosierras)
-      (
-        'd1000000-0000-4000-8000-000000000006',
-        'MIS-2026-0006',
-        'Corte y retiro de árbol caído en Los Robles',
-        'Cuadrilla despachada con motosierras y equipo de seguridad. En trayecto hacia el lugar.',
-        'ATENCION_CUADRILLA',
-        'DESPACHADA',
-        'CRITICA',
-        'a1000000-0000-4000-8000-000000000014',
-        NULL,
-        'c1000000-0000-4000-8000-000000000001',
-        ${encargadoId},
-        ${adminId},
-        NULL,
-        NULL,
-        CURRENT_TIMESTAMP - interval '25 minutes'
+        CURRENT_TIMESTAMP - interval '4 hours 30 minutes',
+        CURRENT_TIMESTAMP - interval '1 hour'
       )
     ON CONFLICT (id) DO UPDATE SET
+      codigo = EXCLUDED.codigo,
+      titulo = EXCLUDED.titulo,
+      descripcion = EXCLUDED.descripcion,
+      tipo_mision = EXCLUDED.tipo_mision,
       estado = EXCLUDED.estado,
-      fecha_inicio = EXCLUDED.fecha_inicio;
+      prioridad = EXCLUDED.prioridad,
+      incidente_id = EXCLUDED.incidente_id,
+      patrulla_id = EXCLUDED.patrulla_id,
+      cuadrilla_id = EXCLUDED.cuadrilla_id,
+      encargado_id = EXCLUDED.encargado_id,
+      fecha_inicio = EXCLUDED.fecha_inicio,
+      fecha_cierre = EXCLUDED.fecha_cierre,
+      actualizado_en = CURRENT_TIMESTAMP;
+  `.execute(db);
+
+  // 11. Informe final de cuadrilla con afectación social para INC-2026-0006 (RESUELTO / HU-25)
+  await sql`
+    INSERT INTO reporte_terreno (
+      id, mision_id, evaluador_id, tipo_reporte, requiere_asistencia_social,
+      version_reporte, es_rectificacion, resumen_tecnico, acciones_realizadas,
+      danos_estimados, observaciones, personas_afectadas, estado_terreno, horas_hombre
+    )
+    VALUES (
+      'e2000000-0000-4000-8000-000000000004',
+      'd1000000-0000-4000-8000-000000000004',
+      ${realDelegadoSurId},
+      'REPORTE_CUADRILLA',
+      true,
+      1,
+      false,
+      'Desobstrucción de colector y evacuación de aguas completada. Se constata grupo familiar con pérdida de enseres que requiere ficha FIBE (DGRD).',
+      'Succión con motobomba 4 pulgadas y habilitación de drenaje.',
+      'Anegamiento de primer nivel en vivienda colindante.',
+      'Caso elegible para derivación inmediata a Asistencia Social post-cierre.',
+      4,
+      'FINALIZADO',
+      4.5
+    )
+    ON CONFLICT (id) DO UPDATE SET
+      personas_afectadas = EXCLUDED.personas_afectadas,
+      requiere_asistencia_social = EXCLUDED.requiere_asistencia_social,
+      resumen_tecnico = EXCLUDED.resumen_tecnico;
   `.execute(db);
 
   console.log("¡Datos de prueba para el Tablero Kanban sembrados exitosamente!");

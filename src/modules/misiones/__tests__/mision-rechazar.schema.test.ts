@@ -5,7 +5,7 @@ import {
   RechazarMisionResponseSchema,
 } from "../mision.schema";
 
-describe("HU-69 / HU-41: Esquemas Zod para Rechazo de Misión (Patrulla y Cuadrilla)", () => {
+describe("HU-41 / HU-69: Esquemas Zod para Rechazo de Misión en Terreno", () => {
   describe("RechazarMisionInputSchema", () => {
     it("debe fallar si no se proporciona ningún motivo de rechazo", () => {
       const resultado = RechazarMisionInputSchema.safeParse({});
@@ -96,20 +96,34 @@ describe("HU-69 / HU-41: Esquemas Zod para Rechazo de Misión (Patrulla y Cuadri
       expect(soloLng.success).toBe(false);
     });
 
-    it("debe fallar si las coordenadas están fuera de rango WGS84", () => {
-      const latInvalida = RechazarMisionInputSchema.safeParse({
+    it("debe fallar si la latitud o longitud están fuera de rango WGS84", () => {
+      const latInf = RechazarMisionInputSchema.safeParse({
         justificacion_rechazo: "Motivo válido de rechazo",
-        latitud: -95,
+        latitud: -90.1,
         longitud: -73.245,
       });
-      expect(latInvalida.success).toBe(false);
+      expect(latInf.success).toBe(false);
 
-      const lngInvalida = RechazarMisionInputSchema.safeParse({
+      const latSup = RechazarMisionInputSchema.safeParse({
+        justificacion_rechazo: "Motivo válido de rechazo",
+        latitud: 90.1,
+        longitud: -73.245,
+      });
+      expect(latSup.success).toBe(false);
+
+      const lngInf = RechazarMisionInputSchema.safeParse({
         justificacion_rechazo: "Motivo válido de rechazo",
         latitud: -39.814,
-        longitud: 185,
+        longitud: -180.1,
       });
-      expect(lngInvalida.success).toBe(false);
+      expect(lngInf.success).toBe(false);
+
+      const lngSup = RechazarMisionInputSchema.safeParse({
+        justificacion_rechazo: "Motivo válido de rechazo",
+        latitud: -39.814,
+        longitud: 180.1,
+      });
+      expect(lngSup.success).toBe(false);
     });
 
     it("debe rechazar coordenadas con valores no finitos (Infinity, NaN)", () => {
@@ -131,22 +145,20 @@ describe("HU-69 / HU-41: Esquemas Zod para Rechazo de Misión (Patrulla y Cuadri
 
   describe("RechazarMisionBodySchema (OpenAPI)", () => {
     it("debe validar un payload formal para OpenAPI", () => {
-      const payload = {
+      const resultado = RechazarMisionBodySchema.safeParse({
         justificacion_rechazo: "Corte de puente de acceso al sector",
         latitud: -39.82,
         longitud: -73.24,
-      };
-      const resultado = RechazarMisionBodySchema.safeParse(payload);
+      });
       expect(resultado.success).toBe(true);
     });
 
     it("debe rechazar si coordenadas en body OpenAPI están fuera de cotas WGS84", () => {
-      const payload = {
+      const resultado = RechazarMisionBodySchema.safeParse({
         justificacion_rechazo: "Corte de puente de acceso al sector",
         latitud: 1000,
         longitud: -200,
-      };
-      const resultado = RechazarMisionBodySchema.safeParse(payload);
+      });
       expect(resultado.success).toBe(false);
     });
 
@@ -156,45 +168,28 @@ describe("HU-69 / HU-41: Esquemas Zod para Rechazo de Misión (Patrulla y Cuadri
       });
       expect(resultado.success).toBe(false);
     });
+
+    it("debe rechazar si solo se envía latitud sin longitud en OpenAPI body (BUG-H41-API-04)", () => {
+      const resultado = RechazarMisionBodySchema.safeParse({
+        justificacion_rechazo: "Corte de puente de acceso al sector",
+        latitud: -39.82,
+      });
+      expect(resultado.success).toBe(false);
+    });
+
+    it("debe rechazar una justificación que exceda los 1000 caracteres (BUG-H41-API-04)", () => {
+      const textoLargo = "a".repeat(1001);
+      expect(
+        RechazarMisionBodySchema.safeParse({ justificacion_rechazo: textoLargo }).success
+      ).toBe(false);
+      expect(
+        RechazarMisionInputSchema.safeParse({ justificacion_rechazo: textoLargo }).success
+      ).toBe(false);
+    });
   });
 
   describe("RechazarMisionResponseSchema", () => {
-    it("debe validar la estructura de respuesta exitosa de patrulla (HU-69)", () => {
-      const respuesta = {
-        message: "Misión rechazada exitosamente. El incidente ha vuelto a estado REPORTADO para su reasignación.",
-        data: {
-          mision: {
-            id: "60000000-0000-4000-8000-000000000050",
-            codigo: "MIS-2026-8341",
-            estado: "RECHAZADA",
-            justificacionRechazo: "Desperfecto mecánico en el neumático delantero.",
-            actualizadoEn: "2026-11-03T18:45:00.000Z",
-          },
-          patrulla: {
-            id: "f1000000-0000-4000-8000-000000000001",
-            nombre: "Patrulla Ánimas Norte 1",
-            estado: "DISPONIBLE",
-          },
-          incidente: {
-            id: "50000000-0000-4000-8000-000000000001",
-            codigo: "INC-2026-1042",
-            estado: "REPORTADO",
-            prioridad: "ALTA",
-          },
-          hito: {
-            id: "70000000-0000-4000-8000-000000000002",
-            hito: "RECHAZADA",
-            descripcion: "Misión rechazada por patrulla: Desperfecto mecánico en el neumático delantero.",
-            creadoEn: "2026-11-03T18:45:00.000Z",
-          },
-        },
-      };
-
-      const resultado = RechazarMisionResponseSchema.safeParse(respuesta);
-      expect(resultado.success).toBe(true);
-    });
-
-    it("debe validar el contrato de respuesta exitoso de cuadrilla (HU-41)", () => {
+    it("debe validar el contrato de respuesta exitoso para cuadrilla (HU-41)", () => {
       const respuesta = {
         message:
           "Misión rechazada exitosamente. La cuadrilla ha vuelto a estado DISPONIBLE y el incidente ha retornado a VERIFICANDO para su reasignación.",
@@ -226,8 +221,47 @@ describe("HU-69 / HU-41: Esquemas Zod para Rechazo de Misión (Patrulla y Cuadri
             misionId: "70000000-0000-4000-8000-000000000001",
             hito: "RECHAZADA",
             descripcion: "Misión rechazada por cuadrilla: Falla hidráulica en camión tolva",
-            usuarioId: "d0000000-0000-4000-8000-000000000001",
+            registradoPorId: "d0000000-0000-4000-8000-000000000001",
+            latitud: -39.81422,
+            longitud: -73.24589,
             creadoEn: "2026-11-16T23:15:00.000Z",
+          },
+        },
+      };
+
+      const resultado = RechazarMisionResponseSchema.safeParse(respuesta);
+      expect(resultado.success).toBe(true);
+    });
+
+    it("debe validar la estructura de respuesta exitosa para patrulla (HU-69)", () => {
+      const respuesta = {
+        message:
+          "Misión rechazada exitosamente. El incidente ha vuelto a estado REPORTADO para su reasignación.",
+        data: {
+          mision: {
+            id: "60000000-0000-4000-8000-000000000050",
+            codigo: "MIS-2026-8341",
+            estado: "RECHAZADA",
+            justificacionRechazo: "Desperfecto mecánico en el neumático delantero.",
+            actualizadoEn: "2026-11-03T18:45:00.000Z",
+          },
+          patrulla: {
+            id: "f1000000-0000-4000-8000-000000000001",
+            nombre: "Patrulla Ánimas Norte 1",
+            estado: "DISPONIBLE",
+          },
+          incidente: {
+            id: "50000000-0000-4000-8000-000000000001",
+            codigo: "INC-2026-1042",
+            estado: "REPORTADO",
+            prioridad: "ALTA",
+          },
+          hito: {
+            id: "70000000-0000-4000-8000-000000000002",
+            hito: "RECHAZADA",
+            descripcion:
+              "Misión rechazada por patrulla: Desperfecto mecánico en el neumático delantero.",
+            creadoEn: "2026-11-03T18:45:00.000Z",
           },
         },
       };

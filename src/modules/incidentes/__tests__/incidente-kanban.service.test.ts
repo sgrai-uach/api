@@ -31,6 +31,7 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
           prioridad: "MEDIA",
           requiere_asistencia_social: false,
           fuente_origen: "CHATBOT",
+          evento_atp_id: null,
           informante_nombre: "Pedro Soto",
           delegacion_nombre: "Norte",
           total_misiones: 1,
@@ -132,6 +133,7 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
           prioridad: "MEDIA",
           requiere_asistencia_social: false,
           fuente_origen: "CHATBOT",
+          evento_atp_id: null,
           informante_nombre: "Pedro Soto",
           delegacion_nombre: "Norte",
           total_misiones: 1,
@@ -153,6 +155,7 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
           prioridad: "ALTA",
           requiere_asistencia_social: false,
           fuente_origen: "LLAMADA_TELEFONICA",
+          evento_atp_id: null,
           informante_nombre: "María Lopez",
           delegacion_nombre: "Sur",
           total_misiones: 0,
@@ -206,6 +209,7 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
           prioridad: "CRITICA",
           requiere_asistencia_social: false,
           fuente_origen: "FUNCIONARIO_TERRENO",
+          evento_atp_id: null,
           asterisk_call_id: null,
           asterisk_caller_phone: null,
           creado_en: new Date("2026-09-22T10:00:00Z"),
@@ -291,6 +295,7 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
           prioridad: "MEDIA",
           requiere_asistencia_social: false,
           fuente_origen: "LLAMADA_TELEFONICA",
+          evento_atp_id: null,
           asterisk_call_id: null,
           asterisk_caller_phone: null,
           creado_en: new Date("2026-11-10T01:00:00Z"),
@@ -319,6 +324,7 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
             estado: "EN_CURSO",
             prioridad: "MEDIA",
             justificacion_rechazo: null,
+            trazabilidad_notificacion: null,
             fecha_inicio: new Date("2026-11-10T05:08:54Z"),
             fecha_cierre: null,
             creado_en: new Date("2026-11-10T01:03:24Z"),
@@ -328,7 +334,6 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
             cuadrilla_id: null,
             cuadrilla_nombre: null,
             cuadrilla_estado: null,
-            trazabilidad_notificacion: null,
             notificacion_id: null,
           },
         ],
@@ -392,6 +397,7 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
         prioridad: "ALTA",
         requiere_asistencia_social: false,
         fuente_origen: "CHATBOT",
+        evento_atp_id: null,
         informante_nombre: "Ana",
         delegacion_nombre: "Norte",
         total_misiones: 1,
@@ -430,6 +436,7 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
           prioridad: "ALTA",
           requiere_asistencia_social: false,
           fuente_origen: "CHATBOT",
+          evento_atp_id: null,
           asterisk_call_id: null,
           asterisk_caller_phone: null,
           creado_en: new Date("2026-11-18T22:49:41Z"),
@@ -536,6 +543,7 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
             "Prioridad ratificada en terreno conforme a la sugerencia técnica del sistema.",
           requiere_asistencia_social: false,
           fuente_origen: "LLAMADA_TELEFONICA",
+          evento_atp_id: null,
           asterisk_call_id: null,
           asterisk_caller_phone: null,
           creado_en: new Date("2026-11-22T16:16:45Z"),
@@ -638,6 +646,7 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
           prioridad: "CRITICA",
           requiere_asistencia_social: false,
           fuente_origen: "LLAMADA_TELEFONICA",
+          evento_atp_id: null,
           asterisk_call_id: null,
           asterisk_caller_phone: null,
           creado_en: new Date("2026-11-22T16:16:45Z"),
@@ -716,6 +725,7 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
             prioridad: "ALTA",
             requiere_asistencia_social: false,
             fuente_origen: "FUNCIONARIO_TERRENO",
+            evento_atp_id: null,
             informante_nombre: null,
             delegacion_nombre: "Sur",
             total_misiones: 1,
@@ -749,6 +759,7 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
           prioridad: "ALTA",
           requiere_asistencia_social: false,
           fuente_origen: "FUNCIONARIO_TERRENO",
+          evento_atp_id: null,
           asterisk_call_id: null,
           asterisk_caller_phone: null,
           creado_en: new Date("2026-11-23T20:00:00Z"),
@@ -804,6 +815,146 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
       );
     });
 
+    it("debe mapear personasAfectadas, eventoAsistenciaSocial y bitacoraHitos con DERIVACION_ASISTENCIA_SOCIAL (HU-25)", async () => {
+      const filaSocial: repo.FilaIncidenteResumen = {
+        id: "a1000000-0000-4000-8000-000000000006",
+        codigo: "INC-2026-0006",
+        codigo_seguimiento: "10000006",
+        tipo_afectacion: "Inundación",
+        descripcion: "Vivienda afectada",
+        direccion_texto: "Av. Pedro Montt 1100",
+        latitud: -39.831,
+        longitud: -73.238,
+        estado: "RESUELTO",
+        prioridad: "MEDIA",
+        requiere_asistencia_social: true,
+        personas_afectadas: 4,
+        evento_asistencia_social_resumen: {
+          id: "70000000-0000-4000-8000-000000000010",
+          codigo: "AS-2026-0001",
+          estado: "ASIGNADO",
+          asistenteSocialId: "00000000-0000-4000-8000-000000000019",
+          asistenteSocialNombre: "Claudia Rojas Vidal",
+          personasAfectadas: 4,
+          familiasAfectadas: 1,
+          prioridad: "MEDIA",
+          actualizadoEn: "2026-11-21T20:00:00.000Z",
+        },
+        fuente_origen: "CHATBOT",
+        evento_atp_id: null,
+        informante_nombre: "Juan Pérez",
+        delegacion_nombre: "Sur",
+        total_misiones: 1,
+        creado_en: new Date("2026-11-21T10:00:00Z"),
+        actualizado_en: new Date("2026-11-21T20:00:00Z"),
+      };
+
+      vi.mocked(repo.listarIncidentesPaginadosRepo).mockResolvedValueOnce({
+        filas: [filaSocial],
+        total: 1,
+      });
+
+      const lista = await listarIncidentesKanbanService({ page: 1, limit: 20, estado: "RESUELTO" });
+      expect(lista.data[0].personasAfectadas).toBe(4);
+      expect(lista.data[0].eventoAsistenciaSocial).toMatchObject({
+        codigo: "AS-2026-0001",
+        estado: "ASIGNADO",
+        asistenteSocialNombre: "Claudia Rojas Vidal",
+      });
+
+      vi.mocked(repo.obtenerIncidenteDetallePorIdRepo).mockResolvedValueOnce({
+        incidente: {
+          id: "a1000000-0000-4000-8000-000000000006",
+          codigo: "INC-2026-0006",
+          codigo_seguimiento: "10000006",
+          tipo_afectacion: "Inundación",
+          descripcion: "Vivienda afectada",
+          direccion_texto: "Av. Pedro Montt 1100",
+          latitud: -39.831,
+          longitud: -73.238,
+          estado: "RESUELTO",
+          prioridad: "MEDIA",
+          requiere_asistencia_social: true,
+          fuente_origen: "CHATBOT",
+          evento_atp_id: null,
+          asterisk_call_id: null,
+          asterisk_caller_phone: null,
+          creado_en: new Date("2026-11-21T10:00:00Z"),
+          actualizado_en: new Date("2026-11-21T20:00:00Z"),
+          informante_id: null,
+          informante_rut: null,
+          informante_nombre: null,
+          informante_telefono: null,
+          delegacion_id: null,
+          delegacion_nombre: null,
+          delegacion_descripcion: null,
+          creador_id: null,
+          creador_nombre: null,
+          creador_email: null,
+          encargado_id: null,
+          encargado_nombre: null,
+          encargado_email: null,
+        },
+        misiones: [],
+        recursosAsociados: [],
+        reportesEvaluacionTerreno: [
+          {
+            id: "rep-006",
+            mision_id: "d1000000-0000-4000-8000-000000000004",
+            evaluador_id: "u-1",
+            tipo_reporte: "REPORTE_CUADRILLA",
+            requiere_asistencia_social: true,
+            estado_terreno: "FINALIZADO",
+            version_reporte: 1,
+            es_rectificacion: false,
+            prioridad_sugerida: "MEDIA",
+            prioridad_asignada: "MEDIA",
+            justificacion_prioridad: null,
+            resumen_tecnico: "Faena finalizada",
+            acciones_realizadas: null,
+            danos_estimados: null,
+            observaciones: null,
+            personas_afectadas: 4,
+            requiere_apoyo_adicional: false,
+            evaluador_nombre: "Carlos Delegado",
+            evaluador_email: "delegado@valdivia.cl",
+            evaluador_rut: null,
+            creado_en: new Date("2026-11-21T19:00:00Z"),
+          },
+        ],
+        eventoAsistenciaSocialRaw: {
+          id: "70000000-0000-4000-8000-000000000010",
+          codigo: "AS-2026-0001",
+          estado: "ASIGNADO",
+          asistente_social_id: "00000000-0000-4000-8000-000000000019",
+          asistente_social_nombre: "Claudia Rojas Vidal",
+          personas_afectadas: 4,
+          familias_afectadas: 1,
+          prioridad: "MEDIA",
+          actualizado_en: new Date("2026-11-21T20:00:00Z"),
+        },
+        bitacoraHitosRaw: [
+          {
+            id: "hito-social-1",
+            mision_id: "d1000000-0000-4000-8000-000000000004",
+            mision_codigo: "MIS-2026-0004",
+            hito: "DERIVACION_ASISTENCIA_SOCIAL",
+            descripcion: "Incidente INC-2026-0006 derivado a Asistencia Social (DGRD / FIBE).",
+            registrador_nombre: "Encargado de Operaciones",
+            metadatos: { asistenteSocialNombre: "Claudia Rojas Vidal" },
+            creado_en: new Date("2026-11-21T20:00:00Z"),
+          },
+        ],
+        justificacionReclasificacion: null,
+      });
+
+      const detalleSocial = await obtenerDetalleIncidenteService("a1000000-0000-4000-8000-000000000006");
+      expect(detalleSocial?.personasAfectadas).toBe(4);
+      expect(detalleSocial?.eventoAsistenciaSocial?.codigo).toBe("AS-2026-0001");
+      expect(detalleSocial?.bitacoraHitos).toHaveLength(1);
+      expect(detalleSocial?.bitacoraHitos?.[0].hito).toBe("DERIVACION_ASISTENCIA_SOCIAL");
+    });
+
     it("no debe marcar apoyoSolicitado cuando solo existen reportes VERIFICACION_CIERRE o EVALUACION_PRIORIDAD sin cuadrilla asignada", async () => {
       vi.mocked(repo.obtenerIncidenteDetallePorIdRepo).mockResolvedValueOnce({
         incidente: {
@@ -819,6 +970,7 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
           prioridad: "ALTA",
           requiere_asistencia_social: false,
           fuente_origen: "FUNCIONARIO_TERRENO",
+          evento_atp_id: null,
           asterisk_call_id: null,
           asterisk_caller_phone: null,
           creado_en: new Date("2026-11-23T20:00:00Z"),
@@ -928,6 +1080,7 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
         prioridad: "ALTA" as const,
         requiere_asistencia_social: false,
         fuente_origen: "FUNCIONARIO_TERRENO" as const,
+        evento_atp_id: null,
         asterisk_call_id: null,
         asterisk_caller_phone: null,
         creado_en: new Date("2026-11-23T20:00:00Z"),
@@ -1085,6 +1238,72 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
       expect(detalleReactivado?.detalleApoyoRequerido).toBe(
         "Se requiere segunda cuadrilla con bomba."
       );
+    });
+
+    it("debe proyectar adjuntos directos por incidente_id sin reporte_terreno_id (BUG-H43-API-01)", async () => {
+      vi.mocked(repo.obtenerIncidenteDetallePorIdRepo).mockResolvedValueOnce({
+        incidente: {
+          id: "a0000000-0000-4000-8000-000000000004",
+          codigo: "INC-2026-0004",
+          codigo_seguimiento: "00000004",
+          tipo_afectacion: "Inundación",
+          descripcion: "Anegamiento",
+          direccion_texto: "Picarte 2000",
+          latitud: -39.82,
+          longitud: -73.24,
+          estado: "EN_ATENCION",
+          prioridad: "ALTA",
+          requiere_asistencia_social: false,
+          fuente_origen: "WEB",
+          evento_atp_id: null,
+          asterisk_call_id: null,
+          asterisk_caller_phone: null,
+          creado_en: new Date("2026-11-10T10:00:00Z"),
+          actualizado_en: new Date("2026-11-10T10:00:00Z"),
+          informante_id: null,
+          informante_rut: null,
+          informante_nombre: null,
+          informante_telefono: null,
+          delegacion_id: null,
+          delegacion_nombre: null,
+          delegacion_descripcion: null,
+          creador_id: null,
+          creador_nombre: null,
+          creador_email: null,
+          encargado_id: null,
+          encargado_nombre: null,
+          encargado_email: null,
+        },
+        misiones: [],
+        recursosAsociados: [],
+        reportesEvaluacionTerreno: [],
+        adjuntosIncidente: [
+          {
+            id: "80000000-0000-4000-8000-000000000009",
+            nombre_archivo: "cuadrilla_foto.jpg",
+            url: "uploads/evidencia/cuadrilla_foto.webp",
+            tipo_mime: "image/webp",
+            tamano_bytes: 4096,
+            creado_en: new Date("2026-11-10T11:00:00Z"),
+          },
+        ],
+        justificacionReclasificacion: null,
+      } as never);
+
+      const detalle = await obtenerDetalleIncidenteService(
+        "a0000000-0000-4000-8000-000000000004"
+      );
+
+      expect(detalle?.adjuntos).toEqual([
+        {
+          id: "80000000-0000-4000-8000-000000000009",
+          nombreArchivo: "cuadrilla_foto.jpg",
+          url: "/uploads/evidencia/cuadrilla_foto.webp",
+          tipoMime: "image/webp",
+          tamanoBytes: 4096,
+          creadoEn: "2026-11-10T11:00:00.000Z",
+        },
+      ]);
     });
   });
 });

@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import type { Server as SocketIOServer } from "socket.io";
 import Redis from "ioredis";
 import type {
@@ -10,7 +11,10 @@ import type {
   AdjuntoCreadoPayload,
   MisionApoyoSolicitadoPayload,
 } from "./types";
-import type { PosicionUnidadActivaDTO } from "@/modules/geolocalizacion/telemetria.schema";
+import type {
+  PosicionUnidadActivaDTO,
+  TelemetriaInactivaDTO,
+} from "@/modules/geolocalizacion/telemetria.schema";
 
 export interface IncidenteNotificacionPayload {
   id: string;
@@ -56,6 +60,8 @@ export interface IncidenteActualizadoPayload {
   fechaCierre?: string | null;
   dictamen?: string | null;
   reporteTerreno?: Record<string, unknown> | null;
+  eventoAsistenciaSocial?: Record<string, unknown> | null;
+  hitoDerivacionSocial?: Record<string, unknown> | null;
 }
 
 export type TypedSocketServer = SocketIOServer<
@@ -74,16 +80,19 @@ let redisPublisher: Redis | null = null;
 
 export const REDIS_SOCKET_CHANNEL = "sgrai:socket-events";
 export const REDIS_SOCKET_ROOM_PREFIX = "sgrai:socket-room:";
+export const SOCKET_INSTANCE_ID = randomUUID();
 
 export function esSalaOperativaPresencia(room: string): boolean {
   return room.startsWith("cuadrilla:") || room.startsWith("patrulla:");
 }
 
-export function setSocketServer(
-  server: TypedSocketServer | SocketIOServer | null
-): void {
+export function setSocketServer(server: TypedSocketServer | SocketIOServer | null): void {
   ioInstance = server;
   globalForSocket.__sgraiSocketIo = server;
+}
+
+export function setRedisPublisherForTesting(publisher: Redis | null): void {
+  redisPublisher = publisher;
 }
 
 export function getSocketServer(): TypedSocketServer | SocketIOServer | null {
@@ -101,7 +110,7 @@ function getRedisPublisher(): Redis | null {
       retryStrategy: (times: number) => Math.min(times * 500, 5000),
       lazyConnect: true,
     });
-    redisPublisher.on("error", () => {});
+    redisPublisher.on("error", () => { });
   }
   return redisPublisher;
 }
@@ -159,7 +168,7 @@ export function notificarIncidenteCreado(incidente: IncidenteNotificacionPayload
         event: "incidente:creado",
         payload: { evento: "incidente:creado", datos: incidente, emitidoEn: new Date().toISOString() },
       })
-    ).catch(() => {});
+    ).catch(() => { });
     return true;
   }
 
@@ -195,7 +204,49 @@ export function notificarActualizacionSeguimiento(datos: SeguimientoEstadoPayloa
         event: "incidente:estado_actualizado",
         payload: { evento: "incidente:estado_actualizado", datos, emitidoEn: new Date().toISOString() },
       })
-    ).catch(() => {});
+    ).catch(() => { });
+    return true;
+  }
+
+  return false;
+}
+
+const SALAS_INCIDENTE_ACTUALIZADO = ["sala:encargados", "encargado", "mapa"] as const;
+const SALAS_RECURSO_ACTUALIZADO = ["encargado", "sala:encargados", "supervisor", "mapa"] as const;
+
+function emitirEventoASalas(
+  rooms: readonly string[],
+  event: string,
+  payload: unknown
+): boolean {
+  const io = getSocketServer();
+  if (io) {
+    try {
+      for (const room of rooms) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (io.to(room) as any).emit(event, payload);
+      }
+      return true;
+    } catch (error) {
+      console.error(`Error al emitir '${event}' vía Socket.io:`, error);
+      return false;
+    }
+  }
+
+  const publisher = getRedisPublisher();
+  if (publisher) {
+    for (const room of rooms) {
+      publisher
+        .publish(
+          REDIS_SOCKET_CHANNEL,
+          JSON.stringify({
+            room,
+            event,
+            payload,
+          })
+        )
+        .catch(() => { });
+    }
     return true;
   }
 
@@ -213,55 +264,7 @@ export function notificarIncidenteActualizado(datos: IncidenteActualizadoPayload
     emitidoEn: new Date().toISOString(),
   };
 
-  const io = getSocketServer();
-  if (io) {
-    try {
-      io.to("sala:encargados").emit("incidente:actualizado", payload);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (io.to("encargado") as any).emit("incidente:actualizado", payload);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (io.to("mapa") as any).emit("incidente:actualizado", payload);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (io as any).emit("incidente:actualizado", payload);
-      return true;
-    } catch (error) {
-      console.error("Error al emitir actualización de incidente vía Socket.io:", error);
-      return false;
-    }
-  }
-
-  const publisher = getRedisPublisher();
-  if (publisher) {
-    publisher.publish(
-      REDIS_SOCKET_CHANNEL,
-      JSON.stringify({
-        room: "sala:encargados",
-        event: "incidente:actualizado",
-        payload,
-      })
-    ).catch(() => {});
-
-    publisher.publish(
-      REDIS_SOCKET_CHANNEL,
-      JSON.stringify({
-        room: "encargado",
-        event: "incidente:actualizado",
-        payload,
-      })
-    ).catch(() => {});
-
-    publisher.publish(
-      REDIS_SOCKET_CHANNEL,
-      JSON.stringify({
-        room: "mapa",
-        event: "incidente:actualizado",
-        payload,
-      })
-    ).catch(() => {});
-    return true;
-  }
-
-  return false;
+  return emitirEventoASalas(SALAS_INCIDENTE_ACTUALIZADO, "incidente:actualizado", payload);
 }
 
 /**
@@ -296,33 +299,10 @@ export function emitirAvisoDescartado(payload: {
 }
 
 /**
- * Emite la notificación de recurso actualizado a las vistas de Encargado y Supervisor.
+ * Emite la notificación de recurso actualizado a las vistas de Encargado, Supervisor y Mapa.
  */
 export function emitirRecursoActualizado(recurso: Record<string, unknown>): void {
-  const io = getSocketServer();
-  if (io) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("encargado") as any).emit("recurso:actualizado", recurso);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("supervisor") as any).emit("recurso:actualizado", recurso);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io as any).emit("recurso:actualizado", recurso);
-    return;
-  }
-
-  const publisher = getRedisPublisher();
-  if (publisher) {
-    publisher
-      .publish(
-        REDIS_SOCKET_CHANNEL,
-        JSON.stringify({
-          room: "encargado",
-          event: "recurso:actualizado",
-          payload: recurso,
-        })
-      )
-      .catch(() => {});
-  }
+  emitirEventoASalas(SALAS_RECURSO_ACTUALIZADO, "recurso:actualizado", recurso);
 }
 
 /**
@@ -356,7 +336,7 @@ export function emitirRecursoEliminado(payload: {
           payload,
         })
       )
-      .catch(() => {});
+      .catch(() => { });
   }
 }
 
@@ -389,7 +369,7 @@ export function emitirPuntoCriticoCreado(payload: Record<string, unknown>): void
           payload,
         })
       )
-      .catch(() => {});
+      .catch(() => { });
   }
 }
 
@@ -417,18 +397,46 @@ export function emitirEventoAtpCreado(payload: unknown): void {
 
   const publisher = getRedisPublisher();
   if (publisher) {
-    for (const sala of salas) {
-      publisher
-        .publish(
-          REDIS_SOCKET_CHANNEL,
-          JSON.stringify({
-            room: sala,
-            event: "evento_atp:creado",
-            payload,
-          })
-        )
-        .catch(() => {});
-    }
+    publisher
+      .publish(
+        REDIS_SOCKET_CHANNEL,
+        JSON.stringify({
+          room: salas,
+          event: "evento_atp:creado",
+          payload,
+        })
+      )
+      .catch(() => { });
+  }
+}
+
+/**
+ * Emite la notificación de vinculación/desvinculación de entidades a un
+ * Evento ATP (H60) a las salas operativas encargado, supervisor y mapa.
+ */
+export function emitirEventoAtpVinculado(payload: unknown): void {
+  const salas = ["encargado", "sala:encargados", "supervisor", "mapa"];
+
+  if (ioInstance) {
+    // Una sola emisión multi-sala: Socket.io deduplica los sockets presentes
+    // en más de una sala y evita notificaciones repetidas al mismo cliente.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (ioInstance.to(salas) as any).emit("evento_atp:vinculado", payload);
+    return;
+  }
+
+  const publisher = getRedisPublisher();
+  if (publisher) {
+    publisher
+      .publish(
+        REDIS_SOCKET_CHANNEL,
+        JSON.stringify({
+          room: salas,
+          event: "evento_atp:vinculado",
+          payload,
+        })
+      )
+      .catch(() => { });
   }
 }
 
@@ -460,28 +468,20 @@ export function emitirRecuperacionCreada(payload: unknown): void {
           payload,
         })
       )
-      .catch(() => {});
+      .catch(() => { });
   }
 }
 
 /**
- * Emite la notificación de nuevo evento de asistencia social creado al panel de eventos pendientes
- * y a las vistas de Encargado, Asistente Social y Administrador (H28).
+ * Emite la notificación de evento de recuperación actualizado (HU-32 / HU-74)
+ * a las vistas de Encargado y al mapa interactivo.
  */
-export function emitirAsistenciaSocialCreada(payload: unknown): void {
+export function emitirRecuperacionActualizada(payload: unknown): void {
+  const salas = ["sala:encargados", "encargado", "mapa"];
   const io = getSocketServer();
   if (io) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("sala:encargados") as any).emit("asistencia_social:creada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("encargado") as any).emit("asistencia_social:creada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("asistente_social") as any).emit("asistencia_social:creada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("administrador") as any).emit("asistencia_social:creada", payload);
-    // Difusión general para actualización reactiva del panel de pendientes
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io as any).emit("asistencia_social:creada", payload);
+    (io.to(salas) as any).emit("recuperacion:actualizada", payload);
     return;
   }
 
@@ -491,13 +491,97 @@ export function emitirAsistenciaSocialCreada(payload: unknown): void {
       .publish(
         REDIS_SOCKET_CHANNEL,
         JSON.stringify({
-          room: "sala:encargados",
-          event: "asistencia_social:creada",
+          room: salas,
+          event: "recuperacion:actualizada",
           payload,
         })
       )
       .catch(() => {});
   }
+}
+
+/**
+ * Notifica a la patrulla liberada que su misión de recuperación fue reasignada a otra unidad (HU-74).
+ */
+export function emitirPatrullaLiberadaDeOperativo(payload: {
+  recuperacionId: string;
+  misionId: string;
+  codigoMision: string;
+  patrullaAnteriorId: string;
+  patrullaNuevaId: string;
+}): void {
+  const room = `patrulla:${payload.patrullaAnteriorId}`;
+  if (ioInstance) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (ioInstance.to(room) as any).emit("mision:reasignada", payload);
+    return;
+  }
+
+  const publisher = getRedisPublisher();
+  if (publisher) {
+    publisher
+      .publish(
+        REDIS_SOCKET_CHANNEL,
+        JSON.stringify({
+          room,
+          event: "mision:reasignada",
+          payload,
+        })
+      )
+      .catch(() => { });
+  }
+}
+
+export const SALAS_ASISTENCIA_SOCIAL = [
+  "asistente_social",
+  "centro_mando",
+  "sala:encargados",
+  "encargado",
+  "administrador",
+] as const;
+
+function emitirEventoAsistenciaSocial(
+  evento: "asistencia_social:creada" | "asistencia_social:actualizada",
+  payload: unknown
+): void {
+  const io = getSocketServer();
+  if (io) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (io.to([...SALAS_ASISTENCIA_SOCIAL]) as any).emit(evento, payload);
+    return;
+  }
+
+  const publisher = getRedisPublisher();
+  if (publisher) {
+    for (const room of SALAS_ASISTENCIA_SOCIAL) {
+      publisher
+        .publish(
+          REDIS_SOCKET_CHANNEL,
+          JSON.stringify({
+            room,
+            event: evento,
+            payload,
+          })
+        )
+        .catch(() => {});
+    }
+  }
+}
+
+/**
+ * Emite la notificación de nuevo evento de asistencia social creado al panel de eventos pendientes
+ * y a las vistas autorizadas de Asistencia Social, Centro de Mando, Encargado y Administrador (H28 / HU-25).
+ */
+export function emitirAsistenciaSocialCreada(payload: unknown): void {
+  emitirEventoAsistenciaSocial("asistencia_social:creada", payload);
+}
+
+/**
+ * Emite la notificación de evento de asistencia social actualizado (ej. asignación en H31 / reasignación en H25)
+ * hacia las salas autorizadas de Asistencia Social, Centro de Mando, Encargado y Administrador.
+ */
+export function emitirAsistenciaSocialActualizada(payload: unknown): void {
+  emitirEventoAsistenciaSocial("asistencia_social:actualizada", payload);
 }
 
 /**
@@ -529,7 +613,7 @@ export function emitirPuntoCriticoActualizado(payload: Record<string, unknown>):
           payload,
         })
       )
-      .catch(() => {});
+      .catch(() => { });
   }
 }
 
@@ -568,7 +652,7 @@ export function emitirPuntoCriticoEliminado(payload: {
           payload,
         })
       )
-      .catch(() => {});
+      .catch(() => { });
   }
 }
 
@@ -580,10 +664,10 @@ export function emitirEventoPrevencionCreado(payload: {
   id: string;
   codigo: string;
   nombre: string;
-  patrulla: { id: string; nombre: string; estado: string };
+  patrulla?: { id: string; nombre: string; estado: string } | null;
   [key: string]: unknown;
 }): void {
-  const patrullaRoom = `patrulla:${payload.patrulla.id}`;
+  const patrullaRoom = payload.patrulla?.id ? `patrulla:${payload.patrulla.id}` : null;
 
   const io = getSocketServer();
   if (io) {
@@ -593,10 +677,12 @@ export function emitirEventoPrevencionCreado(payload: {
     (io.to("encargado") as any).emit("prevencion:creada", payload);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (io.to("mapa") as any).emit("prevencion:creada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to(patrullaRoom) as any).emit("prevencion:creada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to(`sala:${patrullaRoom}`) as any).emit("prevencion:creada", payload);
+    if (patrullaRoom) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (io.to(patrullaRoom) as any).emit("prevencion:creada", payload);
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (io.to(`sala:${patrullaRoom}`) as any).emit("prevencion:creada", payload);
+    }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (io as any).emit("prevencion:creada", payload);
     return;
@@ -613,19 +699,41 @@ export function emitirEventoPrevencionCreado(payload: {
           payload,
         })
       )
-      .catch(() => {});
+      .catch(() => { });
 
-    publisher
-      .publish(
-        REDIS_SOCKET_CHANNEL,
-        JSON.stringify({
-          room: patrullaRoom,
-          event: "prevencion:creada",
-          payload,
-        })
-      )
-      .catch(() => {});
+    if (patrullaRoom) {
+      publisher
+        .publish(
+          REDIS_SOCKET_CHANNEL,
+          JSON.stringify({
+            room: patrullaRoom,
+            event: "prevencion:creada",
+            payload,
+          })
+        )
+        .catch(() => { });
+    }
   }
+}
+
+/**
+ * Emite una notificación en tiempo real cuando se actualiza la planificación
+ * o la asignación de patrullas/recursos de un evento de prevención activo (H77 / HU-33).
+ */
+export function emitirEventoPrevencionActualizado(payload: {
+  id: string;
+  codigo: string;
+  nombre: string;
+  patrulla?: { id: string; nombre: string; estado: string } | null;
+  [key: string]: unknown;
+}): void {
+  const patrullaRoom = payload.patrulla?.id ? `patrulla:${payload.patrulla.id}` : null;
+  const rooms = ["sala:encargados", "encargado", "mapa"];
+  if (patrullaRoom) {
+    rooms.push(patrullaRoom, `sala:${patrullaRoom}`);
+  }
+
+  emitirEventoASalas(rooms, "prevencion:actualizada", payload);
 }
 
 /**
@@ -703,10 +811,12 @@ export function notificarPatrullaActualizada(payload: {
             payload,
           })
         )
-        .catch(() => {});
+        .catch(() => { });
     }
   }
 }
+
+export const emitirPatrullaActualizada = notificarPatrullaActualizada;
 
 /**
  * Emite una notificación en tiempo real a las salas de 'encargado', 'supervisor', 'mapa' y 'administrador'
@@ -752,7 +862,7 @@ export function notificarPatrullaDesactivada(payload: {
             payload,
           })
         )
-        .catch(() => {});
+        .catch(() => { });
     }
   }
 }
@@ -803,7 +913,7 @@ export function notificarPatrullaCreada(payload: {
             payload,
           })
         )
-        .catch(() => {});
+        .catch(() => { });
     }
   }
 }
@@ -951,7 +1061,7 @@ export function notificarMisionAsignada(payload: {
             payload,
           })
         )
-        .catch(() => {});
+        .catch(() => { });
     }
   }
 }
@@ -1016,7 +1126,7 @@ export function notificarMisionActualizada(payload: MisionActualizadaPayload): v
             payload,
           })
         )
-        .catch(() => {});
+        .catch(() => { });
     }
   }
 }
@@ -1062,7 +1172,7 @@ export function notificarTrazabilidadActualizada(payload: {
             payload,
           })
         )
-        .catch(() => {});
+        .catch(() => { });
     }
   }
 }
@@ -1105,7 +1215,7 @@ export function notificarPatrullaLiberada(payload: {
             payload,
           })
         )
-        .catch(() => {});
+        .catch(() => { });
     }
   }
 }
@@ -1144,7 +1254,7 @@ export function notificarMisionRechazada(payload: MisionRechazadaPayload): void 
             payload,
           })
         )
-        .catch(() => {});
+        .catch(() => { });
     }
   }
 }
@@ -1199,6 +1309,49 @@ export function notificarHitoMisionRegistrado(payload: {
 }
 
 /**
+ * Emite un evento a una sala localmente y lo propaga vía Redis Pub/Sub con `originInstanceId`
+ * para soportar despliegues multi-instancia sin duplicar entregas en el nodo emisor.
+ */
+function emitirYPropagarPorRedis<E extends keyof ServerToClientEvents>(
+  room: string,
+  event: E,
+  payload: Parameters<ServerToClientEvents[E]>[0]
+): void {
+  if (ioInstance) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (ioInstance.to(room) as any).emit(event, payload);
+  }
+
+  const publisher = getRedisPublisher();
+  if (publisher) {
+    const message: RedisSocketMessage = {
+      room,
+      event,
+      payload,
+      originInstanceId: SOCKET_INSTANCE_ID,
+    };
+    publisher.publish(REDIS_SOCKET_CHANNEL, JSON.stringify(message)).catch((err) => {
+      console.warn("[Socket.io Redis Broker Warning]:", err);
+    });
+  }
+}
+
+/**
+ * Emite la posición de telemetría de una unidad hacia la sala 'mapa'
+ * (localmente y replicada vía Redis Pub/Sub para multi-instancia).
+ */
+export function notificarTelemetriaPosicion(posicion: PosicionUnidadActivaDTO): void {
+  emitirYPropagarPorRedis("mapa", "telemetria:posicion", posicion);
+}
+
+/**
+ * Notifica a la sala 'mapa' que una unidad pausó/finalizó su transmisión de telemetría
+ * o retornó a estado DISPONIBLE, permitiendo retirar su marcador activo en tiempo real.
+ */
+export function notificarTelemetriaInactiva(payload: TelemetriaInactivaDTO): void {
+  emitirYPropagarPorRedis("mapa", "telemetria:inactiva", payload);
+}
+/**
  * Emite una notificación en tiempo real hacia el Centro de Mando
  * cuando se adjunta nueva evidencia multimedia (HU-43).
  */
@@ -1240,12 +1393,4 @@ export function notificarApoyoSolicitado(payload: MisionApoyoSolicitadoPayload):
     }
   }
 }
-
-/**
- * Emite la posición de telemetría de una unidad hacia la sala 'mapa'.
- */
-export function notificarTelemetriaPosicion(posicion: PosicionUnidadActivaDTO): void {
-  emitirEvento("mapa", "telemetria:posicion", posicion);
-}
-
 export * from "./types";

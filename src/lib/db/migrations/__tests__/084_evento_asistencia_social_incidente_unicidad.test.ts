@@ -10,7 +10,7 @@ import {
   type Driver,
   type QueryResult,
 } from "kysely";
-import { up, down } from "../086_reporte_terreno_requiere_cuadrilla_adicional";
+import { up, down } from "../084_evento_asistencia_social_incidente_unicidad";
 
 class CapturingConnection implements DatabaseConnection {
   constructor(public queries: CompiledQuery[]) {}
@@ -20,16 +20,20 @@ class CapturingConnection implements DatabaseConnection {
     return { rows: [] };
   }
 
-  async *streamQuery(): AsyncIterableIterator<never> {}
+  async *streamQuery(): AsyncIterableIterator<never> {
+    // No se emiten filas en las pruebas unitarias de migración
+  }
 }
 
 class CapturingDriver implements Driver {
   public queries: CompiledQuery[] = [];
 
   async init(): Promise<void> {}
+
   async acquireConnection(): Promise<DatabaseConnection> {
     return new CapturingConnection(this.queries);
   }
+
   async beginTransaction(): Promise<void> {}
   async commitTransaction(): Promise<void> {}
   async rollbackTransaction(): Promise<void> {}
@@ -46,8 +50,7 @@ function crearDbDePruebas() {
     dialect: {
       createAdapter: () => new PostgresAdapter(),
       createDriver: () => driver,
-      createIntrospector: (instancia: Kysely<any>) =>
-        new PostgresIntrospector(instancia),
+      createIntrospector: (instancia: Kysely<any>) => new PostgresIntrospector(instancia),
       createQueryCompiler: () => new PostgresQueryCompiler(),
     },
   });
@@ -55,29 +58,32 @@ function crearDbDePruebas() {
   return { db, sql: () => driver.queries.map((q) => q.sql).join("\n") };
 }
 
-describe("Migración 086 - Casilla requiere_cuadrilla_adicional en reporte_terreno (HU-44)", () => {
-  it("debe agregar la columna requiere_cuadrilla_adicional con default false y crear el índice parcial", async () => {
+describe("Migración 084 - Índice único parcial de asistencia social activa por incidente (HU-25)", () => {
+  it("debe crear el índice único parcial uq_evento_asistencia_social_incidente_activo en up", async () => {
     const { db, sql } = crearDbDePruebas();
+
     await up(db);
 
-    const sqlEjecutado = sql().toLowerCase();
-    expect(sqlEjecutado).toContain("alter table reporte_terreno");
+    const sqlEjecutado = sql();
+
     expect(sqlEjecutado).toContain(
-      "add column if not exists requiere_cuadrilla_adicional boolean not null default false"
+      "CREATE UNIQUE INDEX IF NOT EXISTS uq_evento_asistencia_social_incidente_activo"
     );
-    expect(sqlEjecutado).toContain("idx_reporte_terreno_apoyo_cuadrilla_adicional");
+    expect(sqlEjecutado).toContain("ON evento_asistencia_social (incidente_id)");
+    expect(sqlEjecutado).toContain("incidente_id IS NOT NULL");
+    expect(sqlEjecutado).toContain("eliminado_en IS NULL");
+    expect(sqlEjecutado).toContain("estado <> 'DESCARTADO'");
   });
 
-  it("debe revertir el índice parcial y la columna requiere_cuadrilla_adicional en down()", async () => {
+  it("debe eliminar el índice único parcial en down", async () => {
     const { db, sql } = crearDbDePruebas();
+
     await down(db);
 
-    const sqlEjecutado = sql().toLowerCase();
+    const sqlEjecutado = sql();
+
     expect(sqlEjecutado).toContain(
-      "drop index if exists idx_reporte_terreno_apoyo_cuadrilla_adicional"
-    );
-    expect(sqlEjecutado).toContain(
-      "drop column if exists requiere_cuadrilla_adicional"
+      "DROP INDEX IF EXISTS uq_evento_asistencia_social_incidente_activo"
     );
   });
 });
