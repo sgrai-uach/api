@@ -3972,7 +3972,7 @@ registry.registerPath({
   path: "/api/misiones/{id}/apoyo",
   summary: "Solicitar apoyo adicional en terreno (HU-44)",
   description:
-    "Registra una solicitud estructurada de apoyo adicional en terreno sobre una misión EN_CURSO con cuadrilla operativa asignada y emite una alerta prioritaria en tiempo real hacia el Centro de Mando.",
+    "Registra una solicitud estructurada de apoyo adicional en terreno sobre una misión EN_CURSO con cuadrilla operativa activa asignada (nunca misiones VERIFICACION ni incidentes terminales) y emite una alerta prioritaria en tiempo real hacia el Centro de Mando.",
   tags: ["Misiones"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -4007,11 +4007,12 @@ registry.registerPath({
     401: { description: "No autenticado. Se requiere token Bearer válido." },
     403: {
       description:
-        "Acceso denegado. Se requiere el permiso 'reportes:crear' y pertenecer a la unidad asignada a la misión (o rol Administrador).",
+        "Acceso denegado. Se requiere el permiso 'reportes:crear' y ser el Delegado de la Cuadrilla asignada a la misión (o rol Administrador).",
     },
     404: { description: "Misión no encontrada." },
     409: {
-      description: "Conflicto: la misión no se encuentra en estado EN_CURSO.",
+      description:
+        "Conflicto: la misión no está en estado EN_CURSO, corresponde a una misión VERIFICACION o sin cuadrilla operativa asignada, la cuadrilla está inactiva/eliminada, o el incidente asociado se encuentra en estado terminal (RESUELTO / NO_ABORDABLE).",
     },
     500: { description: "Error interno del servidor" },
   },

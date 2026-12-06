@@ -21,6 +21,7 @@ describe("Mision Repository - registrarSolicitudApoyoMisionRepo (HU-44)", () => 
   function crearMockTrx(config: {
     mision?: Record<string, unknown> | undefined;
     usuario?: { id: string; nombre: string } | undefined;
+    maxVersionPrevia?: number;
     reporteInsertado?: Record<string, unknown>;
     hitoInsertado?: Record<string, unknown>;
   }) {
@@ -38,11 +39,27 @@ describe("Mision Repository - registrarSolicitudApoyoMisionRepo (HU-44)", () => 
     const trx = {
       selectFrom: vi.fn((table: string) => {
         if (table === "mision") return misionChain;
+        if (table === "reporte_terreno") {
+          return {
+            select: vi.fn().mockReturnThis(),
+            where: vi.fn().mockReturnThis(),
+            executeTakeFirst: vi.fn(async () => ({
+              max_version: config.maxVersionPrevia ?? 0,
+            })),
+          };
+        }
         if (table === "usuario") {
           return {
             select: vi.fn().mockReturnThis(),
             where: vi.fn().mockReturnThis(),
             executeTakeFirst: vi.fn(async () => config.usuario),
+          };
+        }
+        if (table === "incidente") {
+          return {
+            select: vi.fn().mockReturnThis(),
+            where: vi.fn().mockReturnThis(),
+            executeTakeFirst: vi.fn(async () => ({ estado: "EN_ATENCION" })),
           };
         }
         return {};
@@ -216,5 +233,100 @@ describe("Mision Repository - registrarSolicitudApoyoMisionRepo (HU-44)", () => 
         observaciones: null,
       })
     ).rejects.toBeInstanceOf(ConflictError);
+  });
+
+  it("BUG-H44-API-01: debe incrementar version_reporte (MAX + 1) al registrar múltiples solicitudes consecutivas sobre la misma misión", async () => {
+    const now = new Date("2026-11-23T21:00:00.000Z");
+    const { insertCalls } = crearMockTrx({
+      mision: {
+        id: misionId,
+        codigo: "MIS-2026-0044",
+        estado: "EN_CURSO",
+        tipo_mision: "ATENCION_CUADRILLA",
+        cuadrilla_id: cuadrillaId,
+        patrulla_id: null,
+        incidente_id: null,
+        cuadrilla_nombre: "Cuadrilla Aguas Lluvias Alfa",
+        cuadrilla_activo: true,
+        cuadrilla_eliminado_en: null,
+        cuadrilla_delegado_id: usuarioId,
+        patrulla_lider_id: null,
+      },
+      usuario: { id: usuarioId, nombre: "Carlos Delegado" },
+      maxVersionPrevia: 1,
+      reporteInsertado: { id: "rep-2", creado_en: now },
+      hitoInsertado: {
+        id: "hito-2",
+        mision_id: misionId,
+        hito: "APOYO_SOLICITADO",
+        descripcion: "Se solicita camión aljibe",
+        registrado_por_id: usuarioId,
+        latitud: null,
+        longitud: null,
+        creado_en: now,
+      },
+    });
+
+    await registrarSolicitudApoyoMisionRepo(misionId, usuarioId, false, {
+      requiereApoyoAdicional: true,
+      requiereCuadrillaAdicional: false,
+      detalleApoyoRequerido: "Se solicita camión aljibe",
+      observaciones: null,
+    });
+
+    const reporteCall = insertCalls.find((c) => c.table === "reporte_terreno");
+    expect(reporteCall?.payload.version_reporte).toBe(2);
+  });
+
+  it("BUG-H44-API-03: debe lanzar ConflictError si la cuadrilla está dada de baja o el incidente está en estado terminal (RESUELTO / NO_ABORDABLE)", async () => {
+    crearMockTrx({
+      mision: {
+        id: misionId,
+        codigo: "MIS-2026-0044",
+        estado: "EN_CURSO",
+        tipo_mision: "ATENCION_CUADRILLA",
+        cuadrilla_id: cuadrillaId,
+        patrulla_id: null,
+        incidente_id: "50000000-0000-4000-8000-000000000001",
+        cuadrilla_activo: false,
+        cuadrilla_eliminado_en: new Date("2026-11-20T00:00:00.000Z"),
+        cuadrilla_delegado_id: usuarioId,
+        incidente_estado: "EN_ATENCION",
+      },
+    });
+    await expect(
+      registrarSolicitudApoyoMisionRepo(misionId, usuarioId, false, {
+        requiereApoyoAdicional: true,
+        requiereCuadrillaAdicional: false,
+        detalleApoyoRequerido: "Se requiere refuerzo",
+        observaciones: null,
+      })
+    ).rejects.toBeInstanceOf(ConflictError);
+
+    for (const estadoTerminal of ["RESUELTO", "NO_ABORDABLE"]) {
+      crearMockTrx({
+        mision: {
+          id: misionId,
+          codigo: "MIS-2026-0044",
+          estado: "EN_CURSO",
+          tipo_mision: "ATENCION_CUADRILLA",
+          cuadrilla_id: cuadrillaId,
+          patrulla_id: null,
+          incidente_id: "50000000-0000-4000-8000-000000000001",
+          cuadrilla_activo: true,
+          cuadrilla_eliminado_en: null,
+          cuadrilla_delegado_id: usuarioId,
+          incidente_estado: estadoTerminal,
+        },
+      });
+      await expect(
+        registrarSolicitudApoyoMisionRepo(misionId, usuarioId, false, {
+          requiereApoyoAdicional: true,
+          requiereCuadrillaAdicional: false,
+          detalleApoyoRequerido: "Se requiere refuerzo",
+          observaciones: null,
+        })
+      ).rejects.toBeInstanceOf(ConflictError);
+    }
   });
 });

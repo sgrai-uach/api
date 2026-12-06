@@ -132,4 +132,57 @@ describe("Mision Service - solicitarApoyoMisionService (HU-44)", () => {
     expect(respuesta.data.requiereCuadrillaAdicional).toBe(false);
     expect(respuesta.data.detalleApoyoRequerido).toBeNull();
   });
+
+  it("BUG-H44-API-02: debe emitir incidente:actualizado con apoyoSolicitado = false cuando se envía requiereApoyoAdicional = false sobre incidente asociado", async () => {
+    vi.mocked(misionRepo.registrarSolicitudApoyoMisionRepo).mockResolvedValueOnce({
+      reporteId: "70000000-0000-4000-8000-000000000003",
+      misionId: "60000000-0000-4000-8000-000000000001",
+      misionCodigo: "MIS-2026-0044",
+      cuadrillaId: "c1000000-0000-4000-8000-000000000001",
+      cuadrillaNombre: "Cuadrilla Aguas Lluvias Alfa",
+      evaluadorId: "00000000-0000-4000-8000-000000000005",
+      evaluadorNombre: "Carlos Delegado",
+      incidente: {
+        id: "50000000-0000-4000-8000-000000000001",
+        codigo: "INC-2026-0010",
+        estado: "EN_ATENCION",
+        prioridad: "ALTA",
+      },
+      requiereApoyoAdicional: false,
+      requiereCuadrillaAdicional: false,
+      detalleApoyoRequerido: null,
+      hito: null,
+      estadoOperativoIncidente: {
+        cuadrillaAceptada: true,
+        tieneMisionEnCurso: true,
+        faenasCuadrillaCompletadas: false,
+        apoyoSolicitado: false,
+        requiereCuadrillaAdicional: false,
+        detalleApoyoRequerido: null,
+      },
+      creadoEn: "2026-11-23T21:00:00.000Z",
+    });
+
+    await solicitarApoyoMisionService(
+      "60000000-0000-4000-8000-000000000001",
+      "00000000-0000-4000-8000-000000000005",
+      false,
+      {
+        requiereApoyoAdicional: false,
+        requiereCuadrillaAdicional: false,
+        detalleApoyoRequerido: null,
+        observaciones: null,
+      }
+    );
+
+    expect(socketModule.notificarApoyoSolicitado).not.toHaveBeenCalled();
+    expect(socketModule.notificarIncidenteActualizado).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: "50000000-0000-4000-8000-000000000001",
+        apoyoSolicitado: false,
+        requiereCuadrillaAdicional: false,
+        detalleApoyoRequerido: null,
+      })
+    );
+  });
 });

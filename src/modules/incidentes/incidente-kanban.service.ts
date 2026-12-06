@@ -658,6 +658,10 @@ export async function obtenerDetalleIncidenteService(
         : new Date(h.creado_en).toISOString(),
   }));
 
+  const estadoIncidenteUpper = (incidente.estado ?? "").toUpperCase();
+  const esIncidenteTerminal =
+    estadoIncidenteUpper === "RESUELTO" || estadoIncidenteUpper === "NO_ABORDABLE";
+
   const misionesPorId = new Map(misiones.map((m) => [m.id, m]));
   const misionesCuadrillaValidas = misiones.filter(
     (m) =>
@@ -666,28 +670,45 @@ export async function obtenerDetalleIncidenteService(
       m.estado !== "RECHAZADA" &&
       m.estado !== "CANCELADA"
   );
-  const reportesConApoyo = [...reportesMapeados]
-    .filter((r) => {
-      if (!r.requiereApoyoAdicional) return false;
-      if (r.tipoReporte !== "SOLICITUD_APOYO" && r.tipoReporte !== "REPORTE_CUADRILLA") {
-        return false;
-      }
-      const misionAsociada = misionesPorId.get(r.misionId);
-      if (misionAsociada) {
-        if (
-          !misionAsociada.cuadrilla_id ||
-          misionAsociada.tipo_mision === "VERIFICACION"
-        ) {
-          return false;
-        }
-      }
-      const tsReporte = new Date(r.creadoEn).getTime();
-      const tieneCuadrillaPosterior = misionesCuadrillaValidas.some(
-        (m2) => new Date(m2.creado_en).getTime() > tsReporte
-      );
-      return !tieneCuadrillaPosterior;
-    })
-    .sort((a, b) => new Date(b.creadoEn).getTime() - new Date(a.creadoEn).getTime());
+  const reportesCierreApagado = reportesMapeados.filter(
+    (r) =>
+      (r.tipoReporte === "SOLICITUD_APOYO" || r.tipoReporte === "REPORTE_CUADRILLA") &&
+      !r.requiereApoyoAdicional
+  );
+
+  const reportesConApoyo = esIncidenteTerminal
+    ? []
+    : [...reportesMapeados]
+        .filter((r) => {
+          if (!r.requiereApoyoAdicional) return false;
+          if (r.tipoReporte !== "SOLICITUD_APOYO") {
+            return false;
+          }
+          const misionAsociada = misionesPorId.get(r.misionId);
+          if (misionAsociada) {
+            if (
+              !misionAsociada.cuadrilla_id ||
+              misionAsociada.tipo_mision === "VERIFICACION" ||
+              ["COMPLETADA", "CANCELADA", "RECHAZADA"].includes(misionAsociada.estado)
+            ) {
+              return false;
+            }
+          }
+          const tsReporte = new Date(r.creadoEn).getTime();
+          const versionR = Number(r.versionReporte ?? 1);
+          const apagadoPosterior = reportesCierreApagado.some((r2) => {
+            const ts2 = new Date(r2.creadoEn).getTime();
+            if (ts2 > tsReporte) return true;
+            return r2.misionId === r.misionId && Number(r2.versionReporte ?? 1) > versionR;
+          });
+          if (apagadoPosterior) return false;
+
+          const tieneCuadrillaPosterior = misionesCuadrillaValidas.some(
+            (m2) => new Date(m2.creado_en).getTime() > tsReporte
+          );
+          return !tieneCuadrillaPosterior;
+        })
+        .sort((a, b) => new Date(b.creadoEn).getTime() - new Date(a.creadoEn).getTime());
   const apoyoSolicitado = reportesConApoyo.length > 0;
   const requiereCuadrillaAdicional = apoyoSolicitado
     ? Boolean(reportesConApoyo[0]?.requiereCuadrillaAdicional)

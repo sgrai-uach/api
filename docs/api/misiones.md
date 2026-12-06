@@ -1104,6 +1104,9 @@ Permite al **Delegado de Cuadrilla** completar y enviar desde la aplicación de 
     2. El stock disponible del recurso material reportado en `materiales_consumidos` es insuficiente respecto a lo consumido.
   - En `POST /api/misiones/{id}/apoyo`:
     1. La misión no se encuentra en estado `EN_CURSO` (ej. está `DESPACHADA` o ya fue `COMPLETADA`/`CANCELADA`/`RECHAZADA`).
+    2. La misión es de tipo `VERIFICACION`, no tiene cuadrilla operativa asignada o su cuadrilla está inactiva/eliminada.
+    3. El incidente asociado se encuentra en estado terminal (`RESUELTO` o `NO_ABORDABLE`).
+  - **Separación `/apoyo` (HU-44) vs `/cerrar` (HU-68):** El indicador booleano `requiere_apoyo_adicional` enviado en `POST /api/misiones/{id}/cerrar` persiste en el informe técnico final `REPORTE_CUADRILLA`, pero **no** activa la alerta prioritaria ni el badge HU-44 en Kanban (reservado exclusivamente a `POST /api/misiones/{id}/apoyo` con `detalle_apoyo_requerido`).
 - **`500 Internal Server Error`:**
   - Error inesperado de persistencia o fallo de base de datos.
 

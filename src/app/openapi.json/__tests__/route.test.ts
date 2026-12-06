@@ -81,6 +81,20 @@ describe("Endpoint GET /openapi.json", () => {
       { BearerAuth: [] },
     ]);
 
+    // HU-44: Validar constraints y respuestas 403/409 de POST /api/misiones/{id}/apoyo
+    const apoyoPost = spec.paths["/api/misiones/{id}/apoyo"]?.post;
+    expect(apoyoPost).toBeDefined();
+    expect(apoyoPost?.responses["403"]?.description).toContain("Delegado de la Cuadrilla");
+    expect(apoyoPost?.responses["409"]?.description).toContain("VERIFICACION");
+    expect(apoyoPost?.responses["409"]?.description).toContain("RESUELTO");
+    const apoyoSchema = spec.components?.schemas?.SolicitarApoyoMisionInput as {
+      properties?: Record<string, { minLength?: number; maxLength?: number }>;
+    };
+    expect(apoyoSchema?.properties?.detalleApoyoRequerido?.minLength).toBe(5);
+    expect(apoyoSchema?.properties?.detalleApoyoRequerido?.maxLength).toBe(1000);
+    expect(apoyoSchema?.properties?.resumenTecnico?.minLength).toBe(5);
+    expect(apoyoSchema?.properties?.resumenTecnico?.maxLength).toBe(1000);
+
     // Validar que todo esquema de seguridad referenciado exista en components.securitySchemes
     // y que ningún endpoint declare la cabecera heredada x-user-id como obligatoria
     const esquemasDefinidos = new Set(Object.keys(spec.components.securitySchemes));

@@ -1305,5 +1305,136 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
         },
       ]);
     });
+
+    it("BUG-H44-API-02 / BUG-H44-API-04: debe apagar apoyoSolicitado en incidentes RESUELTO/NO_ABORDABLE, misión COMPLETADA, reporte posterior en false o REPORTE_CUADRILLA sin SOLICITUD_APOYO", async () => {
+      const baseInc = {
+        id: "a0000000-0000-4000-8000-000000000201",
+        codigo: "INC-2026-0201",
+        codigo_seguimiento: "00000201",
+        tipo_afectacion: "Anegamiento",
+        descripcion: "Anegamiento",
+        direccion_texto: "Picarte 100",
+        latitud: -39.82,
+        longitud: -73.24,
+        estado: "RESUELTO" as const,
+        prioridad: "ALTA" as const,
+        requiere_asistencia_social: false,
+        fuente_origen: "WEB" as const,
+        evento_atp_id: null,
+        asterisk_call_id: null,
+        asterisk_caller_phone: null,
+        creado_en: new Date("2026-11-23T20:00:00Z"),
+        actualizado_en: new Date("2026-11-23T21:00:00Z"),
+        informante_id: null,
+        informante_rut: null,
+        informante_nombre: null,
+        informante_telefono: null,
+        delegacion_id: null,
+        delegacion_nombre: null,
+        delegacion_descripcion: null,
+        creador_id: null,
+        creador_nombre: null,
+        creador_email: null,
+        encargado_id: null,
+        encargado_nombre: null,
+        encargado_email: null,
+      };
+
+      const misionEnCurso = {
+        id: "60000000-0000-4000-8000-000000000201",
+        codigo: "MIS-2026-0201",
+        titulo: "Atención",
+        descripcion: null,
+        tipo_mision: "ATENCION_CUADRILLA" as const,
+        estado: "EN_CURSO" as const,
+        prioridad: "ALTA" as const,
+        justificacion_rechazo: null,
+        trazabilidad_notificacion: null,
+        notificacion_id: null,
+        fecha_inicio: new Date("2026-11-23T20:05:00Z"),
+        fecha_cierre: null,
+        creado_en: new Date("2026-11-23T20:01:00Z"),
+        patrulla_id: null,
+        patrulla_nombre: null,
+        patrulla_estado: null,
+        cuadrilla_id: "c1",
+        cuadrilla_nombre: "Cuadrilla 1",
+        cuadrilla_estado: "EN_MISION" as const,
+      };
+
+      const solicitudActiva = {
+        id: "rep-201",
+        mision_id: misionEnCurso.id,
+        evaluador_id: "u-1",
+        tipo_reporte: "SOLICITUD_APOYO",
+        estado_terreno: "EN_CURSO",
+        version_reporte: 1,
+        es_rectificacion: false,
+        resumen_tecnico: "Apoyo",
+        acciones_realizadas: null,
+        danos_estimados: null,
+        observaciones: null,
+        personas_afectadas: 0,
+        requiere_apoyo_adicional: true,
+        requiere_cuadrilla_adicional: true,
+        detalle_apoyo_requerido: "Se solicita motoniveladora",
+        evaluador_nombre: "Delegado",
+        evaluador_email: "delegado@valdivia.cl",
+        evaluador_rut: null,
+        creado_en: new Date("2026-11-23T20:10:00Z"),
+      };
+
+      // Caso A: Incidente RESUELTO -> apoyoSolicitado false
+      vi.mocked(repo.obtenerIncidenteDetallePorIdRepo).mockResolvedValueOnce({
+        incidente: baseInc,
+        misiones: [misionEnCurso],
+        recursosAsociados: [],
+        reportesEvaluacionTerreno: [solicitudActiva],
+        justificacionReclasificacion: null,
+      });
+      const detResuelto = await obtenerDetalleIncidenteService(baseInc.id);
+      expect(detResuelto?.apoyoSolicitado).toBe(false);
+      expect(detResuelto?.detalleApoyoRequerido).toBeNull();
+
+      // Caso B: Reporte posterior en false apaga la solicitud previa
+      vi.mocked(repo.obtenerIncidenteDetallePorIdRepo).mockResolvedValueOnce({
+        incidente: { ...baseInc, estado: "EN_ATENCION" },
+        misiones: [misionEnCurso],
+        recursosAsociados: [],
+        reportesEvaluacionTerreno: [
+          solicitudActiva,
+          {
+            ...solicitudActiva,
+            id: "rep-202",
+            version_reporte: 2,
+            requiere_apoyo_adicional: false,
+            requiere_cuadrilla_adicional: false,
+            detalle_apoyo_requerido: null,
+            creado_en: new Date("2026-11-23T20:20:00Z"),
+          },
+        ],
+        justificacionReclasificacion: null,
+      });
+      const detApagado = await obtenerDetalleIncidenteService(baseInc.id);
+      expect(detApagado?.apoyoSolicitado).toBe(false);
+
+      // Caso C: REPORTE_CUADRILLA con requiere_apoyo_adicional = true sin SOLICITUD_APOYO no enciende badge HU-44
+      vi.mocked(repo.obtenerIncidenteDetallePorIdRepo).mockResolvedValueOnce({
+        incidente: { ...baseInc, estado: "EN_ATENCION" },
+        misiones: [{ ...misionEnCurso, estado: "COMPLETADA" }],
+        recursosAsociados: [],
+        reportesEvaluacionTerreno: [
+          {
+            ...solicitudActiva,
+            id: "rep-203",
+            tipo_reporte: "REPORTE_CUADRILLA",
+            detalle_apoyo_requerido: null,
+          },
+        ],
+        justificacionReclasificacion: null,
+      });
+      const detCierre = await obtenerDetalleIncidenteService(baseInc.id);
+      expect(detCierre?.apoyoSolicitado).toBe(false);
+    });
   });
 });

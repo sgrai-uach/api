@@ -976,101 +976,140 @@ async function calcularEstadoOperativoIncidenteEnTrx(
     detalleApoyoRequerido: fallback?.detalleApoyoRequerido ?? null,
   };
 
-  try {
-    const misionesRaw = await trx
-      .selectFrom("mision")
-      .select(["id", "tipo_mision", "estado", "cuadrilla_id", "creado_en"])
-      .where("incidente_id", "=", incidenteId)
-      .execute();
+  if (typeof trx.selectFrom !== "function") {
+    return defaults;
+  }
 
-    const misionesIncidente = Array.isArray(misionesRaw) ? misionesRaw : [];
-    if (misionesIncidente.length === 0) {
-      return defaults;
-    }
-
-    const misionesCuadrilla = misionesIncidente.filter(
-      (m) => Boolean(m.cuadrilla_id) && m.tipo_mision !== "VERIFICACION"
-    );
-
-    const cuadrillaAceptada = misionesCuadrilla.some(
-      (m) => m.estado === "EN_CURSO" || m.estado === "COMPLETADA"
-    );
-    const tieneMisionEnCurso = misionesIncidente.some(
-      (m) => m.estado === "EN_CURSO"
-    );
-    const tieneCuadrillaActiva = misionesCuadrilla.some((m) =>
-      ["PLANIFICADA", "DESPACHADA", "EN_CURSO"].includes(m.estado)
-    );
-    const tieneCuadrillaCompletada = misionesCuadrilla.some(
-      (m) => m.estado === "COMPLETADA"
-    );
-    const faenasCuadrillaCompletadas = Boolean(
-      (tieneCuadrillaCompletada || fallback?.faenasCuadrillaCompletadas) &&
-        !tieneCuadrillaActiva
-    );
-
-    let reportesApoyo: Array<{
-      id: string;
-      requiere_cuadrilla_adicional?: boolean | null;
-      detalle_apoyo_requerido?: string | null;
-      creado_en: Date | string;
-    }> = [];
-
-    try {
-      const filasApoyo = await trx
-        .selectFrom("reporte_terreno")
-        .innerJoin("mision", "mision.id", "reporte_terreno.mision_id")
-        .select([
-          "reporte_terreno.id",
-          "reporte_terreno.requiere_cuadrilla_adicional",
-          "reporte_terreno.detalle_apoyo_requerido",
-          "reporte_terreno.creado_en",
-        ])
-        .where("mision.incidente_id", "=", incidenteId)
-        .where("mision.cuadrilla_id", "is not", null)
-        .where("mision.tipo_mision", "<>", "VERIFICACION")
-        .where("reporte_terreno.requiere_apoyo_adicional", "=", true)
-        .where("reporte_terreno.tipo_reporte", "in", [
-          "SOLICITUD_APOYO",
-          "REPORTE_CUADRILLA",
-        ])
-        .orderBy("reporte_terreno.creado_en", "desc")
-        .execute();
-
-      reportesApoyo = Array.isArray(filasApoyo) ? filasApoyo : [];
-    } catch {
-      reportesApoyo = [];
-    }
-
-    const misionesCuadrillaValidas = misionesCuadrilla.filter(
-      (m) => m.estado !== "RECHAZADA" && m.estado !== "CANCELADA"
-    );
-    const reporteApoyoActivo = reportesApoyo.find((rt) => {
-      const tsReporte = new Date(rt.creado_en).getTime();
-      return !misionesCuadrillaValidas.some(
-        (m2) => new Date(m2.creado_en).getTime() > tsReporte
-      );
-    });
-
-    const apoyoSolicitado = Boolean(reporteApoyoActivo);
-    const requiereCuadrillaAdicional = apoyoSolicitado
-      ? Boolean(reporteApoyoActivo?.requiere_cuadrilla_adicional)
-      : false;
-    const detalleApoyoRequerido = apoyoSolicitado
-      ? (reporteApoyoActivo?.detalle_apoyo_requerido ?? null)
+  const incidenteRow = await trx
+    .selectFrom("incidente")
+    .select(["estado"])
+    .where("id", "=", incidenteId)
+    .executeTakeFirst();
+  const incidenteEstado =
+    typeof incidenteRow?.estado === "string"
+      ? incidenteRow.estado.toUpperCase()
       : null;
+  const esIncidenteTerminal =
+    incidenteEstado === "RESUELTO" || incidenteEstado === "NO_ABORDABLE";
 
+  const misionesRaw = await trx
+    .selectFrom("mision")
+    .select(["id", "tipo_mision", "estado", "cuadrilla_id", "creado_en"])
+    .where("incidente_id", "=", incidenteId)
+    .execute();
+
+  const misionesIncidente = Array.isArray(misionesRaw) ? misionesRaw : [];
+  if (misionesIncidente.length === 0) {
+    return defaults;
+  }
+
+  const misionesCuadrilla = misionesIncidente.filter(
+    (m) => Boolean(m.cuadrilla_id) && m.tipo_mision !== "VERIFICACION"
+  );
+
+  const cuadrillaAceptada = misionesCuadrilla.some(
+    (m) => m.estado === "EN_CURSO" || m.estado === "COMPLETADA"
+  );
+  const tieneMisionEnCurso = misionesIncidente.some(
+    (m) => m.estado === "EN_CURSO"
+  );
+  const tieneCuadrillaActiva = misionesCuadrilla.some((m) =>
+    ["PLANIFICADA", "DESPACHADA", "EN_CURSO"].includes(m.estado)
+  );
+  const tieneCuadrillaCompletada = misionesCuadrilla.some(
+    (m) => m.estado === "COMPLETADA"
+  );
+  const faenasCuadrillaCompletadas = Boolean(
+    (tieneCuadrillaCompletada || fallback?.faenasCuadrillaCompletadas) &&
+      !tieneCuadrillaActiva
+  );
+
+  if (esIncidenteTerminal) {
     return {
       cuadrillaAceptada,
       tieneMisionEnCurso,
       faenasCuadrillaCompletadas,
-      apoyoSolicitado,
-      requiereCuadrillaAdicional,
-      detalleApoyoRequerido,
+      apoyoSolicitado: false,
+      requiereCuadrillaAdicional: false,
+      detalleApoyoRequerido: null,
     };
-  } catch {
-    return defaults;
   }
+
+  const filasApoyo = await trx
+    .selectFrom("reporte_terreno")
+    .innerJoin("mision", "mision.id", "reporte_terreno.mision_id")
+    .select([
+      "reporte_terreno.id",
+      "reporte_terreno.mision_id",
+      "reporte_terreno.tipo_reporte",
+      "reporte_terreno.version_reporte",
+      "reporte_terreno.requiere_apoyo_adicional",
+      "reporte_terreno.requiere_cuadrilla_adicional",
+      "reporte_terreno.detalle_apoyo_requerido",
+      "reporte_terreno.creado_en",
+      "mision.estado as mision_estado",
+    ])
+    .where("mision.incidente_id", "=", incidenteId)
+    .where("mision.cuadrilla_id", "is not", null)
+    .where("mision.tipo_mision", "<>", "VERIFICACION")
+    .where("reporte_terreno.tipo_reporte", "in", [
+      "SOLICITUD_APOYO",
+      "REPORTE_CUADRILLA",
+    ])
+    .orderBy("reporte_terreno.creado_en", "desc")
+    .execute();
+
+  const reportesFlujo = Array.isArray(filasApoyo) ? filasApoyo : [];
+  const reportesCierreApagado = reportesFlujo.filter(
+    (r) => !r.requiere_apoyo_adicional
+  );
+
+  const misionesCuadrillaValidas = misionesCuadrilla.filter(
+    (m) => m.estado !== "RECHAZADA" && m.estado !== "CANCELADA"
+  );
+  const reporteApoyoActivo = reportesFlujo.find((rt) => {
+    if (rt.tipo_reporte !== "SOLICITUD_APOYO" || !rt.requiere_apoyo_adicional) {
+      return false;
+    }
+    if (
+      rt.mision_estado &&
+      ["COMPLETADA", "CANCELADA", "RECHAZADA"].includes(rt.mision_estado)
+    ) {
+      return false;
+    }
+    const tsReporte = new Date(rt.creado_en).getTime();
+    const versionRt = Number(rt.version_reporte ?? 1);
+    const apagadoPosterior = reportesCierreApagado.some((rt2) => {
+      const ts2 = new Date(rt2.creado_en).getTime();
+      if (ts2 > tsReporte) return true;
+      return (
+        rt2.mision_id === rt.mision_id &&
+        Number(rt2.version_reporte ?? 1) > versionRt
+      );
+    });
+    if (apagadoPosterior) return false;
+
+    return !misionesCuadrillaValidas.some(
+      (m2) => new Date(m2.creado_en).getTime() > tsReporte
+    );
+  });
+
+  const apoyoSolicitado = Boolean(reporteApoyoActivo);
+  const requiereCuadrillaAdicional = apoyoSolicitado
+    ? Boolean(reporteApoyoActivo?.requiere_cuadrilla_adicional)
+    : false;
+  const detalleApoyoRequerido = apoyoSolicitado
+    ? (reporteApoyoActivo?.detalle_apoyo_requerido ?? null)
+    : null;
+
+  return {
+    cuadrillaAceptada,
+    tieneMisionEnCurso,
+    faenasCuadrillaCompletadas,
+    apoyoSolicitado,
+    requiereCuadrillaAdicional,
+    detalleApoyoRequerido,
+  };
 }
 
 export interface AsignarCuadrillaResult {
@@ -4901,57 +4940,61 @@ export async function cerrarMisionCuadrillaRepo(
         }
       }
 
-      // 6. Calcular versión correlativa, heredar/consolidar afectación social e insertar informe técnico en `reporte_terreno`
-      let totalReportesPrevios = 0;
+      // 6. Calcular versión correlativa (MAX + 1), heredar/consolidar afectación social e insertar informe técnico en `reporte_terreno`
+      let maxVersionMision = 0;
       let personasAfectadasHeredadas = 0;
       let familiasHeredadas: Array<Record<string, unknown>> = [];
-      try {
-        let consultaPrevios = trx
-          .selectFrom("reporte_terreno")
-          .select([
-            "reporte_terreno.id",
-            "reporte_terreno.mision_id",
-            "reporte_terreno.personas_afectadas",
-            "reporte_terreno.detalles_evaluacion",
-            "reporte_terreno.creado_en",
-          ]);
 
-        if (misionExistente.incidente_id) {
-          consultaPrevios = consultaPrevios
-            .innerJoin("mision", "mision.id", "reporte_terreno.mision_id")
-            .where("mision.incidente_id", "=", misionExistente.incidente_id);
-        } else {
-          consultaPrevios = consultaPrevios.where(
-            "reporte_terreno.mision_id",
-            "=",
-            misionExistente.id
-          );
-        }
+      let consultaPrevios = trx
+        .selectFrom("reporte_terreno")
+        .select([
+          "reporte_terreno.id",
+          "reporte_terreno.mision_id",
+          "reporte_terreno.version_reporte",
+          "reporte_terreno.personas_afectadas",
+          "reporte_terreno.detalles_evaluacion",
+          "reporte_terreno.creado_en",
+        ]);
 
-        const reportesPrevios = await consultaPrevios.execute();
-        const reportesMision = reportesPrevios.filter(
-          (r) => !r.mision_id || r.mision_id === misionExistente.id
+      if (misionExistente.incidente_id) {
+        consultaPrevios = consultaPrevios
+          .innerJoin("mision", "mision.id", "reporte_terreno.mision_id")
+          .where("mision.incidente_id", "=", misionExistente.incidente_id);
+      } else {
+        consultaPrevios = consultaPrevios.where(
+          "reporte_terreno.mision_id",
+          "=",
+          misionExistente.id
         );
-        totalReportesPrevios = reportesMision.length;
+      }
 
-        const ordenadosDesc = [...reportesPrevios].sort(
-          (a, b) =>
-            new Date(b.creado_en ?? 0).getTime() - new Date(a.creado_en ?? 0).getTime()
-        );
-        for (const repPrevio of ordenadosDesc) {
-          const pers = Number(repPrevio.personas_afectadas ?? 0);
-          if (pers > 0 && personasAfectadasHeredadas === 0) {
-            personasAfectadasHeredadas = Math.trunc(pers);
-          }
-          if (familiasHeredadas.length === 0 && repPrevio.detalles_evaluacion) {
-            const detPrev = parsearObjetoJson(repPrevio.detalles_evaluacion);
-            if (Array.isArray(detPrev?.familias) && detPrev.familias.length > 0) {
-              familiasHeredadas = detPrev.familias as Array<Record<string, unknown>>;
-            }
+      const reportesPreviosRaw = await consultaPrevios.execute();
+      const reportesPrevios = Array.isArray(reportesPreviosRaw)
+        ? reportesPreviosRaw
+        : [];
+      const reportesMision = reportesPrevios.filter(
+        (r) => !r.mision_id || r.mision_id === misionExistente.id
+      );
+      maxVersionMision = reportesMision.reduce((max, r) => {
+        const ver = Number(r.version_reporte ?? 1);
+        return Number.isFinite(ver) && ver > max ? Math.trunc(ver) : max;
+      }, 0);
+
+      const ordenadosDesc = [...reportesPrevios].sort(
+        (a, b) =>
+          new Date(b.creado_en ?? 0).getTime() - new Date(a.creado_en ?? 0).getTime()
+      );
+      for (const repPrevio of ordenadosDesc) {
+        const pers = Number(repPrevio.personas_afectadas ?? 0);
+        if (pers > 0 && personasAfectadasHeredadas === 0) {
+          personasAfectadasHeredadas = Math.trunc(pers);
+        }
+        if (familiasHeredadas.length === 0 && repPrevio.detalles_evaluacion) {
+          const detPrev = parsearObjetoJson(repPrevio.detalles_evaluacion);
+          if (Array.isArray(detPrev?.familias) && detPrev.familias.length > 0) {
+            familiasHeredadas = detPrev.familias as Array<Record<string, unknown>>;
           }
         }
-      } catch {
-        totalReportesPrevios = 0;
       }
 
       const consolidadoFamilias =
@@ -4967,7 +5010,7 @@ export async function cerrarMisionCuadrillaRepo(
           ? Math.max(0, Math.trunc(Number(input.personasAfectadas)))
           : personasAfectadasHeredadas;
 
-      const versionReporte = totalReportesPrevios + 1;
+      const versionReporte = Math.max(maxVersionMision, reportesMision.length) + 1;
       const prioridadSugeridaInc =
         (misionExistente.incidente_prioridad_sugerida as PrioridadIncidente | null) ?? null;
       const prioridadAsignadaInc =
@@ -5321,7 +5364,7 @@ export async function cerrarMisionCuadrillaRepo(
               cuadrillaAceptada: true,
               tieneMisionEnCurso: false,
               faenasCuadrillaCompletadas: true,
-              apoyoSolicitado: input.requiereApoyoAdicional,
+              apoyoSolicitado: false,
               requiereCuadrillaAdicional: false,
               detalleApoyoRequerido: null,
             }
@@ -5447,6 +5490,7 @@ export interface RegistrarSolicitudApoyoResult {
     longitud: number | null;
     creadoEn: string;
   } | null;
+  estadoOperativoIncidente?: EstadoOperativoIncidenteResult;
   creadoEn: string;
 }
 
@@ -5487,6 +5531,8 @@ export async function registrarSolicitudApoyoMisionRepo(
           "mision.patrulla_id",
           "mision.incidente_id",
           "cuadrilla.nombre as cuadrilla_nombre",
+          "cuadrilla.activo as cuadrilla_activo",
+          "cuadrilla.eliminado_en as cuadrilla_eliminado_en",
           "cuadrilla.usuario_delegado_id as cuadrilla_delegado_id",
           "patrulla_verificadora.usuario_lider_id as patrulla_lider_id",
           "incidente.codigo as incidente_codigo",
@@ -5525,6 +5571,32 @@ export async function registrarSolicitudApoyoMisionRepo(
         );
       }
 
+      if (
+        mision.cuadrilla_activo === false ||
+        (mision.cuadrilla_eliminado_en !== null && mision.cuadrilla_eliminado_en !== undefined)
+      ) {
+        throw new ConflictError(
+          "No es posible solicitar apoyo adicional porque la cuadrilla asignada se encuentra desactivada o dada de baja."
+        );
+      }
+
+      if (
+        mision.incidente_id &&
+        mision.incidente_estado &&
+        ["RESUELTO", "NO_ABORDABLE"].includes(mision.incidente_estado.toUpperCase())
+      ) {
+        throw new ConflictError(
+          `No es posible solicitar apoyo adicional porque el incidente asociado se encuentra en estado terminal '${mision.incidente_estado}'.`
+        );
+      }
+
+      const maxVersionRow = await trx
+        .selectFrom("reporte_terreno")
+        .select(sql<number>`COALESCE(MAX(version_reporte), 0)`.as("max_version"))
+        .where("mision_id", "=", misionId)
+        .executeTakeFirst();
+      const siguienteVersion = Number(maxVersionRow?.max_version ?? 0) + 1;
+
       const evaluador = await trx
         .selectFrom("usuario")
         .select(["id", "nombre"])
@@ -5550,6 +5622,7 @@ export async function registrarSolicitudApoyoMisionRepo(
           mision_id: misionId,
           evaluador_id: usuarioId,
           tipo_reporte: "SOLICITUD_APOYO",
+          version_reporte: siguienteVersion,
           resumen_tecnico: resumenTecnico,
           requiere_apoyo_adicional: input.requiereApoyoAdicional,
           requiere_cuadrilla_adicional: requiereCuadrillaAdicional,
@@ -5595,12 +5668,20 @@ export async function registrarSolicitudApoyoMisionRepo(
         };
       }
 
+      let estadoOperativoIncidente: EstadoOperativoIncidenteResult | undefined;
       if (mision.incidente_id) {
         await trx
           .updateTable("incidente")
           .set({ actualizado_en: sql`CURRENT_TIMESTAMP` })
           .where("id", "=", mision.incidente_id)
           .execute();
+
+        if (!input.requiereApoyoAdicional) {
+          estadoOperativoIncidente = await calcularEstadoOperativoIncidenteEnTrx(
+            trx,
+            mision.incidente_id
+          );
+        }
       }
 
       return {
@@ -5623,6 +5704,7 @@ export async function registrarSolicitudApoyoMisionRepo(
         requiereCuadrillaAdicional,
         detalleApoyoRequerido: detalleNormalizado,
         hito: hitoResultado,
+        ...(estadoOperativoIncidente ? { estadoOperativoIncidente } : {}),
         creadoEn: new Date(reporteCreado.creado_en).toISOString(),
       };
     });

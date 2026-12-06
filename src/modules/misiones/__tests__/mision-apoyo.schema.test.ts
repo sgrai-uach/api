@@ -91,4 +91,35 @@ describe("Mision Schema - SolicitarApoyoMisionInputNormalizedSchema (HU-44)", ()
       expect(resSnake.data.requiereCuadrillaAdicional).toBe(true);
     }
   });
+
+  it("BUG-H44-API-05: debe normalizar resumen_tecnico vacío/null a undefined y observaciones vacías a null, rechazando resúmenes no vacíos < 5 caracteres", () => {
+    const resVacio = SolicitarApoyoMisionInputNormalizedSchema.safeParse({
+      requiere_apoyo_adicional: true,
+      detalle_apoyo_requerido: "Se solicita motoniveladora adicional",
+      resumen_tecnico: "",
+      observaciones: "   ",
+    });
+    expect(resVacio.success).toBe(true);
+    if (resVacio.success) {
+      expect(resVacio.data.resumenTecnico).toBeUndefined();
+      expect(resVacio.data.observaciones).toBeNull();
+    }
+
+    const resNull = SolicitarApoyoMisionInputNormalizedSchema.safeParse({
+      requiereApoyoAdicional: true,
+      detalleApoyoRequerido: "Se solicita motoniveladora adicional",
+      resumenTecnico: null,
+    });
+    expect(resNull.success).toBe(true);
+    if (resNull.success) {
+      expect(resNull.data.resumenTecnico).toBeUndefined();
+    }
+
+    const resCorto = SolicitarApoyoMisionInputNormalizedSchema.safeParse({
+      requiere_apoyo_adicional: true,
+      detalle_apoyo_requerido: "Se solicita motoniveladora adicional",
+      resumen_tecnico: "abc",
+    });
+    expect(resCorto.success).toBe(false);
+  });
 });

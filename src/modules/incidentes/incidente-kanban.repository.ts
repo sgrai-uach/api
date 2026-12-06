@@ -408,15 +408,29 @@ export async function listarIncidentesPaginadosRepo(filtros: ListarIncidentesQue
             .limit(1)
             .as("justificacion_reclasificacion"),
         sql<boolean>`(
-          EXISTS (
+          incidente.estado NOT IN ('RESUELTO', 'NO_ABORDABLE')
+          AND EXISTS (
             SELECT 1
             FROM reporte_terreno rt
             INNER JOIN mision m ON m.id = rt.mision_id
             WHERE m.incidente_id = incidente.id
               AND m.cuadrilla_id IS NOT NULL
               AND m.tipo_mision <> 'VERIFICACION'
+              AND m.estado NOT IN ('COMPLETADA', 'CANCELADA', 'RECHAZADA')
               AND rt.requiere_apoyo_adicional = true
-              AND rt.tipo_reporte IN ('SOLICITUD_APOYO', 'REPORTE_CUADRILLA')
+              AND rt.tipo_reporte = 'SOLICITUD_APOYO'
+              AND NOT EXISTS (
+                SELECT 1
+                FROM reporte_terreno rt2
+                INNER JOIN mision m_rt2 ON m_rt2.id = rt2.mision_id
+                WHERE m_rt2.incidente_id = incidente.id
+                  AND rt2.tipo_reporte IN ('SOLICITUD_APOYO', 'REPORTE_CUADRILLA')
+                  AND rt2.requiere_apoyo_adicional = false
+                  AND (
+                    rt2.creado_en > rt.creado_en
+                    OR (rt2.mision_id = rt.mision_id AND rt2.version_reporte > rt.version_reporte)
+                  )
+              )
               AND NOT EXISTS (
                 SELECT 1
                 FROM mision m2
@@ -428,48 +442,80 @@ export async function listarIncidentesPaginadosRepo(filtros: ListarIncidentesQue
               )
           )
         )`.as("apoyo_solicitado"),
-        sql<boolean>`COALESCE((
-          SELECT rt.requiere_cuadrilla_adicional
-          FROM reporte_terreno rt
-          INNER JOIN mision m ON m.id = rt.mision_id
-          WHERE m.incidente_id = incidente.id
-            AND m.cuadrilla_id IS NOT NULL
-            AND m.tipo_mision <> 'VERIFICACION'
-            AND rt.requiere_apoyo_adicional = true
-            AND rt.tipo_reporte IN ('SOLICITUD_APOYO', 'REPORTE_CUADRILLA')
-            AND NOT EXISTS (
-              SELECT 1
-              FROM mision m2
-              WHERE m2.incidente_id = incidente.id
-                AND m2.cuadrilla_id IS NOT NULL
-                AND m2.tipo_mision <> 'VERIFICACION'
-                AND m2.estado NOT IN ('RECHAZADA', 'CANCELADA')
-                AND m2.creado_en > rt.creado_en
-            )
-          ORDER BY rt.creado_en DESC
-          LIMIT 1
-        ), false)`.as("requiere_cuadrilla_adicional"),
-        sql<string | null>`(
-          SELECT rt.detalle_apoyo_requerido
-          FROM reporte_terreno rt
-          INNER JOIN mision m ON m.id = rt.mision_id
-          WHERE m.incidente_id = incidente.id
-            AND m.cuadrilla_id IS NOT NULL
-            AND m.tipo_mision <> 'VERIFICACION'
-            AND rt.requiere_apoyo_adicional = true
-            AND rt.tipo_reporte IN ('SOLICITUD_APOYO', 'REPORTE_CUADRILLA')
-            AND NOT EXISTS (
-              SELECT 1
-              FROM mision m2
-              WHERE m2.incidente_id = incidente.id
-                AND m2.cuadrilla_id IS NOT NULL
-                AND m2.tipo_mision <> 'VERIFICACION'
-                AND m2.estado NOT IN ('RECHAZADA', 'CANCELADA')
-                AND m2.creado_en > rt.creado_en
-            )
-          ORDER BY rt.creado_en DESC
-          LIMIT 1
-        )`.as("detalle_apoyo_requerido"),
+        sql<boolean>`CASE
+          WHEN incidente.estado IN ('RESUELTO', 'NO_ABORDABLE') THEN false
+          ELSE COALESCE((
+            SELECT rt.requiere_cuadrilla_adicional
+            FROM reporte_terreno rt
+            INNER JOIN mision m ON m.id = rt.mision_id
+            WHERE m.incidente_id = incidente.id
+              AND m.cuadrilla_id IS NOT NULL
+              AND m.tipo_mision <> 'VERIFICACION'
+              AND m.estado NOT IN ('COMPLETADA', 'CANCELADA', 'RECHAZADA')
+              AND rt.requiere_apoyo_adicional = true
+              AND rt.tipo_reporte = 'SOLICITUD_APOYO'
+              AND NOT EXISTS (
+                SELECT 1
+                FROM reporte_terreno rt2
+                INNER JOIN mision m_rt2 ON m_rt2.id = rt2.mision_id
+                WHERE m_rt2.incidente_id = incidente.id
+                  AND rt2.tipo_reporte IN ('SOLICITUD_APOYO', 'REPORTE_CUADRILLA')
+                  AND rt2.requiere_apoyo_adicional = false
+                  AND (
+                    rt2.creado_en > rt.creado_en
+                    OR (rt2.mision_id = rt.mision_id AND rt2.version_reporte > rt.version_reporte)
+                  )
+              )
+              AND NOT EXISTS (
+                SELECT 1
+                FROM mision m2
+                WHERE m2.incidente_id = incidente.id
+                  AND m2.cuadrilla_id IS NOT NULL
+                  AND m2.tipo_mision <> 'VERIFICACION'
+                  AND m2.estado NOT IN ('RECHAZADA', 'CANCELADA')
+                  AND m2.creado_en > rt.creado_en
+              )
+            ORDER BY rt.creado_en DESC
+            LIMIT 1
+          ), false)
+        END`.as("requiere_cuadrilla_adicional"),
+        sql<string | null>`CASE
+          WHEN incidente.estado IN ('RESUELTO', 'NO_ABORDABLE') THEN NULL
+          ELSE (
+            SELECT rt.detalle_apoyo_requerido
+            FROM reporte_terreno rt
+            INNER JOIN mision m ON m.id = rt.mision_id
+            WHERE m.incidente_id = incidente.id
+              AND m.cuadrilla_id IS NOT NULL
+              AND m.tipo_mision <> 'VERIFICACION'
+              AND m.estado NOT IN ('COMPLETADA', 'CANCELADA', 'RECHAZADA')
+              AND rt.requiere_apoyo_adicional = true
+              AND rt.tipo_reporte = 'SOLICITUD_APOYO'
+              AND NOT EXISTS (
+                SELECT 1
+                FROM reporte_terreno rt2
+                INNER JOIN mision m_rt2 ON m_rt2.id = rt2.mision_id
+                WHERE m_rt2.incidente_id = incidente.id
+                  AND rt2.tipo_reporte IN ('SOLICITUD_APOYO', 'REPORTE_CUADRILLA')
+                  AND rt2.requiere_apoyo_adicional = false
+                  AND (
+                    rt2.creado_en > rt.creado_en
+                    OR (rt2.mision_id = rt.mision_id AND rt2.version_reporte > rt.version_reporte)
+                  )
+              )
+              AND NOT EXISTS (
+                SELECT 1
+                FROM mision m2
+                WHERE m2.incidente_id = incidente.id
+                  AND m2.cuadrilla_id IS NOT NULL
+                  AND m2.tipo_mision <> 'VERIFICACION'
+                  AND m2.estado NOT IN ('RECHAZADA', 'CANCELADA')
+                  AND m2.creado_en > rt.creado_en
+              )
+            ORDER BY rt.creado_en DESC
+            LIMIT 1
+          )
+        END`.as("detalle_apoyo_requerido"),
       ])
       .orderBy(
         sql`case when exists (

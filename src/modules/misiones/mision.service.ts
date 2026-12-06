@@ -1522,6 +1522,25 @@ export async function solicitarApoyoMisionService(
         error
       );
     }
+  } else if (!resultado.requiereApoyoAdicional && resultado.incidente) {
+    try {
+      const estadoOp = resultado.estadoOperativoIncidente;
+      notificarIncidenteActualizado({
+        id: resultado.incidente.id,
+        codigo: resultado.incidente.codigo,
+        nuevoEstado: resultado.incidente.estado,
+        prioridad: resultado.incidente.prioridad,
+        apoyoSolicitado: estadoOp?.apoyoSolicitado ?? false,
+        requiereCuadrillaAdicional: estadoOp?.requiereCuadrillaAdicional ?? false,
+        detalleApoyoRequerido: estadoOp?.detalleApoyoRequerido ?? null,
+        actualizadoEn: resultado.creadoEn,
+      });
+    } catch (error) {
+      console.error(
+        "Error no bloqueante al notificar limpieza de apoyo adicional:",
+        error
+      );
+    }
   }
 
   return {

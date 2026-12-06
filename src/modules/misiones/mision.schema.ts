@@ -1797,19 +1797,76 @@ export type CerrarMisionCuadrillaResponse = z.infer<
 
 export const SolicitarApoyoMisionBodySchema = z
   .object({
-    requiereApoyoAdicional: z.boolean().optional(),
-    requiere_apoyo_adicional: z.boolean().optional(),
-    requiereCuadrillaAdicional: z.boolean().optional().openapi({
+    requiereApoyoAdicional: z.boolean().optional().openapi({
       description:
-        "Indica si el apoyo adicional solicitado requiere despachar una cuadrilla adicional con una misión distinta a la original (HU-44)",
+        "Indica si la cuadrilla en terreno solicita apoyo adicional (camelCase).",
       example: true,
     }),
-    requiere_cuadrilla_adicional: z.boolean().optional(),
-    detalleApoyoRequerido: z.string().nullable().optional(),
-    detalle_apoyo_requerido: z.string().nullable().optional(),
-    resumenTecnico: z.string().optional(),
-    resumen_tecnico: z.string().optional(),
-    observaciones: z.string().nullable().optional(),
+    requiere_apoyo_adicional: z.boolean().optional().openapi({
+      description:
+        "Indica si la cuadrilla en terreno solicita apoyo adicional (snake_case).",
+      example: true,
+    }),
+    requiereCuadrillaAdicional: z.boolean().optional().openapi({
+      description:
+        "Indica si el apoyo adicional solicitado requiere despachar una cuadrilla adicional con una misión distinta a la original (HU-44).",
+      example: true,
+    }),
+    requiere_cuadrilla_adicional: z.boolean().optional().openapi({
+      description:
+        "Indica si el apoyo adicional solicitado requiere despachar una cuadrilla adicional (snake_case).",
+      example: true,
+    }),
+    detalleApoyoRequerido: z
+      .string()
+      .min(5, "El detalle de apoyo requerido debe contener al menos 5 caracteres.")
+      .max(1000, "El detalle de apoyo requerido no puede exceder los 1000 caracteres.")
+      .nullable()
+      .optional()
+      .openapi({
+        description:
+          "Descripción obligatoria del apoyo requerido (5 a 1000 caracteres cuando requiereApoyoAdicional es true).",
+        example: "Se solicita motoniveladora y cuadrilla adicional de despeje.",
+      }),
+    detalle_apoyo_requerido: z
+      .string()
+      .min(5, "El detalle de apoyo requerido debe contener al menos 5 caracteres.")
+      .max(1000, "El detalle de apoyo requerido no puede exceder los 1000 caracteres.")
+      .nullable()
+      .optional()
+      .openapi({
+        description:
+          "Descripción obligatoria del apoyo requerido en snake_case (5 a 1000 caracteres).",
+        example: "Se solicita motoniveladora y cuadrilla adicional de despeje.",
+      }),
+    resumenTecnico: z
+      .string()
+      .min(5, "El resumen técnico debe contener al menos 5 caracteres.")
+      .max(1000, "El resumen técnico no puede exceder los 1000 caracteres.")
+      .nullable()
+      .optional()
+      .openapi({
+        description:
+          "Resumen técnico opcional en terreno (5 a 1000 caracteres; vacío o null usa resumen automático).",
+      }),
+    resumen_tecnico: z
+      .string()
+      .min(5, "El resumen técnico debe contener al menos 5 caracteres.")
+      .max(1000, "El resumen técnico no puede exceder los 1000 caracteres.")
+      .nullable()
+      .optional()
+      .openapi({
+        description:
+          "Resumen técnico opcional en snake_case (5 a 1000 caracteres; vacío o null usa resumen automático).",
+      }),
+    observaciones: z
+      .string()
+      .max(1000, "Las observaciones no pueden exceder los 1000 caracteres.")
+      .nullable()
+      .optional()
+      .openapi({
+        description: "Observaciones adicionales opcionales en terreno (máximo 1000 caracteres).",
+      }),
   })
   .openapi("SolicitarApoyoMisionInput");
 
@@ -1859,19 +1916,25 @@ export const SolicitarApoyoMisionInputSchema = z
       }
     }
   })
-  .transform((data) => ({
-    requiereApoyoAdicional: data.requiereApoyoAdicional,
-    requiereCuadrillaAdicional: data.requiereApoyoAdicional
-      ? Boolean(data.requiereCuadrillaAdicional)
-      : false,
-    detalleApoyoRequerido: data.requiereApoyoAdicional
-      ? (data.detalleApoyoRequerido ?? "").trim()
-      : null,
-    ...(data.resumenTecnico !== undefined
-      ? { resumenTecnico: data.resumenTecnico }
-      : {}),
-    observaciones: data.observaciones ?? null,
-  }));
+  .transform((data) => {
+    const obsNormalizada =
+      typeof data.observaciones === "string" && data.observaciones.trim().length > 0
+        ? data.observaciones.trim()
+        : null;
+    return {
+      requiereApoyoAdicional: data.requiereApoyoAdicional,
+      requiereCuadrillaAdicional: data.requiereApoyoAdicional
+        ? Boolean(data.requiereCuadrillaAdicional)
+        : false,
+      detalleApoyoRequerido: data.requiereApoyoAdicional
+        ? (data.detalleApoyoRequerido ?? "").trim()
+        : null,
+      ...(data.resumenTecnico !== undefined
+        ? { resumenTecnico: data.resumenTecnico }
+        : {}),
+      observaciones: obsNormalizada,
+    };
+  });
 
 export const SolicitarApoyoMisionInputNormalizedSchema = z.preprocess((raw) => {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
@@ -1890,15 +1953,24 @@ export const SolicitarApoyoMisionInputNormalizedSchema = z.preprocess((raw) => {
     obj.detalleApoyoRequerido !== undefined
       ? obj.detalleApoyoRequerido
       : obj.detalle_apoyo_requerido;
-  const resTec =
+  const resTecRaw =
     obj.resumenTecnico !== undefined ? obj.resumenTecnico : obj.resumen_tecnico;
+  const resTec =
+    resTecRaw === null ||
+    (typeof resTecRaw === "string" && resTecRaw.trim().length === 0)
+      ? undefined
+      : resTecRaw;
+
+  const obsRaw = obj.observaciones;
+  const obs =
+    typeof obsRaw === "string" && obsRaw.trim().length === 0 ? null : obsRaw;
 
   return {
     requiereApoyoAdicional: reqApoyo,
     ...(reqCuadrilla !== undefined ? { requiereCuadrillaAdicional: reqCuadrilla } : {}),
     detalleApoyoRequerido: detApoyo,
     ...(resTec !== undefined ? { resumenTecnico: resTec } : {}),
-    ...(obj.observaciones !== undefined ? { observaciones: obj.observaciones } : {}),
+    ...(obs !== undefined ? { observaciones: obs } : {}),
   };
 }, SolicitarApoyoMisionInputSchema);
 
