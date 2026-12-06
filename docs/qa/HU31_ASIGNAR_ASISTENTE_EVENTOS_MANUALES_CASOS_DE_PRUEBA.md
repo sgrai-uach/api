@@ -444,3 +444,31 @@ TOKEN_CC=$(curl -s -X POST http://localhost:3001/api/seguridad/login \
 | **CA-5:** Emitir notificación WebSocket `asistencia_social:actualizada` hacia sala `asistente_social` y Centro de Mando. | Publicación Socket.io / Redis Pub/Sub segura hacia salas restringidas, sin fuga PII y con manejo resiliente. | `BUG-H31-API-03`, `CP-H31-API-13` | 🟢 Cumplido | Verificado en vivo vía WebSocket (`0` eventos a anónimos, `1` entrega deduplicada a cliente JWT en `asistente_social`/`centro_mando`) y en pruebas de simetría Redis. |
 | **CA-6:** Actualización inmediata del badge a `ASIGNADO` sin recargar. | Retorno de entidad actualizada en `200 OK` y emisión en tiempo real `asistencia_social:actualizada`. | `CP-H31-API-01`, `CP-H31-API-13`, `BUG-H31-API-03` | 🟢 Cumplido | Respuesta HTTP `200` y evento Socket.io sincronizados con estado `ASIGNADO`. |
 | **CA-7:** `PATCH /api/eventos-atp/asistencia-social/{id}` requiere permiso RBAC `asistencia_social:crear`. | Validación `verificarPermiso(usuarioId, PERMISO_CREAR_ASISTENCIA_SOCIAL)` y contrato OpenAPI `BearerAuth`. | `CP-H31-API-04`, `CP-H31-API-05`, `CP-H31-API-06`, `BUG-H31-API-04` | 🟢 Cumplido | RBAC runtime 100% operativo (`401`/`403`) y contrato OpenAPI certificado. |
+
+---
+
+## 7. Adenda de Corrección — Reserva de Disponibilidad del Asistente Social (`BUG-H31-API-06`)
+
+**Fecha:** 06/12/2026
+
+**Estado:** 🟢 CORREGIDO
+**Severidad:** Alta (Integridad Operacional / Asignaciones Concurrentes)
+
+### Defecto detectado
+La asignación actualizaba el evento a `ASIGNADO`, pero no reservaba al profesional. `usuario.estado_operativo` permanecía en `disponible`, por lo que el mismo asistente seguía apareciendo en `GET /api/personal?rolCodigo=ASISTENTE_SOCIAL&estadoOperativo=disponible` y podía asignarse a múltiples eventos simultáneamente.
+
+### Corrección aplicada
+- `asignarAsistenteSocialEventoRepo`, `insertarEventoAsistenciaSocial` y `derivarIncidenteAAsistenciaSocialRepo` reservan al profesional dentro de la misma transacción con `FOR UPDATE` sobre `usuario`.
+- Se rechaza con `409 Conflict` si el asistente ya mantiene otro evento activo (`ASIGNADO` o `EN_EVALUACION_FIBE`) aunque su estado operativo esté rezagado.
+- Se agregó `liberarAsistenteSocialSiSinCasosActivosEnTrx` para reasignaciones y cierres.
+- `GET /api/personal?rolCodigo=ASISTENTE_SOCIAL&estadoOperativo=disponible` excluye defensivamente a asistentes con casos activos.
+- Migración `088_reconciliar_asistente_social_en_mision` reconcilió los registros históricos inconsistentes.
+
+### Casos de prueba agregados
+- `CP-H31-API-19`: la asignación transiciona `usuario.estado_operativo` a `en_mision`.
+- `CP-H31-API-20`: un segundo intento de asignación del mismo asistente responde `409`.
+- `CP-H31-API-21`: creación con `asistenteSocialId` (Opción A) reserva al profesional.
+- `CP-H31-API-22`: H25 permite actualizar el mismo evento con el mismo asistente en `en_mision`.
+- `CP-H31-API-23`: la liberación solo ocurre cuando no quedan casos activos.
+
+**Evidencia:** `asistencia-social.asignar.repository.test.ts` (`6/6`), `asistencia-social-derivar.repository.test.ts` (`9/9`), suite completa `146/146` archivos y `1463/1463` pruebas aprobadas; `tsc --noEmit`, ESLint y build de producción sin errores.

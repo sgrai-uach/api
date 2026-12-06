@@ -2081,7 +2081,7 @@ Asigna formalmente un profesional con rol `ASISTENTE_SOCIAL` en estado operativo
 #### Reglas de Negocio Aplicadas
 1. **Control de Acceso RBAC:** Requiere el permiso `asistencia_social:crear` (`Encargado` o `Administrador`) autenticado vía `Authorization: Bearer <token>`.
 2. **Transición Atómica:** Mediante transacción PostgreSQL con bloqueo de fila (`FOR UPDATE`), verifica que el evento exista, no esté eliminado lógicamente y se encuentre en estado `PENDIENTE`, actualizando `asistente_social_id`, `estado = 'ASIGNADO'`, `asignado_por_id`, `asignado_en = CURRENT_TIMESTAMP`, `actualizado_por_id` y `actualizado_en = CURRENT_TIMESTAMP`.
-3. **Elegibilidad del Profesional:** Valida que `asistenteSocialId` corresponda a un usuario activo, con rol `ASISTENTE_SOCIAL` y `estado_operativo = 'disponible'`.
+3. **Reserva del Profesional:** Valida que `asistenteSocialId` corresponda a un usuario activo, con rol `ASISTENTE_SOCIAL`, `estado_operativo = 'disponible'` y sin otro evento activo (`ASIGNADO` o `EN_EVALUACION_FIBE`). En la misma transacción actualiza `usuario.estado_operativo = 'en_mision'`, bloqueando la fila del usuario (`FOR UPDATE`) para impedir asignaciones simultáneas. El asistente deja de aparecer en `GET /api/personal?rolCodigo=ASISTENTE_SOCIAL&estadoOperativo=disponible`.
 4. **Notificación en Tiempo Real:** Emite el evento WebSocket `asistencia_social:actualizada` hacia las salas `asistente_social`, `centro_mando`, `sala:encargados`, `encargado` y `administrador` con la entidad actualizada.
 
 #### Errores Esperables
@@ -2089,7 +2089,7 @@ Asigna formalmente un profesional con rol `ASISTENTE_SOCIAL` en estado operativo
 - `401 Unauthorized`: Ausencia de cabecera de autenticación.
 - `403 Forbidden`: El usuario no cuenta con el permiso `asistencia_social:crear`.
 - `404 Not Found`: El evento o el usuario asistente social no existe.
-- `409 Conflict`: El evento ya no está en estado `PENDIENTE`, o el usuario seleccionado no posee rol `ASISTENTE_SOCIAL` / no está en estado `disponible`.
+- `409 Conflict`: El evento ya no está en estado `PENDIENTE`, el usuario seleccionado no posee rol `ASISTENTE_SOCIAL` / no está en estado `disponible`, o ya mantiene otro evento de asistencia social activo.
 
 ### Catastro Preliminar por Familia, Coherencia Demográfica y Alcance frente a la FIBE
 

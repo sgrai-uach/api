@@ -141,13 +141,31 @@ function consultarEventoConRelacionesBase(executor: DbExecutor) {
     ]);
 }
 
+interface OpcionesValidacionAsistenteSocial {
+  /**
+   * Evento que ya está asignado al mismo profesional y que se está actualizando
+   * (por ejemplo, una derivación H25 con nuevas observaciones). Permite mantener
+   * la reserva vigente sin rechazar al asistente por estar en `en_mision`.
+   */
+  eventoActivoPermitidoId?: string | null;
+}
+
+type ResultadoValidacionAsistenteSocial =
+  | { ok: true; asistenteNombre: string }
+  | { ok: false; motivo: "ASISTENTE_NO_ENCONTRADO" | "ASISTENTE_NO_ELEGIBLE"; detalle: string };
+
+/**
+ * Valida que el usuario pueda recibir una asignación de asistencia social.
+ *
+ * La fila del usuario se bloquea con FOR UPDATE para serializar asignaciones
+ * concurrentes del mismo profesional. Además de activo/rol/estado operativo,
+ * se verifica que no exista otro evento activo asignado al mismo asistente.
+ */
 async function validarAsistenteSocialElegibleEnTrx(
   executor: DbExecutor,
-  asistenteSocialId: string
-): Promise<
-  | { ok: true; asistenteNombre: string }
-  | { ok: false; motivo: "ASISTENTE_NO_ENCONTRADO" | "ASISTENTE_NO_ELEGIBLE"; detalle: string }
-> {
+  asistenteSocialId: string,
+  opciones?: OpcionesValidacionAsistenteSocial
+): Promise<ResultadoValidacionAsistenteSocial> {
   const asistente = await executor
     .selectFrom("usuario")
     .innerJoin("rol", "rol.id", "usuario.rol_id")
@@ -159,6 +177,7 @@ async function validarAsistenteSocialElegibleEnTrx(
       "rol.codigo as rol_codigo",
     ])
     .where("usuario.id", "=", asistenteSocialId)
+    .forUpdate("usuario")
     .executeTakeFirst();
 
   if (!asistente) {
@@ -177,7 +196,33 @@ async function validarAsistenteSocialElegibleEnTrx(
     };
   }
 
-  if (asistente.estado_operativo !== "disponible") {
+  const casoActivo = await executor
+    .selectFrom("evento_asistencia_social")
+    .select(["id", "codigo"])
+    .where("asistente_social_id", "=", asistenteSocialId)
+    .where("estado", "in", ["ASIGNADO", "EN_EVALUACION_FIBE"])
+    .where("eliminado_en", "is", null)
+    .executeTakeFirst();
+
+  const esMismoEvento = Boolean(
+    casoActivo &&
+      opciones?.eventoActivoPermitidoId &&
+      casoActivo.id === opciones.eventoActivoPermitidoId
+  );
+
+  if (casoActivo && !esMismoEvento) {
+    return {
+      ok: false,
+      motivo: "ASISTENTE_NO_ELEGIBLE",
+      detalle: `El asistente social seleccionado ya tiene un caso activo (${casoActivo.codigo}) y no puede recibir otra asignación simultánea.`,
+    };
+  }
+
+  const estadoPermitido = esMismoEvento
+    ? asistente.estado_operativo === "disponible" || asistente.estado_operativo === "en_mision"
+    : asistente.estado_operativo === "disponible";
+
+  if (!estadoPermitido) {
     return {
       ok: false,
       motivo: "ASISTENTE_NO_ELEGIBLE",
@@ -186,6 +231,86 @@ async function validarAsistenteSocialElegibleEnTrx(
   }
 
   return { ok: true, asistenteNombre: asistente.nombre ?? "Asistente Social" };
+}
+
+/**
+ * Valida y reserva atómicamente al asistente social, marcando su disponibilidad
+ * como `en_mision` dentro de la misma transacción de la asignación.
+ */
+async function reservarAsistenteSocialEnTrx(
+  executor: DbExecutor,
+  asistenteSocialId: string,
+  opciones?: OpcionesValidacionAsistenteSocial
+): Promise<ResultadoValidacionAsistenteSocial> {
+  const validacion = await validarAsistenteSocialElegibleEnTrx(
+    executor,
+    asistenteSocialId,
+    opciones
+  );
+
+  if (!validacion.ok) {
+    return validacion;
+  }
+
+  await executor
+    .updateTable("usuario")
+    .set({
+      estado_operativo: "en_mision",
+      actualizado_en: sql`CURRENT_TIMESTAMP`,
+    })
+    .where("id", "=", asistenteSocialId)
+    .where("estado_operativo", "in", ["disponible", "en_mision"])
+    .execute();
+
+  return validacion;
+}
+
+/**
+ * Libera al asistente social a `disponible` solo si ya no conserva otros
+ * eventos de asistencia social activos. Se usa al reasignar o cerrar casos.
+ */
+export async function liberarAsistenteSocialSiSinCasosActivosEnTrx(
+  executor: DbExecutor,
+  asistenteSocialId: string | null | undefined
+): Promise<void> {
+  if (!asistenteSocialId) {
+    return;
+  }
+
+  // Bloquear al usuario para serializar la liberación con una asignación
+  // concurrente del mismo profesional.
+  const usuario = await executor
+    .selectFrom("usuario")
+    .select("id")
+    .where("id", "=", asistenteSocialId)
+    .forUpdate("usuario")
+    .executeTakeFirst();
+
+  if (!usuario) {
+    return;
+  }
+
+  const casoActivo = await executor
+    .selectFrom("evento_asistencia_social")
+    .select("id")
+    .where("asistente_social_id", "=", asistenteSocialId)
+    .where("estado", "in", ["ASIGNADO", "EN_EVALUACION_FIBE"])
+    .where("eliminado_en", "is", null)
+    .executeTakeFirst();
+
+  if (casoActivo) {
+    return;
+  }
+
+  await executor
+    .updateTable("usuario")
+    .set({
+      estado_operativo: "disponible",
+      actualizado_en: sql`CURRENT_TIMESTAMP`,
+    })
+    .where("id", "=", asistenteSocialId)
+    .where("estado_operativo", "=", "en_mision")
+    .execute();
 }
 
 /**
@@ -286,7 +411,7 @@ export async function insertarEventoAsistenciaSocial(
     }
 
     if (asistenteIdLimpio) {
-      const validacionAsistente = await validarAsistenteSocialElegibleEnTrx(
+      const validacionAsistente = await reservarAsistenteSocialEnTrx(
         trx as Transaction<Database>,
         asistenteIdLimpio
       );
@@ -548,7 +673,7 @@ export async function asignarAsistenteSocialEventoRepo(
       };
     }
 
-    const validacionAsistente = await validarAsistenteSocialElegibleEnTrx(
+    const validacionAsistente = await reservarAsistenteSocialEnTrx(
       trx,
       asistenteSocialId
     );
@@ -1023,10 +1148,16 @@ export async function derivarIncidenteAAsistenciaSocialRepo(
       };
     }
 
-    // 4. Validar elegibilidad del Asistente Social (activo, rol ASISTENTE_SOCIAL, disponible)
-    const validacionAsistente = await validarAsistenteSocialElegibleEnTrx(
+    // 4. Validar y reservar al Asistente Social (activo, rol ASISTENTE_SOCIAL,
+    //    sin otro caso activo y con disponibilidad operativa vigente).
+    //    Si el evento ya está asignado al mismo profesional, se permite conservar
+    //    la reserva para actualizaciones de observaciones/prioridad de H25.
+    const validacionAsistente = await reservarAsistenteSocialEnTrx(
       trx,
-      input.asistenteSocialId
+      input.asistenteSocialId,
+      eventoExistente?.asistente_social_id === input.asistenteSocialId
+        ? { eventoActivoPermitidoId: eventoExistente.id }
+        : undefined
     );
     if (!validacionAsistente.ok) {
       return {
@@ -1166,6 +1297,18 @@ export async function derivarIncidenteAAsistenciaSocialRepo(
         .executeTakeFirstOrThrow();
 
       eventoIdObjetivo = insertado.id;
+    }
+
+    // 5.b Liberar al asistente anterior cuando la derivación reasigna el evento
+    //     a otro profesional. Solo vuelve a disponible si no conserva otros casos.
+    if (
+      eventoExistente?.asistente_social_id &&
+      eventoExistente.asistente_social_id !== input.asistenteSocialId
+    ) {
+      await liberarAsistenteSocialSiSinCasosActivosEnTrx(
+        trx,
+        eventoExistente.asistente_social_id
+      );
     }
 
     // 6. Sincronizar marca social en el incidente resuelto
