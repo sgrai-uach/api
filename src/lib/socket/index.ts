@@ -94,7 +94,7 @@ function getRedisPublisher(): Redis | null {
       retryStrategy: (times: number) => Math.min(times * 500, 5000),
       lazyConnect: true,
     });
-    redisPublisher.on("error", () => {});
+    redisPublisher.on("error", () => { });
   }
   return redisPublisher;
 }
@@ -152,7 +152,7 @@ export function notificarIncidenteCreado(incidente: IncidenteNotificacionPayload
         event: "incidente:creado",
         payload: { evento: "incidente:creado", datos: incidente, emitidoEn: new Date().toISOString() },
       })
-    ).catch(() => {});
+    ).catch(() => { });
     return true;
   }
 
@@ -188,7 +188,7 @@ export function notificarActualizacionSeguimiento(datos: SeguimientoEstadoPayloa
         event: "incidente:estado_actualizado",
         payload: { evento: "incidente:estado_actualizado", datos, emitidoEn: new Date().toISOString() },
       })
-    ).catch(() => {});
+    ).catch(() => { });
     return true;
   }
 
@@ -229,7 +229,7 @@ function emitirEventoASalas(
             payload,
           })
         )
-        .catch(() => {});
+        .catch(() => { });
     }
     return true;
   }
@@ -320,7 +320,7 @@ export function emitirRecursoEliminado(payload: {
           payload,
         })
       )
-      .catch(() => {});
+      .catch(() => { });
   }
 }
 
@@ -353,7 +353,7 @@ export function emitirPuntoCriticoCreado(payload: Record<string, unknown>): void
           payload,
         })
       )
-      .catch(() => {});
+      .catch(() => { });
   }
 }
 
@@ -371,12 +371,11 @@ export function emitirEventoAtpCreado(payload: unknown): void {
     "administrador",
   ];
 
-  const io = getSocketServer();
-  if (io) {
+  if (ioInstance) {
     // Una sola emisión multi-sala: Socket.io deduplica los sockets que
     // pertenecen a más de una sala y no se realiza broadcast global.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to(salas) as any).emit("evento_atp:creado", payload);
+    (ioInstance.to(salas) as any).emit("evento_atp:creado", payload);
     return;
   }
 
@@ -391,7 +390,7 @@ export function emitirEventoAtpCreado(payload: unknown): void {
           payload,
         })
       )
-      .catch(() => {});
+      .catch(() => { });
   }
 }
 
@@ -421,7 +420,7 @@ export function emitirEventoAtpVinculado(payload: unknown): void {
           payload,
         })
       )
-      .catch(() => {});
+      .catch(() => { });
   }
 }
 
@@ -453,7 +452,7 @@ export function emitirRecuperacionCreada(payload: unknown): void {
           payload,
         })
       )
-      .catch(() => {});
+      .catch(() => { });
   }
 }
 
@@ -513,86 +512,60 @@ export function emitirPatrullaLiberadaDeOperativo(payload: {
           payload,
         })
       )
-      .catch(() => {});
+      .catch(() => { });
+  }
+}
+
+export const SALAS_ASISTENCIA_SOCIAL = [
+  "asistente_social",
+  "centro_mando",
+  "sala:encargados",
+  "encargado",
+  "administrador",
+] as const;
+
+function emitirEventoAsistenciaSocial(
+  evento: "asistencia_social:creada" | "asistencia_social:actualizada",
+  payload: unknown
+): void {
+  const io = getSocketServer();
+  if (io) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (io.to([...SALAS_ASISTENCIA_SOCIAL]) as any).emit(evento, payload);
+    return;
+  }
+
+  const publisher = getRedisPublisher();
+  if (publisher) {
+    for (const room of SALAS_ASISTENCIA_SOCIAL) {
+      publisher
+        .publish(
+          REDIS_SOCKET_CHANNEL,
+          JSON.stringify({
+            room,
+            event: evento,
+            payload,
+          })
+        )
+        .catch(() => {});
+    }
   }
 }
 
 /**
  * Emite la notificación de nuevo evento de asistencia social creado al panel de eventos pendientes
- * y a las vistas de Asistente Social, Encargado, Centro de Mando y Administrador (H28 / HU-25).
+ * y a las vistas autorizadas de Asistencia Social, Centro de Mando, Encargado y Administrador (H28 / HU-25).
  */
 export function emitirAsistenciaSocialCreada(payload: unknown): void {
-  const salas = [
-    "asistente_social",
-    "encargado",
-    "sala:encargados",
-    "centro_mando",
-    "administrador",
-  ];
-
-  const io = getSocketServer();
-  if (io) {
-    // Una sola emisión multi-sala: Socket.io deduplica los sockets que
-    // pertenecen a más de una sala y no se realiza broadcast global.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to(salas) as any).emit("asistencia_social:creada", payload);
-    return;
-  }
-
-  const publisher = getRedisPublisher();
-  if (publisher) {
-    for (const sala of salas) {
-      publisher
-        .publish(
-          REDIS_SOCKET_CHANNEL,
-          JSON.stringify({
-            room: sala,
-            event: "asistencia_social:creada",
-            payload,
-          })
-        )
-        .catch(() => {});
-    }
-  }
+  emitirEventoAsistenciaSocial("asistencia_social:creada", payload);
 }
 
 /**
  * Emite la notificación de evento de asistencia social actualizado (ej. asignación en H31 / reasignación en H25)
- * hacia la sala `asistente_social`, `centro_mando` y salas operativas de Encargado/Administrador.
+ * hacia las salas autorizadas de Asistencia Social, Centro de Mando, Encargado y Administrador.
  */
 export function emitirAsistenciaSocialActualizada(payload: unknown): void {
-  const salas = [
-    "asistente_social",
-    "centro_mando",
-    "sala:encargados",
-    "encargado",
-    "administrador",
-  ];
-
-  const io = getSocketServer();
-  if (io) {
-    // Una sola emisión multi-sala: Socket.io deduplica los sockets que
-    // pertenecen a más de una sala y no se realiza broadcast global.
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to(salas) as any).emit("asistencia_social:actualizada", payload);
-    return;
-  }
-
-  const publisher = getRedisPublisher();
-  if (publisher) {
-    for (const sala of salas) {
-      publisher
-        .publish(
-          REDIS_SOCKET_CHANNEL,
-          JSON.stringify({
-            room: sala,
-            event: "asistencia_social:actualizada",
-            payload,
-          })
-        )
-        .catch(() => {});
-    }
-  }
+  emitirEventoAsistenciaSocial("asistencia_social:actualizada", payload);
 }
 
 /**
@@ -624,7 +597,7 @@ export function emitirPuntoCriticoActualizado(payload: Record<string, unknown>):
           payload,
         })
       )
-      .catch(() => {});
+      .catch(() => { });
   }
 }
 
@@ -663,7 +636,7 @@ export function emitirPuntoCriticoEliminado(payload: {
           payload,
         })
       )
-      .catch(() => {});
+      .catch(() => { });
   }
 }
 
@@ -710,7 +683,7 @@ export function emitirEventoPrevencionCreado(payload: {
           payload,
         })
       )
-      .catch(() => {});
+      .catch(() => { });
 
     if (patrullaRoom) {
       publisher
@@ -722,7 +695,7 @@ export function emitirEventoPrevencionCreado(payload: {
             payload,
           })
         )
-        .catch(() => {});
+        .catch(() => { });
     }
   }
 }
@@ -822,7 +795,7 @@ export function notificarPatrullaActualizada(payload: {
             payload,
           })
         )
-        .catch(() => {});
+        .catch(() => { });
     }
   }
 }
@@ -873,7 +846,7 @@ export function notificarPatrullaDesactivada(payload: {
             payload,
           })
         )
-        .catch(() => {});
+        .catch(() => { });
     }
   }
 }
@@ -924,7 +897,7 @@ export function notificarPatrullaCreada(payload: {
             payload,
           })
         )
-        .catch(() => {});
+        .catch(() => { });
     }
   }
 }
@@ -997,7 +970,7 @@ export function notificarMisionAsignada(payload: {
             payload,
           })
         )
-        .catch(() => {});
+        .catch(() => { });
     }
   }
 }
@@ -1059,7 +1032,7 @@ export function notificarMisionActualizada(payload: MisionActualizadaPayload): v
             payload,
           })
         )
-        .catch(() => {});
+        .catch(() => { });
     }
   }
 }
@@ -1102,7 +1075,7 @@ export function notificarTrazabilidadActualizada(payload: {
             payload,
           })
         )
-        .catch(() => {});
+        .catch(() => { });
     }
   }
 }
@@ -1145,7 +1118,7 @@ export function notificarPatrullaLiberada(payload: {
             payload,
           })
         )
-        .catch(() => {});
+        .catch(() => { });
     }
   }
 }
@@ -1184,7 +1157,7 @@ export function notificarMisionRechazada(payload: MisionRechazadaPayload): void 
             payload,
           })
         )
-        .catch(() => {});
+        .catch(() => { });
     }
   }
 }
@@ -1232,6 +1205,7 @@ export function notificarTelemetriaPosicion(posicion: PosicionUnidadActivaDTO): 
 export function notificarTelemetriaInactiva(payload: TelemetriaInactivaDTO): void {
   emitirYPropagarPorRedis("mapa", "telemetria:inactiva", payload);
 }
+
 /**
  * Emite una notificación en tiempo real hacia el Centro de Mando
  * cuando se adjunta nueva evidencia multimedia (HU-43).

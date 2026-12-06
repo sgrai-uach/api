@@ -1234,6 +1234,8 @@ Permite al rol **Encargado** (o Administrador) registrar un caso excepcional que
       "id": "00000000-0000-4000-8000-000000000003",
       "nombre": "Encargado de Operaciones"
     },
+    "asignadoPor": null,
+    "asignadoEn": null,
     "creadoEn": "2026-10-05T12:00:00.000Z",
     "actualizadoEn": "2026-10-05T12:00:00.000Z"
   }
@@ -1241,9 +1243,9 @@ Permite al rol **Encargado** (o Administrador) registrar un caso excepcional que
 ```
 
 * **`400 Bad Request`:** Coordenadas fuera de rango, campos obligatorios vacíos (`descripcion`, `direccionTexto`, `latitud`, `longitud`) o inconsistencia en `detallesEvaluacion.familias` (`cantidadNinos + cantidadAdultosMayores > nucleoFamiliarTotal`).
-* **`401 Unauthorized`:** Cabecera de autenticación ausente o inválida.
+* **`401 Unauthorized`:** Cabecera de autenticación `Authorization: Bearer <token>` ausente o inválida.
 * **`403 Forbidden`:** Usuario no posee permiso `asistencia_social:crear`.
-* **`404 Not Found`:** El `asistenteSocialId` especificado no existe.
+* **`404 Not Found`:** El `asistenteSocialId`, `delegacionId`, `incidenteId` o `eventoAtpId` especificado no existe.
 * **`409 Conflict`:** El usuario indicado en `asistenteSocialId` no posee rol `ASISTENTE_SOCIAL` activo o no se encuentra en estado `disponible`.
 
 ---
@@ -1860,7 +1862,6 @@ Retorna el listado paginado de eventos y misiones preventivas activas (excluyend
 - `401 Unauthorized`: Cabecera de autenticación ausente o token inválido.
 - `403 Forbidden`: El usuario autenticado no posee el permiso `prevencion:eventos:leer` ni `eventos_atp:vincular`.
 
-
 ---
 
 ## Detalle de Endpoint: `PATCH /api/eventos-atp/prevencion/{id}` (H77)
@@ -2013,6 +2014,9 @@ sequenceDiagram
 ---
 
 ## Ciclo de Estados y Asignación de Eventos de Asistencia Social (H31 / HU-25)
+---
+
+## 17. Ciclo de Estados y Asignación de Eventos de Asistencia Social (H31)
 
 ### Ciclo de Vida del Evento de Asistencia Social
 
@@ -2075,9 +2079,9 @@ Deriva formalmente un incidente cerrado en estado **`RESUELTO`** con afectación
 Asigna formalmente un profesional con rol `ASISTENTE_SOCIAL` en estado operativo `disponible` a un evento de asistencia social que se encuentre en estado `PENDIENTE`.
 
 #### Reglas de Negocio Aplicadas
-1. **Control de Acceso RBAC:** Requiere el permiso `asistencia_social:crear` (`Encargado` o `Administrador`).
-2. **Transición Atómica:** Mediante transacción PostgreSQL con bloqueo de fila (`FOR UPDATE`), verifica que el evento exista, no esté eliminado lógicamente y se encuentre en estado `PENDIENTE`, actualizando `asistente_social_id`, `estado = 'ASIGNADO'` y `actualizado_en = CURRENT_TIMESTAMP`.
-3. **Elegibilidad del Profesional:** Valida que `asistenteSocialId` corresponda a un usuario activo, con rol `ASISTENTE_SOCIAL` y `estado_operativo = 'disponible'`.
+1. **Control de Acceso RBAC:** Requiere el permiso `asistencia_social:crear` (`Encargado` o `Administrador`) autenticado vía `Authorization: Bearer <token>`.
+2. **Transición Atómica:** Mediante transacción PostgreSQL con bloqueo de fila (`FOR UPDATE`), verifica que el evento exista, no esté eliminado lógicamente y se encuentre en estado `PENDIENTE`, actualizando `asistente_social_id`, `estado = 'ASIGNADO'`, `asignado_por_id`, `asignado_en = CURRENT_TIMESTAMP`, `actualizado_por_id` y `actualizado_en = CURRENT_TIMESTAMP`.
+3. **Reserva del Profesional:** Valida que `asistenteSocialId` corresponda a un usuario activo, con rol `ASISTENTE_SOCIAL`, `estado_operativo = 'disponible'` y sin otro evento activo (`ASIGNADO` o `EN_EVALUACION_FIBE`). En la misma transacción actualiza `usuario.estado_operativo = 'en_mision'`, bloqueando la fila del usuario (`FOR UPDATE`) para impedir asignaciones simultáneas. El asistente deja de aparecer en `GET /api/personal?rolCodigo=ASISTENTE_SOCIAL&estadoOperativo=disponible`.
 4. **Notificación en Tiempo Real:** Emite el evento WebSocket `asistencia_social:actualizada` hacia las salas `asistente_social`, `centro_mando`, `sala:encargados`, `encargado` y `administrador` con la entidad actualizada.
 
 #### Errores Esperables
@@ -2085,7 +2089,7 @@ Asigna formalmente un profesional con rol `ASISTENTE_SOCIAL` en estado operativo
 - `401 Unauthorized`: Ausencia de cabecera de autenticación.
 - `403 Forbidden`: El usuario no cuenta con el permiso `asistencia_social:crear`.
 - `404 Not Found`: El evento o el usuario asistente social no existe.
-- `409 Conflict`: El evento ya no está en estado `PENDIENTE`, o el usuario seleccionado no posee rol `ASISTENTE_SOCIAL` / no está en estado `disponible`.
+- `409 Conflict`: El evento ya no está en estado `PENDIENTE`, el usuario seleccionado no posee rol `ASISTENTE_SOCIAL` / no está en estado `disponible`, o ya mantiene otro evento de asistencia social activo.
 
 ### Catastro Preliminar por Familia, Coherencia Demográfica y Alcance frente a la FIBE
 

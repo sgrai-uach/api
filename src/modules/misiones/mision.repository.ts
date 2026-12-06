@@ -1649,15 +1649,17 @@ export async function crearReporteVerificacionYCerrarMisionRepo(
 
       const personasAfectadasInput =
         input.personasAfectadas ?? input.personas_afectadas;
+      const tienePersonasAfectadasInput =
+        personasAfectadasInput !== undefined && personasAfectadasInput !== null;
       const personasAfectadasFinal = consolidadoFamilias
         ? consolidadoFamilias.nucleoFamiliarTotal
-        : personasAfectadasInput !== undefined
+        : tienePersonasAfectadasInput
           ? Number(personasAfectadasInput)
           : personasAfectadasPrevias;
       const personasAfectadasModificadas =
         consolidadoFamilias !== null
           ? consolidadoFamilias.nucleoFamiliarTotal !== personasAfectadasPrevias
-          : personasAfectadasInput !== undefined &&
+          : tienePersonasAfectadasInput &&
             Number(personasAfectadasInput) !== personasAfectadasPrevias;
 
       const evaluacionPrioridadPreviaObj = reportePrioridadPrevio

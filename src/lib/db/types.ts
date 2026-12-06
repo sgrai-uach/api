@@ -334,6 +334,9 @@ export interface EventoAsistenciaSocialTable {
     Record<string, unknown> | string | null
   >;
   creado_por_id: string;
+  asignado_por_id: string | null;
+  asignado_en: Date | null;
+  actualizado_por_id: string | null;
   creado_en: Generated<Date>;
   actualizado_en: Generated<Date>;
   eliminado_en: Date | null;
@@ -536,9 +539,9 @@ export interface IncidenteTable {
   operador_id?: string | null;
   encargado_id: string | null;
   aviso_id?: string | null;
+  evento_atp_id: string | null;
   fecha_cierre?: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
   motivo_no_abordable?: ColumnType<string | null, string | null | undefined, string | null>;
-  evento_atp_id: string | null;
   creado_en: Generated<Date>;
   actualizado_en: Generated<Date>;
 }
