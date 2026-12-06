@@ -379,6 +379,25 @@ describe("Endpoint GET /openapi.json", () => {
     expect(spec.paths["/api/eventos-atp/asistencia-social"].post.responses["404"]).toBeDefined();
     expect(spec.paths["/api/eventos-atp/asistencia-social"].post.responses["409"]).toBeDefined();
 
+    // BUG-H31-API-04: PATCH /api/eventos-atp/asistencia-social/{id} con BearerAuth, sin x-user-id y esquemas registrados
+    const patchAsistencia = spec.paths["/api/eventos-atp/asistencia-social/{id}"]?.patch;
+    expect(patchAsistencia).toBeDefined();
+    expect(patchAsistencia.security).toEqual([{ BearerAuth: [] }]);
+    const headerParams = (patchAsistencia.parameters ?? []).filter(
+      (p: { in?: string; name?: string }) => p.in === "header"
+    );
+    expect(
+      headerParams.some((p: { name?: string }) => p.name?.toLowerCase() === "x-user-id")
+    ).toBe(false);
+    expect(spec.components.schemas.AsignarAsistenteSocialInput).toBeDefined();
+    expect(spec.components.schemas.AsignarAsistenteSocialResponse).toBeDefined();
+    expect(
+      spec.components.schemas.EventoAsistenciaSocialResponse.properties.asignadoPor
+    ).toBeDefined();
+    expect(
+      spec.components.schemas.EventoAsistenciaSocialResponse.properties.asignadoEn
+    ).toBeDefined();
+
     // Rutas y esquemas de Derivación a Asistencia Social Post-Incidente (HU-25)
     expect(spec.paths["/api/incidentes/{id}/asistencia-social"]).toBeDefined();
     expect(spec.paths["/api/incidentes/{id}/asistencia-social"].post).toBeDefined();

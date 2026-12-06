@@ -181,6 +181,8 @@ import {
   AsignarRecursosRecuperacionResponseSchema,
   RecuperacionDetalleResponseSchema,
   RecuperacionIdParamSchema,
+  CerrarRecuperacionInputSchema,
+  CerrarRecuperacionResponseSchema,
 } from "@/modules/eventos-atp/recuperacion.schema";
 
 import {
@@ -191,6 +193,8 @@ import {
   AceptarMisionResponseSchema,
   AsignarCuadrillaMisionInputSchema,
   AsignarCuadrillaMisionResponseSchema,
+  ReportarCierreRecuperacionInputSchema,
+  ReportarCierreRecuperacionResponseSchema,
   AdjuntoReporteInputSchema,
   CrearReporteVerificacionInputSchema,
   EnviarReporteVerificacionResponseSchema,
@@ -353,6 +357,8 @@ registry.register("DetallesEvaluacionSocial", DetallesEvaluacionSocialSchema);
 registry.register("CrearEventoAsistenciaSocialInput", CrearEventoAsistenciaSocialInputSchema);
 registry.register("EventoAsistenciaSocialResponse", EventoAsistenciaSocialResponseSchema);
 registry.register("ListarEventosAsistenciaSocialResponse", ListarEventosAsistenciaSocialResponseSchema);
+registry.register("AsignarAsistenteSocialInput", AsignarAsistenteSocialInputSchema);
+registry.register("AsignarAsistenteSocialResponse", AsignarAsistenteSocialResponseSchema);
 registry.register("EventoAsistenciaSocialResumen", EventoAsistenciaSocialResumenSchema);
 registry.register("DerivarAsistenciaSocialIncidenteInput", DerivarAsistenciaSocialIncidenteInputSchema);
 registry.register("HitoDerivacionSocial", HitoDerivacionSocialSchema);
@@ -1614,6 +1620,45 @@ registry.registerPath({
     500: { description: "Error interno del servidor" },
   },
 });
+registry.register("ReportarCierreRecuperacionInput", ReportarCierreRecuperacionInputSchema);
+registry.register("ReportarCierreRecuperacionResponse", ReportarCierreRecuperacionResponseSchema);
+registry.registerPath({
+  method: "post",
+  path: "/api/misiones/{id}/reportar-cierre-recuperacion",
+  summary: "Reportar cierre de operativo de recuperación desde terreno (Patrulla)",
+  description:
+    "Permite a la patrulla asignada a un operativo de recuperación en ejecución enviar el resumen de cierre y el detalle de insumos consumidos, dejando el operativo listo para confirmación formal en el Centro de Mando.",
+  tags: ["Misiones"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: MisionIdParamSchema,
+    }),
+    body: {
+      content: {
+        "application/json": {
+          schema: ReportarCierreRecuperacionInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Reporte de cierre registrado y notificado al Centro de Mando",
+      content: {
+        "application/json": {
+          schema: ReportarCierreRecuperacionResponseSchema,
+        },
+      },
+    },
+    400: { description: "Datos inválidos" },
+    401: { description: "No autenticado" },
+    403: { description: "Acceso denegado" },
+    404: { description: "Misión no encontrada" },
+    409: { description: "Conflicto de estado operativo" },
+    500: { description: "Error interno del servidor" },
+  },
+});
 registry.registerPath({
   method: "get",
   path: "/api/misiones/{id}",
@@ -2118,6 +2163,61 @@ registry.registerPath({
   },
 });
 
+// POST /api/eventos-atp/recuperacion/{id}/cerrar (HU-75)
+registry.register("CerrarRecuperacionInput", CerrarRecuperacionInputSchema);
+registry.register("CerrarRecuperacionResponse", CerrarRecuperacionResponseSchema);
+
+registry.registerPath({
+  method: "post",
+  path: "/api/eventos-atp/recuperacion/{id}/cerrar",
+  summary: "Concluir formalmente un operativo de recuperación en ejecución (HU-75)",
+  description:
+    "Decreta la conclusión formal de un operativo de recuperación en estado EN_EJECUCION. Transiciona atómicamente el operativo a COMPLETADA registrando el resumen de cierre, reintegra los remanentes no consumidos al inventario (cantidad_inventario), cierra la misión táctica asociada, libera la patrulla verificadora si no tiene otras misiones activas y emite 'recuperacion:actualizada', 'recurso:actualizado', 'patrulla:actualizada' y 'mision:actualizada'.",
+  tags: ["Eventos ATP / Recuperación"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: RecuperacionIdParamSchema,
+    }),
+    body: {
+      description: "Resumen formal de cierre y detalle opcional de unidades consumidas por recurso",
+      content: {
+        "application/json": {
+          schema: CerrarRecuperacionInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Operativo de recuperación concluido exitosamente",
+      content: {
+        "application/json": {
+          schema: CerrarRecuperacionResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Datos de entrada inválidos, UUID inválido o consumo reportado inválido",
+    },
+    401: {
+      description: "No autenticado / sesión ausente o expirada",
+    },
+    403: {
+      description: "Acceso denegado. Se requiere permiso 'recuperacion:cerrar'",
+    },
+    404: {
+      description: "Operativo de recuperación no encontrado",
+    },
+    409: {
+      description: "Conflicto: el operativo no se encuentra en estado EN_EJECUCION",
+    },
+    500: {
+      description: "Error interno del servidor al cerrar el operativo",
+    },
+  },
+});
+
 // 28. POST /api/eventos-atp/recuperacion/{id}/asignar (HU-32)
 registry.register("AsignarRecursosRecuperacionInput", AsignarRecursosRecuperacionInputSchema);
 registry.register("AsignarRecursosRecuperacionResponse", AsignarRecursosRecuperacionResponseSchema);
@@ -2227,7 +2327,7 @@ registry.registerPath({
     400: { description: "Datos de entrada inválidos o campos obligatorios faltantes" },
     401: { description: "No autenticado" },
     403: { description: "Acceso denegado. Se requiere permiso 'asistencia_social:crear'" },
-    404: { description: "Asistente social o Evento ATP especificado no encontrado" },
+    404: { description: "Asistente social, delegación, incidente o Evento ATP especificado no encontrado" },
     409: {
       description:
         "El usuario seleccionado no posee rol ASISTENTE_SOCIAL disponible, el Evento ATP no está ACTIVO, o el incidente ya tiene un evento de asistencia social activo",
@@ -2244,18 +2344,8 @@ registry.registerPath({
     "Asigna un asistente social disponible (rol ASISTENTE_SOCIAL) a un evento de asistencia social en estado PENDIENTE, realizando la transición atómica a ASIGNADO y emitiendo el evento WebSocket asistencia_social:actualizada.",
   summary: "Asignar asistente social a evento de asistencia social",
   tags: ["Eventos ATP - Asistencia Social"],
+  security: [{ BearerAuth: [] }],
   request: {
-    headers: z.object({
-      authorization: z
-        .string()
-        .optional()
-        .openapi({ description: "Token Bearer del usuario con permiso 'asistencia_social:crear'" }),
-      "x-user-id": z
-        .string()
-        .uuid()
-        .optional()
-        .openapi({ description: "UUID del usuario autenticado (Encargado o Administrador)" }),
-    }),
     params: EventoAsistenciaSocialIdParamSchema,
     body: {
       description: "UUID del asistente social disponible a asignar",

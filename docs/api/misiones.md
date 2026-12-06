@@ -50,6 +50,7 @@ El módulo de **Misiones** articula las acciones tácticas en terreno ejecutadas
 | `POST` | `/api/incidentes/{id}/prioridad/calcular` | `misiones:terreno:verificar` | Calcular la `prioridad_sugerida` y factores gatillantes en base al formulario de evaluación técnica en terreno de la patrulla verificadora (HU-38). |
 | `PATCH` | `/api/incidentes/{id}/prioridad` | `misiones:terreno:verificar` | Confirmar o modificar la prioridad del incidente y enviar el reporte de evaluación en terreno versionado (`versionReporte: 1, 2...`) al Centro de Mando, registrando el hito `PRIORIDAD_ASIGNADA` o `PRIORIDAD_RECTIFICADA` en `mision_hito` (HU-38). |
 | `POST` | `/api/misiones/{id}/reporte` | `reportes:crear` | Enviar el informe técnico consolidado de verificación en terreno (`VERIFICACION_CIERRE`), cerrar la misión (`COMPLETADA`), liberar la patrulla (`DISPONIBLE`), gestionar la solicitud de Ficha FIBE (`requiere_asistencia_social`) y ejecutar el descarte fundado (`NO_ABORDABLE`) si corresponde (HU-39). |
+| `POST` | `/api/misiones/{id}/reportar-cierre-recuperacion` | `reportes:crear` | Enviar reporte de cierre de operativo de recuperación desde terreno (resumen y consumo de insumos) para confirmación formal en Centro de Mando (HU-75). |
 | `POST` | `/api/misiones/{id}/rechazar` | `misiones:terreno:ejecutar` | Rechazar asignación de misión por Delegado de Cuadrilla con justificación técnica obligatoria (≥ 5 caracteres, Regla §3.3), devolviendo la cuadrilla a `DISPONIBLE` y el incidente a `VERIFICANDO` o `REPORTADO` (HU-41). |
 | `PATCH` | `/api/terreno/notificaciones/{id}/estado` | `misiones:terreno:verificar` | Confirmar de forma idempotente acuse de recibo técnico ('RECIBIDA') o lectura operativa ('LEIDA') desde terreno (HU-35). |
 | `GET` | `/api/terreno/misiones/pendientes` | `misiones:terreno:verificar` | Consultar misiones asignadas con notificaciones en PENDIENTE_ENVIO o ENVIADA para reconciliación offline (HU-35). |
@@ -1063,6 +1064,7 @@ Al confirmarse la asignación o rechazo de misiones operativas mediante `POST /a
 - En `GET /api/misiones`, cada ítem incluye `incidenteTipoAfectacion` y proyecta `titulo` sincronizado con la tipología actual del incidente para misiones `VERIFICACION`.
 - En `GET /api/misiones/{id}`, el objeto `evaluaciones` (`{ tipologiaEvaluada, tipologiaEvaluadaEn, prioridadEvaluada, prioridadEvaluadaEn, versionReportePrioridad, personasAfectadasPrevias, reporteVerificacionEnviado, reporteVerificacionEnviadoEn, dictamenVerificacion, reporteCuadrillaEnviado, reporteCuadrillaEnviadoEn }`) expone el estado persistido en servidor de las secciones de evaluación y cierre en terreno, permitiendo que la aplicación web y la PWA precarguen `personasAfectadasPrevias` e indiquen como completados los reportes ya enviados sin depender del almacenamiento local del dispositivo.
 - Cada hito de `bitacoraTiempos` incluye `id` y `metadatos` opcionales para vincular directamente el reporte de reclasificación (`reclasificacion-{hitoId}`).
+
 ---
 
 ## 7. Catastro Preliminar por Familia y Contacto Condicional en `POST /api/misiones/{id}/reporte` (H38 / H39)
@@ -1070,3 +1072,33 @@ Al confirmarse la asignación o rechazo de misiones operativas mediante `POST /a
 - Los datos familiares y de contacto capturados en `PATCH /api/incidentes/{id}/prioridad` (H38) y `POST /api/misiones/{id}/reporte` (H39) son **estrictamente preliminares** y **NO constituyen una FIBE** (*Ficha Básica de Emergencias*).
 - Si en `POST /api/misiones/{id}/reporte` se marca `requiere_asistencia_social = true`, es obligatorio declarar al menos 1 familia en `familias[]` con `nucleoFamiliarTotal >= 1`, coherencia demográfica estricta y datos preliminares de contacto por cada familia (`contactoNombre` ≥ 2 caracteres y `contactoTelefono` ≥ 7 caracteres; `contactoRut` es opcional y se valida con Módulo 11 si se informa).
 - Cuando `requiere_asistencia_social = false`, tanto `familias[]` como sus datos de contacto son opcionales.
+
+---
+
+### 3.X. `POST /api/misiones/{id}/reportar-cierre-recuperacion` (HU-75: Reporte de Cierre de Recuperación desde Terreno)
+
+Permite a la patrulla verificadora asignada a una misión de tipo `RECUPERACION` en estado `EN_CURSO` enviar el resumen de cierre y el consumo de insumos en terreno sin cerrar aún el operativo (deja el operativo listo para su conclusión formal en el Centro de Mando mediante `POST /api/eventos-atp/recuperacion/{id}/cerrar`).
+
+- **Permiso RBAC:** `reportes:crear` (y pertenencia a la patrulla asignada, salvo Administrador).
+- **Seguridad:** `BearerAuth` (`Authorization: Bearer <token>`).
+- **Body (`application/json`):**
+  ```json
+  {
+    "resumenCierre": "Se entregaron 6 kits familiares en sector Niebla.",
+    "consumos": [
+      {
+        "recursoId": "75300000-0000-4000-8000-000000000001",
+        "cantidadConsumida": 6
+      }
+    ],
+    "latitud": -39.8685,
+    "longitud": -73.3958
+  }
+  ```
+- **Reglas de validación:**
+  - `resumenCierre`: string entre `10` y `2000` caracteres.
+  - `consumos`: sin `recursoId` duplicados; cada recurso debe pertenecer al operativo, `cantidadConsumida <= cantidadAsignada`, y para activos individuales (`esIndividual: true`) solo se permite `cantidadConsumida = 0`.
+  - `latitud` y `longitud`: opcionales, pero si se informa una debe informarse la otra.
+- **Respuesta `200 OK`:** Retorna `misionId`, `recuperacionId`, `reportePatrulla` (`resumen`, `consumos`, `reportadoEn`, `reportadoPor`) y `hito` (`REPORTE_CIERRE_RECUPERACION`).
+- **Errores:** `400` (validación/consumo inválido), `401` (no autenticado), `403` (sin permiso o patrulla ajena), `404` (misión u operativo eliminado/no encontrado), `409` (no es misión `RECUPERACION`, patrulla inactiva o estado distinto a `EN_CURSO`/`EN_EJECUCION`).
+- **Nota sobre `GET /api/misiones/{id}`:** Para misiones de tipo `RECUPERACION`, el detalle incluye `recuperacion` (`id`, `codigo`, `estado`, `sector`, `recursos[]` con `esIndividual`, y `reportePatrulla`).
