@@ -480,7 +480,7 @@ export function emitirRecuperacionActualizada(payload: unknown): void {
           payload,
         })
       )
-      .catch(() => { });
+      .catch(() => {});
   }
 }
 

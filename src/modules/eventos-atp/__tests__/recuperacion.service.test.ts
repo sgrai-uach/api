@@ -185,6 +185,11 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
         evento_atp_id: null,
         creado_por_id: usuarioId,
         actualizado_por_id: null,
+        cerrado_por_id: null,
+        reporte_patrulla_resumen: null,
+        reporte_patrulla_consumos: null,
+        reporte_patrulla_en: null,
+        reporte_patrulla_por_id: null,
         fecha_cierre: null,
         observaciones_cierre: null,
         eliminado_en: null,
@@ -410,6 +415,11 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
       eliminado_en: null,
       creado_por_id: usuarioId,
       actualizado_por_id: null,
+      cerrado_por_id: null,
+      reporte_patrulla_resumen: null,
+      reporte_patrulla_consumos: null,
+      reporte_patrulla_en: null,
+      reporte_patrulla_por_id: null,
       creado_en: new Date("2026-11-10T10:00:00.000Z"),
       actualizado_en: new Date("2026-11-10T10:00:00.000Z"),
     };
@@ -523,6 +533,7 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
           esIndividual: false,
           cantidadAsignada: 10,
           misionId: "60000000-0000-4000-8000-000000000001",
+          descontadoDeUso: false,
         },
       ]);
       vi.spyOn(repo, "obtenerRecursosParaBloqueo").mockResolvedValueOnce([
@@ -614,7 +625,22 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
       expect(spyDevolver).toHaveBeenCalledWith(mockTrx, recurso1Id, 4);
       expect(spyDescontar).toHaveBeenCalledWith(mockTrx, recurso2Id, 5);
       expect(spyEliminarRecs).toHaveBeenCalledWith(mockTrx, recuperacionId);
-      expect(spyInsertarRecs).toHaveBeenCalledTimes(1);
+      expect(spyInsertarRecs).toHaveBeenCalledWith(
+        mockTrx,
+        expect.arrayContaining([
+          expect.objectContaining({
+            recursoId: recurso1Id,
+            cantidad: 6,
+            misionId: "60000000-0000-4000-8000-000000000001",
+            descontadoDeUso: false,
+          }),
+          expect.objectContaining({
+            recursoId: recurso2Id,
+            cantidad: 5,
+            descontadoDeUso: false,
+          }),
+        ])
+      );
       expect(spyActualizar).toHaveBeenCalledWith(
         mockTrx,
         recuperacionId,
@@ -664,6 +690,7 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
           esIndividual: false,
           cantidadAsignada: 10,
           misionId: "60000000-0000-4000-8000-000000000001",
+          descontadoDeUso: false,
         },
       ]);
       vi.spyOn(repo, "obtenerRecursosParaBloqueo").mockResolvedValueOnce([
@@ -986,6 +1013,7 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
           esIndividual: false,
           cantidadAsignada: 5,
           misionId: null,
+          descontadoDeUso: false,
         },
       ]);
       vi.spyOn(repo, "buscarMisionPorRecuperacionId").mockResolvedValueOnce({
@@ -1009,6 +1037,84 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
       expect(detalle.fechaEstimadaFin).toBe("2026-11-22T18:00:00.000Z");
       expect(detalle.patrulla?.nombre).toBe("Patrulla Alfa");
       expect(detalle.recursos).toHaveLength(1);
+    });
+
+    it("BUG-H75-API-01: ajusta cantidad_en_uso y preserva descontadoDeUso=true al editar recursos reservados vía HU-32", async () => {
+      const mockTrx = {} as KyselyTrx;
+      mockTx(mockTrx);
+      vi.spyOn(repo, "buscarRecuperacionPorId").mockResolvedValue(mockRecuperacionBase);
+      vi.spyOn(repo, "buscarMisionPorRecuperacionId").mockResolvedValue({
+        id: "60000000-0000-4000-8000-000000000001",
+        codigo: "MIS-2026-0042",
+        titulo: "Operativo Collico",
+        estado: "EN_CURSO",
+        tipo_mision: "RECUPERACION",
+        patrulla_id: "50000000-0000-4000-8000-000000000001",
+      });
+      vi.spyOn(repo, "listarRecursosAsignadosRecuperacion").mockResolvedValueOnce([
+        {
+          recursoId: recurso1Id,
+          nombre: "Frazadas",
+          esIndividual: false,
+          cantidadAsignada: 10,
+          misionId: "60000000-0000-4000-8000-000000000001",
+          descontadoDeUso: true,
+        },
+      ]);
+      vi.spyOn(repo, "obtenerRecursosParaBloqueo").mockResolvedValueOnce([
+        {
+          id: recurso1Id,
+          nombre: "Frazadas",
+          cantidad_inventario: 50,
+          cantidad_en_uso: 10,
+          cantidad_minima: 5,
+          estado: "DISPONIBLE",
+          es_individual: false,
+        },
+      ]);
+      const spyAjustarUso = vi
+        .spyOn(repo, "ajustarReservaGranelUso")
+        .mockResolvedValueOnce({
+          id: recurso1Id,
+          nombre: "Frazadas",
+          es_individual: false,
+          estado: "DISPONIBLE",
+          cantidad_inventario: 50,
+          cantidad_en_uso: 14,
+          cantidad_minima: 5,
+        });
+      const spyDescontar = vi.spyOn(repo, "descontarStockRecurso");
+      vi.spyOn(repo, "eliminarRecursosRecuperacion").mockResolvedValueOnce();
+      const spyInsertar = vi.spyOn(repo, "insertarRecursosRecuperacion").mockResolvedValueOnce();
+      vi.spyOn(repo, "actualizarRecuperacion").mockResolvedValueOnce(mockRecuperacionBase);
+      vi.spyOn(repo, "buscarPatrullaPorId").mockResolvedValueOnce({
+        id: "50000000-0000-4000-8000-000000000001",
+        nombre: "Patrulla Alfa",
+        estado: "EN_RECUPERACION",
+        delegacion_id: null,
+        usuario_lider_id: null,
+      });
+      vi.spyOn(socketModule, "emitirRecuperacionActualizada").mockImplementation(() => {});
+      vi.spyOn(socketModule, "emitirRecursoActualizado").mockImplementation(() => {});
+
+      await editarEventoRecuperacionService(
+        recuperacionId,
+        { recursos: [{ recursoId: recurso1Id, cantidad: 14 }] },
+        usuarioId
+      );
+
+      expect(spyAjustarUso).toHaveBeenCalledWith(mockTrx, recurso1Id, 4);
+      expect(spyDescontar).not.toHaveBeenCalled();
+      expect(spyInsertar).toHaveBeenCalledWith(
+        mockTrx,
+        [
+          expect.objectContaining({
+            recursoId: recurso1Id,
+            cantidad: 14,
+            descontadoDeUso: true,
+          }),
+        ]
+      );
     });
   });
 
