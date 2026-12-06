@@ -41,7 +41,16 @@ export interface FilaIncidenteResumen {
 }
 
 /**
- * Consulta la lista paginada de incidentes con filtros opcionales para el tablero Kanban.
+ * Sanea los caracteres comodín de PostgreSQL (`\`, `%`, `_`) para búsqueda literal con `ILIKE`
+ * conforme al estándar H34 (§1.4).
+ */
+export function sanearPatronBusqueda(termino: string): string {
+  return `%${termino.trim().replace(/[\\%_]/g, "\\$&")}%`;
+}
+
+/**
+ * Consulta la lista paginada de incidentes con filtros opcionales para el tablero Kanban
+ * y la vista de supervisión en solo lectura (H47).
  */
 export async function listarIncidentesPaginadosRepo(filtros: ListarIncidentesQuery) {
   let consultaBase = db
@@ -72,9 +81,9 @@ export async function listarIncidentesPaginadosRepo(filtros: ListarIncidentesQue
     );
   }
 
-  // Filtro por Búsqueda de Texto
+  // Filtro por Búsqueda de Texto (comodines saneados según estándar H34 §1.4)
   if (filtros.busqueda && filtros.busqueda.trim() !== "") {
-    const patron = `%${filtros.busqueda.trim()}%`;
+    const patron = sanearPatronBusqueda(filtros.busqueda);
     consultaBase = consultaBase.where((eb) =>
       eb.or([
         eb("incidente.codigo", "ilike", patron),
