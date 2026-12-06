@@ -1,0 +1,172 @@
+/* eslint-disable @typescript-eslint/no-explicit-any */
+import { describe, it, expect } from "vitest";
+import {
+  Kysely,
+  PostgresAdapter,
+  PostgresIntrospector,
+  PostgresQueryCompiler,
+  type CompiledQuery,
+  type DatabaseConnection,
+  type Driver,
+  type QueryResult,
+} from "kysely";
+import type { Database } from "@/lib/db/types";
+import {
+  listarIncidentesPaginadosRepo,
+  sanearPatronBusqueda,
+} from "../incidente-kanban.repository";
+
+class CapturingConnection implements DatabaseConnection {
+  constructor(public queries: CompiledQuery[]) {}
+
+  async executeQuery(compiledQuery: CompiledQuery): Promise<QueryResult<any>> {
+    this.queries.push(compiledQuery);
+    if (compiledQuery.sql.includes("count(incidente.id)::int")) {
+      return { rows: [{ total: 3 }] };
+    }
+    return { rows: [] };
+  }
+
+  async *streamQuery(): AsyncIterableIterator<never> {}
+}
+
+class CapturingDriver implements Driver {
+  public queries: CompiledQuery[] = [];
+
+  async init(): Promise<void> {}
+  async acquireConnection(): Promise<DatabaseConnection> {
+    return new CapturingConnection(this.queries);
+  }
+  async beginTransaction(): Promise<void> {}
+  async commitTransaction(): Promise<void> {}
+  async rollbackTransaction(): Promise<void> {}
+  async releaseConnection(): Promise<void> {}
+  async destroy(): Promise<void> {}
+  async releaseSavepoint(): Promise<void> {}
+  async rollbackToSavepoint(): Promise<void> {}
+  async savepoint(): Promise<void> {}
+}
+
+function crearDbDePruebas() {
+  const driver = new CapturingDriver();
+  const db = new Kysely<Database>({
+    dialect: {
+      createAdapter: () => new PostgresAdapter(),
+      createDriver: () => driver,
+      createIntrospector: (instancia: Kysely<any>) => new PostgresIntrospector(instancia),
+      createQueryCompiler: () => new PostgresQueryCompiler(),
+    },
+  });
+
+  return { db, queries: driver.queries };
+}
+
+describe("Repositorio listarIncidentesPaginadosRepo (H47 y regresión Kanban)", () => {
+  describe("sanearPatronBusqueda", () => {
+    it("debe escapar comodines %, _ y barra invertida para búsquedas literales", () => {
+      expect(sanearPatronBusqueda("  100% Picarte_Sur\\A  ")).toBe("%100\\% Picarte\\_Sur\\\\A%");
+      expect(sanearPatronBusqueda("INC-1234")).toBe("%INC-1234%");
+    });
+  });
+
+  it("debe aplicar filtros combinados (delegacionId, estado, prioridad, tipoAfectacion, busqueda saneada) y paginación", async () => {
+    const { db, queries } = crearDbDePruebas();
+
+    const resultado = await listarIncidentesPaginadosRepo(
+      {
+        page: 2,
+        limit: 15,
+        vista: "supervision",
+        delegacionId: "30000000-0000-4000-8000-000000000001",
+        estado: "EN_ATENCION",
+        prioridad: "ALTA",
+        tipoAfectacion: "Inundación",
+        busqueda: "50%_Picarte",
+      },
+      db
+    );
+
+    expect(resultado.total).toBe(3);
+    expect(queries).toHaveLength(2); // count + filas
+
+    const consultaFilas = queries[1];
+    expect(consultaFilas.sql).toContain('"incidente"."delegacion_id"');
+    expect(consultaFilas.sql).toContain('"incidente"."prioridad"');
+    expect(consultaFilas.sql).toContain('"incidente"."tipo_afectacion"');
+    expect(consultaFilas.sql).toContain("ilike");
+    expect(consultaFilas.sql).toContain("limit");
+    expect(consultaFilas.sql).toContain("offset");
+
+    // Parámetros saneados y paginación: limit=15, offset=(2-1)*15=15
+    expect(consultaFilas.parameters).toContain("%50\\%\\_Picarte%");
+    expect(consultaFilas.parameters).toContain("30000000-0000-4000-8000-000000000001");
+    expect(consultaFilas.parameters).toContain("ALTA");
+    expect(consultaFilas.parameters).toContain(15);
+  });
+
+  it("en vista=supervision sin fechas debe incluir activos siempre, limitar cerrados a 30 días y ordenar EN_ATENCION -> VERIFICANDO -> REPORTADO -> cerrados", async () => {
+    const { db, queries } = crearDbDePruebas();
+
+    await listarIncidentesPaginadosRepo(
+      {
+        page: 1,
+        limit: 20,
+        vista: "supervision",
+      },
+      db
+    );
+
+    const consultaFilas = queries[1];
+    // Ventana por defecto de 30 días solo para cerrados (activos siempre incluidos)
+    expect(consultaFilas.sql).toContain("upper(incidente.estado) NOT IN ('RESUELTO', 'NO_ABORDABLE')");
+    expect(consultaFilas.sql).toContain("INTERVAL '30 days'");
+
+    // Orden por actividad y desempate determinista
+    expect(consultaFilas.sql).toContain("WHEN 'EN_ATENCION' THEN 1");
+    expect(consultaFilas.sql).toContain("WHEN 'VERIFICANDO' THEN 2");
+    expect(consultaFilas.sql).toContain("WHEN 'REPORTADO' THEN 3");
+    expect(consultaFilas.sql).toContain('"incidente"."creado_en" desc');
+    expect(consultaFilas.sql).toContain('"incidente"."id" desc');
+
+    // Proyección optimizada: no ejecuta subconsultas exclusivas de tarjetas Kanban
+    expect(consultaFilas.sql).not.toContain("faenas_cuadrilla_completadas");
+    expect(consultaFilas.sql).not.toContain("notificaciones_mision");
+  });
+
+  it("en vista=supervision con fechaDesde/fechaHasta debe prevalecer el rango explícito sobre la ventana de 30 días", async () => {
+    const { db, queries } = crearDbDePruebas();
+
+    await listarIncidentesPaginadosRepo(
+      {
+        page: 1,
+        limit: 20,
+        vista: "supervision",
+        fechaDesde: "2026-01-01",
+        fechaHasta: "2026-03-31",
+      },
+      db
+    );
+
+    const consultaFilas = queries[1];
+    expect(consultaFilas.sql).not.toContain("INTERVAL '30 days'");
+    expect(consultaFilas.parameters).toContain("2026-01-01");
+    expect(consultaFilas.parameters).toContain("2026-03-31");
+  });
+
+  it("sin vista (o vista=kanban) debe preservar intacto el comportamiento operativo del tablero Kanban", async () => {
+    const { db, queries } = crearDbDePruebas();
+
+    await listarIncidentesPaginadosRepo(
+      {
+        page: 1,
+        limit: 20,
+      },
+      db
+    );
+
+    const consultaFilas = queries[1];
+    expect(consultaFilas.sql).not.toContain("INTERVAL '30 days'");
+    expect(consultaFilas.sql).toContain("faenas_cuadrilla_completadas");
+    expect(consultaFilas.sql).toContain("tipo_mision = 'VERIFICACION'");
+  });
+});
