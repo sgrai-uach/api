@@ -462,32 +462,26 @@ export function emitirRecuperacionCreada(payload: unknown): void {
  * a las vistas de Encargado y al mapa interactivo.
  */
 export function emitirRecuperacionActualizada(payload: unknown): void {
-  if (ioInstance) {
+  const salas = ["sala:encargados", "encargado", "mapa"];
+  const io = getSocketServer();
+  if (io) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (ioInstance.to("sala:encargados") as any).emit("recuperacion:actualizada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (ioInstance.to("encargado") as any).emit("recuperacion:actualizada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (ioInstance.to("mapa") as any).emit("recuperacion:actualizada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (ioInstance as any).emit("recuperacion:actualizada", payload);
+    (io.to(salas) as any).emit("recuperacion:actualizada", payload);
     return;
   }
 
   const publisher = getRedisPublisher();
   if (publisher) {
-    for (const room of ["sala:encargados", "encargado", "mapa"]) {
-      publisher
-        .publish(
-          REDIS_SOCKET_CHANNEL,
-          JSON.stringify({
-            room,
-            event: "recuperacion:actualizada",
-            payload,
-          })
-        )
-        .catch(() => {});
-    }
+    publisher
+      .publish(
+        REDIS_SOCKET_CHANNEL,
+        JSON.stringify({
+          room: salas,
+          event: "recuperacion:actualizada",
+          payload,
+        })
+      )
+      .catch(() => {});
   }
 }
 

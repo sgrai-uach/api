@@ -266,11 +266,16 @@ export interface RecuperacionTable {
   delegacion_id: string | null;
   evento_atp_id: string | null;
   fecha_estimada_fin: Date | null;
-  fecha_cierre?: Date | null;
-  observaciones_cierre?: string | null;
+  fecha_cierre: Date | null;
+  observaciones_cierre: string | null;
   eliminado_en?: Date | null;
   creado_por_id: string;
   actualizado_por_id: string | null;
+  cerrado_por_id?: string | null;
+  reporte_patrulla_resumen?: string | null;
+  reporte_patrulla_consumos?: unknown | null;
+  reporte_patrulla_en?: Date | string | null;
+  reporte_patrulla_por_id?: string | null;
   creado_en: Generated<Date>;
   actualizado_en: Generated<Date>;
 }
@@ -280,7 +285,11 @@ export interface RecuperacionRecursoTable {
   recuperacion_id: string;
   recurso_id: string;
   mision_id?: string | null;
+  descontado_de_uso?: ColumnType<boolean, boolean | undefined, boolean>;
   cantidad_asignada: number;
+  cantidad_consumida?: number | null;
+  cantidad_devuelta?: number | null;
+  devuelto_en?: Date | null;
   creado_en: Generated<Date>;
 }
 
