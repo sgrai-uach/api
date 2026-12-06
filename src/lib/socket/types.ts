@@ -164,9 +164,9 @@ export interface MisionRechazadaPayload {
 
 export interface ClientToServerEvents {
   join: (room: string, callback?: (response: RoomJoinAckResponse) => void) => void;
-  leave: (room: string) => void;
+  leave: (room: string, callback?: (response: RoomJoinAckResponse) => void) => void;
   unirse: (room: string, callback?: (response: RoomJoinAckResponse) => void) => void;
-  salir: (room: string) => void;
+  salir: (room: string, callback?: (response: RoomJoinAckResponse) => void) => void;
   "telemetria:posicion": (
     payload: TelemetriaPosicionDTO,
     callback?: (response: TelemetriaAckResponse) => void
@@ -188,7 +188,6 @@ export interface InterServerEvents {
 export interface SocketData {
   userId?: string;
   role?: string;
-  puedeVerMapa?: boolean;
 }
 
 export interface RedisSocketMessage {

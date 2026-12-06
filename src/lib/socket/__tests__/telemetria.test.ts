@@ -358,6 +358,23 @@ describe("Socket.io Telemetría — Unitarias Broker Redis e Integración Real (
       );
       expect(resSinPermiso.ok).toBe(false);
       expect(resSinPermiso.error).toContain(PERMISO_VER_MAPA);
+
+      // BUG-H49-API-03: revalidar permiso en re-join si fue revocado tras una suscripción previa
+      const spyPerm = vi
+        .spyOn(authService, "verificarPermiso")
+        .mockResolvedValueOnce({
+          id: "d1000000-0000-4000-8000-000000000001",
+          nombre: "Patrulla",
+          rol: "Patrulla",
+        })
+        .mockRejectedValueOnce(
+          new ForbiddenError(`No cuenta con el permiso requerido: ${PERMISO_VER_MAPA}`)
+        );
+      expect((await sinPermisoClient.emitConAck<{ ok: boolean }>("join", "mapa")).ok).toBe(true);
+      await sinPermisoClient.emitConAck("leave", "mapa");
+      expect((await sinPermisoClient.emitConAck<{ ok: boolean }>("join", "mapa")).ok).toBe(false);
+      expect(spyPerm).toHaveBeenCalledTimes(2);
+
       await sinPermisoClient.cerrar();
 
       await anonimo.cerrar();

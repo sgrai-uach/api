@@ -70,19 +70,24 @@ describe("Capa Cartográfica de Recursos Individuales (HU-49)", () => {
     expect(sqlAll).toContain('"recurso"."eliminado_en" is null');
     expect(sqlAll).toContain('"recurso"."es_individual" = $');
     expect(sqlAll).toContain('"recurso"."estado" not in ($');
+    expect(sqlAll).toContain("recurso.cantidad_en_uso < recurso.cantidad_inventario");
     expect(sqlAll).toContain("cuadrilla_recurso");
+    expect(sqlAll).toContain("patrulla_verificadora");
     expect(sqlAll).toContain("ST_MakeEnvelope(");
   });
 
-  it("debe mapear filas al DTO cartográfico con meta", async () => {
+  it("debe mapear filas al DTO cartográfico recalculando disponibilidad efectiva (BUG-H49-API-01)", async () => {
     vi.spyOn(repo, "listarRecursosMapaRepo").mockResolvedValueOnce({
-      total: 1,
+      total: 2,
       filas: [
         {
           id: "e1000000-0000-4000-8000-000000000001",
           nombre: 'Motobomba Caudal 4"',
           es_individual: true,
           estado: "DISPONIBLE",
+          cantidad_inventario: 1,
+          cantidad_en_uso: 0,
+          cantidad_minima: 1,
           descripcion: "Bomba móvil",
           detalles: { marca: "Honda" },
           latitud: "-39.8142000",
@@ -90,6 +95,23 @@ describe("Capa Cartográfica de Recursos Individuales (HU-49)", () => {
           delegacion_id: "30000000-0000-4000-8000-000000000001",
           delegacion_codigo: "DEL_NORTE",
           delegacion_nombre: "Delegación Municipal Norte",
+          actualizado_en: new Date("2026-12-01T10:00:00.000Z"),
+        },
+        {
+          id: "e1000000-0000-4000-8000-000000000009",
+          nombre: "Generador en Uso Total",
+          es_individual: true,
+          estado: "DISPONIBLE",
+          cantidad_inventario: 1,
+          cantidad_en_uso: 1,
+          cantidad_minima: 0,
+          descripcion: null,
+          detalles: {},
+          latitud: "-39.8142000",
+          longitud: "-73.2459000",
+          delegacion_id: null,
+          delegacion_codigo: null,
+          delegacion_nombre: null,
           actualizado_en: new Date("2026-12-01T10:00:00.000Z"),
         },
       ],
@@ -100,10 +122,10 @@ describe("Capa Cartográfica de Recursos Individuales (HU-49)", () => {
     expect(res.data[0]).toMatchObject({
       nombre: 'Motobomba Caudal 4"',
       esIndividual: true,
-      estado: "DISPONIBLE",
+      estado: "BAJO_STOCK",
       latitud: -39.8142,
       longitud: -73.2459,
     });
-    expect(res.meta.truncado).toBe(false);
+    expect(res.meta.truncado).toBe(true);
   });
 });

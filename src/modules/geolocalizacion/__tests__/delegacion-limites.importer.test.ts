@@ -77,6 +77,29 @@ describe("Importador de límites de delegaciones (HU-49)", () => {
       ],
     });
     expect(duplicados.success).toBe(false);
+
+    const fueraRangoWgs84 = GeoJsonLimitesFeatureCollectionSchema.safeParse({
+      type: "FeatureCollection",
+      features: [
+        {
+          type: "Feature",
+          properties: { codigo: "DEL_NORTE" },
+          geometry: {
+            type: "Polygon",
+            coordinates: [
+              [
+                [-999, 999],
+                [-998, 999],
+                [-998, 998],
+                [-999, 998],
+                [-999, 999],
+              ],
+            ],
+          },
+        },
+      ],
+    });
+    expect(fueraRangoWgs84.success).toBe(false);
   });
 
   it("debe abortar la transacción si PostGIS reporta ST_IsValid = false", async () => {

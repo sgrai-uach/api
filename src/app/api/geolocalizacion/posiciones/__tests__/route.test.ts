@@ -114,23 +114,31 @@ describe("Endpoint GET /api/geolocalizacion/posiciones (HU-70)", () => {
     expect(json.message).toContain("Error interno");
   });
 
-  it("debe retornar meta cuando se solicita incluirUltimaPersistida=true (HU-49)", async () => {
+  it("debe retornar meta real desde listarPosicionesMapaService cuando incluirUltimaPersistida=true (BUG-H49-API-02)", async () => {
     vi.spyOn(authGuard, "extraerUsuarioId").mockResolvedValueOnce(dummyEncargadoId);
-    const spyListar = vi
-      .spyOn(telemetriaService, "listarPosicionesActivasService")
-      .mockResolvedValueOnce([
-        {
-          unidadId: "c1000000-0000-4000-8000-000000000001",
-          tipoUnidad: "CUADRILLA",
-          lat: -39.825,
-          lng: -73.238,
-          timestamp: "2026-12-01T14:40:00.000Z",
-          recibidoEn: "2026-12-01T14:40:00.000Z",
-          senalActiva: false,
-          nombre: "Cuadrilla Sur",
-          estado: "EN_MISION",
+    const spyListarMapa = vi
+      .spyOn(telemetriaService, "listarPosicionesMapaService")
+      .mockResolvedValueOnce({
+        data: [
+          {
+            unidadId: "c1000000-0000-4000-8000-000000000001",
+            tipoUnidad: "CUADRILLA",
+            lat: -39.825,
+            lng: -73.238,
+            timestamp: "2026-12-01T14:40:00.000Z",
+            recibidoEn: "2026-12-01T14:40:00.000Z",
+            senalActiva: false,
+            nombre: "Cuadrilla Sur",
+            estado: "EN_MISION",
+          },
+        ],
+        meta: {
+          total: 2050,
+          devueltos: 1,
+          limite: 2000,
+          truncado: true,
         },
-      ]);
+      });
 
     const req = new NextRequest(
       "http://localhost:3001/api/geolocalizacion/posiciones?incluirUltimaPersistida=true"
@@ -138,15 +146,15 @@ describe("Endpoint GET /api/geolocalizacion/posiciones (HU-70)", () => {
     const res = await GET(req);
 
     expect(res.status).toBe(200);
-    expect(spyListar).toHaveBeenCalledWith(dummyEncargadoId, {
+    expect(spyListarMapa).toHaveBeenCalledWith(dummyEncargadoId, {
       incluirUltimaPersistida: true,
     });
     const json = await res.json();
     expect(json.meta).toEqual({
-      total: 1,
+      total: 2050,
       devueltos: 1,
       limite: 2000,
-      truncado: false,
+      truncado: true,
     });
   });
 });

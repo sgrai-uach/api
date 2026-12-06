@@ -2,8 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/errors";
 import { ListarPosicionesQuerySchema } from "@/modules/geolocalizacion/telemetria.schema";
-import { listarPosicionesActivasService } from "@/modules/geolocalizacion/telemetria.service";
-import { construirMapaCapaMeta } from "@/modules/geolocalizacion/mapa.utils";
+import {
+  listarPosicionesActivasService,
+  listarPosicionesMapaService,
+} from "@/modules/geolocalizacion/telemetria.service";
 
 /**
  * GET /api/geolocalizacion/posiciones
@@ -38,15 +40,30 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const posiciones = await listarPosicionesActivasService(usuarioId, validacionQuery.data);
+    if (validacionQuery.data.incluirUltimaPersistida) {
+      const resultado = await listarPosicionesMapaService(
+        usuarioId,
+        validacionQuery.data
+      );
+      return NextResponse.json(
+        {
+          message: "Posiciones activas obtenidas exitosamente.",
+          data: resultado.data,
+          meta: resultado.meta,
+        },
+        { status: 200 }
+      );
+    }
+
+    const posiciones = await listarPosicionesActivasService(
+      usuarioId,
+      validacionQuery.data
+    );
 
     return NextResponse.json(
       {
         message: "Posiciones activas obtenidas exitosamente.",
         data: posiciones,
-        ...(validacionQuery.data.incluirUltimaPersistida
-          ? { meta: construirMapaCapaMeta(posiciones.length, posiciones.length) }
-          : {}),
       },
       { status: 200 }
     );

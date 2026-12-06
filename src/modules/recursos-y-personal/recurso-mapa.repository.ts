@@ -15,6 +15,9 @@ export interface FilaRecursoMapa {
   nombre: string;
   es_individual: boolean;
   estado: EstadoRecursoMapa;
+  cantidad_inventario: number;
+  cantidad_en_uso: number;
+  cantidad_minima: number;
   descripcion: string | null;
   detalles: Record<string, unknown> | null;
   latitud: number | string;
@@ -27,8 +30,9 @@ export interface FilaRecursoMapa {
 
 /**
  * Consulta en una sola query los recursos individuales (`es_individual = true`)
- * no eliminados, excluyendo `NO_DISPONIBLE`, `ASIGNADO` y aquellos asignados
- * activamente a una cuadrilla operativa.
+ * no eliminados y con stock efectivo disponible, excluyendo `NO_DISPONIBLE`,
+ * `ASIGNADO`, recursos asignados activamente a una cuadrilla operativa o a
+ * una patrulla verificadora activa (`patrulla_verificadora.vehiculo_id`).
  */
 export async function listarRecursosMapaRepo(
   filtros: ListarRecursosMapaQuery,
@@ -43,6 +47,8 @@ export async function listarRecursosMapaRepo(
       .where("recurso.eliminado_en", "is", null)
       .where("recurso.es_individual", "=", true)
       .where("recurso.estado", "not in", ["NO_DISPONIBLE", "ASIGNADO"])
+      .where("recurso.cantidad_inventario", ">", 0)
+      .where(sql<boolean>`recurso.cantidad_en_uso < recurso.cantidad_inventario`)
       .where("recurso.latitud", "is not", null)
       .where("recurso.longitud", "is not", null)
       .where((eb) =>
@@ -54,6 +60,18 @@ export async function listarRecursosMapaRepo(
               .whereRef("cr.recurso_id", "=", "recurso.id")
               .where(sql<boolean>`COALESCE(cr.activo, true) = true`)
               .where("cr.desvinculado_en", "is", null)
+          )
+        )
+      )
+      .where((eb) =>
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom("patrulla_verificadora as pv")
+              .select("pv.id")
+              .whereRef("pv.vehiculo_id", "=", "recurso.id")
+              .where("pv.activo", "=", true)
+              .where("pv.eliminado_en", "is", null)
           )
         )
       );
@@ -78,6 +96,9 @@ export async function listarRecursosMapaRepo(
       "recurso.nombre",
       "recurso.es_individual",
       "recurso.estado",
+      "recurso.cantidad_inventario",
+      "recurso.cantidad_en_uso",
+      "recurso.cantidad_minima",
       "recurso.descripcion",
       "recurso.detalles",
       "recurso.latitud",

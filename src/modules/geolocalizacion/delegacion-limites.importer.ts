@@ -13,7 +13,22 @@ export const CODIGOS_DELEGACIONES_OFICIALES = [
 export const REDIS_CACHE_LIMITES_KEY = "mapa:delegaciones:limites:todas";
 export const REDIS_CACHE_LIMITES_PREFIJO = "mapa:delegaciones:limites:";
 
-const PolygonCoordsSchema = z.array(z.array(z.tuple([z.number().finite(), z.number().finite()]).rest(z.number().finite())).min(4)).min(1);
+const PuntoWgs84Schema = z
+  .tuple([
+    z
+      .number()
+      .finite()
+      .min(-180, "La longitud GeoJSON debe estar entre -180 y 180 grados.")
+      .max(180, "La longitud GeoJSON debe estar entre -180 y 180 grados."),
+    z
+      .number()
+      .finite()
+      .min(-90, "La latitud GeoJSON debe estar entre -90 y 90 grados.")
+      .max(90, "La latitud GeoJSON debe estar entre -90 y 90 grados."),
+  ])
+  .rest(z.number().finite());
+
+const PolygonCoordsSchema = z.array(z.array(PuntoWgs84Schema).min(4)).min(1);
 const MultiPolygonCoordsSchema = z.array(PolygonCoordsSchema).min(1);
 
 const GeoJsonGeometryLimitesSchema = z.discriminatedUnion("type", [

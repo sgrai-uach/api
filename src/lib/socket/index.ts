@@ -122,39 +122,17 @@ function emitirEvento<E extends keyof ServerToClientEvents>(
 }
 
 /**
- * Emite una notificación en tiempo real a la sala de encargados cuando se registra
- * un nuevo incidente manual o verificado.
+ * Emite una notificación en tiempo real a la sala de encargados y al mapa operativo
+ * cuando se registra un nuevo incidente manual o verificado.
  */
 export function notificarIncidenteCreado(incidente: IncidenteNotificacionPayload): boolean {
-  const io = getSocketServer();
-  if (io) {
-    try {
-      io.to("sala:encargados").emit("incidente:creado", {
-        evento: "incidente:creado",
-        datos: incidente,
-        emitidoEn: new Date().toISOString(),
-      });
-      return true;
-    } catch (error) {
-      console.error("Error al emitir notificación de incidente vía Socket.io:", error);
-      return false;
-    }
-  }
+  const payload = {
+    evento: "incidente:creado",
+    datos: incidente,
+    emitidoEn: new Date().toISOString(),
+  };
 
-  const publisher = getRedisPublisher();
-  if (publisher) {
-    publisher.publish(
-      REDIS_SOCKET_CHANNEL,
-      JSON.stringify({
-        room: "sala:encargados",
-        event: "incidente:creado",
-        payload: { evento: "incidente:creado", datos: incidente, emitidoEn: new Date().toISOString() },
-      })
-    ).catch(() => {});
-    return true;
-  }
-
-  return false;
+  return emitirEventoASalas(["sala:encargados", "mapa"], "incidente:creado", payload);
 }
 
 /**
@@ -272,8 +250,7 @@ export function emitirAvisoVerificado(payload: {
   folio: string;
 }): void {
   emitirEvento("call-center", "aviso:verificado", payload);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  emitirEvento("encargado", "incidente:creado" as any, payload as any);
+  emitirEventoASalas(["encargado", "mapa"], "incidente:creado", payload);
 }
 
 /**

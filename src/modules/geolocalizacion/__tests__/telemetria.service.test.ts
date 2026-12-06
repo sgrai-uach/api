@@ -14,6 +14,7 @@ import {
   detenerTelemetriaUnidadService,
   procesarDetencionTelemetriaClienteService,
   listarPosicionesActivasService,
+  listarPosicionesMapaService,
 } from "../telemetria.service";
 
 describe("Telemetria Service — Reglas ICS, Seguridad y RBAC (HU-70)", () => {
@@ -345,6 +346,40 @@ describe("Telemetria Service — Reglas ICS, Seguridad y RBAC (HU-70)", () => {
       senalActiva: false,
       estado: "EN_MISION",
     });
+
+    // BUG-H49-API-02: ignorar coordenadas vacías/no numéricas y filtrar delegacionId en vivo
+    vi.spyOn(authService, "verificarAlgunPermiso").mockResolvedValueOnce({
+      id: "00000000-0000-4000-8000-000000000010",
+      nombre: "Supervisor",
+      rol: "Supervisor Estratégico",
+      permisos: ["geolocalizacion:mapa:leer"],
+    });
+    vi.spyOn(telemetriaRepo, "listarUnidadesEnTerrenoMapaRepo").mockResolvedValueOnce([
+      {
+        unidad_id: cuadrillaSinCoordsId,
+        tipo_unidad: "CUADRILLA",
+        codigo: null,
+        nombre: "Cuadrilla Coordenada Corrupta",
+        estado: "EN_MISION",
+        latitud: "",
+        longitud: "-73.238",
+        ultima_actualizacion_ubicacion: null,
+        actualizado_en: new Date("2026-12-01T14:45:00.000Z"),
+        delegacion_id: null,
+        delegacion_codigo: null,
+        delegacion_nombre: null,
+        mision_id: null,
+        mision_codigo: null,
+        mision_tipo: null,
+        mision_estado: null,
+      },
+    ]);
+    const resCorrupta = await listarPosicionesMapaService(
+      "00000000-0000-4000-8000-000000000010",
+      { incluirUltimaPersistida: true }
+    );
+    expect(resCorrupta.data).toHaveLength(0);
+    expect(resCorrupta.meta.total).toBe(0);
   });
 
   it("detenerTelemetriaUnidadService no debe emitir telemetria:inactiva si la unidad no tenía posición activa", async () => {

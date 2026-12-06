@@ -3,9 +3,14 @@ import {
   PERMISO_LEER_MISION,
   PERMISO_VER_MAPA,
 } from "@/modules/seguridad/permisos.constants";
-import { LIMITE_MAXIMO_MAPA, parsearBbox } from "./mapa.schema";
+import {
+  LIMITE_MAXIMO_MAPA,
+  parsearBbox,
+  type MapaCapaMeta,
+} from "./mapa.schema";
 import {
   aIsoString,
+  construirMapaCapaMeta,
   estaDentroDeBbox,
   mapearDelegacionMapa,
 } from "./mapa.utils";
@@ -205,16 +210,43 @@ export async function procesarDetencionTelemetriaClienteService(
   return { ok: true };
 }
 
+function esCoordenadaPersistidaValida(
+  latRaw: number | string | null | undefined,
+  lngRaw: number | string | null | undefined
+): boolean {
+  if (
+    latRaw === null ||
+    latRaw === undefined ||
+    latRaw === "" ||
+    lngRaw === null ||
+    lngRaw === undefined ||
+    lngRaw === ""
+  ) {
+    return false;
+  }
+  const lat = Number(latRaw);
+  const lng = Number(lngRaw);
+  return (
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= -90 &&
+    lat <= 90 &&
+    lng >= -180 &&
+    lng <= 180
+  );
+}
+
 /**
  * Consulta las últimas posiciones GPS vigentes en Redis/caché aplicando verificación RBAC
  * (`geolocalizacion:mapa:leer` o `misiones:leer` o perfil Administrador).
  * Cuando `incluirUltimaPersistida` es true, fusiona unidades en terreno usando su
- * última posición persistida en PostgreSQL si no emiten telemetría activa en Redis.
+ * última posición persistida en PostgreSQL si no emiten telemetría activa en Redis,
+ * retornando además los metadatos reales `meta` previos al tope de 2000 elementos.
  */
-export async function listarPosicionesActivasService(
+export async function listarPosicionesMapaService(
   usuarioId?: string | null,
   filtros?: ListarPosicionesQuery
-): Promise<PosicionUnidadActivaDTO[]> {
+): Promise<{ data: PosicionUnidadActivaDTO[]; meta: MapaCapaMeta }> {
   await verificarAlgunPermiso(usuarioId, [
     PERMISO_VER_MAPA,
     PERMISO_LEER_MISION,
@@ -223,10 +255,31 @@ export async function listarPosicionesActivasService(
   const bbox = parsearBbox(filtros?.bbox);
 
   if (!filtros?.incluirUltimaPersistida) {
-    const posiciones = await obtenerTodasLasPosicionesActivas(filtros);
-    return bbox
-      ? posiciones.filter((p) => estaDentroDeBbox(p.lat, p.lng, bbox))
-      : posiciones;
+    let posiciones = await obtenerTodasLasPosicionesActivas(filtros);
+
+    if (filtros?.delegacionId && posiciones.length > 0) {
+      const unidadesDelegacion = await listarUnidadesEnTerrenoMapaRepo({
+        tipoUnidad: filtros.tipoUnidad,
+        unidadId: filtros.unidadId,
+        delegacionId: filtros.delegacionId,
+      });
+      const permitidas = new Set(
+        unidadesDelegacion.map((u) => `${u.tipo_unidad}:${u.unidad_id}`)
+      );
+      posiciones = posiciones.filter((p) =>
+        permitidas.has(`${p.tipoUnidad}:${p.unidadId}`)
+      );
+    }
+
+    if (bbox) {
+      posiciones = posiciones.filter((p) => estaDentroDeBbox(p.lat, p.lng, bbox));
+    }
+
+    const data = posiciones.slice(0, LIMITE_MAXIMO_MAPA);
+    return {
+      data,
+      meta: construirMapaCapaMeta(posiciones.length, data.length),
+    };
   }
 
   const [posicionesRedis, unidadesTerreno] = await Promise.all([
@@ -277,12 +330,7 @@ export async function listarPosicionesActivasService(
         delegacion,
         misionActiva,
       };
-    } else if (
-      unidad.latitud !== null &&
-      unidad.latitud !== undefined &&
-      unidad.longitud !== null &&
-      unidad.longitud !== undefined
-    ) {
+    } else if (esCoordenadaPersistidaValida(unidad.latitud, unidad.longitud)) {
       const fecha = aIsoString(
         unidad.ultima_actualizacion_ubicacion ?? unidad.actualizado_en
       );
@@ -317,6 +365,21 @@ export async function listarPosicionesActivasService(
     return new Date(b.recibidoEn).getTime() - new Date(a.recibidoEn).getTime();
   });
 
-  return resultado.slice(0, LIMITE_MAXIMO_MAPA);
+  const data = resultado.slice(0, LIMITE_MAXIMO_MAPA);
+  return {
+    data,
+    meta: construirMapaCapaMeta(resultado.length, data.length),
+  };
+}
+
+/**
+ * Alias retrocompatible de consulta de posiciones que retorna directamente el arreglo.
+ */
+export async function listarPosicionesActivasService(
+  usuarioId?: string | null,
+  filtros?: ListarPosicionesQuery
+): Promise<PosicionUnidadActivaDTO[]> {
+  const { data } = await listarPosicionesMapaService(usuarioId, filtros);
+  return data;
 }
 
