@@ -18,6 +18,7 @@ export async function GET(req: NextRequest) {
 
     if (searchParams.has("page")) queryRaw.page = searchParams.get("page") ?? undefined;
     if (searchParams.has("limit")) queryRaw.limit = searchParams.get("limit") ?? undefined;
+    if (searchParams.has("vista")) queryRaw.vista = searchParams.get("vista") ?? undefined;
     if (searchParams.has("estado")) queryRaw.estado = searchParams.get("estado") ?? undefined;
     if (searchParams.has("prioridad")) queryRaw.prioridad = searchParams.get("prioridad") ?? undefined;
     if (searchParams.has("tipoAfectacion")) queryRaw.tipoAfectacion = searchParams.get("tipoAfectacion") ?? undefined;
@@ -25,6 +26,8 @@ export async function GET(req: NextRequest) {
     if (searchParams.has("delegacionId")) queryRaw.delegacionId = searchParams.get("delegacionId") ?? undefined;
     if (searchParams.has("fuenteOrigen")) queryRaw.fuenteOrigen = searchParams.get("fuenteOrigen") ?? undefined;
     if (searchParams.has("fecha")) queryRaw.fecha = searchParams.get("fecha") ?? undefined;
+    if (searchParams.has("fechaDesde")) queryRaw.fechaDesde = searchParams.get("fechaDesde") ?? undefined;
+    if (searchParams.has("fechaHasta")) queryRaw.fechaHasta = searchParams.get("fechaHasta") ?? undefined;
     if (searchParams.has("soloHoy")) queryRaw.soloHoy = searchParams.get("soloHoy") ?? undefined;
     if (searchParams.has("eventoAtpId")) queryRaw.eventoAtpId = searchParams.get("eventoAtpId") ?? undefined;
 
