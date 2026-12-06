@@ -19,7 +19,7 @@ export async function GET(req: NextRequest, props: RouteContext) {
   try {
     // 1. Extraer cabecera y validar autorización RBAC (gestión Kanban o lectura supervisión H47)
     const usuarioId = await extraerUsuarioId(req);
-    await verificarAlgunPermiso(usuarioId, [
+    const usuarioAutenticado = await verificarAlgunPermiso(usuarioId, [
       PERMISO_KANBAN_INCIDENTES,
       PERMISO_LEER_INCIDENTES,
     ]);
@@ -34,8 +34,17 @@ export async function GET(req: NextRequest, props: RouteContext) {
       );
     }
 
-    // 3. Consultar detalle del incidente
-    const detalle = await obtenerDetalleIncidenteService(resultadoValidacion.data);
+    // 3. Determinar si el perfil es de solo lectura (sin permiso operativo incidentes:kanban ni Administrador)
+    const esSoloLectura =
+      !usuarioAutenticado.esAdmin &&
+      usuarioAutenticado.rol !== "Administrador" &&
+      !usuarioAutenticado.permisos.includes(PERMISO_KANBAN_INCIDENTES);
+
+    // 4. Consultar detalle del incidente (enmascarando PII para perfiles de solo lectura)
+    const detalle = await obtenerDetalleIncidenteService(
+      resultadoValidacion.data,
+      esSoloLectura ? { enmascararPii: true } : undefined
+    );
     if (!detalle) {
       return NextResponse.json(
         { message: "No se encontró ningún incidente con el identificador proporcionado." },
