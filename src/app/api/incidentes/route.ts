@@ -1,16 +1,22 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ListarIncidentesQuerySchema } from "@/modules/incidentes/incidente-kanban.schema";
 import { listarIncidentesKanbanService } from "@/modules/incidentes/incidente-kanban.service";
-import { verificarPermiso } from "@/modules/seguridad/auth.service";
+import { verificarAlgunPermiso } from "@/modules/seguridad/auth.service";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
-import { PERMISO_KANBAN_INCIDENTES } from "@/modules/seguridad/permisos.constants";
+import {
+  PERMISO_KANBAN_INCIDENTES,
+  PERMISO_LEER_INCIDENTES,
+} from "@/modules/seguridad/permisos.constants";
 import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/auth.errors";
 
 export async function GET(req: NextRequest) {
   try {
-    // 1. Extraer cabecera de autenticación y verificar permiso RBAC
+    // 1. Extraer cabecera de autenticación y verificar permiso RBAC (gestión Kanban o lectura supervisión H47)
     const usuarioId = await extraerUsuarioId(req);
-    await verificarPermiso(usuarioId, PERMISO_KANBAN_INCIDENTES);
+    await verificarAlgunPermiso(usuarioId, [
+      PERMISO_KANBAN_INCIDENTES,
+      PERMISO_LEER_INCIDENTES,
+    ]);
 
     // 2. Extraer parámetros de búsqueda de la URL
     const { searchParams } = new URL(req.url);

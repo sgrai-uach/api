@@ -1038,13 +1038,13 @@ registry.registerPath({
   },
 });
 
-// 14. GET /api/incidentes (Tablero Kanban Paginado - HU-15)
+// 14. GET /api/incidentes (Tablero Kanban Paginado - HU-15 / Supervisión Solo Lectura - H47)
 registry.registerPath({
   method: "get",
   path: "/api/incidentes",
   description:
-    "Retorna el listado paginado de incidentes registrados en el SGRAI con filtros opcionales para el tablero Kanban del Encargado.",
-  summary: "Listar incidentes para tablero Kanban (Encargado)",
+    "Retorna el listado paginado de incidentes registrados en el SGRAI con filtros opcionales (estándar H34). Admite vista=kanban (por defecto, tablero del Encargado) o vista=supervision (H47, prioriza estados activos EN_ATENCION → VERIFICANDO → REPORTADO sobre cerrados, ordena por fecha descendente y aplica ventana por defecto de 30 días para cerrados). Requiere permiso incidentes:kanban o incidentes:leer.",
+  summary: "Listar incidentes paginados (Kanban Encargado y Supervisión Solo Lectura)",
   tags: ["Incidentes"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -1059,19 +1059,19 @@ registry.registerPath({
         },
       },
     },
-    400: { description: "Parámetros de consulta no válidos" },
+    400: { description: "Parámetros de consulta no válidos (incluye rango fechaDesde/fechaHasta inválido)" },
     401: { description: "No autenticado / token Bearer ausente o inválido" },
-    403: { description: "No cuenta con el permiso requerido: incidentes:kanban" },
+    403: { description: "No cuenta con ninguno de los permisos requeridos: incidentes:kanban, incidentes:leer" },
     500: { description: "Error interno del servidor" },
   },
 });
 
-// 15. GET /api/incidentes/{id} (Detalle de Incidente - HU-15)
+// 15. GET /api/incidentes/{id} (Detalle de Incidente - HU-15 / Drawer Solo Lectura - H47)
 registry.registerPath({
   method: "get",
   path: "/api/incidentes/{id}",
   description:
-    "Obtiene la información exhaustiva de un incidente específico, incluyendo informante, delegación, misiones operativas y recursos asociados.",
+    "Obtiene la información exhaustiva de un incidente específico, incluyendo informante, delegación, misiones operativas, bitácora de hitos, reportes técnicos y recursos asociados. Requiere permiso incidentes:kanban o incidentes:leer. Para perfiles que solo poseen incidentes:leer (ej. SUPERVISOR), el RUT y teléfono del informante se entregan enmascarados y se omiten los metadatos telefónicos de Asterisk.",
   summary: "Consultar detalle completo de un incidente",
   tags: ["Incidentes"],
   security: [{ BearerAuth: [] }],
@@ -1091,7 +1091,7 @@ registry.registerPath({
     },
     400: { description: "Identificador de incidente no válido (debe ser UUID)" },
     401: { description: "No autenticado" },
-    403: { description: "No autorizado / falta permiso incidentes:kanban" },
+    403: { description: "No autorizado / requiere permiso incidentes:kanban o incidentes:leer" },
     404: { description: "Incidente no encontrado" },
     500: { description: "Error interno del servidor" },
   },
