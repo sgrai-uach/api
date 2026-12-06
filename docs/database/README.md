@@ -809,7 +809,7 @@ Para mantener la integridad referencial y permitir pruebas end-to-end homogénea
 ```bash
 npm run db:migrate
 ```
-El runner Kysely (`src/lib/db/migrator.ts`) detecta los archivos en `src/lib/db/migrations/` y los aplica en estricto orden correlativo (`001_...` a `075_evento_atp_vinculacion.ts`; los correlativos intermedios pueden estar reservados por otras historias del equipo).
+El runner Kysely (`src/lib/db/migrator.ts`) detecta los archivos en `src/lib/db/migrations/` y los aplica en estricto orden correlativo (`001_...` a `081_evento_prevencion_edicion_auditoria.ts`; los correlativos intermedios pueden estar reservados por otras historias del equipo).
 
 ### 7.2 Sembrar Datos de Desarrollo y QA
 ```bash

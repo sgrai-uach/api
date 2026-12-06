@@ -368,7 +368,10 @@ export const EditarEventoPrevencionInputSchema = z
     }),
     fechaEstimadaFin: z
       .string()
-      .datetime({ message: "La fecha estimada de finalización debe tener formato ISO 8601 válido" })
+      .datetime({
+        offset: true,
+        message: "La fecha estimada de finalización debe tener formato ISO 8601 válido",
+      })
       .nullable()
       .optional()
       .openapi({

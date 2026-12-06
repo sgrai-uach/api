@@ -83,9 +83,11 @@ describe("Route Handler PATCH /api/eventos-atp/prevencion/[id] (H77)", () => {
 
     const res = await PATCH(req, { params: Promise.resolve({ id: EVENTO_ID }) });
     expect(res.status).toBe(403);
-    expect(validarSpy).toHaveBeenCalledWith(USUARIO_ID, [
-      PERMISO_CREAR_EVENTO_PREVENCION,
-    ]);
+    expect(validarSpy).toHaveBeenCalledWith(
+      USUARIO_ID,
+      [PERMISO_CREAR_EVENTO_PREVENCION],
+      "Acceso denegado. Se requiere el permiso 'prevencion:eventos:crear'."
+    );
   });
 
   it("debe retornar 400 si el parámetro id no es un UUID válido", async () => {
