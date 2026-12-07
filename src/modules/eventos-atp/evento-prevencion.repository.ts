@@ -130,26 +130,6 @@ export async function obtenerRecursosParaBloqueo(trx: Trx, recursoIds: string[])
     .execute();
 }
 
-export async function descontarStockRecurso(trx: Trx, recursoId: string, cantidad: number) {
-  return await trx
-    .updateTable("recurso")
-    .set((eb) => ({
-      cantidad_inventario: eb("cantidad_inventario", "-", cantidad),
-    }))
-    .where("id", "=", recursoId)
-    .execute();
-}
-
-export async function devolverStockRecurso(trx: Trx, recursoId: string, cantidad: number) {
-  return await trx
-    .updateTable("recurso")
-    .set((eb) => ({
-      cantidad_inventario: eb("cantidad_inventario", "+", cantidad),
-    }))
-    .where("id", "=", recursoId)
-    .execute();
-}
-
 export async function generarSiguienteCodigoPrevencion(trx: Trx): Promise<string> {
   const anio = new Date().getFullYear();
   const prefijo = `PREV-${anio}-`;
@@ -358,6 +338,7 @@ export async function insertarHitoDespachoMisionPrevencion(
 export interface AsignacionRecursoData {
   eventoPrevencionId: string;
   recursoId: string;
+  misionId?: string | null;
   cantidad: number;
 }
 
@@ -372,6 +353,7 @@ export async function insertarRecursosPrevencion(
       asignaciones.map((a) => ({
         evento_prevencion_id: a.eventoPrevencionId,
         recurso_id: a.recursoId,
+        ...(a.misionId !== undefined ? { mision_id: a.misionId } : {}),
         cantidad_asignada: a.cantidad,
       }))
     )
@@ -591,6 +573,7 @@ export async function listarRecursosAsignadosPrevencion(trx: Trx, eventoId: stri
     .select([
       "epr.recurso_id as recursoId",
       "r.nombre as nombre",
+      "epr.mision_id as misionId",
       "epr.cantidad_asignada as cantidadAsignada",
     ])
     .where("epr.evento_prevencion_id", "=", eventoId)
@@ -718,7 +701,7 @@ export async function actualizarRecursoGranelUso(
     .where("id", "=", recursoId)
     .executeTakeFirstOrThrow();
 
-  const nuevoEnUso = Number(recurso.cantidad_en_uso ?? 0) + cantidadAsignada;
+  const nuevoEnUso = Math.max(0, Number(recurso.cantidad_en_uso ?? 0) + cantidadAsignada);
   const inventario = Number(recurso.cantidad_inventario);
   const cantidadMinima = Number(recurso.cantidad_minima ?? 0);
   const nuevoDisponible = Math.max(0, inventario - nuevoEnUso);
@@ -756,6 +739,27 @@ export async function actualizarRecursoIndividualAsignado(trx: Trx, recursoId: s
     .set({
       cantidad_en_uso: 1,
       estado: "ASIGNADO",
+      actualizado_en: new Date(),
+    })
+    .where("id", "=", recursoId)
+    .returning([
+      "id",
+      "nombre",
+      "es_individual",
+      "estado",
+      "cantidad_inventario",
+      "cantidad_en_uso",
+      "cantidad_minima",
+    ])
+    .executeTakeFirstOrThrow();
+}
+
+export async function actualizarRecursoIndividualDisponible(trx: Trx, recursoId: string) {
+  return await trx
+    .updateTable("recurso")
+    .set({
+      cantidad_en_uso: 0,
+      estado: "DISPONIBLE",
       actualizado_en: new Date(),
     })
     .where("id", "=", recursoId)

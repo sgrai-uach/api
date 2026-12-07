@@ -11,9 +11,11 @@ import {
   UnauthorizedError,
 } from "@/modules/seguridad/errors";
 import {
+  BadRequestError,
   editarEventoPrevencionService,
   EventoPrevencionNoEditableError,
   NotFoundError,
+  RecursoNoDisponibleError,
   StockInsuficienteError,
 } from "@/modules/eventos-atp/evento-prevencion.service";
 import {
@@ -277,6 +279,7 @@ describe("Route Handler PATCH /api/eventos-atp/prevencion/[id] (H77)", () => {
         descripcion: payloadValido.descripcion,
         prioridad: payloadValido.prioridad,
         fechaEstimadaFin: payloadValido.fechaEstimadaFin,
+        recursos: payloadValido.recursos,
       },
       USUARIO_ID
     );
@@ -361,24 +364,36 @@ describe("Servicio editarEventoPrevencionService — Restricciones de estado y a
     ).rejects.toThrow(EventoPrevencionNoEditableError);
   });
 
-  it("debe permitir editar en EN_CURSO, registrar auditoría, ajustar stock por delta y emitir Socket.io", async () => {
+  it("debe permitir editar en EN_EJECUCION, registrar auditoría, ajustar stock híbrido por delta y emitir Socket.io", async () => {
+    const MISION_ID = "60000000-0000-4000-8000-000000000001";
     vi.spyOn(repo, "buscarEventoPrevencionParaEdicion").mockResolvedValueOnce({
       ...eventoBase,
-      estado: "EN_CURSO",
+      estado: "EN_EJECUCION",
     } as any);
 
     vi.spyOn(repo, "listarRecursosAsignadosPrevencion").mockResolvedValueOnce([
-      { recursoId: RECURSO_A_ID, nombre: "Sacos de Arena", cantidadAsignada: 5 },
-      { recursoId: RECURSO_B_ID, nombre: "Motobomba", cantidadAsignada: 2 },
+      { recursoId: RECURSO_A_ID, nombre: "Sacos de Arena", misionId: MISION_ID, cantidadAsignada: 5 },
+      { recursoId: RECURSO_B_ID, nombre: "Motobomba", misionId: MISION_ID, cantidadAsignada: 2 },
     ]);
 
-    vi.spyOn(repo, "obtenerRecursosParaBloqueo").mockResolvedValueOnce([
+    vi.spyOn(repo, "obtenerMisionYPatrullaDeEventoPrevencion").mockResolvedValueOnce({
+      m_id: MISION_ID,
+      m_codigo: "MIS-2026-0045",
+      m_titulo: "Limpieza de colectores",
+      m_estado: "DESPACHADA",
+      m_tipo_mision: "PREVENCION",
+      pv_id: "50000000-0000-4000-8000-000000000001",
+      pv_nombre: "Patrulla Alfa",
+      pv_estado: "EN_PREVENCION",
+    });
+
+    const bloqueoSpy = vi.spyOn(repo, "obtenerRecursosParaBloqueo").mockResolvedValueOnce([
       {
         id: RECURSO_A_ID,
         nombre: "Sacos de Arena",
         cantidad_inventario: 20,
-        cantidad_en_uso: 0,
-        cantidad_minima: 0,
+        cantidad_en_uso: 5,
+        cantidad_minima: 2,
         estado: "DISPONIBLE",
         es_individual: false,
         eliminado_en: null,
@@ -387,22 +402,41 @@ describe("Servicio editarEventoPrevencionService — Restricciones de estado y a
         id: RECURSO_B_ID,
         nombre: "Motobomba",
         cantidad_inventario: 5,
-        cantidad_en_uso: 0,
-        cantidad_minima: 0,
+        cantidad_en_uso: 2,
+        cantidad_minima: 1,
         estado: "DISPONIBLE",
         es_individual: false,
         eliminado_en: null,
       },
     ]);
 
-    const devolverSpy = vi.spyOn(repo, "devolverStockRecurso").mockResolvedValue([] as any);
-    const descontarSpy = vi.spyOn(repo, "descontarStockRecurso").mockResolvedValue([] as any);
+    const granelSpy = vi
+      .spyOn(repo, "actualizarRecursoGranelUso")
+      .mockResolvedValueOnce({
+        id: RECURSO_A_ID,
+        nombre: "Sacos de Arena",
+        es_individual: false,
+        estado: "DISPONIBLE",
+        cantidad_inventario: 20,
+        cantidad_en_uso: 8,
+        cantidad_minima: 2,
+      })
+      .mockResolvedValueOnce({
+        id: RECURSO_B_ID,
+        nombre: "Motobomba",
+        es_individual: false,
+        estado: "DISPONIBLE",
+        cantidad_inventario: 5,
+        cantidad_en_uso: 1,
+        cantidad_minima: 1,
+      });
+
     vi.spyOn(repo, "eliminarRecursosPrevencion").mockResolvedValue([] as any);
-    vi.spyOn(repo, "insertarRecursosPrevencion").mockResolvedValue([] as any);
+    const insertarRecSpy = vi.spyOn(repo, "insertarRecursosPrevencion").mockResolvedValue([] as any);
 
     const actualizarSpy = vi.spyOn(repo, "actualizarEventoPrevencion").mockResolvedValueOnce({
       ...eventoBase,
-      estado: "EN_CURSO",
+      estado: "EN_EJECUCION",
       descripcion: "Descripción actualizada por alerta",
       prioridad: "CRITICA",
       fecha_estimada_fin: new Date("2026-11-26T20:00:00.000Z"),
@@ -417,19 +451,12 @@ describe("Servicio editarEventoPrevencionService — Restricciones de estado y a
       codigo: "DEL_SUR",
       nombre: "Delegación Sur",
     } as any);
-    vi.spyOn(repo, "obtenerMisionYPatrullaDeEventoPrevencion").mockResolvedValueOnce({
-      m_id: "60000000-0000-4000-8000-000000000001",
-      m_codigo: "MIS-2026-0045",
-      m_titulo: "Limpieza de colectores",
-      m_estado: "DESPACHADA",
-      m_tipo_mision: "PREVENCION",
-      pv_id: "50000000-0000-4000-8000-000000000001",
-      pv_nombre: "Patrulla Alfa",
-      pv_estado: "EN_PREVENCION",
-    });
 
     const socketSpy = vi
       .spyOn(socketModule, "emitirEventoPrevencionActualizado")
+      .mockImplementation(() => {});
+    const recursoSocketSpy = vi
+      .spyOn(socketModule, "emitirRecursoActualizado")
       .mockImplementation(() => {});
 
     const resultado = await editarEventoPrevencionService(
@@ -438,12 +465,21 @@ describe("Servicio editarEventoPrevencionService — Restricciones de estado y a
         descripcion: "Descripción actualizada por alerta",
         prioridad: "CRITICA",
         fechaEstimadaFin: "2026-11-26T20:00:00.000Z",
+        recursos: [
+          { recursoId: RECURSO_A_ID, cantidad: 8 },
+          { recursoId: RECURSO_B_ID, cantidad: 1 },
+        ],
       },
       USUARIO_ID
     );
 
-    expect(devolverSpy).not.toHaveBeenCalled();
-    expect(descontarSpy).not.toHaveBeenCalled();
+    expect(bloqueoSpy).toHaveBeenCalledWith(expect.anything(), [RECURSO_A_ID, RECURSO_B_ID]);
+    expect(granelSpy).toHaveBeenNthCalledWith(1, expect.anything(), RECURSO_A_ID, 3);
+    expect(granelSpy).toHaveBeenNthCalledWith(2, expect.anything(), RECURSO_B_ID, -1);
+    expect(insertarRecSpy).toHaveBeenCalledWith(expect.anything(), [
+      { eventoPrevencionId: EVENTO_ID, recursoId: RECURSO_A_ID, misionId: MISION_ID, cantidad: 8 },
+      { eventoPrevencionId: EVENTO_ID, recursoId: RECURSO_B_ID, misionId: MISION_ID, cantidad: 1 },
+    ]);
     expect(actualizarSpy).toHaveBeenCalledWith(
       expect.anything(),
       EVENTO_ID,
@@ -461,8 +497,142 @@ describe("Servicio editarEventoPrevencionService — Restricciones de estado y a
       })
     );
     expect(socketSpy).toHaveBeenCalledTimes(1);
+    expect(recursoSocketSpy).toHaveBeenCalledTimes(2);
     expect(resultado.actualizadoPorId).toBe(USUARIO_ID);
     expect(resultado.recursos).toHaveLength(2);
+  });
+
+  it("debe rechazar con RecursoNoDisponibleError si se intenta incrementar un recurso en EN_MANTENCION", async () => {
+    vi.spyOn(repo, "buscarEventoPrevencionParaEdicion").mockResolvedValueOnce({
+      ...eventoBase,
+      estado: "PLANIFICADA",
+    } as any);
+    vi.spyOn(repo, "listarRecursosAsignadosPrevencion").mockResolvedValueOnce([]);
+    vi.spyOn(repo, "obtenerMisionYPatrullaDeEventoPrevencion").mockResolvedValueOnce(undefined);
+    vi.spyOn(repo, "obtenerRecursosParaBloqueo").mockResolvedValueOnce([
+      {
+        id: RECURSO_A_ID,
+        nombre: "Generador Eléctrico",
+        cantidad_inventario: 1,
+        cantidad_en_uso: 0,
+        cantidad_minima: 0,
+        estado: "EN_MANTENCION",
+        es_individual: true,
+        eliminado_en: null,
+      },
+    ]);
+
+    await expect(
+      editarEventoPrevencionService(
+        EVENTO_ID,
+        { recursos: [{ recursoId: RECURSO_A_ID, cantidad: 1 }] },
+        USUARIO_ID
+      )
+    ).rejects.toThrow(RecursoNoDisponibleError);
+  });
+
+  it("debe rechazar con BadRequestError si se solicita cantidad > 1 para un activo es_individual", async () => {
+    vi.spyOn(repo, "buscarEventoPrevencionParaEdicion").mockResolvedValueOnce({
+      ...eventoBase,
+      estado: "PLANIFICADA",
+    } as any);
+    vi.spyOn(repo, "listarRecursosAsignadosPrevencion").mockResolvedValueOnce([]);
+    vi.spyOn(repo, "obtenerMisionYPatrullaDeEventoPrevencion").mockResolvedValueOnce(undefined);
+    vi.spyOn(repo, "obtenerRecursosParaBloqueo").mockResolvedValueOnce([
+      {
+        id: RECURSO_A_ID,
+        nombre: "Camioneta 4x4",
+        cantidad_inventario: 1,
+        cantidad_en_uso: 0,
+        cantidad_minima: 0,
+        estado: "DISPONIBLE",
+        es_individual: true,
+        eliminado_en: null,
+      },
+    ]);
+
+    await expect(
+      editarEventoPrevencionService(
+        EVENTO_ID,
+        { recursos: [{ recursoId: RECURSO_A_ID, cantidad: 2 }] },
+        USUARIO_ID
+      )
+    ).rejects.toThrow(BadRequestError);
+  });
+
+  it("debe transicionar activos es_individual entre ASIGNADO y DISPONIBLE sin alterar cantidad_inventario", async () => {
+    vi.spyOn(repo, "buscarEventoPrevencionParaEdicion").mockResolvedValueOnce({
+      ...eventoBase,
+      estado: "EN_EJECUCION",
+    } as any);
+    vi.spyOn(repo, "listarRecursosAsignadosPrevencion").mockResolvedValueOnce([
+      { recursoId: RECURSO_B_ID, nombre: "Camioneta 4x4", misionId: null, cantidadAsignada: 1 },
+    ]);
+    vi.spyOn(repo, "obtenerMisionYPatrullaDeEventoPrevencion").mockResolvedValueOnce(undefined);
+    vi.spyOn(repo, "obtenerRecursosParaBloqueo").mockResolvedValueOnce([
+      {
+        id: RECURSO_A_ID,
+        nombre: "Motobomba Individual",
+        cantidad_inventario: 1,
+        cantidad_en_uso: 0,
+        cantidad_minima: 0,
+        estado: "DISPONIBLE",
+        es_individual: true,
+        eliminado_en: null,
+      },
+      {
+        id: RECURSO_B_ID,
+        nombre: "Camioneta 4x4",
+        cantidad_inventario: 1,
+        cantidad_en_uso: 1,
+        cantidad_minima: 0,
+        estado: "ASIGNADO",
+        es_individual: true,
+        eliminado_en: null,
+      },
+    ]);
+
+    const asignadoSpy = vi.spyOn(repo, "actualizarRecursoIndividualAsignado").mockResolvedValueOnce({
+      id: RECURSO_A_ID,
+      nombre: "Motobomba Individual",
+      es_individual: true,
+      estado: "ASIGNADO",
+      cantidad_inventario: 1,
+      cantidad_en_uso: 1,
+      cantidad_minima: 0,
+    });
+    const disponibleSpy = vi.spyOn(repo, "actualizarRecursoIndividualDisponible").mockResolvedValueOnce({
+      id: RECURSO_B_ID,
+      nombre: "Camioneta 4x4",
+      es_individual: true,
+      estado: "DISPONIBLE",
+      cantidad_inventario: 1,
+      cantidad_en_uso: 0,
+      cantidad_minima: 0,
+    });
+    vi.spyOn(repo, "eliminarRecursosPrevencion").mockResolvedValue([] as any);
+    vi.spyOn(repo, "insertarRecursosPrevencion").mockResolvedValue([] as any);
+    vi.spyOn(repo, "actualizarEventoPrevencion").mockResolvedValueOnce({
+      ...eventoBase,
+      estado: "EN_EJECUCION",
+      evento_atp_id: null,
+      actualizado_por_id: USUARIO_ID,
+      actualizado_en: new Date("2026-11-19T17:00:00.000Z"),
+    } as any);
+    vi.spyOn(repo, "sincronizarMisionPrevencion").mockResolvedValueOnce();
+    vi.spyOn(repo, "buscarDelegacionPorId").mockResolvedValueOnce(undefined);
+    vi.spyOn(socketModule, "emitirEventoPrevencionActualizado").mockImplementation(() => {});
+    const recSocketSpy = vi.spyOn(socketModule, "emitirRecursoActualizado").mockImplementation(() => {});
+
+    await editarEventoPrevencionService(
+      EVENTO_ID,
+      { recursos: [{ recursoId: RECURSO_A_ID, cantidad: 1 }] },
+      USUARIO_ID
+    );
+
+    expect(asignadoSpy).toHaveBeenCalledWith(expect.anything(), RECURSO_A_ID);
+    expect(disponibleSpy).toHaveBeenCalledWith(expect.anything(), RECURSO_B_ID);
+    expect(recSocketSpy).toHaveBeenCalledTimes(2);
   });
 });
 

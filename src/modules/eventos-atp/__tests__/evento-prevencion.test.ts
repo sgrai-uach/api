@@ -622,5 +622,13 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
 
       expect(parsed.success).toBe(true);
     });
+
+    it("debe aceptar actualización aislada de recursos (CA-2)", () => {
+      const parsed = EditarEventoPrevencionInputSchema.safeParse({
+        recursos: [{ recursoId: "00000000-0000-4000-8000-000000000011", cantidad: 8 }],
+      });
+
+      expect(parsed.success).toBe(true);
+    });
   });
 });

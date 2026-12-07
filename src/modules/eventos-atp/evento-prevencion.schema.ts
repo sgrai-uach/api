@@ -378,16 +378,24 @@ export const EditarEventoPrevencionInputSchema = z
         description: "Nueva fecha y hora estimada de finalización (ISO 8601) o null para limpiar",
         example: "2026-11-26T20:00:00.000Z",
       }),
+    recursos: z
+      .array(ItemRecursoPrevencionSchema)
+      .optional()
+      .openapi({
+        description:
+          "Dotación completa de recursos materiales vinculados al evento (reemplaza la lista anterior)",
+      }),
   })
   .refine(
     (data) =>
       data.nombre !== undefined ||
       data.descripcion !== undefined ||
       data.prioridad !== undefined ||
-      data.fechaEstimadaFin !== undefined,
+      data.fechaEstimadaFin !== undefined ||
+      data.recursos !== undefined,
     {
       message:
-        "Debe proporcionar al menos un campo para actualizar (nombre, descripcion, prioridad o fechaEstimadaFin).",
+        "Debe proporcionar al menos un campo para actualizar (nombre, descripcion, prioridad, fechaEstimadaFin o recursos).",
     }
   );
 
