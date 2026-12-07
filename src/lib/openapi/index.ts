@@ -181,6 +181,8 @@ import {
   AsignarRecursosRecuperacionResponseSchema,
   RecuperacionDetalleResponseSchema,
   RecuperacionIdParamSchema,
+  CerrarRecuperacionInputSchema,
+  CerrarRecuperacionResponseSchema,
 } from "@/modules/eventos-atp/recuperacion.schema";
 
 import {
@@ -191,6 +193,8 @@ import {
   AceptarMisionResponseSchema,
   AsignarCuadrillaMisionInputSchema,
   AsignarCuadrillaMisionResponseSchema,
+  ReportarCierreRecuperacionInputSchema,
+  ReportarCierreRecuperacionResponseSchema,
   AdjuntoReporteInputSchema,
   CrearReporteVerificacionInputSchema,
   EnviarReporteVerificacionResponseSchema,
@@ -210,6 +214,16 @@ import {
   ListarEventosAsistenciaSocialQuerySchema,
   EventoAsistenciaSocialResponseSchema,
   ListarEventosAsistenciaSocialResponseSchema,
+  EventoAsistenciaSocialIdParamSchema,
+  AsignarAsistenteSocialInputSchema,
+  AsignarAsistenteSocialResponseSchema,
+  FamiliaAfectadaSocialSchema,
+  DetallesEvaluacionSocialSchema,
+  EventoAsistenciaSocialResumenSchema,
+  IncidenteAsistenciaSocialParamSchema,
+  DerivarAsistenciaSocialIncidenteInputSchema,
+  HitoDerivacionSocialSchema,
+  DerivarAsistenciaSocialIncidenteResponseSchema,
 } from "@/modules/eventos-atp/asistencia-social.schema";
 
 import {
@@ -342,9 +356,17 @@ registry.register("CrearPuntoCriticoBody", CrearPuntoCriticoBodySchema);
 registry.register("ActualizarPuntoCriticoBody", ActualizarPuntoCriticoBodySchema);
 registry.register("PuntoCriticoDetalleResponse", PuntoCriticoDetalleResponseSchema);
 registry.register("EliminarPuntoCriticoResponse", EliminarPuntoCriticoResponseSchema);
+registry.register("FamiliaAfectadaSocial", FamiliaAfectadaSocialSchema);
+registry.register("DetallesEvaluacionSocial", DetallesEvaluacionSocialSchema);
 registry.register("CrearEventoAsistenciaSocialInput", CrearEventoAsistenciaSocialInputSchema);
 registry.register("EventoAsistenciaSocialResponse", EventoAsistenciaSocialResponseSchema);
 registry.register("ListarEventosAsistenciaSocialResponse", ListarEventosAsistenciaSocialResponseSchema);
+registry.register("AsignarAsistenteSocialInput", AsignarAsistenteSocialInputSchema);
+registry.register("AsignarAsistenteSocialResponse", AsignarAsistenteSocialResponseSchema);
+registry.register("EventoAsistenciaSocialResumen", EventoAsistenciaSocialResumenSchema);
+registry.register("DerivarAsistenciaSocialIncidenteInput", DerivarAsistenciaSocialIncidenteInputSchema);
+registry.register("HitoDerivacionSocial", HitoDerivacionSocialSchema);
+registry.register("DerivarAsistenciaSocialIncidenteResponse", DerivarAsistenciaSocialIncidenteResponseSchema);
 registry.register("CrearEventoAtpInput", CrearEventoAtpInputSchema);
 registry.register("EventoAtpResponse", EventoAtpResponseSchema);
 registry.register("CrearEventoAtpResponse", CrearEventoAtpResponseSchema);
@@ -1557,26 +1579,21 @@ registry.register("AceptarMisionResponse", AceptarMisionResponseSchema);
 registry.registerPath({
   method: "post",
   path: "/api/misiones/{id}/aceptar",
-  summary: "Confirmar y aceptar misión asignada desde terreno (HU-36)",
+  summary: "Confirmar y aceptar misión asignada desde terreno (HU-36 / HU-40)",
   description:
-    "Permite a la patrulla verificadora confirmar y aceptar la misión asignada desde su dispositivo móvil (PWA). Ejecuta una transición atómica actualizando mision.estado de DESPACHADA a EN_CURSO, fijando mision.fecha_inicio = CURRENT_TIMESTAMP y registrando el hito 'Misión Aceptada por Patrulla' (código 'MISION_ACEPTADA') en mision_hito. Mantiene patrulla_verificadora.estado en EN_VERIFICACION e incidente.estado en VERIFICANDO, y emite el evento WebSocket 'mision:actualizada' hacia la sala 'encargado'. Requiere el permiso RBAC 'misiones:terreno:verificar'.",
+    "Permite al Delegado de Cuadrilla (HU-40) o a la patrulla verificadora (HU-36) confirmar y aceptar la misión asignada desde su dispositivo móvil (PWA). Para cuadrillas (`ATENCION_CUADRILLA`, requiere permiso `misiones:terreno:ejecutar`): ejecuta una transacción atómica que (1) actualiza `mision.estado` de `DESPACHADA` a `EN_CURSO` fijando `fecha_inicio = CURRENT_TIMESTAMP`, (2) actualiza `cuadrilla.estado = 'EN_MISION'`, (3) actualiza `incidente.estado = 'EN_ATENCION'`, (4) registra el hito `'Asignación Aceptada por Cuadrilla'` (`MISION_ACEPTADA`) en `mision_hito`, y emite los eventos WebSocket `incidente:actualizado` y `mision:actualizada` hacia el Centro de Mando. Para patrullas verificadoras (`VERIFICACION`, requiere permiso `misiones:terreno:verificar`), mantiene `patrulla_verificadora.estado = 'EN_VERIFICACION'` e `incidente.estado = 'VERIFICANDO'` registrando `'Misión Aceptada por Patrulla'`.",
   tags: ["Misiones"],
   security: [{ BearerAuth: [] }],
   request: {
     headers: z.object({
-      authorization: z.string().optional().describe("Token Bearer JWT de sesión de la patrulla verificadora"),
-      "x-user-id": z
-        .string()
-        .uuid()
-        .optional()
-        .openapi({ description: "UUID del usuario autenticado con permiso misiones:terreno:verificar" }),
+      authorization: z.string().optional().describe("Token Bearer JWT de sesión de terreno (Delegado de Cuadrilla o Patrulla)"),
     }),
     params: z.object({
       id: MisionIdParamSchema,
     }),
     body: {
       required: false,
-      description: "Coordenadas GPS opcionales al momento de confirmar la salida en la PWA",
+      description: "Coordenadas GPS opcionales al momento de confirmar la aceptación en la PWA",
       content: {
         "application/json": {
           schema: AceptarMisionInputSchema,
@@ -1597,13 +1614,52 @@ registry.registerPath({
     401: { description: "No autenticado o token de sesión inválido/expirado" },
     403: {
       description:
-        "Acceso denegado. Se requiere el permiso 'misiones:terreno:verificar' y pertenecer a la patrulla asignada",
+        "Acceso denegado. Se requiere el permiso 'misiones:terreno:ejecutar' (cuadrilla) o 'misiones:terreno:verificar' (patrulla) y pertenecer a la unidad asignada",
     },
     404: { description: "No se encontró ninguna misión con el identificador proporcionado" },
     409: {
       description:
-        "Conflicto de estado: la misión no se encuentra en estado 'DESPACHADA' (ej. ya fue aceptada o cancelada)",
+        "Conflicto de estado: la misión no se encuentra en estado 'DESPACHADA' (ej. ya fue aceptada o cancelada), la unidad está dada de baja o el incidente está cerrado",
     },
+    500: { description: "Error interno del servidor" },
+  },
+});
+registry.register("ReportarCierreRecuperacionInput", ReportarCierreRecuperacionInputSchema);
+registry.register("ReportarCierreRecuperacionResponse", ReportarCierreRecuperacionResponseSchema);
+registry.registerPath({
+  method: "post",
+  path: "/api/misiones/{id}/reportar-cierre-recuperacion",
+  summary: "Reportar cierre de operativo de recuperación desde terreno (Patrulla)",
+  description:
+    "Permite a la patrulla asignada a un operativo de recuperación en ejecución enviar el resumen de cierre y el detalle de insumos consumidos, dejando el operativo listo para confirmación formal en el Centro de Mando.",
+  tags: ["Misiones"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: MisionIdParamSchema,
+    }),
+    body: {
+      content: {
+        "application/json": {
+          schema: ReportarCierreRecuperacionInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Reporte de cierre registrado y notificado al Centro de Mando",
+      content: {
+        "application/json": {
+          schema: ReportarCierreRecuperacionResponseSchema,
+        },
+      },
+    },
+    400: { description: "Datos inválidos" },
+    401: { description: "No autenticado" },
+    403: { description: "Acceso denegado" },
+    404: { description: "Misión no encontrada" },
+    409: { description: "Conflicto de estado operativo" },
     500: { description: "Error interno del servidor" },
   },
 });
@@ -2180,6 +2236,61 @@ registry.registerPath({
   },
 });
 
+// POST /api/eventos-atp/recuperacion/{id}/cerrar (HU-75)
+registry.register("CerrarRecuperacionInput", CerrarRecuperacionInputSchema);
+registry.register("CerrarRecuperacionResponse", CerrarRecuperacionResponseSchema);
+
+registry.registerPath({
+  method: "post",
+  path: "/api/eventos-atp/recuperacion/{id}/cerrar",
+  summary: "Concluir formalmente un operativo de recuperación en ejecución (HU-75)",
+  description:
+    "Decreta la conclusión formal de un operativo de recuperación en estado EN_EJECUCION. Transiciona atómicamente el operativo a COMPLETADA registrando el resumen de cierre, reintegra los remanentes no consumidos al inventario (cantidad_inventario), cierra la misión táctica asociada, libera la patrulla verificadora si no tiene otras misiones activas y emite 'recuperacion:actualizada', 'recurso:actualizado', 'patrulla:actualizada' y 'mision:actualizada'.",
+  tags: ["Eventos ATP / Recuperación"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: RecuperacionIdParamSchema,
+    }),
+    body: {
+      description: "Resumen formal de cierre y detalle opcional de unidades consumidas por recurso",
+      content: {
+        "application/json": {
+          schema: CerrarRecuperacionInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Operativo de recuperación concluido exitosamente",
+      content: {
+        "application/json": {
+          schema: CerrarRecuperacionResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Datos de entrada inválidos, UUID inválido o consumo reportado inválido",
+    },
+    401: {
+      description: "No autenticado / sesión ausente o expirada",
+    },
+    403: {
+      description: "Acceso denegado. Se requiere permiso 'recuperacion:cerrar'",
+    },
+    404: {
+      description: "Operativo de recuperación no encontrado",
+    },
+    409: {
+      description: "Conflicto: el operativo no se encuentra en estado EN_EJECUCION",
+    },
+    500: {
+      description: "Error interno del servidor al cerrar el operativo",
+    },
+  },
+});
+
 // 28. POST /api/eventos-atp/recuperacion/{id}/asignar (HU-32)
 registry.register("AsignarRecursosRecuperacionInput", AsignarRecursosRecuperacionInputSchema);
 registry.register("AsignarRecursosRecuperacionResponse", AsignarRecursosRecuperacionResponseSchema);
@@ -2289,10 +2400,110 @@ registry.registerPath({
     400: { description: "Datos de entrada inválidos o campos obligatorios faltantes" },
     401: { description: "No autenticado" },
     403: { description: "Acceso denegado. Se requiere permiso 'asistencia_social:crear'" },
-    404: { description: "El Evento ATP indicado no existe" },
+    404: { description: "Asistente social, delegación, incidente o Evento ATP especificado no encontrado" },
     409: {
       description:
-        "El Evento ATP indicado no está ACTIVO y no admite nuevas vinculaciones",
+        "El usuario seleccionado no posee rol ASISTENTE_SOCIAL disponible, el Evento ATP no está ACTIVO, o el incidente ya tiene un evento de asistencia social activo",
+    },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// PATCH /api/eventos-atp/asistencia-social/{id} (H31)
+registry.registerPath({
+  method: "patch",
+  path: "/api/eventos-atp/asistencia-social/{id}",
+  description:
+    "Asigna un asistente social disponible (rol ASISTENTE_SOCIAL) a un evento de asistencia social en estado PENDIENTE, realizando la transición atómica a ASIGNADO y emitiendo el evento WebSocket asistencia_social:actualizada.",
+  summary: "Asignar asistente social a evento de asistencia social",
+  tags: ["Eventos ATP - Asistencia Social"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: EventoAsistenciaSocialIdParamSchema,
+    body: {
+      description: "UUID del asistente social disponible a asignar",
+      content: {
+        "application/json": {
+          schema: AsignarAsistenteSocialInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Asistente social asignado exitosamente; evento actualizado a estado ASIGNADO",
+      content: {
+        "application/json": {
+          schema: AsignarAsistenteSocialResponseSchema,
+        },
+      },
+    },
+    400: { description: "Identificador o cuerpo de solicitud inválido" },
+    401: { description: "No autenticado" },
+    403: { description: "Acceso denegado. Se requiere permiso 'asistencia_social:crear'" },
+    404: { description: "Evento de asistencia social o usuario asistente social no encontrado" },
+    409: {
+      description:
+        "Conflicto de estado (evento no está en PENDIENTE) o el usuario seleccionado no tiene rol ASISTENTE_SOCIAL / no está disponible",
+    },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// POST /api/incidentes/{id}/asistencia-social (HU-25)
+registry.registerPath({
+  method: "post",
+  path: "/api/incidentes/{id}/asistencia-social",
+  description:
+    "Deriva un incidente en estado RESUELTO con afectación a personas (personas_afectadas > 0) o marca social (requiere_asistencia_social = true) hacia Asistencia Social (DGRD / FIBE), creando o actualizando un registro en evento_asistencia_social en estado ASIGNADO, copiando contacto y dirección del incidente, registrando el hito DERIVACION_ASISTENCIA_SOCIAL en mision_hito y emitiendo asistencia_social:creada vía WebSocket.",
+  summary: "Derivar incidente resuelto a Asistencia Social (FIBE / DGRD) (HU-25)",
+  tags: ["Incidentes", "Eventos ATP - Asistencia Social"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    headers: z.object({
+      authorization: z
+        .string()
+        .optional()
+        .openapi({ description: "Token Bearer del usuario con permiso 'asistencia_social:crear'" }),
+    }),
+    params: IncidenteAsistenciaSocialParamSchema,
+    body: {
+      required: true,
+      description:
+        "UUID del asistente social disponible a asignar y observaciones/prioridad opcionales",
+      content: {
+        "application/json": {
+          schema: DerivarAsistenciaSocialIncidenteInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description:
+        "Evento de asistencia social previo en estado PENDIENTE o ASIGNADO actualizado y profesional asignado en estado ASIGNADO",
+      content: {
+        "application/json": {
+          schema: DerivarAsistenciaSocialIncidenteResponseSchema,
+        },
+      },
+    },
+    201: {
+      description:
+        "Nuevo evento de asistencia social creado en estado ASIGNADO a partir del incidente resuelto",
+      content: {
+        "application/json": {
+          schema: DerivarAsistenciaSocialIncidenteResponseSchema,
+        },
+      },
+    },
+    400: { description: "Identificador de incidente o cuerpo de solicitud inválido" },
+    401: { description: "No autenticado" },
+    403: { description: "Acceso denegado. Se requiere permiso 'asistencia_social:crear'" },
+    404: { description: "Incidente o usuario asistente social no encontrado" },
+    409: {
+      description:
+        "Incidente no está en estado RESUELTO, no registra afectación/marca social, el profesional no posee rol ASISTENTE_SOCIAL disponible o el evento social vinculado ya está en evaluación FIBE / finalizado",
     },
     500: { description: "Error interno del servidor" },
   },
