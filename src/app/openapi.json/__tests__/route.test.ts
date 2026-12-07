@@ -169,8 +169,20 @@ describe("Endpoint GET /openapi.json", () => {
     expect(spec.paths["/api/incidentes/tipos"]).toBeDefined();
     expect(spec.paths["/api/incidentes"]).toBeDefined();
     expect(spec.paths["/api/incidentes"].get).toBeDefined();
+    const paramsIncidentesGet = (spec.paths["/api/incidentes"].get.parameters ?? []).map(
+      (p: { name?: string }) => p.name
+    );
+    expect(paramsIncidentesGet).toEqual(
+      expect.arrayContaining(["vista", "fechaDesde", "fechaHasta", "delegacionId", "estado", "prioridad", "busqueda"])
+    );
+    expect(spec.paths["/api/incidentes"].get.responses["403"].description).toContain(
+      "incidentes:leer"
+    );
     expect(spec.paths["/api/incidentes/{id}"]).toBeDefined();
     expect(spec.paths["/api/incidentes/{id}"].get).toBeDefined();
+    expect(spec.paths["/api/incidentes/{id}"].get.responses["403"].description).toContain(
+      "incidentes:leer"
+    );
 
     // Rutas de Seguridad
     expect(spec.paths["/api/seguridad/login"]).toBeDefined();
