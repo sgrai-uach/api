@@ -190,4 +190,40 @@ describe("Route Handler GET /api/incidentes (Tablero Kanban y Supervisión H47)"
     const json = await res.json();
     expect(json.message).toContain("Parámetros de consulta inválidos");
   });
+
+  it("debe ignorar parámetros de consulta vacíos sin retornar 400 (BUG-H47-API-02)", async () => {
+    vi.mocked(authService.verificarAlgunPermiso).mockResolvedValueOnce({
+      id: "00000000-0000-4000-8000-000000000010",
+      nombre: "Supervisor Estratégico",
+      rol: "Supervisor Estratégico",
+      permisos: ["incidentes:leer"],
+      esAdmin: false,
+    });
+
+    vi.mocked(kanbanService.listarIncidentesKanbanService).mockResolvedValueOnce({
+      message: "Listado de incidentes obtenido exitosamente",
+      data: [],
+      meta: {
+        total: 0,
+        page: 1,
+        limit: 20,
+        totalPages: 0,
+        hasNext: false,
+        hasPrev: false,
+      },
+    });
+
+    const req = new NextRequest(
+      "http://localhost:3001/api/incidentes?vista=supervision&estado=&prioridad=&delegacionId=&busqueda=%20%20&fechaDesde=&fechaHasta=",
+      { headers: { "x-user-id": "00000000-0000-4000-8000-000000000010" } }
+    );
+    const res = await GET(req);
+
+    expect(res.status).toBe(200);
+    expect(kanbanService.listarIncidentesKanbanService).toHaveBeenCalledWith({
+      vista: "supervision",
+      page: 1,
+      limit: 20,
+    });
+  });
 });
