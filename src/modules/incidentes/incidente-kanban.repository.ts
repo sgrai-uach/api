@@ -96,6 +96,7 @@ export async function listarIncidentesPaginadosRepo(
     consultaBase = consultaBase.where((eb) =>
       eb.or([
         eb("incidente.codigo", "ilike", patron),
+        eb("incidente.folio", "ilike", patron),
         eb("incidente.codigo_seguimiento", "ilike", patron),
         eb("incidente.direccion_texto", "ilike", patron),
         eb("incidente.descripcion", "ilike", patron),
@@ -140,12 +141,12 @@ export async function listarIncidentesPaginadosRepo(
       .where(
         "incidente.creado_en",
         ">=",
-        sql<Date>`(CURRENT_DATE AT TIME ZONE 'America/Santiago')`
+        sql<Date>`((CURRENT_TIMESTAMP AT TIME ZONE 'America/Santiago')::date AT TIME ZONE 'America/Santiago')`
       )
       .where(
         "incidente.creado_en",
         "<",
-        sql<Date>`((CURRENT_DATE + INTERVAL '1 day') AT TIME ZONE 'America/Santiago')`
+        sql<Date>`(((CURRENT_TIMESTAMP AT TIME ZONE 'America/Santiago')::date + INTERVAL '1 day') AT TIME ZONE 'America/Santiago')`
       );
   } else if (filtros.fechaDesde || filtros.fechaHasta) {
     if (filtros.fechaDesde) {
@@ -163,11 +164,11 @@ export async function listarIncidentesPaginadosRepo(
       );
     }
   } else if (filtros.vista === "supervision") {
-    // En supervisión (H47): los incidentes activos siempre aparecen; cerrados solo en los últimos 30 días
+    // En supervisión (H47): los incidentes activos siempre aparecen; cerrados solo en los últimos 30 días en hora Chile
     consultaBase = consultaBase.where((eb) =>
       eb.or([
         sql<boolean>`upper(incidente.estado) NOT IN ('RESUELTO', 'NO_ABORDABLE')`,
-        sql<boolean>`COALESCE(incidente.fecha_cierre, incidente.creado_en) >= ((CURRENT_DATE - INTERVAL '30 days') AT TIME ZONE 'America/Santiago')`,
+        sql<boolean>`COALESCE(incidente.fecha_cierre, incidente.creado_en) >= (((CURRENT_TIMESTAMP AT TIME ZONE 'America/Santiago')::date - INTERVAL '30 days') AT TIME ZONE 'America/Santiago')`,
       ])
     );
   }

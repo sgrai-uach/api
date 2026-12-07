@@ -93,6 +93,8 @@ describe("Repositorio listarIncidentesPaginadosRepo (H47 y regresión Kanban)", 
     expect(consultaFilas.sql).toContain('"incidente"."delegacion_id"');
     expect(consultaFilas.sql).toContain('"incidente"."prioridad"');
     expect(consultaFilas.sql).toContain('"incidente"."tipo_afectacion"');
+    expect(consultaFilas.sql).toContain('"incidente"."folio" ilike');
+    expect(consultaFilas.sql).toContain('"incidente"."codigo" ilike');
     expect(consultaFilas.sql).toContain("ilike");
     expect(consultaFilas.sql).toContain("limit");
     expect(consultaFilas.sql).toContain("offset");
@@ -117,8 +119,9 @@ describe("Repositorio listarIncidentesPaginadosRepo (H47 y regresión Kanban)", 
     );
 
     const consultaFilas = queries[1];
-    // Ventana por defecto de 30 días solo para cerrados (activos siempre incluidos)
+    // Ventana por defecto de 30 días en hora oficial America/Santiago solo para cerrados (activos siempre incluidos)
     expect(consultaFilas.sql).toContain("upper(incidente.estado) NOT IN ('RESUELTO', 'NO_ABORDABLE')");
+    expect(consultaFilas.sql).toContain("CURRENT_TIMESTAMP AT TIME ZONE 'America/Santiago'");
     expect(consultaFilas.sql).toContain("INTERVAL '30 days'");
 
     // Orden por actividad y desempate determinista
