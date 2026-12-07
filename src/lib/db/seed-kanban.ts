@@ -1,15 +1,16 @@
 import { db } from "./index";
 import { sql } from "kysely";
+import { upsertUsuarioSeed } from "../../../scripts/seed/core";
 
 export async function sembrarDatosKanban() {
   console.log("Iniciando inserción de datos de prueba para el Tablero Kanban...");
 
-  // 1. Obtener IDs de delegaciones maestras
+  // 1. Obtener IDs de delegaciones maestras (por código oficial o coincidencia parcial de nombre)
   const delegaciones = await db.selectFrom("delegacion").selectAll().execute();
-  const delNorte = delegaciones.find((d) => d.codigo === "DEL_NORTE")?.id;
-  const delSur = delegaciones.find((d) => d.codigo === "DEL_SUR")?.id;
-  const delCosta = delegaciones.find((d) => d.codigo === "DEL_COSTA")?.id;
-  const delCalleCalle = delegaciones.find((d) => d.codigo === "DEL_CALLE_CALLE")?.id;
+  const delNorte = delegaciones.find((d) => d.codigo === "DEL_NORTE" || d.nombre.includes("Norte"))?.id;
+  const delSur = delegaciones.find((d) => d.codigo === "DEL_SUR" || d.nombre.includes("Sur"))?.id;
+  const delCosta = delegaciones.find((d) => d.codigo === "DEL_COSTA" || d.nombre.includes("Costa"))?.id;
+  const delCalleCalle = delegaciones.find((d) => d.codigo === "DEL_CALLE_CALLE" || d.nombre.includes("Calle Calle"))?.id;
 
   // 2. Obtener IDs de tipos de incidente
   const tipos = await db.selectFrom("tipo_incidente").selectAll().execute();
@@ -158,8 +159,154 @@ export async function sembrarDatosKanban() {
     ON CONFLICT (id) DO NOTHING;
   `.execute(db);
 
-  // 7. Equipos Operativos: Patrullas Verificadoras y Cuadrillas
-  // Dotación de apoyo y delegados reales para que las cuadrillas demo tengan
+  // 7. Usuarios Operativos de Terreno y Equipos Operativos (Patrullas Verificadoras, Cuadrillas y Asistencia Social)
+  const rolPatrulla = await db
+    .selectFrom("rol")
+    .select("id")
+    .where("codigo", "=", "PATRULLA_VERIFICADORA")
+    .executeTakeFirst();
+  const rolPatrullaId =
+    rolPatrulla?.id ?? "20000000-0000-4000-8000-000000000004";
+  const rolAsistenteSocial = await db
+    .selectFrom("rol")
+    .select("id")
+    .where("codigo", "=", "ASISTENTE_SOCIAL")
+    .executeTakeFirst();
+  const rolAsistenteSocialId =
+    rolAsistenteSocial?.id ?? "20000000-0000-4000-8000-000000000006";
+
+  const delegadoSurId = "00000000-0000-4000-8000-000000000005";
+  const delegadoNorteId = "00000000-0000-4000-8000-000000000006";
+  const delegadoCostaId = "00000000-0000-4000-8000-000000000011";
+  const brigadista1Id = "00000000-0000-4000-8000-000000000009";
+  const brigadista2Id = "00000000-0000-4000-8000-000000000013";
+  const patrullaCostaLiderId = "00000000-0000-4000-8000-000000000017";
+  const patrullaSurLiderId = "00000000-0000-4000-8000-000000000018";
+  const asistenteSocialId = "00000000-0000-4000-8000-000000000019";
+
+  const usuariosOperativos = [
+    {
+      id: delegadoSurId,
+      rut: "15.111.222-3",
+      nombres: "Carlos",
+      apellidos: "Delegado",
+      email: "delegado@valdivia.cl",
+      rolId: rolDelegadoId,
+      delegacionId: delSur ?? null,
+    },
+    {
+      id: delegadoNorteId,
+      rut: "16.789.012-3",
+      nombres: "Andrés",
+      apellidos: "Morales Ríos",
+      email: "delegado.norte@valdivia.cl",
+      rolId: rolDelegadoId,
+      delegacionId: delNorte ?? null,
+    },
+    {
+      id: delegadoCostaId,
+      rut: "18.123.789-4",
+      nombres: "Matías",
+      apellidos: "Oyarzún Vera",
+      email: "delegado.costa@valdivia.cl",
+      rolId: rolDelegadoId,
+      delegacionId: delCosta ?? null,
+    },
+    {
+      id: brigadista1Id,
+      rut: "16.222.333-4",
+      nombres: "Pedro",
+      apellidos: "Obrero",
+      email: "brigadista1@valdivia.cl",
+      rolId: rolBrigadistaId,
+      delegacionId: delNorte ?? null,
+    },
+    {
+      id: brigadista2Id,
+      rut: "17.333.444-5",
+      nombres: "Jorge",
+      apellidos: "Almonacid",
+      email: "brigadista2@valdivia.cl",
+      rolId: rolBrigadistaId,
+      delegacionId: delSur ?? null,
+    },
+    {
+      id: patrullaCostaLiderId,
+      rut: "19.111.222-3",
+      nombres: "Matías",
+      apellidos: "Alarcón",
+      email: "patrulla.costa@valdivia.cl",
+      rolId: rolPatrullaId,
+      delegacionId: delCosta ?? null,
+    },
+    {
+      id: patrullaSurLiderId,
+      rut: "18.999.000-2",
+      nombres: "Loreto",
+      apellidos: "Sánchez",
+      email: "patrulla.sur@valdivia.cl",
+      rolId: rolPatrullaId,
+      delegacionId: delSur ?? null,
+    },
+    {
+      id: asistenteSocialId,
+      rut: "17.444.555-6",
+      nombres: "Claudia",
+      apellidos: "Rojas Vidal",
+      email: "asistente.social@valdivia.cl",
+      rolId: rolAsistenteSocialId,
+      delegacionId: delSur ?? null,
+    },
+  ];
+
+  for (const usuario of usuariosOperativos) {
+    await upsertUsuarioSeed(usuario);
+  }
+
+  // Obtener los IDs reales de los usuarios por email (por si algún usuario preexistía con otro ID)
+  const usuariosTerreno = await db
+    .selectFrom("usuario")
+    .select(["id", "email"])
+    .where("email", "in", [
+      "delegado@valdivia.cl",
+      "delegado.norte@valdivia.cl",
+      "delegado.costa@valdivia.cl",
+      "brigadista1@valdivia.cl",
+      "brigadista2@valdivia.cl",
+      "patrulla.costa@valdivia.cl",
+      "patrulla.sur@valdivia.cl",
+    ])
+    .execute();
+
+  const idPorEmail = new Map(usuariosTerreno.map((u) => [u.email, u.id]));
+  const realDelegadoSurId = idPorEmail.get("delegado@valdivia.cl") ?? delegadoSurId;
+  const realDelegadoNorteId = idPorEmail.get("delegado.norte@valdivia.cl") ?? delegadoNorteId;
+  const realDelegadoCostaId = idPorEmail.get("delegado.costa@valdivia.cl") ?? delegadoCostaId;
+  const realBrigadista1Id = idPorEmail.get("brigadista1@valdivia.cl") ?? brigadista1Id;
+  const realBrigadista2Id = idPorEmail.get("brigadista2@valdivia.cl") ?? brigadista2Id;
+  const realPatrullaCostaId = idPorEmail.get("patrulla.costa@valdivia.cl") ?? patrullaCostaLiderId;
+  const realPatrullaSurId = idPorEmail.get("patrulla.sur@valdivia.cl") ?? patrullaSurLiderId;
+
+  if (delSur && delNorte && delCosta) {
+    await sql`
+      INSERT INTO personal (id, usuario_id, delegacion_id, especialidad, cargo, disponible_terreno)
+      VALUES
+        ('40000000-0000-4000-8000-000000000010', ${realDelegadoSurId}, ${delSur}, 'Mando y coordinación de cuadrilla', 'Delegado de Cuadrilla', true),
+        ('40000000-0000-4000-8000-000000000011', ${realDelegadoNorteId}, ${delNorte}, 'Mando y coordinación de cuadrilla', 'Delegado de Cuadrilla', true),
+        ('40000000-0000-4000-8000-000000000012', ${realDelegadoCostaId}, ${delCosta}, 'Mando y coordinación de cuadrilla', 'Delegado de Cuadrilla', true),
+        ('40000000-0000-4000-8000-000000000001', ${realBrigadista1Id}, ${delNorte}, 'Poda de Altura y Despeje', 'Motosierrista', true),
+        ('40000000-0000-4000-8000-000000000002', ${realBrigadista2Id}, ${delSur}, 'Operación de Motobomba y Achique', 'Operario', true),
+        ('40000000-0000-4000-8000-000000000013', ${realPatrullaCostaId}, ${delCosta}, 'Evaluación y Diagnóstico Rápido', 'Inspector Técnico de Terreno', true),
+        ('40000000-0000-4000-8000-000000000014', ${realPatrullaSurId}, ${delSur}, 'Evaluación y Diagnóstico Rápido', 'Inspector Técnico de Terreno', true)
+      ON CONFLICT (usuario_id) DO UPDATE SET
+        delegacion_id = EXCLUDED.delegacion_id,
+        especialidad = EXCLUDED.especialidad,
+        cargo = EXCLUDED.cargo,
+        disponible_terreno = true;
+    `.execute(db);
+  }
+
+  // Dotación de apoyo y delegados adicionales Kanban para que las cuadrillas demo tengan
   // personal y encargados utilizables desde la PWA de terreno.
   await sql`
     INSERT INTO usuario (
@@ -411,6 +558,19 @@ export async function sembrarDatosKanban() {
         CURRENT_TIMESTAMP,
         NULL,
         true
+      ),
+      (
+        'c1000000-0000-4000-8000-000000000003',
+        'Cuadrilla Mitigación Costera',
+        'DISPONIBLE',
+        ${delCosta ?? null},
+        ${realDelegadoCostaId},
+        ${adminId},
+        CURRENT_TIMESTAMP - interval '3 days',
+        ${adminId},
+        CURRENT_TIMESTAMP,
+        NULL,
+        true
       )
     ON CONFLICT (id) DO UPDATE SET
       nombre = EXCLUDED.nombre,
@@ -435,6 +595,40 @@ export async function sembrarDatosKanban() {
     ON CONFLICT (cuadrilla_id, personal_id) WHERE desvinculado_en IS NULL DO UPDATE SET
       activo = true;
   `.execute(db);
+
+  // Asignación de Personal Operativo a Cuadrillas
+  const personalBrigadistas = await db
+    .selectFrom("personal")
+    .select(["id", "usuario_id"])
+    .where("usuario_id", "in", [realBrigadista1Id, realBrigadista2Id])
+    .execute();
+  const personalPorUsuario = new Map(personalBrigadistas.map((p) => [p.usuario_id, p.id]));
+  const personalBrig1 = personalPorUsuario.get(realBrigadista1Id);
+  const personalBrig2 = personalPorUsuario.get(realBrigadista2Id);
+
+  if (personalBrig2) {
+    await sql`
+      INSERT INTO cuadrilla_personal (id, cuadrilla_id, personal_id, activo, desvinculado_en)
+      VALUES ('ce100000-0000-4000-8000-000000000001', 'c1000000-0000-4000-8000-000000000001', ${personalBrig2}, true, NULL)
+      ON CONFLICT (id) DO UPDATE SET
+        cuadrilla_id = EXCLUDED.cuadrilla_id,
+        personal_id = EXCLUDED.personal_id,
+        activo = true,
+        desvinculado_en = NULL;
+    `.execute(db);
+  }
+
+  if (personalBrig1) {
+    await sql`
+      INSERT INTO cuadrilla_personal (id, cuadrilla_id, personal_id, activo, desvinculado_en)
+      VALUES ('ce100000-0000-4000-8000-000000000002', 'c1000000-0000-4000-8000-000000000002', ${personalBrig1}, true, NULL)
+      ON CONFLICT (id) DO UPDATE SET
+        cuadrilla_id = EXCLUDED.cuadrilla_id,
+        personal_id = EXCLUDED.personal_id,
+        activo = true,
+        desvinculado_en = NULL;
+    `.execute(db);
+  }
 
   // 8. Asignación de Recursos a Cuadrillas
   await sql`
@@ -595,7 +789,7 @@ export async function sembrarDatosKanban() {
         ST_SetSRID(ST_MakePoint(-73.2380000, -39.8310000), 4326),
         'RESUELTO',
         'MEDIA',
-        false,
+        true,
         'CHATBOT',
         ${adminId},
         ${encargadoId},
@@ -753,6 +947,7 @@ export async function sembrarDatosKanban() {
       tipo_incidente_id = EXCLUDED.tipo_incidente_id,
       delegacion_id = EXCLUDED.delegacion_id,
       fuente_incidente_id = EXCLUDED.fuente_incidente_id,
+      requiere_asistencia_social = EXCLUDED.requiere_asistencia_social,
       actualizado_en = EXCLUDED.actualizado_en;
   `.execute(db);
 
@@ -854,6 +1049,35 @@ export async function sembrarDatosKanban() {
       fecha_inicio = EXCLUDED.fecha_inicio,
       fecha_cierre = EXCLUDED.fecha_cierre,
       actualizado_en = CURRENT_TIMESTAMP;
+  `.execute(db);
+
+  // 11. Informe final de cuadrilla con afectación social para INC-2026-0006 (RESUELTO / HU-25)
+  await sql`
+    INSERT INTO reporte_terreno (
+      id, mision_id, evaluador_id, tipo_reporte, requiere_asistencia_social,
+      version_reporte, es_rectificacion, resumen_tecnico, acciones_realizadas,
+      danos_estimados, observaciones, personas_afectadas, estado_terreno, horas_hombre
+    )
+    VALUES (
+      'e2000000-0000-4000-8000-000000000004',
+      'd1000000-0000-4000-8000-000000000004',
+      ${realDelegadoSurId},
+      'REPORTE_CUADRILLA',
+      true,
+      1,
+      false,
+      'Desobstrucción de colector y evacuación de aguas completada. Se constata grupo familiar con pérdida de enseres que requiere ficha FIBE (DGRD).',
+      'Succión con motobomba 4 pulgadas y habilitación de drenaje.',
+      'Anegamiento de primer nivel en vivienda colindante.',
+      'Caso elegible para derivación inmediata a Asistencia Social post-cierre.',
+      4,
+      'FINALIZADO',
+      4.5
+    )
+    ON CONFLICT (id) DO UPDATE SET
+      personas_afectadas = EXCLUDED.personas_afectadas,
+      requiere_asistencia_social = EXCLUDED.requiere_asistencia_social,
+      resumen_tecnico = EXCLUDED.resumen_tecnico;
   `.execute(db);
 
   console.log("¡Datos de prueba para el Tablero Kanban sembrados exitosamente!");

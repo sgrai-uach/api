@@ -9,6 +9,7 @@ import {
   PatrullaNoDisponibleError,
   StockInsuficienteError,
   NotFoundError,
+  EventoAtpNoActivoError,
 } from "@/modules/eventos-atp/recuperacion.service";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
@@ -17,26 +18,29 @@ import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/auth.erro
 
 /**
  * GET /api/eventos-atp/recuperacion
- * Endpoint para listar operativos de recuperación territoriales con soporte de filtros y paginación H34 (HU-73).
- * Autentica estrictamente vía JWT (extraerUsuarioId) y valida el permiso 'recuperacion:leer' en el servicio.
+ * Lista operativos de recuperación territoriales con soporte de filtros,
+ * paginación H34 (HU-73) y filtro por Evento ATP (H60).
  */
 export async function GET(req: NextRequest) {
   try {
-    // 1. Extraer usuario autenticado mediante JWT Bearer obligatorio (BUG-H73-API-01: sin bypass por cabecera libre)
+    // 1. Extraer usuario autenticado mediante JWT Bearer obligatorio
     const usuarioId = await extraerUsuarioId(req);
 
-    // 3. Extraer y validar parámetros de consulta con Zod (BUG-H73-API-02 / BUG-H73-API-03)
+    // 2. Extraer y validar parámetros de consulta con Zod
     const searchParams = req.nextUrl.searchParams;
     const queryObj: Record<string, string> = {};
     searchParams.forEach((val, key) => {
-      queryObj[key] = val;
+      if (val.trim() !== "") {
+        queryObj[key] = val;
+      }
     });
 
     const validacion = ListarRecuperacionesQuerySchema.safeParse(queryObj);
     if (!validacion.success) {
       return NextResponse.json(
         {
-          message: "Parámetros de consulta inválidos para el listado de operativos de recuperación.",
+          message:
+            "Parámetros de consulta inválidos para el listado de operativos de recuperación.",
           errors: validacion.error.issues.map((issue) => ({
             campo: issue.path.join("."),
             mensaje: issue.message,
@@ -46,7 +50,7 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    // 4. Ejecutar servicio de negocio
+    // 3. Ejecutar servicio de negocio (valida permisos de lectura de recuperación o Eventos ATP)
     const resultado = await listarRecuperacionesService(validacion.data, usuarioId);
 
     return NextResponse.json(
@@ -135,7 +139,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ message: error.message }, { status: 404 });
     }
 
-    if (error instanceof PatrullaNoDisponibleError || error instanceof StockInsuficienteError) {
+    if (
+      error instanceof PatrullaNoDisponibleError ||
+      error instanceof StockInsuficienteError ||
+      error instanceof EventoAtpNoActivoError
+    ) {
       return NextResponse.json({ message: error.message }, { status: 409 });
     }
 

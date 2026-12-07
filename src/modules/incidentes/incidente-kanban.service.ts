@@ -11,6 +11,73 @@ import type {
   MisionDetalle,
 } from "./incidente-kanban.schema";
 import type { EstadoNotificacionMision } from "@/modules/misiones/notificacion-mision.schema";
+import type {
+  EventoAsistenciaSocialResumen,
+  EstadoEventoAsistenciaSocial,
+  PrioridadEventoAsistenciaSocial,
+} from "@/modules/eventos-atp/asistencia-social.schema";
+
+function parsearEventoAsistenciaSocialResumen(
+  raw: Record<string, unknown> | string | null | undefined
+): EventoAsistenciaSocialResumen | null {
+  if (!raw) return null;
+  let obj: unknown = raw;
+  if (typeof raw === "string") {
+    try {
+      obj = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) {
+    return null;
+  }
+  const data = obj as Record<string, unknown>;
+  if (typeof data.id !== "string" || typeof data.codigo !== "string") {
+    return null;
+  }
+  const actualizadoRaw = data.actualizadoEn;
+  const actualizadoEn =
+    actualizadoRaw instanceof Date
+      ? actualizadoRaw.toISOString()
+      : typeof actualizadoRaw === "string" && actualizadoRaw.trim() !== ""
+        ? new Date(actualizadoRaw).toISOString()
+        : new Date().toISOString();
+
+  return {
+    id: data.id,
+    codigo: data.codigo,
+    estado: String(data.estado ?? "PENDIENTE") as EstadoEventoAsistenciaSocial,
+    asistenteSocialId:
+      typeof data.asistenteSocialId === "string" ? data.asistenteSocialId : null,
+    asistenteSocialNombre:
+      typeof data.asistenteSocialNombre === "string" ? data.asistenteSocialNombre : null,
+    personasAfectadas: Number(data.personasAfectadas ?? 0),
+    familiasAfectadas: Number(data.familiasAfectadas ?? 0),
+    prioridad: String(data.prioridad ?? "MEDIA") as PrioridadEventoAsistenciaSocial,
+    actualizadoEn,
+  };
+}
+
+function parsearMetadatosHitoIncidente(
+  raw: Record<string, unknown> | string | null | undefined
+): Record<string, unknown> | null {
+  if (!raw) return null;
+  if (typeof raw === "string") {
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === "object" && !Array.isArray(parsed)
+        ? (parsed as Record<string, unknown>)
+        : null;
+    } catch {
+      return null;
+    }
+  }
+  if (typeof raw === "object" && !Array.isArray(raw)) {
+    return raw;
+  }
+  return null;
+}
 
 /**
  * Obtiene la lista paginada de incidentes para el tablero Kanban con sus metadatos de paginación.
@@ -36,6 +103,10 @@ export async function listarIncidentesKanbanService(
     justificacionPrioridad: fila.justificacion_prioridad ?? null,
     totalReportesTerreno: Number(fila.total_reportes_terreno ?? 0),
     requiereAsistenciaSocial: Boolean(fila.requiere_asistencia_social),
+    personasAfectadas: Number(fila.personas_afectadas ?? 0),
+    eventoAsistenciaSocial: parsearEventoAsistenciaSocialResumen(
+      fila.evento_asistencia_social_resumen
+    ),
     fechaCierre: fila.fecha_cierre
       ? typeof fila.fecha_cierre === "string"
         ? fila.fecha_cierre
@@ -48,6 +119,7 @@ export async function listarIncidentesKanbanService(
     informanteNombre: fila.informante_nombre,
     delegacionNombre: fila.delegacion_nombre,
     totalMisiones: Number(fila.total_misiones ?? 0),
+    eventoAtpId: fila.evento_atp_id ?? null,
     tieneMisionDespachada: Boolean(fila.tiene_mision_despachada),
     tieneMisionEnCurso: Boolean(fila.tiene_mision_en_curso),
     ...(fila.trazabilidad_notificacion
@@ -57,6 +129,13 @@ export async function listarIncidentesKanbanService(
         }
       : {}),
     verificado: Boolean(fila.verificado),
+    faenasCuadrillaCompletadas: Boolean(fila.faenas_cuadrilla_completadas),
+    estadoTerrenoFinal: fila.estado_terreno_final ?? null,
+    horasHombreRegistradas:
+      fila.horas_hombre_registradas !== null &&
+      fila.horas_hombre_registradas !== undefined
+        ? Number(fila.horas_hombre_registradas)
+        : null,
     reclasificadoEnTerreno: Boolean(fila.reclasificado_en_terreno),
     justificacionReclasificacion: fila.justificacion_reclasificacion ?? null,
     creadoEn:
@@ -103,6 +182,8 @@ export async function obtenerDetalleIncidenteService(
     adjuntosIncidente = [],
     justificacionReclasificacion,
     reclasificacionTipologiaRaw = null,
+    eventoAsistenciaSocialRaw = null,
+    bitacoraHitosRaw = [],
   } = resultado;
 
   const tieneVerificacionCompletada = misiones.some(
@@ -139,9 +220,39 @@ export async function obtenerDetalleIncidenteService(
           ? dictamen === "NO_ABORDABLE"
             ? "Informe Técnico de Verificación (Cierre — No Abordable)"
             : "Informe Técnico de Verificación (Cierre — Requiere Cuadrilla)"
-          : esRectificacion
-            ? `Reporte de Evaluación #${versionReporte} (Rectificación)`
-            : `Reporte de Evaluación #1 (Inicial)`;
+          : tipoReporte === "REPORTE_CUADRILLA"
+            ? "Informe Técnico Final de Cuadrilla (Cierre de Misión)"
+            : esRectificacion
+              ? `Reporte de Evaluación #${versionReporte} (Rectificación)`
+              : `Reporte de Evaluación #1 (Inicial)`;
+
+      let materialesConsumidosMapeados:
+        | Array<{
+            recursoId: string;
+            nombre: string;
+            cantidad: number;
+            unidad?: string | null;
+            observacion?: string | null;
+            stockAnterior?: number;
+            stockPosterior?: number;
+          }>
+        | undefined;
+      if (rep.materiales_consumidos !== undefined) {
+        let rawMat: unknown = rep.materiales_consumidos;
+        if (typeof rawMat === "string") {
+          try {
+            rawMat = JSON.parse(rawMat);
+          } catch {
+            rawMat = [];
+          }
+        }
+        materialesConsumidosMapeados = Array.isArray(rawMat) ? rawMat : [];
+      }
+
+      const evaluadorFallback =
+        tipoReporte === "REPORTE_CUADRILLA"
+          ? "Funcionario en Terreno"
+          : "Patrullero en Terreno";
 
       const adjuntosMapeados = Array.isArray(rep.adjuntos)
         ? rep.adjuntos.map((adj) => {
@@ -194,11 +305,20 @@ export async function obtenerDetalleIncidenteService(
         observaciones: rep.observaciones ?? null,
         personasAfectadas: Number(rep.personas_afectadas ?? 0),
         requiereApoyoAdicional: Boolean(rep.requiere_apoyo_adicional),
+        ...(rep.horas_hombre !== undefined
+          ? {
+              horasHombre:
+                rep.horas_hombre !== null ? Number(rep.horas_hombre) : null,
+            }
+          : {}),
+        ...(materialesConsumidosMapeados !== undefined
+          ? { materialesConsumidos: materialesConsumidosMapeados }
+          : {}),
         evaluacion: evaluacionObj,
         ...(adjuntosMapeados ? { adjuntos: adjuntosMapeados } : {}),
         evaluador: {
           id: rep.evaluador_id,
-          nombre: rep.evaluador_nombre ?? "Patrullero en Terreno",
+          nombre: rep.evaluador_nombre ?? evaluadorFallback,
           email: rep.evaluador_email ?? null,
           rut: rep.evaluador_rut ?? null,
         },
@@ -306,10 +426,55 @@ export async function obtenerDetalleIncidenteService(
     return limpio.length > max ? `${limpio.slice(0, max - 1).trimEnd()}…` : limpio;
   };
 
-  let ultimoReporte: IncidenteDetalle["ultimoReporte"] = null;
-  const reportesOrdenadosFecha = [...reportesMapeados].sort(
-    (a, b) => new Date(b.creadoEn).getTime() - new Date(a.creadoEn).getTime()
+  const tieneCuadrillaActiva = misiones.some(
+    (m) =>
+      (m.tipo_mision === "ATENCION_CUADRILLA" || Boolean(m.cuadrilla_id)) &&
+      ["PLANIFICADA", "DESPACHADA", "EN_CURSO"].includes(m.estado)
   );
+  const reportesCuadrillaOrdenados = reportesMapeados
+    .filter((r) => r.tipoReporte === "REPORTE_CUADRILLA")
+    .sort((a, b) => new Date(b.creadoEn).getTime() - new Date(a.creadoEn).getTime());
+  const topReporteCuadrilla = reportesCuadrillaOrdenados[0] ?? null;
+  const tieneCuadrillaCompletada =
+    misiones.some(
+      (m) => m.tipo_mision === "ATENCION_CUADRILLA" && m.estado === "COMPLETADA"
+    ) || reportesCuadrillaOrdenados.length > 0;
+  const faenasCuadrillaCompletadas = Boolean(
+    tieneCuadrillaCompletada && !tieneCuadrillaActiva
+  );
+  const estadoTerrenoFinal = topReporteCuadrilla?.estadoTerreno ?? null;
+  const horasHombreRegistradas =
+    topReporteCuadrilla?.horasHombre !== undefined
+      ? topReporteCuadrilla.horasHombre
+      : null;
+  const reporteConDictamen = [...reportesMapeados]
+    .filter((r) => r.dictamen === "REQUIERE_CUADRILLA" || r.dictamen === "NO_ABORDABLE")
+    .sort((a, b) => new Date(b.creadoEn).getTime() - new Date(a.creadoEn).getTime())[0];
+  const dictamenTerreno =
+    reporteConDictamen?.dictamen ??
+    (incidente.estado?.toUpperCase() === "NO_ABORDABLE" ? "NO_ABORDABLE" : null);
+
+  let ultimoReporte: IncidenteDetalle["ultimoReporte"] = null;
+  const obtenerPesoReporte = (
+    rep: NonNullable<IncidenteDetalle["reportesEvaluacionTerreno"]>[number]
+  ): number => {
+    if (rep.tipoReporte === "REPORTE_CUADRILLA") return 2;
+    if (
+      rep.tipoReporte === "VERIFICACION_CIERRE" ||
+      rep.dictamen === "REQUIERE_CUADRILLA" ||
+      rep.dictamen === "NO_ABORDABLE"
+    ) {
+      return 1;
+    }
+    return 0;
+  };
+  const reportesOrdenadosFecha = [...reportesMapeados].sort((a, b) => {
+    const pesoDiff = obtenerPesoReporte(b) - obtenerPesoReporte(a);
+    if (pesoDiff !== 0) return pesoDiff;
+    const tDiff = new Date(b.creadoEn).getTime() - new Date(a.creadoEn).getTime();
+    if (tDiff !== 0) return tDiff;
+    return Number(b.versionReporte ?? 0) - Number(a.versionReporte ?? 0);
+  });
   const topReporteTerreno = reportesOrdenadosFecha[0] ?? null;
 
   const tsReporte = topReporteTerreno ? new Date(topReporteTerreno.creadoEn).getTime() : -1;
@@ -320,9 +485,14 @@ export async function obtenerDetalleIncidenteService(
   if (topReporteTerreno && tsReporte >= tsReclasif) {
     const misionRef = misionesMapeadas.find((m) => m.id === topReporteTerreno.misionId);
     const textoBase =
-      topReporteTerreno.observaciones ||
-      topReporteTerreno.accionesRealizadas ||
-      topReporteTerreno.resumenTecnico;
+      topReporteTerreno.tipoReporte === "REPORTE_CUADRILLA"
+        ? topReporteTerreno.resumenTecnico ||
+          topReporteTerreno.accionesRealizadas ||
+          topReporteTerreno.observaciones ||
+          ""
+        : topReporteTerreno.observaciones ||
+          topReporteTerreno.accionesRealizadas ||
+          topReporteTerreno.resumenTecnico;
     ultimoReporte = {
       origen: "REPORTE_TERRENO",
       reporteId: topReporteTerreno.id,
@@ -335,6 +505,19 @@ export async function obtenerDetalleIncidenteService(
       dictamen: topReporteTerreno.dictamen ?? null,
       motivoNoAbordable: topReporteTerreno.motivoNoAbordable ?? null,
       tipoReporte: topReporteTerreno.tipoReporte ?? null,
+      ...(topReporteTerreno.estadoTerreno
+        ? { estadoTerreno: topReporteTerreno.estadoTerreno }
+        : {}),
+      ...(topReporteTerreno.etiquetaReporte
+        ? { etiquetaReporte: topReporteTerreno.etiquetaReporte }
+        : {}),
+      ...(topReporteTerreno.horasHombre !== undefined
+        ? { horasHombre: topReporteTerreno.horasHombre }
+        : {}),
+      requiereApoyoAdicional: topReporteTerreno.requiereApoyoAdicional,
+      ...(topReporteTerreno.materialesConsumidos !== undefined
+        ? { materialesConsumidos: topReporteTerreno.materialesConsumidos }
+        : {}),
       versionReporte: topReporteTerreno.versionReporte,
       esRectificacion: topReporteTerreno.esRectificacion,
     };
@@ -410,6 +593,46 @@ export async function obtenerDetalleIncidenteService(
     (a, b) => new Date(a.creadoEn).getTime() - new Date(b.creadoEn).getTime()
   );
 
+  const eventoAsistenciaSocialMapeado: EventoAsistenciaSocialResumen | null =
+    eventoAsistenciaSocialRaw
+      ? {
+          id: eventoAsistenciaSocialRaw.id,
+          codigo: eventoAsistenciaSocialRaw.codigo,
+          estado: eventoAsistenciaSocialRaw.estado as EstadoEventoAsistenciaSocial,
+          asistenteSocialId: eventoAsistenciaSocialRaw.asistente_social_id ?? null,
+          asistenteSocialNombre: eventoAsistenciaSocialRaw.asistente_social_nombre ?? null,
+          personasAfectadas: Number(eventoAsistenciaSocialRaw.personas_afectadas ?? 0),
+          familiasAfectadas: Number(eventoAsistenciaSocialRaw.familias_afectadas ?? 0),
+          prioridad: eventoAsistenciaSocialRaw.prioridad as PrioridadEventoAsistenciaSocial,
+          actualizadoEn:
+            typeof eventoAsistenciaSocialRaw.actualizado_en === "string"
+              ? new Date(eventoAsistenciaSocialRaw.actualizado_en).toISOString()
+              : new Date(eventoAsistenciaSocialRaw.actualizado_en).toISOString(),
+        }
+      : null;
+
+  const personasAfectadasDesdeReportes =
+    reportesOrdenadosFecha.find((r) => Number(r.personasAfectadas ?? 0) > 0)
+      ?.personasAfectadas ?? 0;
+  const personasAfectadasFinal =
+    personasAfectadasDesdeReportes > 0
+      ? personasAfectadasDesdeReportes
+      : Number(eventoAsistenciaSocialMapeado?.personasAfectadas ?? 0);
+
+  const bitacoraHitosMapeada = bitacoraHitosRaw.map((h) => ({
+    id: h.id,
+    misionId: h.mision_id,
+    misionCodigo: h.mision_codigo,
+    hito: h.hito,
+    descripcion: h.descripcion,
+    registradoPor: h.registrador_nombre ?? null,
+    metadatos: parsearMetadatosHitoIncidente(h.metadatos),
+    creadoEn:
+      typeof h.creado_en === "string"
+        ? h.creado_en
+        : new Date(h.creado_en).toISOString(),
+  }));
+
   return {
     id: incidente.id,
     codigo: incidente.codigo,
@@ -428,6 +651,8 @@ export async function obtenerDetalleIncidenteService(
       (incidente as { justificacion_prioridad?: string | null }).justificacion_prioridad ??
       null,
     requiereAsistenciaSocial: Boolean(incidente.requiere_asistencia_social),
+    personasAfectadas: personasAfectadasFinal,
+    eventoAsistenciaSocial: eventoAsistenciaSocialMapeado,
     fechaCierre: incidente.fecha_cierre
       ? typeof incidente.fecha_cierre === "string"
         ? incidente.fecha_cierre
@@ -468,13 +693,19 @@ export async function obtenerDetalleIncidenteService(
       : null,
     misiones: misionesMapeadas,
     recursosAsociados,
+    eventoAtpId: incidente.evento_atp_id ?? null,
     reportesEvaluacionTerreno: reportesMapeados,
     adjuntos: adjuntosConsolidados,
     verificado: esVerificado,
+    faenasCuadrillaCompletadas,
+    estadoTerrenoFinal,
+    horasHombreRegistradas,
+    dictamenTerreno,
     reclasificadoEnTerreno: esVerificado,
     justificacionReclasificacion: justificacionReclasificacion ?? null,
     reclasificacionTipologia,
     ultimoReporte,
+    bitacoraHitos: bitacoraHitosMapeada,
     creadoEn:
       typeof incidente.creado_en === "string"
         ? incidente.creado_en

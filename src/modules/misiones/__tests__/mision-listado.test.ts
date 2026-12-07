@@ -59,6 +59,16 @@ describe("Módulo Misiones - Listado de Misiones (H34)", () => {
       expect(res.success).toBe(false);
     });
 
+    it("debe aceptar el filtro eventoAtpId y rechazar UUID inválidos", () => {
+      const valido = ListarMisionesQuerySchema.safeParse({
+        eventoAtpId: "50000000-0000-4000-8000-000000000001",
+      });
+      expect(valido.success).toBe(true);
+
+      const invalido = ListarMisionesQuerySchema.safeParse({ eventoAtpId: "no-uuid" });
+      expect(invalido.success).toBe(false);
+    });
+
     it("debe rechazar delegacionId que no sea UUID", () => {
       const res = ListarMisionesQuerySchema.safeParse({ delegacionId: "123-no-uuid" });
       expect(res.success).toBe(false);

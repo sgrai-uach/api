@@ -181,6 +181,8 @@ import {
   AsignarRecursosRecuperacionResponseSchema,
   RecuperacionDetalleResponseSchema,
   RecuperacionIdParamSchema,
+  CerrarRecuperacionInputSchema,
+  CerrarRecuperacionResponseSchema,
 } from "@/modules/eventos-atp/recuperacion.schema";
 
 import {
@@ -194,9 +196,16 @@ import {
   AceptarMisionResponseSchema,
   AsignarCuadrillaMisionInputSchema,
   AsignarCuadrillaMisionResponseSchema,
+  ReportarCierreRecuperacionInputSchema,
+  ReportarCierreRecuperacionResponseSchema,
   AdjuntoReporteInputSchema,
   CrearReporteVerificacionInputSchema,
   EnviarReporteVerificacionResponseSchema,
+  MaterialConsumidoBodySchema,
+  MaterialConsumidoDetalleSchema,
+  CerrarMisionCuadrillaBodySchema,
+  RecursoConsumidoActualizadoSchema,
+  CerrarMisionCuadrillaResponseSchema,
 } from "@/modules/misiones/mision.schema";
 
 import {
@@ -204,11 +213,27 @@ import {
   ListarEventosAsistenciaSocialQuerySchema,
   EventoAsistenciaSocialResponseSchema,
   ListarEventosAsistenciaSocialResponseSchema,
+  EventoAsistenciaSocialIdParamSchema,
+  AsignarAsistenteSocialInputSchema,
+  AsignarAsistenteSocialResponseSchema,
+  FamiliaAfectadaSocialSchema,
+  DetallesEvaluacionSocialSchema,
+  EventoAsistenciaSocialResumenSchema,
+  IncidenteAsistenciaSocialParamSchema,
+  DerivarAsistenciaSocialIncidenteInputSchema,
+  HitoDerivacionSocialSchema,
+  DerivarAsistenciaSocialIncidenteResponseSchema,
 } from "@/modules/eventos-atp/asistencia-social.schema";
 
 import {
+  AsignarRecursosPrevencionInputSchema,
+  AsignarRecursosPrevencionResponseSchema,
   CrearEventoPrevencionInputSchema,
   CrearEventoPrevencionResponseSchema,
+  EditarEventoPrevencionInputSchema,
+  EditarEventoPrevencionResponseSchema,
+  EventoPrevencionDetalleResponseSchema,
+  EventoPrevencionIdParamSchema,
   ListarEventosPrevencionQuerySchema,
   ListarEventosPrevencionResponseSchema,
 } from "@/modules/eventos-atp/evento-prevencion.schema";
@@ -217,8 +242,13 @@ import {
   CrearEventoAtpInputSchema,
   CrearEventoAtpResponseSchema,
   EventoAtpResponseSchema,
+  ListarEventosAtpQuerySchema,
+  ListarEventosAtpResponseSchema,
+  ObtenerEventoAtpResponseSchema,
+  VincularEntidadesResponseSchema,
 } from "@/modules/eventos-atp/evento-atp.schema";
 
+import { VincularEntidadesInputSchema } from "@/modules/eventos-atp/vinculacion.schema";
 import {
   TelemetriaPosicionPayloadSchema,
   PosicionUnidadActivaSchema,
@@ -312,6 +342,11 @@ registry.register("MisionHitoPrioridad", MisionHitoPrioridadSchema);
 registry.register("AdjuntoReporteInput", AdjuntoReporteInputSchema);
 registry.register("CrearReporteVerificacionInput", CrearReporteVerificacionInputSchema);
 registry.register("EnviarReporteVerificacionResponse", EnviarReporteVerificacionResponseSchema);
+registry.register("MaterialConsumidoBody", MaterialConsumidoBodySchema);
+registry.register("MaterialConsumidoDetalle", MaterialConsumidoDetalleSchema);
+registry.register("CerrarMisionCuadrillaBody", CerrarMisionCuadrillaBodySchema);
+registry.register("RecursoConsumidoActualizado", RecursoConsumidoActualizadoSchema);
+registry.register("CerrarMisionCuadrillaResponse", CerrarMisionCuadrillaResponseSchema);
 
 // Registrar esquemas de Eventos ATP (Puntos Críticos y Asistencia Social)
 registry.register("ListarPuntosCriticosResponse", ListarPuntosCriticosResponseSchema);
@@ -320,9 +355,17 @@ registry.register("CrearPuntoCriticoBody", CrearPuntoCriticoBodySchema);
 registry.register("ActualizarPuntoCriticoBody", ActualizarPuntoCriticoBodySchema);
 registry.register("PuntoCriticoDetalleResponse", PuntoCriticoDetalleResponseSchema);
 registry.register("EliminarPuntoCriticoResponse", EliminarPuntoCriticoResponseSchema);
+registry.register("FamiliaAfectadaSocial", FamiliaAfectadaSocialSchema);
+registry.register("DetallesEvaluacionSocial", DetallesEvaluacionSocialSchema);
 registry.register("CrearEventoAsistenciaSocialInput", CrearEventoAsistenciaSocialInputSchema);
 registry.register("EventoAsistenciaSocialResponse", EventoAsistenciaSocialResponseSchema);
 registry.register("ListarEventosAsistenciaSocialResponse", ListarEventosAsistenciaSocialResponseSchema);
+registry.register("AsignarAsistenteSocialInput", AsignarAsistenteSocialInputSchema);
+registry.register("AsignarAsistenteSocialResponse", AsignarAsistenteSocialResponseSchema);
+registry.register("EventoAsistenciaSocialResumen", EventoAsistenciaSocialResumenSchema);
+registry.register("DerivarAsistenciaSocialIncidenteInput", DerivarAsistenciaSocialIncidenteInputSchema);
+registry.register("HitoDerivacionSocial", HitoDerivacionSocialSchema);
+registry.register("DerivarAsistenciaSocialIncidenteResponse", DerivarAsistenciaSocialIncidenteResponseSchema);
 registry.register("CrearEventoAtpInput", CrearEventoAtpInputSchema);
 registry.register("EventoAtpResponse", EventoAtpResponseSchema);
 registry.register("CrearEventoAtpResponse", CrearEventoAtpResponseSchema);
@@ -1392,18 +1435,16 @@ registry.registerPath({
   },
 });
 
-// 20. GET /api/misiones (H34: Listado de misiones para Encargado)
+// 20. GET /api/misiones (H34 / H60: Listado de misiones para Encargado)
 registry.registerPath({
   method: "get",
   path: "/api/misiones",
   summary: "Listar misiones operativas con filtros y paginación",
   description:
-    "Retorna una lista paginada de misiones operativas del SGRAI para el Encargado. Admite filtros combinados por estado, tipo táctico, prioridad, delegación territorial (vía incidente o patrulla/cuadrilla) y búsqueda textual libre.",
+    "Retorna una lista paginada de misiones operativas del SGRAI para el Encargado. Admite filtros combinados por estado, tipo táctico, prioridad, delegación territorial (vía incidente o patrulla/cuadrilla), Evento ATP (vía incidente, prevención o recuperación asociados) y búsqueda textual libre.",
   tags: ["Misiones"],
+  security: [{ BearerAuth: [] }],
   request: {
-    headers: z.object({
-      authorization: z.string().describe("Token Bearer JWT de sesión"),
-    }),
     query: ListarMisionesQuerySchema,
   },
   responses: {
@@ -1584,6 +1625,45 @@ registry.registerPath({
       description:
         "Conflicto de estado: la misión no se encuentra en estado 'DESPACHADA' (ej. ya fue aceptada o cancelada)",
     },
+    500: { description: "Error interno del servidor" },
+  },
+});
+registry.register("ReportarCierreRecuperacionInput", ReportarCierreRecuperacionInputSchema);
+registry.register("ReportarCierreRecuperacionResponse", ReportarCierreRecuperacionResponseSchema);
+registry.registerPath({
+  method: "post",
+  path: "/api/misiones/{id}/reportar-cierre-recuperacion",
+  summary: "Reportar cierre de operativo de recuperación desde terreno (Patrulla)",
+  description:
+    "Permite a la patrulla asignada a un operativo de recuperación en ejecución enviar el resumen de cierre y el detalle de insumos consumidos, dejando el operativo listo para confirmación formal en el Centro de Mando.",
+  tags: ["Misiones"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: MisionIdParamSchema,
+    }),
+    body: {
+      content: {
+        "application/json": {
+          schema: ReportarCierreRecuperacionInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Reporte de cierre registrado y notificado al Centro de Mando",
+      content: {
+        "application/json": {
+          schema: ReportarCierreRecuperacionResponseSchema,
+        },
+      },
+    },
+    400: { description: "Datos inválidos" },
+    401: { description: "No autenticado" },
+    403: { description: "Acceso denegado" },
+    404: { description: "Misión no encontrada" },
+    409: { description: "Conflicto de estado operativo" },
     500: { description: "Error interno del servidor" },
   },
 });
@@ -1979,10 +2059,11 @@ registry.registerPath({
       description: "Acceso denegado. Se requiere permiso 'recuperacion:crear'",
     },
     404: {
-      description: "Patrulla o recurso no encontrado en el sistema",
+      description: "Patrulla, recurso o Evento ATP no encontrado en el sistema",
     },
     409: {
-      description: "Conflicto operativo: Patrulla no disponible o stock insuficiente en bodega",
+      description:
+        "Conflicto operativo: Patrulla no disponible, stock insuficiente en bodega o Evento ATP no está ACTIVO",
     },
     500: {
       description: "Error interno del servidor",
@@ -1990,14 +2071,13 @@ registry.registerPath({
   },
 });
 
-// GET /api/eventos-atp/recuperacion (HU-73 / H34)
-// GET /api/eventos-atp/recuperacion (HU-73)
+// GET /api/eventos-atp/recuperacion (HU-73 / H34 / H60)
 registry.registerPath({
   method: "get",
   path: "/api/eventos-atp/recuperacion",
   summary: "Listar operativos de recuperación post-desastre (H73 / H34)",
   description:
-    "Retorna una lista paginada y filtrable de todos los operativos de recuperación registrados para seguimiento en el Centro de Incidentes bajo el estándar H34 (page, limit, total, totalPages), incluyendo desglose de insumos y recursos.",
+    "Retorna una lista paginada y filtrable de todos los operativos de recuperación registrados para seguimiento en el Centro de Incidentes bajo el estándar H34 (page, limit, total, totalPages), con soporte de filtro por Evento ATP (eventoAtpId) y desglose de insumos y recursos.",
   tags: ["Eventos ATP / Recuperación"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -2019,7 +2099,8 @@ registry.registerPath({
       description: "No autenticado o token JWT inválido",
     },
     403: {
-      description: "Acceso denegado. Se requiere permiso 'recuperacion:leer', 'misiones:leer', 'recuperacion:crear' o 'misiones:asignar'",
+      description:
+        "Acceso denegado. Se requiere permiso 'recuperacion:leer', 'misiones:leer', 'recuperacion:crear', 'misiones:asignar' o 'eventos_atp:vincular'",
     },
     500: {
       description: "Error interno del servidor al procesar la consulta",
@@ -2027,7 +2108,7 @@ registry.registerPath({
   },
 });
 
-// 27. GET /api/eventos-atp/recuperacion/{id} (HU-32 / HU-73 / HU-74)
+// 27. GET /api/eventos-atp/recuperacion/{id} (HU-32 / HU-73 / HU-74 / H60)
 registry.register("RecuperacionDetalleResponse", RecuperacionDetalleResponseSchema);
 
 registry.registerPath({
@@ -2035,7 +2116,7 @@ registry.registerPath({
   path: "/api/eventos-atp/recuperacion/{id}",
   summary: "Obtener detalle completo de operativo de recuperación (HU-32 / HU-73 / HU-74)",
   description:
-    "Retorna la información exhaustiva de un operativo de recuperación: recursos detallados asignados, misión táctica, patrulla en terreno, fecha estimada de término y la línea de tiempo unificada del historial.",
+    "Retorna la información exhaustiva de un operativo de recuperación: recursos detallados asignados, eventoAtpId vinculado, misión táctica, patrulla en terreno, fecha estimada de término y la línea de tiempo unificada del historial.",
   tags: ["Eventos ATP / Recuperación"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -2059,7 +2140,8 @@ registry.registerPath({
       description: "No autenticado / sesión ausente o expirada",
     },
     403: {
-      description: "Acceso denegado. Se requiere permiso 'recuperacion:leer'",
+      description:
+        "Acceso denegado. Se requiere permiso 'recuperacion:leer', 'misiones:leer', 'recuperacion:crear', 'misiones:asignar' o 'eventos_atp:vincular'",
     },
     404: {
       description: "Operativo de recuperación no encontrado",
@@ -2125,6 +2207,61 @@ registry.registerPath({
   },
 });
 
+// POST /api/eventos-atp/recuperacion/{id}/cerrar (HU-75)
+registry.register("CerrarRecuperacionInput", CerrarRecuperacionInputSchema);
+registry.register("CerrarRecuperacionResponse", CerrarRecuperacionResponseSchema);
+
+registry.registerPath({
+  method: "post",
+  path: "/api/eventos-atp/recuperacion/{id}/cerrar",
+  summary: "Concluir formalmente un operativo de recuperación en ejecución (HU-75)",
+  description:
+    "Decreta la conclusión formal de un operativo de recuperación en estado EN_EJECUCION. Transiciona atómicamente el operativo a COMPLETADA registrando el resumen de cierre, reintegra los remanentes no consumidos al inventario (cantidad_inventario), cierra la misión táctica asociada, libera la patrulla verificadora si no tiene otras misiones activas y emite 'recuperacion:actualizada', 'recurso:actualizado', 'patrulla:actualizada' y 'mision:actualizada'.",
+  tags: ["Eventos ATP / Recuperación"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: RecuperacionIdParamSchema,
+    }),
+    body: {
+      description: "Resumen formal de cierre y detalle opcional de unidades consumidas por recurso",
+      content: {
+        "application/json": {
+          schema: CerrarRecuperacionInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Operativo de recuperación concluido exitosamente",
+      content: {
+        "application/json": {
+          schema: CerrarRecuperacionResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Datos de entrada inválidos, UUID inválido o consumo reportado inválido",
+    },
+    401: {
+      description: "No autenticado / sesión ausente o expirada",
+    },
+    403: {
+      description: "Acceso denegado. Se requiere permiso 'recuperacion:cerrar'",
+    },
+    404: {
+      description: "Operativo de recuperación no encontrado",
+    },
+    409: {
+      description: "Conflicto: el operativo no se encuentra en estado EN_EJECUCION",
+    },
+    500: {
+      description: "Error interno del servidor al cerrar el operativo",
+    },
+  },
+});
+
 // 28. POST /api/eventos-atp/recuperacion/{id}/asignar (HU-32)
 registry.register("AsignarRecursosRecuperacionInput", AsignarRecursosRecuperacionInputSchema);
 registry.register("AsignarRecursosRecuperacionResponse", AsignarRecursosRecuperacionResponseSchema);
@@ -2172,26 +2309,16 @@ registry.registerPath({
 // RUTAS ASISTENCIA SOCIAL (H28)
 // ==========================================
 
-// GET /api/eventos-atp/asistencia-social (H28)
+// GET /api/eventos-atp/asistencia-social (H28 / H60)
 registry.registerPath({
   method: "get",
   path: "/api/eventos-atp/asistencia-social",
   description:
-    "Listar eventos de asistencia social para el panel de eventos pendientes para levantamiento de FIBE.",
+    "Listar eventos de asistencia social para el panel de eventos pendientes para levantamiento de FIBE, con soporte de filtro por Evento ATP (eventoAtpId).",
   summary: "Listar eventos de asistencia social",
   tags: ["Eventos ATP - Asistencia Social"],
+  security: [{ BearerAuth: [] }],
   request: {
-    headers: z.object({
-      authorization: z
-        .string()
-        .optional()
-        .openapi({ description: "Token Bearer del usuario con permiso 'asistencia_social:leer'" }),
-      "x-user-id": z
-        .string()
-        .uuid()
-        .optional()
-        .openapi({ description: "UUID del usuario autenticado" }),
-    }),
     query: ListarEventosAsistenciaSocialQuerySchema,
   },
   responses: {
@@ -2210,26 +2337,16 @@ registry.registerPath({
   },
 });
 
-// POST /api/eventos-atp/asistencia-social (H28)
+// POST /api/eventos-atp/asistencia-social (H28 / H60)
 registry.registerPath({
   method: "post",
   path: "/api/eventos-atp/asistencia-social",
   description:
-    "Registrar un nuevo evento excepcional de asistencia social para levantamiento de FIBE sin vincular a un incidente previo.",
+    "Registrar un nuevo evento excepcional de asistencia social para levantamiento de FIBE sin vincular a un incidente previo, con vinculación opcional a un Evento ATP ACTIVO.",
   summary: "Crear evento de asistencia social",
   tags: ["Eventos ATP - Asistencia Social"],
+  security: [{ BearerAuth: [] }],
   request: {
-    headers: z.object({
-      authorization: z
-        .string()
-        .optional()
-        .openapi({ description: "Token Bearer del usuario con permiso 'asistencia_social:crear'" }),
-      "x-user-id": z
-        .string()
-        .uuid()
-        .optional()
-        .openapi({ description: "UUID del usuario autenticado (Encargado o Administrador)" }),
-    }),
     body: {
       description: "Datos del caso excepcional de vulnerabilidad y requerimiento de FIBE",
       content: {
@@ -2254,6 +2371,111 @@ registry.registerPath({
     400: { description: "Datos de entrada inválidos o campos obligatorios faltantes" },
     401: { description: "No autenticado" },
     403: { description: "Acceso denegado. Se requiere permiso 'asistencia_social:crear'" },
+    404: { description: "Asistente social, delegación, incidente o Evento ATP especificado no encontrado" },
+    409: {
+      description:
+        "El usuario seleccionado no posee rol ASISTENTE_SOCIAL disponible, el Evento ATP no está ACTIVO, o el incidente ya tiene un evento de asistencia social activo",
+    },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// PATCH /api/eventos-atp/asistencia-social/{id} (H31)
+registry.registerPath({
+  method: "patch",
+  path: "/api/eventos-atp/asistencia-social/{id}",
+  description:
+    "Asigna un asistente social disponible (rol ASISTENTE_SOCIAL) a un evento de asistencia social en estado PENDIENTE, realizando la transición atómica a ASIGNADO y emitiendo el evento WebSocket asistencia_social:actualizada.",
+  summary: "Asignar asistente social a evento de asistencia social",
+  tags: ["Eventos ATP - Asistencia Social"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: EventoAsistenciaSocialIdParamSchema,
+    body: {
+      description: "UUID del asistente social disponible a asignar",
+      content: {
+        "application/json": {
+          schema: AsignarAsistenteSocialInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Asistente social asignado exitosamente; evento actualizado a estado ASIGNADO",
+      content: {
+        "application/json": {
+          schema: AsignarAsistenteSocialResponseSchema,
+        },
+      },
+    },
+    400: { description: "Identificador o cuerpo de solicitud inválido" },
+    401: { description: "No autenticado" },
+    403: { description: "Acceso denegado. Se requiere permiso 'asistencia_social:crear'" },
+    404: { description: "Evento de asistencia social o usuario asistente social no encontrado" },
+    409: {
+      description:
+        "Conflicto de estado (evento no está en PENDIENTE) o el usuario seleccionado no tiene rol ASISTENTE_SOCIAL / no está disponible",
+    },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// POST /api/incidentes/{id}/asistencia-social (HU-25)
+registry.registerPath({
+  method: "post",
+  path: "/api/incidentes/{id}/asistencia-social",
+  description:
+    "Deriva un incidente en estado RESUELTO con afectación a personas (personas_afectadas > 0) o marca social (requiere_asistencia_social = true) hacia Asistencia Social (DGRD / FIBE), creando o actualizando un registro en evento_asistencia_social en estado ASIGNADO, copiando contacto y dirección del incidente, registrando el hito DERIVACION_ASISTENCIA_SOCIAL en mision_hito y emitiendo asistencia_social:creada vía WebSocket.",
+  summary: "Derivar incidente resuelto a Asistencia Social (FIBE / DGRD) (HU-25)",
+  tags: ["Incidentes", "Eventos ATP - Asistencia Social"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    headers: z.object({
+      authorization: z
+        .string()
+        .optional()
+        .openapi({ description: "Token Bearer del usuario con permiso 'asistencia_social:crear'" }),
+    }),
+    params: IncidenteAsistenciaSocialParamSchema,
+    body: {
+      required: true,
+      description:
+        "UUID del asistente social disponible a asignar y observaciones/prioridad opcionales",
+      content: {
+        "application/json": {
+          schema: DerivarAsistenciaSocialIncidenteInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description:
+        "Evento de asistencia social previo en estado PENDIENTE o ASIGNADO actualizado y profesional asignado en estado ASIGNADO",
+      content: {
+        "application/json": {
+          schema: DerivarAsistenciaSocialIncidenteResponseSchema,
+        },
+      },
+    },
+    201: {
+      description:
+        "Nuevo evento de asistencia social creado en estado ASIGNADO a partir del incidente resuelto",
+      content: {
+        "application/json": {
+          schema: DerivarAsistenciaSocialIncidenteResponseSchema,
+        },
+      },
+    },
+    400: { description: "Identificador de incidente o cuerpo de solicitud inválido" },
+    401: { description: "No autenticado" },
+    403: { description: "Acceso denegado. Se requiere permiso 'asistencia_social:crear'" },
+    404: { description: "Incidente o usuario asistente social no encontrado" },
+    409: {
+      description:
+        "Incidente no está en estado RESUELTO, no registra afectación/marca social, el profesional no posee rol ASISTENTE_SOCIAL disponible o el evento social vinculado ya está en evaluación FIBE / finalizado",
+    },
     500: { description: "Error interno del servidor" },
   },
 });
@@ -2302,10 +2524,11 @@ registry.registerPath({
       description: "Acceso denegado. Se requiere permiso 'prevencion:eventos:crear'",
     },
     404: {
-      description: "Patrulla, delegación, punto crítico o recurso no encontrado",
+      description: "Patrulla, delegación, punto crítico, recurso o Evento ATP no encontrado",
     },
     409: {
-      description: "Conflicto: la patrulla verificadora no está disponible o stock insuficiente",
+      description:
+        "Conflicto: la patrulla verificadora no está disponible, stock insuficiente o el Evento ATP no está ACTIVO",
     },
     500: {
       description: "Error interno del servidor",
@@ -2313,7 +2536,7 @@ registry.registerPath({
   },
 });
 
-// 27b. GET /api/eventos-atp/prevencion (H76 / Estándar H34)
+// 27b. GET /api/eventos-atp/prevencion (H76 / H60 / Estándar H34)
 registry.register("ListarEventosPrevencionQuery", ListarEventosPrevencionQuerySchema);
 registry.register("ListarEventosPrevencionResponse", ListarEventosPrevencionResponseSchema);
 
@@ -2322,7 +2545,7 @@ registry.registerPath({
   path: "/api/eventos-atp/prevencion",
   summary: "Listar eventos y misiones de prevención con paginación y filtros (H76 / H34)",
   description:
-    "Retorna el listado paginado de eventos de prevención desplegados en puntos críticos comunales bajo el estándar H34, incluyendo delegación, estado, misión, patrulla o cuadrilla a cargo, recursos asignados y detalle georreferenciado PostGIS del punto crítico.",
+    "Retorna el listado paginado de eventos de prevención desplegados en puntos críticos comunales bajo el estándar H34, incluyendo delegación, estado, eventoAtpId, misión, patrulla o cuadrilla a cargo, recursos asignados y detalle georreferenciado PostGIS del punto crítico. Permite filtrar por eventoAtpId (H60).",
   tags: ["Eventos ATP"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -2338,13 +2561,161 @@ registry.registerPath({
       },
     },
     400: {
-      description: "Parámetros de consulta inválidos (delegacionId, estado o paginación)",
+      description: "Parámetros de consulta inválidos (delegacionId, estado, eventoAtpId o paginación)",
     },
     401: {
       description: "No autenticado o token de sesión inválido",
     },
     403: {
-      description: "Acceso denegado. Se requiere permiso 'prevencion:eventos:leer'",
+      description: "Acceso denegado. Se requiere permiso 'prevencion:eventos:leer' o 'eventos_atp:vincular'",
+    },
+    500: {
+      description: "Error interno del servidor",
+    },
+  },
+});
+
+// 27c. PATCH /api/eventos-atp/prevencion/{id} (H77)
+registry.register("EditarEventoPrevencionInput", EditarEventoPrevencionInputSchema);
+registry.register("EditarEventoPrevencionResponse", EditarEventoPrevencionResponseSchema);
+
+registry.registerPath({
+  method: "patch",
+  path: "/api/eventos-atp/prevencion/{id}",
+  summary: "Editar planificación y recursos de un evento de prevención activo (H77)",
+  description:
+    "Permite modificar nombre, descripción de tareas, prioridad, fecha estimada de finalización y recursos materiales vinculados a un evento de prevención activo (PLANIFICADA o EN_CURSO). Bloquea con 409 Conflict si el evento está COMPLETADA, CANCELADA o inactivo. Registra auditoría (actualizado_en, actualizado_por_id) y sincroniza inventario y misión asociada.",
+  tags: ["Eventos ATP"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: EventoPrevencionIdParamSchema,
+    body: {
+      content: {
+        "application/json": {
+          schema: EditarEventoPrevencionInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Evento de prevención actualizado exitosamente",
+      content: {
+        "application/json": {
+          schema: EditarEventoPrevencionResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Identificador inválido o datos de entrada inválidos",
+    },
+    401: {
+      description: "No autenticado o token de sesión inválido",
+    },
+    403: {
+      description: "Acceso denegado. Se requiere permiso 'prevencion:eventos:crear'",
+    },
+    404: {
+      description: "Evento de prevención o recurso no encontrado",
+    },
+    409: {
+      description: "El evento está en estado COMPLETADA/CANCELADA/inactivo o no hay stock suficiente",
+    },
+    500: {
+      description: "Error interno del servidor",
+    },
+  },
+});
+
+// 27d. GET /api/eventos-atp/prevencion/{id} (HU-33)
+registry.register("EventoPrevencionDetalleResponse", EventoPrevencionDetalleResponseSchema);
+
+registry.registerPath({
+  method: "get",
+  path: "/api/eventos-atp/prevencion/{id}",
+  summary: "Obtener detalle completo de un evento de prevención comunal (HU-33)",
+  description:
+    "Consulta el detalle integral de un evento de prevención activo, incluyendo punto crítico PostGIS asociado, delegación municipal, historial de misiones preventivas desplegadas y recursos logísticos asignados.",
+  tags: ["Eventos ATP"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: EventoPrevencionIdParamSchema,
+  },
+  responses: {
+    200: {
+      description: "Detalle del evento de prevención obtenido exitosamente",
+      content: {
+        "application/json": {
+          schema: EventoPrevencionDetalleResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Identificador de evento de prevención inválido",
+    },
+    401: {
+      description: "No autenticado o token de sesión inválido",
+    },
+    403: {
+      description:
+        "Acceso denegado. Se requiere permiso 'prevencion:eventos:leer', 'prevencion:eventos:crear', 'misiones:leer', 'misiones:asignar' o 'misiones:terreno:verificar'",
+    },
+    404: {
+      description: "Evento de prevención no encontrado",
+    },
+    500: {
+      description: "Error interno del servidor",
+    },
+  },
+});
+
+// 27e. POST /api/eventos-atp/prevencion/{id}/recursos (HU-33)
+registry.register("AsignarRecursosPrevencionInput", AsignarRecursosPrevencionInputSchema);
+registry.register("AsignarRecursosPrevencionResponse", AsignarRecursosPrevencionResponseSchema);
+
+registry.registerPath({
+  method: "post",
+  path: "/api/eventos-atp/prevencion/{id}/recursos",
+  summary: "Asignar patrulla y recursos logísticos a evento de prevención (HU-33)",
+  description:
+    "Permite al Encargado asignar una patrulla verificadora disponible y recursos logísticos del inventario con bloqueo transaccional FOR UPDATE (§3.6), creando una misión táctica con tipo_mision = 'PREVENCION', transicionando la patrulla a EN_PREVENCION y emitiendo eventos WebSocket prevencion:actualizada y recurso:actualizado.",
+  tags: ["Eventos ATP"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: EventoPrevencionIdParamSchema,
+    body: {
+      description: "Patrulla verificadora a despachar y listado de insumos/activos solicitados",
+      content: {
+        "application/json": {
+          schema: AsignarRecursosPrevencionInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Patrulla y recursos logísticos asignados exitosamente al evento de prevención",
+      content: {
+        "application/json": {
+          schema: AsignarRecursosPrevencionResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Datos de entrada inválidos o activo individual con cantidad distinta de 1",
+    },
+    401: {
+      description: "No autenticado o token de sesión inválido",
+    },
+    403: {
+      description: "Acceso denegado. Se requiere permiso 'misiones:asignar'",
+    },
+    404: {
+      description: "Evento de prevención, patrulla verificadora o recurso no encontrado",
+    },
+    409: {
+      description:
+        "Conflicto operativo: evento cerrado/inactivo, patrulla no disponible, activo individual en mantención/asignado/no disponible o stock insuficiente",
     },
     500: {
       description: "Error interno del servidor",
@@ -3200,6 +3571,152 @@ registry.registerPath({
   },
 });
 
+// ==========================================
+// RUTAS EVENTOS ATP - VINCULACIÓN (H60)
+// ==========================================
+
+registry.register("ListarEventosAtpResponse", ListarEventosAtpResponseSchema);
+registry.register("ObtenerEventoAtpResponse", ObtenerEventoAtpResponseSchema);
+registry.register("VincularEntidadesInput", VincularEntidadesInputSchema);
+registry.register("VincularEntidadesResponse", VincularEntidadesResponseSchema);
+registry.register("ListarEventosPrevencionResponse", ListarEventosPrevencionResponseSchema);
+
+// GET /api/eventos-atp (H60)
+registry.registerPath({
+  method: "get",
+  path: "/api/eventos-atp",
+  summary: "Listar Eventos ATP",
+  description:
+    "Lista los Eventos ATP con filtros por estado, delegación y búsqueda textual. Alimenta los selectores de vinculación y el listado administrativo. Requiere el permiso eventos_atp:vincular o un permiso de consulta del módulo.",
+  tags: ["Eventos ATP"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    query: ListarEventosAtpQuerySchema,
+  },
+  responses: {
+    200: {
+      description: "Listado paginado de Eventos ATP",
+      content: {
+        "application/json": { schema: ListarEventosAtpResponseSchema },
+      },
+    },
+    400: { description: "Parámetros de consulta inválidos" },
+    401: { description: "No autenticado" },
+    403: {
+      description:
+        "Acceso denegado. Requiere permiso eventos_atp:vincular o un permiso de consulta del módulo",
+    },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// GET /api/eventos-atp/{id} (H60)
+registry.registerPath({
+  method: "get",
+  path: "/api/eventos-atp/{id}",
+  summary: "Detalle de Evento ATP",
+  description:
+    "Obtiene el detalle de un Evento ATP junto con las entidades vinculadas agrupadas por tipo (incidentes, prevención, recuperación y asistencia social). Requiere el permiso eventos_atp:vincular o un permiso de consulta del módulo.",
+  tags: ["Eventos ATP"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: z.string().uuid().openapi({ description: "UUID del Evento ATP" }),
+    }),
+  },
+  responses: {
+    200: {
+      description: "Detalle del Evento ATP",
+      content: {
+        "application/json": { schema: ObtenerEventoAtpResponseSchema },
+      },
+    },
+    400: { description: "Identificador inválido" },
+    401: { description: "No autenticado" },
+    403: {
+      description:
+        "Acceso denegado. Requiere permiso eventos_atp:vincular o un permiso de consulta del módulo",
+    },
+    404: { description: "Evento ATP no encontrado" },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// POST /api/eventos-atp/{id}/vinculos (H60)
+registry.registerPath({
+  method: "post",
+  path: "/api/eventos-atp/{id}/vinculos",
+  summary: "Vincular entidades a un Evento ATP",
+  description:
+    "Vincula en lote incidentes, eventos de prevención, operativos de recuperación y casos de asistencia social a un Evento ATP ACTIVO. Reasigna entidades que pertenecían a otro Evento ATP y las reporta en reasignadas. Emite evento_atp:vinculado a las salas encargado, sala:encargados, supervisor y mapa. Requiere el permiso eventos_atp:vincular.",
+  tags: ["Eventos ATP"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: z.string().uuid().openapi({ description: "UUID del Evento ATP" }),
+    }),
+    body: {
+      required: true,
+      content: {
+        "application/json": { schema: VincularEntidadesInputSchema },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Entidades vinculadas",
+      content: {
+        "application/json": { schema: VincularEntidadesResponseSchema },
+      },
+    },
+    400: { description: "Solicitud inválida o sin entidades" },
+    401: { description: "No autenticado" },
+    403: {
+      description: "Acceso denegado. Requiere permiso eventos_atp:vincular",
+    },
+    404: { description: "Evento ATP no encontrado" },
+    409: { description: "El Evento ATP no está ACTIVO" },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// DELETE /api/eventos-atp/{id}/vinculos (H60)
+registry.registerPath({
+  method: "delete",
+  path: "/api/eventos-atp/{id}/vinculos",
+  summary: "Desvincular entidades de un Evento ATP",
+  description:
+    "Establece evento_atp_id = NULL en las entidades indicadas sin eliminar sus registros. Solo desvincula registros que pertenecen al Evento ATP señalado y reporta el resto en noDesvinculadas. Emite evento_atp:vinculado con acción DESVINCULADO. Requiere el permiso eventos_atp:vincular.",
+  tags: ["Eventos ATP"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: z.string().uuid().openapi({ description: "UUID del Evento ATP" }),
+    }),
+    body: {
+      required: true,
+      content: {
+        "application/json": { schema: VincularEntidadesInputSchema },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Entidades desvinculadas",
+      content: {
+        "application/json": { schema: VincularEntidadesResponseSchema },
+      },
+    },
+    400: { description: "Solicitud inválida o sin entidades" },
+    401: { description: "No autenticado" },
+    403: {
+      description: "Acceso denegado. Requiere permiso eventos_atp:vincular",
+    },
+    404: { description: "Evento ATP no encontrado" },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
 // POST /api/incidentes/{id}/prioridad/calcular (HU-38: Pre-cálculo de prioridad sugerida)
 registry.registerPath({
   method: "post",
@@ -3332,6 +3849,56 @@ registry.registerPath({
     409: {
       description:
         "Conflicto: la misión no es de tipo VERIFICACION con patrulla asignada, no está en estado EN_CURSO, la patrulla no está activa en EN_VERIFICACION, el incidente asociado no está en REPORTADO/VERIFICANDO o un adjunto ya pertenece a otro reporte",
+    },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// POST /api/misiones/{id}/cerrar (HU-68: Informe técnico final y cierre de misión de cuadrilla)
+registry.registerPath({
+  method: "post",
+  path: "/api/misiones/{id}/cerrar",
+  summary: "Enviar informe técnico final y cerrar misión de cuadrilla en terreno (HU-68)",
+  description:
+    "Permite al Delegado de Cuadrilla completar y enviar el informe técnico final de resolución de la emergencia al culminar los trabajos. Ejecuta una transacción atómica que: (1) descuenta los materiales consumidos del inventario logístico (recurso y cuadrilla_recurso), (2) inserta el informe en reporte_terreno (tipo_reporte = 'REPORTE_CUADRILLA'), (3) actualiza mision.estado = 'COMPLETADA' con fecha_cierre = CURRENT_TIMESTAMP, (4) transiciona cuadrilla.estado = 'DISPONIBLE' y libera su dotación humana (si no posee otra misión activa), y (5) registra el hito MISION_COMPLETADA en mision_hito. El incidente no se cierra automáticamente y permanece en evaluación del Encargado (H86). Emite eventos WebSocket 'mision:actualizada' e 'incidente:actualizado' hacia las salas 'encargado' y 'mapa', además de 'cuadrilla:actualizada' y 'recurso:actualizado'. Requiere permiso RBAC 'misiones:terreno:ejecutar'.",
+  tags: ["Misiones", "Incidentes"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: MisionIdParamSchema,
+    }),
+    body: {
+      required: true,
+      description: "Informe técnico final de faenas ejecutadas, materiales consumidos, horas hombre y evaluación del terreno",
+      content: {
+        "application/json": {
+          schema: CerrarMisionCuadrillaBodySchema,
+        },
+      },
+    },
+  },
+  responses: {
+    201: {
+      description: "Informe técnico final registrado, misión cerrada y cuadrilla liberada exitosamente",
+      content: {
+        "application/json": {
+          schema: CerrarMisionCuadrillaResponseSchema,
+        },
+      },
+    },
+    400: {
+      description:
+        "Datos de entrada inválidos (ej. resumen_faenas < 15 caracteres, horas_hombre <= 0, recurso_id duplicado o intento de consumir recurso individual/vehículo)",
+    },
+    401: { description: "No autenticado o token inválido" },
+    403: {
+      description:
+        "Acceso denegado. Se requiere permiso 'misiones:terreno:ejecutar' y pertenecer a la cuadrilla asignada (o rol Administrador)",
+    },
+    404: { description: "Misión o recurso material indicado no encontrado" },
+    409: {
+      description:
+        "Conflicto: la misión no está en estado EN_CURSO, no tiene cuadrilla asignada, o el stock del recurso consumido es insuficiente",
     },
     500: { description: "Error interno del servidor" },
   },

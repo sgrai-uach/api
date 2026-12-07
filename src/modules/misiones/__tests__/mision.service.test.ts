@@ -9,6 +9,7 @@ import * as socketLib from "@/lib/socket";
 vi.mock("../mision.repository", () => ({
   obtenerMisionDetallePorIdRepo: vi.fn(),
   crearMisionVerificacionRepo: vi.fn(),
+  cerrarMisionCuadrillaRepo: vi.fn(),
 }));
 
 vi.mock("../notificacion-mision.repository", () => ({
@@ -32,6 +33,7 @@ vi.mock("@/lib/socket", () => ({
   notificarIncidenteActualizado: vi.fn(),
   notificarPatrullaActualizada: vi.fn(),
   notificarTrazabilidadActualizada: vi.fn(),
+  emitirRecursoActualizado: vi.fn(),
   tieneConexionEnSala: vi.fn().mockResolvedValue(true),
   notificarMisionHitoRegistrado: vi.fn(),
 }));
@@ -280,6 +282,8 @@ describe("Mision Service - obtenerDetalleMisionService (HU-17)", () => {
       reporteVerificacionEnviado: false,
       reporteVerificacionEnviadoEn: null,
       dictamenVerificacion: null,
+      reporteCuadrillaEnviado: false,
+      reporteCuadrillaEnviadoEn: null,
     });
     expect(hitoReclasificacion).toBeDefined();
     expect(hitoReclasificacion?.descripcion).toContain("Corte de agua potable");
@@ -496,6 +500,66 @@ describe("Mision Service - asignarPatrullaVerificacionService (HU-20)", () => {
         tipoMime: "application/pdf",
         tamanoBytes: 5120,
         creadoEn: "2026-11-10T12:00:00.000Z",
+      },
+    ]);
+  });
+
+  it("debe exponer eventoPrevencionId y patrulla.recursos con esIndividual y estadoRecurso en misiones preventivas (BUG-H33-PWA-04)", async () => {
+    vi.mocked(misionRepo.obtenerMisionDetallePorIdRepo).mockResolvedValueOnce({
+      mision: {
+        id: "60000000-0000-4000-8000-000000000010",
+        codigo: "MIS-2026-0099",
+        titulo: "Despacho preventivo Angachilla",
+        descripcion: "Operativo preventivo",
+        tipo_mision: "PREVENCION",
+        estado: "DESPACHADA",
+        prioridad: "ALTA",
+        justificacion_rechazo: null,
+        incidente_id: null,
+        prevencion_id: "40000000-0000-4000-8000-000000000001",
+        evento_prevencion_id: "80000000-0000-4000-8000-000000000010",
+        cuadrilla_id: null,
+        patrulla_id: "f1000000-0000-4000-8000-000000000001",
+        encargado_id: "00000000-0000-4000-8000-000000000003",
+        creado_por_id: "00000000-0000-4000-8000-000000000003",
+        fecha_inicio: null,
+        fecha_cierre: null,
+        creado_en: new Date("2026-11-20T10:00:00Z"),
+        actualizado_en: new Date("2026-11-20T10:00:00Z"),
+        patrulla_nombre: "Patrulla Sur 1",
+        patrulla_estado: "EN_PREVENCION",
+        patrulla_delegacion_nombre: "Sur",
+        lider_id: null,
+        lider_nombre: null,
+        lider_email: null,
+      },
+      recursosCuadrilla: [],
+      recursosPatrulla: [
+        {
+          id: "90000000-0000-4000-8000-000000000001",
+          nombre: "Sacos de Arena 25kg",
+          tipo: "GRUPAL",
+          cantidadAsignada: 10,
+          esIndividual: false,
+          estadoRecurso: "BAJO_STOCK",
+        },
+      ],
+      reportesTerreno: [],
+      hitos: [],
+      adjuntosIncidente: [],
+    } as never);
+
+    const detalle = await obtenerDetalleMisionService("60000000-0000-4000-8000-000000000010");
+
+    expect(detalle?.eventoPrevencionId).toBe("80000000-0000-4000-8000-000000000010");
+    expect(detalle?.patrulla?.recursos).toEqual([
+      {
+        id: "90000000-0000-4000-8000-000000000001",
+        nombre: "Sacos de Arena 25kg",
+        tipo: "GRUPAL",
+        cantidadAsignada: 10,
+        esIndividual: false,
+        estadoRecurso: "BAJO_STOCK",
       },
     ]);
   });

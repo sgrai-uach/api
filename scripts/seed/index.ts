@@ -6,8 +6,11 @@ import { sembrarPuntosCriticos } from "../seed-puntos-criticos";
 import { sembrarEventosRecuperacion } from "../seed-recuperacion";
 import { sembrarEventosPrevencion } from "../seed-eventos-prevencion";
 import { sembrarFixtureH21 } from "../seed-h21";
+import { sembrarFixtureH25 } from "./h25";
 import { sembrarFixtureH38 } from "./h38";
 import { sembrarFixtureH41 } from "./h41";
+import { sembrarFixtureH73 } from "../seed-h73";
+import { sembrarFixtureH74 } from "../seed-h74";
 
 interface SeedModule {
   id: string;
@@ -18,16 +21,16 @@ interface SeedModule {
 /**
  * Orquestador único de seeds del SGRAI.
  *
- * `npm run seed` ejecuta todos los módulos en orden. Los módulos son idempotentes:
+ * `npm run db:seed` ejecuta todos los módulos en orden. Los módulos son idempotentes:
  * pueden ejecutarse múltiples veces sin duplicar registros ni romper claves únicas.
  *
  * Uso:
- *   npm run seed
- *   npm run seed -- --only=h38
- *   npm run seed -- --only=h21,h38
- *   npm run seed -- --only=h41
- *   npm run seed -- --skip=estados
- *   npm run seed -- --clean
+ *   npm run db:seed
+ *   npm run db:seed -- --only=h38
+ *   npm run db:seed -- --only=h21,h38
+ *   npm run db:seed -- --only=h41
+ *   npm run db:seed -- --skip=estados
+ *   npm run db:seed -- --clean
  */
 const MODULES: SeedModule[] = [
   {
@@ -39,6 +42,11 @@ const MODULES: SeedModule[] = [
     id: "kanban",
     descripcion: "Incidentes, misiones, cuadrillas y recursos del tablero Kanban",
     run: () => sembrarDatosKanban(),
+  },
+  {
+    id: "h25",
+    descripcion: "Fixture QA HU-25: derivar incidente resuelto a Asistencia Social",
+    run: () => sembrarFixtureH25(),
   },
   {
     id: "estados",
@@ -75,6 +83,16 @@ const MODULES: SeedModule[] = [
     descripcion: "Fixture QA HU-41: cuadrillas con dotación y rechazo de misión",
     run: () => sembrarFixtureH41(),
   },
+  {
+    id: "h73",
+    descripcion: "Fixture QA HU-73: operativos de recuperación post-desastre",
+    run: () => sembrarFixtureH73(),
+  },
+  {
+    id: "h74",
+    descripcion: "Fixture QA HU-74: planificación y reasignación de operativos",
+    run: () => sembrarFixtureH74(),
+  },
 ];
 
 function imprimirAyuda(): void {
@@ -82,12 +100,13 @@ function imprimirAyuda(): void {
   console.log("Orquestador de seeds SGRAI");
   console.log("");
   console.log("Uso:");
-  console.log("  npm run seed                         Ejecuta todos los módulos");
-  console.log("  npm run seed -- --only=h38           Ejecuta solo el módulo indicado");
-  console.log("  npm run seed -- --only=h21,h38       Ejecuta varios módulos");
-  console.log("  npm run seed -- --only=h41           Fixture H41 (rechazo de cuadrilla)");
-  console.log("  npm run seed -- --skip=estados       Omite módulos");
-  console.log("  npm run seed -- --clean              Limpia fixtures QA y vuelve a sembrar");
+  console.log("  npm run db:seed                      Ejecuta todos los módulos");
+  console.log("  npm run db:seed -- --only=h38        Ejecuta solo el módulo indicado");
+  console.log("  npm run db:seed -- --only=h21,h38    Ejecuta varios módulos");
+  console.log("  npm run db:seed -- --only=h41        Fixture H41 (rechazo de cuadrilla)");
+  console.log("  npm run db:seed -- --only=h25        Fixture H25 (asistencia social post-incidente)");
+  console.log("  npm run db:seed -- --skip=estados    Omite módulos");
+  console.log("  npm run db:seed -- --clean           Limpia fixtures QA y vuelve a sembrar");
   console.log("");
   console.log("Módulos disponibles:");
   for (const modulo of MODULES) {
@@ -95,7 +114,7 @@ function imprimirAyuda(): void {
   }
   console.log("");
   console.log("Sembrador REST aleatorio (requiere API levantada):");
-  console.log("  npx tsx scripts/seed.ts [cantidad] [--promover]");
+  console.log("  npm run seed:legacy -- [cantidad] [--promover]");
   console.log("");
 }
 

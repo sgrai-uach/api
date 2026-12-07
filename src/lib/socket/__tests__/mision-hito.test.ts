@@ -278,4 +278,60 @@ describe("Socket.io mision:hito_registrado (HU-23)", () => {
     await new Promise<void>((resolve) => io.close(() => resolve()));
     await new Promise<void>((resolve) => httpServer.close(() => resolve()));
   });
+
+  it("debe rechazar suscripción WebSocket a mision:{id}, encargado y administrador para roles sin permiso misiones:leer (BUG-H23-API-03)", async () => {
+    const httpServer: HttpServer = createServer();
+    const io: TypedSocketIOServer = new SocketIOServer<
+      ClientToServerEvents,
+      ServerToClientEvents,
+      InterServerEvents,
+      SocketData
+    >(httpServer, { path: "/socket.io/" });
+
+    registrarMiddlewareAuthSocket(io);
+    registrarHandlersBaseYTelemetria(io);
+    setSocketServer(io);
+
+    await new Promise<void>((resolve) => httpServer.listen(0, "127.0.0.1", () => resolve()));
+    const port = (httpServer.address() as AddressInfo).port;
+
+    const { token: tokenCallCenter } = await generarTokenJwt({
+      sub: "00000000-0000-4000-8000-000000000002",
+      rut: "22222222-2",
+      email: "callcenter@valdivia.cl",
+      rolId: "20000000-0000-4000-8000-000000000002",
+      rolCodigo: "CALL_CENTER",
+      rolNombre: "Call Center",
+      delegacionId: null,
+    });
+
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const callCenter = await ClienteSocketPrueba.conectar(port, tokenCallCenter);
+
+    const joinMision = await callCenter.emitConAck<{ ok: boolean; error?: string }>(
+      "join",
+      `mision:${misionId}`
+    );
+    expect(joinMision.ok).toBe(false);
+    expect(joinMision.error).toContain("misiones:leer");
+
+    const joinEncargado = await callCenter.emitConAck<{ ok: boolean; error?: string }>(
+      "join",
+      "encargado"
+    );
+    expect(joinEncargado.ok).toBe(false);
+
+    const joinAdmin = await callCenter.emitConAck<{ ok: boolean; error?: string }>(
+      "join",
+      "administrador"
+    );
+    expect(joinAdmin.ok).toBe(false);
+
+    const joinCallCenter = await callCenter.emitConAck<{ ok: boolean }>("join", "call-center");
+    expect(joinCallCenter.ok).toBe(true);
+
+    await callCenter.cerrar();
+    await new Promise<void>((resolve) => io.close(() => resolve()));
+    await new Promise<void>((resolve) => httpServer.close(() => resolve()));
+  });
 });

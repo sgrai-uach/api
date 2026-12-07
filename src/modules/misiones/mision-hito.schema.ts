@@ -6,46 +6,68 @@ extendZodWithOpenApi(z);
 export const ZONA_HORARIA_CHILE = "America/Santiago" as const;
 
 export const HITO_MISION_CODIGOS = {
+  PLANIFICACION: "PLANIFICACION",
   MISION_PLANIFICADA: "MISION_PLANIFICADA",
   DESPACHADA: "DESPACHADA",
+  PATRULLA_EN_TRANSITO: "PATRULLA_EN_TRANSITO",
   CUADRILLA_DESPACHADA: "CUADRILLA_DESPACHADA",
   MISION_ACEPTADA: "MISION_ACEPTADA",
   LLEGADA_TERRENO: "LLEGADA_TERRENO",
   REPORTE_PARCIAL: "REPORTE_PARCIAL",
+  REPORTE_EMITIDO: "REPORTE_EMITIDO",
+  REPORTE_TERRENO_REGISTRADO: "REPORTE_TERRENO_REGISTRADO",
   TIPOLOGIA_RECLASIFICADA: "TIPOLOGIA_RECLASIFICADA",
   TIPOLOGIA_CONFIRMADA: "TIPOLOGIA_CONFIRMADA",
   PRIORIDAD_ASIGNADA: "PRIORIDAD_ASIGNADA",
   PRIORIDAD_RECTIFICADA: "PRIORIDAD_RECTIFICADA",
+  EVALUACION_COMPLETADA: "EVALUACION_COMPLETADA",
+  EVALUACION_FINALIZADA: "EVALUACION_FINALIZADA",
   VERIFICACION_COMPLETADA: "VERIFICACION_COMPLETADA",
   VERIFICACION_FINALIZADA: "VERIFICACION_FINALIZADA",
   RECHAZADA: "RECHAZADA",
   REASIGNACION_PATRULLA: "REASIGNACION_PATRULLA",
+  MISION_COMPLETADA: "MISION_COMPLETADA",
   MISION_CERRADA: "MISION_CERRADA",
+  DERIVACION_ASISTENCIA_SOCIAL: "DERIVACION_ASISTENCIA_SOCIAL",
+  REPORTE_CIERRE_RECUPERACION: "REPORTE_CIERRE_RECUPERACION",
+  OPERATIVO_CONCLUIDO: "OPERATIVO_CONCLUIDO",
   CREACION: "CREACION",
   DESPLIEGUE_INICIO: "DESPLIEGUE_INICIO",
   CIERRE_MISION: "CIERRE_MISION",
 } as const;
 
 export const ETIQUETAS_HITO_MISION: Record<string, string> = {
+  PLANIFICACION: "Misión Planificada",
   MISION_PLANIFICADA: "Misión Planificada",
   DESPACHADA: "Despacho",
+  PATRULLA_EN_TRANSITO: "Patrulla en Tránsito",
   CUADRILLA_DESPACHADA: "Despacho de Cuadrilla",
   MISION_ACEPTADA: "Misión Aceptada",
   LLEGADA_TERRENO: "Llegada a Terreno",
   REPORTE_PARCIAL: "Reporte Parcial",
+  REPORTE_EMITIDO: "Reporte Emitido",
+  REPORTE_TERRENO_REGISTRADO: "Reporte de Terreno Registrado",
   TIPOLOGIA_RECLASIFICADA: "Tipología Reclasificada",
   TIPOLOGIA_CONFIRMADA: "Tipología Confirmada",
   PRIORIDAD_ASIGNADA: "Prioridad Asignada",
   PRIORIDAD_RECTIFICADA: "Prioridad Rectificada",
+  EVALUACION_COMPLETADA: "Evaluación Completada",
+  EVALUACION_FINALIZADA: "Evaluación Finalizada",
   VERIFICACION_COMPLETADA: "Cierre de Verificación",
   VERIFICACION_FINALIZADA: "Verificación Finalizada",
   RECHAZADA: "Misión Rechazada",
   REASIGNACION_PATRULLA: "Reasignación de Patrulla",
+  MISION_COMPLETADA: "Misión Completada",
   MISION_CERRADA: "Cierre de Misión",
+  DERIVACION_ASISTENCIA_SOCIAL: "Derivación a Asistencia Social",
+  REPORTE_CIERRE_RECUPERACION: "Reporte de Cierre de Recuperación",
+  OPERATIVO_CONCLUIDO: "Operativo Concluido",
   CREACION: "Misión Planificada",
   DESPLIEGUE_INICIO: "Despliegue en Terreno",
   CIERRE_MISION: "Cierre de Misión",
 };
+
+const PREPOSICIONES_CONECTORES = new Set(["a", "al", "con", "de", "del", "en", "para", "por", "y"]);
 
 /**
  * Convierte un código canónico en `UPPER_SNAKE_CASE` a una etiqueta legible en español.
@@ -59,7 +81,13 @@ export function obtenerEtiquetaHito(codigo: string): string {
   return normalizado
     .split("_")
     .filter(Boolean)
-    .map((palabra) => palabra.charAt(0).toUpperCase() + palabra.slice(1).toLowerCase())
+    .map((palabra, idx) => {
+      const minuscula = palabra.toLowerCase();
+      if (idx > 0 && PREPOSICIONES_CONECTORES.has(minuscula)) {
+        return minuscula;
+      }
+      return minuscula.charAt(0).toUpperCase() + minuscula.slice(1);
+    })
     .join(" ");
 }
 
