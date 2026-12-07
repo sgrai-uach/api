@@ -88,6 +88,42 @@ export const MisionItemSchema = z.object({
   incidenteId: z.string().uuid().nullable().optional().openapi({ description: "UUID de incidente asociado si aplica" }),
   incidenteCodigo: z.string().nullable().optional().openapi({ description: "Código legible del incidente" }),
   incidenteTipoAfectacion: z.string().nullable().optional().openapi({ description: "Tipo de afectación actual del incidente asociado" }),
+  prevencionId: z.string().uuid().nullable().optional().openapi({
+    description: "UUID del punto crítico de prevención asociado si aplica",
+  }),
+  prevencionCodigo: z.string().nullable().optional().openapi({
+    description: "Código del punto crítico preventivo asociado (ej. PREV-001)",
+  }),
+  prevencionNombre: z.string().nullable().optional().openapi({
+    description: "Nombre del punto crítico preventivo asociado",
+  }),
+  eventoPrevencionId: z.string().uuid().nullable().optional().openapi({
+    description: "UUID del evento de prevención asociado si aplica",
+  }),
+  eventoPrevencionCodigo: z.string().nullable().optional().openapi({
+    description: "Código del evento de prevención asociado (ej. EPREV-2026-001)",
+  }),
+  eventoPrevencionNombre: z.string().nullable().optional().openapi({
+    description: "Nombre del evento de prevención asociado",
+  }),
+  recuperacionId: z.string().uuid().nullable().optional().openapi({
+    description: "UUID del operativo de recuperación asociado si aplica",
+  }),
+  recuperacionCodigo: z.string().nullable().optional().openapi({
+    description: "Código del operativo de recuperación asociado (ej. REC-2026-001)",
+  }),
+  recuperacionNombre: z.string().nullable().optional().openapi({
+    description: "Nombre del operativo de recuperación asociado",
+  }),
+  eventoAtpId: z.string().uuid().nullable().optional().openapi({
+    description: "UUID del Evento ATP vinculado a la entidad de origen (incidente, prevención o recuperación)",
+  }),
+  eventoAtpCodigo: z.string().nullable().optional().openapi({
+    description: "Código oficial del Evento ATP vinculado (ej. ATP-2026-001)",
+  }),
+  eventoAtpNombre: z.string().nullable().optional().openapi({
+    description: "Nombre descriptivo del Evento ATP vinculado",
+  }),
   cuadrillaId: z.string().uuid().nullable().optional(),
   cuadrillaNombre: z.string().nullable().optional(),
   patrullaId: z.string().uuid().nullable().optional(),

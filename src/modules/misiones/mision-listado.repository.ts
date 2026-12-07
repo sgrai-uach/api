@@ -15,6 +15,18 @@ export interface FilaMisionListado {
   incidente_id: string | null;
   incidente_codigo: string | null;
   incidente_tipo_afectacion?: string | null;
+  prevencion_id?: string | null;
+  prevencion_codigo?: string | null;
+  prevencion_nombre?: string | null;
+  evento_prevencion_id?: string | null;
+  evento_prevencion_codigo?: string | null;
+  evento_prevencion_nombre?: string | null;
+  recuperacion_id?: string | null;
+  recuperacion_codigo?: string | null;
+  recuperacion_nombre?: string | null;
+  evento_atp_id?: string | null;
+  evento_atp_codigo?: string | null;
+  evento_atp_nombre?: string | null;
   cuadrilla_id: string | null;
   cuadrilla_nombre: string | null;
   patrulla_id: string | null;
@@ -36,15 +48,23 @@ export async function listarMisionesPaginadoRepo(filtros: ListarMisionesQuery) {
   let baseQuery = db
     .selectFrom("mision")
     .leftJoin("incidente", "incidente.id", "mision.incidente_id")
+    .leftJoin("prevencion", "prevencion.id", "mision.prevencion_id")
     .leftJoin("evento_prevencion", "evento_prevencion.id", "mision.evento_prevencion_id")
     .leftJoin("recuperacion", "recuperacion.id", "mision.recuperacion_id")
+    .leftJoin("evento_atp", (join) =>
+      join.on(
+        "evento_atp.id",
+        "=",
+        sql`COALESCE(incidente.evento_atp_id, evento_prevencion.evento_atp_id, recuperacion.evento_atp_id)`
+      )
+    )
     .leftJoin("cuadrilla", "cuadrilla.id", "mision.cuadrilla_id")
     .leftJoin("patrulla_verificadora", "patrulla_verificadora.id", "mision.patrulla_id")
     .leftJoin("delegacion", (join) =>
       join.on(
         "delegacion.id",
         "=",
-        sql`COALESCE(incidente.delegacion_id, cuadrilla.delegacion_id, patrulla_verificadora.delegacion_id)`
+        sql`COALESCE(incidente.delegacion_id, evento_prevencion.delegacion_id, prevencion.delegacion_id, recuperacion.delegacion_id, cuadrilla.delegacion_id, patrulla_verificadora.delegacion_id)`
       )
     );
 
@@ -65,6 +85,9 @@ export async function listarMisionesPaginadoRepo(filtros: ListarMisionesQuery) {
     baseQuery = baseQuery.where((eb) =>
       eb.or([
         eb("incidente.delegacion_id", "=", filtros.delegacionId!),
+        eb("evento_prevencion.delegacion_id", "=", filtros.delegacionId!),
+        eb("prevencion.delegacion_id", "=", filtros.delegacionId!),
+        eb("recuperacion.delegacion_id", "=", filtros.delegacionId!),
         eb("cuadrilla.delegacion_id", "=", filtros.delegacionId!),
         eb("patrulla_verificadora.delegacion_id", "=", filtros.delegacionId!),
       ])
@@ -94,12 +117,26 @@ export async function listarMisionesPaginadoRepo(filtros: ListarMisionesQuery) {
   }
 
   if (filtros.busqueda && filtros.busqueda.trim() !== "") {
-    const patron = `%${filtros.busqueda.trim()}%`;
+    const terminoSanitizado = filtros.busqueda
+      .trim()
+      .replace(/[\\%_]/g, "\\$&");
+    const patron = `%${terminoSanitizado}%`;
     baseQuery = baseQuery.where((eb) =>
       eb.or([
         eb("mision.codigo", "ilike", patron),
         eb("mision.titulo", "ilike", patron),
         eb("mision.descripcion", "ilike", patron),
+        eb("incidente.codigo", "ilike", patron),
+        eb("evento_prevencion.codigo", "ilike", patron),
+        eb("evento_prevencion.nombre", "ilike", patron),
+        eb("prevencion.codigo", "ilike", patron),
+        eb("prevencion.nombre", "ilike", patron),
+        eb("recuperacion.codigo", "ilike", patron),
+        eb("recuperacion.nombre", "ilike", patron),
+        eb("evento_atp.codigo", "ilike", patron),
+        eb("evento_atp.nombre", "ilike", patron),
+        eb("cuadrilla.nombre", "ilike", patron),
+        eb("patrulla_verificadora.nombre", "ilike", patron),
       ])
     );
   }
@@ -140,11 +177,23 @@ export async function listarMisionesPaginadoRepo(filtros: ListarMisionesQuery) {
       "mision.incidente_id",
       "incidente.codigo as incidente_codigo",
       "incidente.tipo_afectacion as incidente_tipo_afectacion",
+      "mision.prevencion_id",
+      "prevencion.codigo as prevencion_codigo",
+      "prevencion.nombre as prevencion_nombre",
+      "mision.evento_prevencion_id",
+      "evento_prevencion.codigo as evento_prevencion_codigo",
+      "evento_prevencion.nombre as evento_prevencion_nombre",
+      "mision.recuperacion_id",
+      "recuperacion.codigo as recuperacion_codigo",
+      "recuperacion.nombre as recuperacion_nombre",
+      sql<string | null>`COALESCE(incidente.evento_atp_id, evento_prevencion.evento_atp_id, recuperacion.evento_atp_id)`.as("evento_atp_id"),
+      "evento_atp.codigo as evento_atp_codigo",
+      "evento_atp.nombre as evento_atp_nombre",
       "mision.cuadrilla_id",
       "cuadrilla.nombre as cuadrilla_nombre",
       "mision.patrulla_id",
       "patrulla_verificadora.nombre as patrulla_nombre",
-      sql<string | null>`COALESCE(incidente.delegacion_id, cuadrilla.delegacion_id, patrulla_verificadora.delegacion_id)`.as("delegacion_id"),
+      sql<string | null>`COALESCE(incidente.delegacion_id, evento_prevencion.delegacion_id, prevencion.delegacion_id, recuperacion.delegacion_id, cuadrilla.delegacion_id, patrulla_verificadora.delegacion_id)`.as("delegacion_id"),
       "delegacion.nombre as delegacion_nombre",
       "mision.fecha_inicio",
       "mision.fecha_cierre",
