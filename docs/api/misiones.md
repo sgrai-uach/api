@@ -81,7 +81,9 @@ Permite al **Encargado** (H34) y al **Supervisor Estratégico** en vista de solo
 | `cuadrillaId` | `UUID` | No | UUID de la cuadrilla asignada. | `c0000000-0000-4000-8000-000000000001` |
 | `patrullaId` | `UUID` | No | UUID de la patrulla verificadora asignada. | `p0000000-0000-4000-8000-000000000001` |
 | `eventoAtpId` | `UUID` | No | Filtra misiones cuya entidad de origen (`incidente`, `evento_prevencion` o `recuperacion`) está vinculada al Evento ATP indicado (H60). | `50000000-0000-4000-8000-000000000001` |
-| `busqueda` | `string` | No | Búsqueda insensible a mayúsculas sobre código, título, descripción, códigos/nombres de incidente, prevención, recuperación, Evento ATP o unidad asignada. | `Inundación` |
+| `fechaDesde` | `YYYY-MM-DD` | No | Inicio inclusivo del rango de fechas de creación (`mision.creado_en`) en zona `America/Santiago` (H51). | `2026-10-01` |
+| `fechaHasta` | `YYYY-MM-DD` | No | Fin inclusivo del rango de fechas de creación (`mision.creado_en`) en zona `America/Santiago`. Máximo 366 días respecto a `fechaDesde` (H51). | `2026-10-31` |
+| `busqueda` | `string` | No | Búsqueda insensible a mayúsculas (con sanitización de comodines `%`, `_`, `\`) sobre código, título, descripción, códigos/nombres de incidente, prevención, recuperación, Evento ATP o unidad asignada. | `Inundación` |
 | `ordenarPor` | `string` | No (default: `creadoEn`) | Atributo de ordenamiento (`creadoEn`, `codigo`, `prioridad`). | `creadoEn` |
 | `orden` | `string` | No (default: `desc`) | Dirección (`asc` o `desc`). | `desc` |
 

@@ -130,3 +130,20 @@ Para poblar dinámicamente los menús desplegables de filtrado en el frontend (`
   - `cargos`: Lista de cadenas de cargos operativos existentes.
   - `especialidades`: Lista de cadenas de especialidades técnicas.
 - Los enums de estado (`EstadoIncidente`, `EstadoMision`, `EstadoRecurso`, `EstadoOperativoPersonal`) son definiciones fijas del negocio modeladas en los contratos OpenAPI.
+
+---
+
+## 5. Estándar de Filtros Homogéneos de Supervisión (H51)
+
+A partir de la historia **H51 (Filtros homogéneos en vistas del Supervisor)**, todos los endpoints consumidos por el módulo de Supervisión (`/api/incidentes`, `/api/misiones` y futuro `/api/dashboard/estadisticas`) comparten un contrato transversal definido en `src/lib/shared/supervisor-filters.schema.ts` (`FiltrosSupervisorQuerySchema`):
+
+| Parámetro | Tipo / Formato | Descripción y Reglas de Validación |
+|---|---|---|
+| `delegacionId` | `UUID` | Delegación territorial municipal (`delegacion.id`). |
+| `estado` | `string` (MAYÚSCULAS) | Estado operativo canónico según el enum de la entidad consultada. |
+| `fechaDesde` | `YYYY-MM-DD` | Inicio inclusivo del rango de fechas de creación en zona `America/Santiago`. Debe corresponder a una fecha calendario real y ser `<= fechaHasta`. |
+| `fechaHasta` | `YYYY-MM-DD` | Fin inclusivo del rango de fechas de creación en zona `America/Santiago`. El rango total (`fechaHasta - fechaDesde`) no puede superar los **366 días** (`400 Bad Request` en caso contrario). |
+| `eventoAtpId` | `UUID` | Evento ATP vinculado (`evento_atp.id`). |
+| `busqueda` | `string` (máx. 120 chars) | Búsqueda textual libre sanitizada (`sanitizarPatronBusquedaIlike`) escapando `\`, `%` y `_` para `ILIKE`. |
+
+Las consultas multicriterio están respaldadas por índices compuestos en PostgreSQL (`093_permiso_misiones_leer_supervisor_e_indices.ts` y `094_indices_filtros_homogeneos_supervisor.ts`).
