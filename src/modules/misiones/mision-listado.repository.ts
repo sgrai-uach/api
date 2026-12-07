@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { sql } from "kysely";
+import { sanitizarPatronBusquedaIlike } from "@/lib/shared/supervisor-filters.schema";
 import type { ListarMisionesQuery } from "./mision-listado.schema";
 
 export interface FilaMisionListado {
@@ -116,10 +117,24 @@ export async function listarMisionesPaginadoRepo(filtros: ListarMisionesQuery) {
     );
   }
 
+  if (filtros.fechaDesde) {
+    baseQuery = baseQuery.where(
+      "mision.creado_en",
+      ">=",
+      sql<Date>`(${sql.val(filtros.fechaDesde)}::date AT TIME ZONE 'America/Santiago')`
+    );
+  }
+
+  if (filtros.fechaHasta) {
+    baseQuery = baseQuery.where(
+      "mision.creado_en",
+      "<",
+      sql<Date>`((${sql.val(filtros.fechaHasta)}::date + INTERVAL '1 day') AT TIME ZONE 'America/Santiago')`
+    );
+  }
+
   if (filtros.busqueda && filtros.busqueda.trim() !== "") {
-    const terminoSanitizado = filtros.busqueda
-      .trim()
-      .replace(/[\\%_]/g, "\\$&");
+    const terminoSanitizado = sanitizarPatronBusquedaIlike(filtros.busqueda);
     const patron = `%${terminoSanitizado}%`;
     baseQuery = baseQuery.where((eb) =>
       eb.or([

@@ -37,6 +37,8 @@ import {
  * - incidenteId: UUID de incidente asociado
  * - cuadrillaId: UUID de cuadrilla asignada
  * - patrullaId: UUID de patrulla verificadora asignada
+ * - eventoAtpId: UUID de Evento ATP vinculado
+ * - fechaDesde / fechaHasta: Rango inclusivo de fechas (YYYY-MM-DD, America/Santiago)
  * - busqueda: Búsqueda textual sobre código, título o descripción
  * - page, limit: Paginación estándar SGRAI
  */

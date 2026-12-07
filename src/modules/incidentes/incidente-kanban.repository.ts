@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { sql } from "kysely";
+import { sanitizarPatronBusquedaIlike } from "@/lib/shared/supervisor-filters.schema";
 import type { ListarIncidentesQuery } from "./incidente-kanban.schema";
 
 export interface FilaIncidenteResumen {
@@ -74,7 +75,7 @@ export async function listarIncidentesPaginadosRepo(filtros: ListarIncidentesQue
 
   // Filtro por Búsqueda de Texto
   if (filtros.busqueda && filtros.busqueda.trim() !== "") {
-    const patron = `%${filtros.busqueda.trim()}%`;
+    const patron = `%${sanitizarPatronBusquedaIlike(filtros.busqueda)}%`;
     consultaBase = consultaBase.where((eb) =>
       eb.or([
         eb("incidente.codigo", "ilike", patron),
@@ -129,6 +130,21 @@ export async function listarIncidentesPaginadosRepo(filtros: ListarIncidentesQue
         "<",
         sql<Date>`((CURRENT_DATE + INTERVAL '1 day') AT TIME ZONE 'America/Santiago')`
       );
+  } else if (filtros.fechaDesde || filtros.fechaHasta) {
+    if (filtros.fechaDesde) {
+      consultaBase = consultaBase.where(
+        "incidente.creado_en",
+        ">=",
+        sql<Date>`(${sql.val(filtros.fechaDesde)}::date AT TIME ZONE 'America/Santiago')`
+      );
+    }
+    if (filtros.fechaHasta) {
+      consultaBase = consultaBase.where(
+        "incidente.creado_en",
+        "<",
+        sql<Date>`((${sql.val(filtros.fechaHasta)}::date + INTERVAL '1 day') AT TIME ZONE 'America/Santiago')`
+      );
+    }
   }
 
   // Conteo total para metadatos de paginación

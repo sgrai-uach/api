@@ -125,4 +125,55 @@ describe("Route Handler GET /api/incidentes (Tablero Kanban)", () => {
     expect(json.paginacion.total).toBe(1);
     expect(json.data[0].codigo).toBe("INC-58291045");
   });
+
+  it("debe propagar filtros homogéneos H51 (delegacionId, estado, fechaDesde, fechaHasta, eventoAtpId, busqueda) al servicio", async () => {
+    vi.mocked(kanbanService.listarIncidentesKanbanService).mockResolvedValueOnce({
+      message: "Listado de incidentes obtenido exitosamente",
+      data: [],
+      meta: {
+        total: 0,
+        page: 1,
+        limit: 20,
+        totalPages: 0,
+        hasNext: false,
+        hasPrev: false,
+      },
+      paginacion: {
+        total: 0,
+        pagina: 1,
+        limite: 20,
+        totalPaginas: 0,
+        tieneSiguiente: false,
+        tieneAnterior: false,
+      },
+    });
+
+    const req = new NextRequest(
+      "http://localhost:3001/api/incidentes?delegacionId=30000000-0000-4000-8000-000000000001&estado=EN_ATENCION&fechaDesde=2026-10-01&fechaHasta=2026-10-31&eventoAtpId=50000000-0000-4000-8000-000000000001&busqueda=Picarte",
+      { headers: { "x-user-id": "00000000-0000-4000-8000-000000000003" } }
+    );
+    const res = await GET(req);
+
+    expect(res.status).toBe(200);
+    expect(kanbanService.listarIncidentesKanbanService).toHaveBeenCalledWith(
+      expect.objectContaining({
+        delegacionId: "30000000-0000-4000-8000-000000000001",
+        estado: "EN_ATENCION",
+        fechaDesde: "2026-10-01",
+        fechaHasta: "2026-10-31",
+        eventoAtpId: "50000000-0000-4000-8000-000000000001",
+        busqueda: "Picarte",
+      })
+    );
+  });
+
+  it("debe responder 400 cuando fechaDesde > fechaHasta en GET /api/incidentes (H51)", async () => {
+    const req = new NextRequest(
+      "http://localhost:3001/api/incidentes?fechaDesde=2026-11-15&fechaHasta=2026-11-01",
+      { headers: { "x-user-id": "00000000-0000-4000-8000-000000000003" } }
+    );
+    const res = await GET(req);
+
+    expect(res.status).toBe(400);
+  });
 });

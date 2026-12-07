@@ -4,6 +4,10 @@ import {
   PaginationQuerySchema,
   PaginationMetaSchema,
 } from "@/lib/shared/pagination.schema";
+import {
+  FechaIsoCortaSchema,
+  validarRangoFechasSupervisor,
+} from "@/lib/shared/supervisor-filters.schema";
 import { EstadoNotificacionMisionEnum } from "./notificacion-mision.schema";
 
 extendZodWithOpenApi(z);
@@ -57,9 +61,19 @@ export const ListarMisionesQuerySchema = PaginationQuerySchema.extend({
     description: "Filtrar misiones cuya entidad de origen (incidente, prevención o recuperación) está vinculada a un Evento ATP",
     example: "50000000-0000-4000-8000-000000000001",
   }),
-  busqueda: z.string().trim().optional().openapi({
+  busqueda: z.string().trim().max(120, "La búsqueda no puede superar 120 caracteres").optional().openapi({
     description: "Búsqueda textual sobre código, título o descripción de la misión",
     example: "Inundación",
+  }),
+  fechaDesde: FechaIsoCortaSchema.optional().openapi({
+    description:
+      "Inicio inclusivo del rango de fechas de creación en zona America/Santiago (YYYY-MM-DD)",
+    example: "2026-10-01",
+  }),
+  fechaHasta: FechaIsoCortaSchema.optional().openapi({
+    description:
+      "Fin inclusivo del rango de fechas de creación en zona America/Santiago (YYYY-MM-DD). Máximo 366 días respecto a fechaDesde.",
+    example: "2026-10-31",
   }),
   ordenarPor: z.enum(["creadoEn", "codigo", "prioridad"]).default("creadoEn").openapi({
     description: "Campo de ordenamiento",
@@ -69,7 +83,7 @@ export const ListarMisionesQuerySchema = PaginationQuerySchema.extend({
     description: "Dirección de ordenamiento",
     example: "desc",
   }),
-});
+}).superRefine(validarRangoFechasSupervisor);
 
 export type ListarMisionesQuery = z.infer<typeof ListarMisionesQuerySchema>;
 

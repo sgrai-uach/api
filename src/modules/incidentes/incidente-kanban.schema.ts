@@ -4,6 +4,10 @@ import {
   PaginationQuerySchema,
   PaginationMetaSchema,
 } from "@/lib/shared/pagination.schema";
+import {
+  FechaIsoCortaSchema,
+  validarRangoFechasSupervisor,
+} from "@/lib/shared/supervisor-filters.schema";
 import { EstadoNotificacionMisionEnum } from "@/modules/misiones/notificacion-mision.schema";
 import { MaterialConsumidoDetalleSchema } from "@/modules/misiones/mision.schema";
 import { EventoAsistenciaSocialResumenSchema } from "@/modules/eventos-atp/asistencia-social.schema";
@@ -80,7 +84,17 @@ export const ListarIncidentesQuerySchema = PaginationQuerySchema.extend({
       description: "Filtrar incidentes vinculados a un Evento ATP específico",
       example: "50000000-0000-4000-8000-000000000001",
     }),
-});
+  fechaDesde: FechaIsoCortaSchema.optional().openapi({
+    description:
+      "Inicio inclusivo del rango de fechas de creación en zona America/Santiago (YYYY-MM-DD)",
+    example: "2026-10-01",
+  }),
+  fechaHasta: FechaIsoCortaSchema.optional().openapi({
+    description:
+      "Fin inclusivo del rango de fechas de creación en zona America/Santiago (YYYY-MM-DD). Máximo 366 días respecto a fechaDesde.",
+    example: "2026-10-31",
+  }),
+}).superRefine(validarRangoFechasSupervisor);
 
 export type ListarIncidentesQuery = z.infer<typeof ListarIncidentesQuerySchema>;
 

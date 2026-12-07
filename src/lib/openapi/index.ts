@@ -1038,13 +1038,13 @@ registry.registerPath({
   },
 });
 
-// 14. GET /api/incidentes (Tablero Kanban Paginado - HU-15)
+// 14. GET /api/incidentes (Tablero Kanban Paginado - HU-15 / Filtros H51)
 registry.registerPath({
   method: "get",
   path: "/api/incidentes",
   description:
-    "Retorna el listado paginado de incidentes registrados en el SGRAI con filtros opcionales para el tablero Kanban del Encargado.",
-  summary: "Listar incidentes para tablero Kanban (Encargado)",
+    "Retorna el listado paginado de incidentes registrados en el SGRAI con filtros opcionales para el tablero Kanban del Encargado y filtros homogéneos de supervisión H51 (delegacionId, estado, fechaDesde, fechaHasta, eventoAtpId, busqueda).",
+  summary: "Listar incidentes con filtros H34 / H51",
   tags: ["Incidentes"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -1432,13 +1432,13 @@ registry.registerPath({
   },
 });
 
-// 20. GET /api/misiones (H34 / H48 / H60: Listado de misiones para Encargado y Supervisor)
+// 20. GET /api/misiones (H34 / H48 / H51 / H60: Listado de misiones para Encargado y Supervisor)
 registry.registerPath({
   method: "get",
   path: "/api/misiones",
-  summary: "Listar misiones operativas con filtros y paginación (H34 / H48 / H60)",
+  summary: "Listar misiones operativas con filtros y paginación (H34 / H48 / H51 / H60)",
   description:
-    "Retorna una lista paginada de misiones operativas del SGRAI para Encargado (H34) y Supervisor en modo solo lectura (H48). Admite filtros combinados por estado, tipo táctico, prioridad, delegación territorial (vía incidente, evento de prevención, punto crítico, recuperación o patrulla/cuadrilla), Evento ATP (H60) y búsqueda textual libre. Requiere permiso RBAC 'misiones:leer' (habilitado para SUPERVISOR, ENCARGADO y ADMIN), o permisos de terreno ('misiones:terreno:verificar', 'misiones:terreno:ejecutar', 'reportes:crear') para sincronización móvil.",
+    "Retorna una lista paginada de misiones operativas del SGRAI para Encargado (H34) y Supervisor en modo solo lectura (H48). Admite filtros combinados homogéneos H51 por estado, tipo táctico, prioridad, delegación territorial (vía incidente, evento de prevención, punto crítico, recuperación o patrulla/cuadrilla), rango de fechas (fechaDesde / fechaHasta en zona America/Santiago), Evento ATP (H60) y búsqueda textual libre. Requiere permiso RBAC 'misiones:leer' (habilitado para SUPERVISOR, ENCARGADO y ADMIN), o permisos de terreno ('misiones:terreno:verificar', 'misiones:terreno:ejecutar', 'reportes:crear') para sincronización móvil.",
   tags: ["Misiones"],
   security: [{ BearerAuth: [] }],
   request: {
