@@ -850,3 +850,13 @@ npm run seed:legacy -- 5 --promover
 3. Utilizar el constructor de esquemas de Kysely (`db.schema.createTable(...)`, `db.schema.alterTable(...)`).
 4. Si se agregan columnas o tablas nuevas, actualizar obligatoriamente la interfaz correspondiente en `src/lib/db/types.ts`.
 5. Mantener la consistencia con las reglas y nombres de este documento.
+
+---
+
+## 8. Índices y Consultas Analíticas del Dashboard Estadístico (H45)
+
+La migración **`095_supervisor_permisos_estadisticas.ts`** registra el permiso `dashboard:estadisticas:leer` para el rol `SUPERVISOR` y crea tres índices analíticos para mantener tiempos de respuesta inferiores a 500 ms en `GET /api/dashboard/estadisticas`:
+
+- `idx_recurso_activos_delegacion_estado` sobre `recurso (delegacion_id, estado) WHERE eliminado_en IS NULL`: acelera el cálculo de consumo de inventario y alertas `BAJO_STOCK`.
+- `idx_incidente_creado_en_delegacion_estado` sobre `incidente (creado_en DESC, delegacion_id, estado)`: acelera las agregaciones mensuales por estado y tipología (`LEFT JOIN tipo_incidente`) en zona `America/Santiago`.
+- `idx_mision_incidente_estado_fechas` sobre `mision (incidente_id, estado, fecha_inicio, fecha_cierre) WHERE incidente_id IS NOT NULL`: acelera el cálculo por CTE (`incidente_tiempos`) de tiempos promedio de respuesta y resolución clasificados por delegación municipal.

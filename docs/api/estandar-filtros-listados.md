@@ -135,7 +135,7 @@ Para poblar dinámicamente los menús desplegables de filtrado en el frontend (`
 
 ## 5. Estándar de Filtros Homogéneos de Supervisión (H51)
 
-A partir de la historia **H51 (Filtros homogéneos en vistas del Supervisor)**, todos los endpoints consumidos por el módulo de Supervisión (`/api/incidentes`, `/api/misiones` y futuro `/api/dashboard/estadisticas`) comparten un contrato transversal definido en `src/lib/shared/supervisor-filters.schema.ts` (`FiltrosSupervisorQuerySchema`):
+A partir de la historia **H51 (Filtros homogéneos en vistas del Supervisor)** y **H45 (Dashboard estadístico del Supervisor)**, todos los endpoints consumidos por el módulo de Supervisión (`/api/incidentes`, `/api/misiones` y `/api/dashboard/estadisticas`) comparten un contrato transversal definido en `src/lib/shared/supervisor-filters.schema.ts` (`FiltrosSupervisorQuerySchema` / `FiltrosSupervisorBaseFields`):
 
 | Parámetro | Tipo / Formato | Descripción y Reglas de Validación |
 |---|---|---|
@@ -146,4 +146,4 @@ A partir de la historia **H51 (Filtros homogéneos en vistas del Supervisor)**, 
 | `eventoAtpId` | `UUID` | Evento ATP vinculado (`evento_atp.id`). |
 | `busqueda` | `string` (máx. 120 chars) | Búsqueda textual libre sanitizada (`sanitizarPatronBusquedaIlike`) escapando `\`, `%` y `_` para `ILIKE`. |
 
-Las consultas multicriterio están respaldadas por índices compuestos en PostgreSQL (`093_permiso_misiones_leer_supervisor_e_indices.ts` y `094_indices_filtros_homogeneos_supervisor.ts`).
+Las consultas multicriterio están respaldadas por índices compuestos en PostgreSQL (`093_permiso_misiones_leer_supervisor_e_indices.ts`, `094_indices_filtros_homogeneos_supervisor.ts` y `095_supervisor_permisos_estadisticas.ts`).
