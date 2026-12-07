@@ -14,111 +14,101 @@
 > * `docs(qa): documentar casos de prueba`  
 > * `Merge remote-tracking branch 'origin/develop' into feature/H77-editar-evento-prevencion`  
 > * `fix(eventos-atp): resolver observaciones QA de edicion de eventos de prevencion (HU-77)`  
+> * `fix(eventos-atp): restaurar edicion de recursos con inventario hibrido y emitir recurso:actualizado (HU-77)`  
+> * `Merge remote-tracking branch 'origin/feature/H77-editar-evento-prevencion' into feature/H77-editar-evento-prevencion`  
+> * `Merge remote-tracking branch 'origin/develop' into feature/H77-editar-evento-prevencion`  
 > **Entorno de Pruebas:** Local (Docker PostgreSQL 16 + PostGIS + Redis 7 / Node.js / Servidor API en `http://localhost:3001`)  
 > **Fecha de Auditoría Inicial:** 02/12/2026 21:20  
-> **Fecha de Re-Test:** 05/12/2026 21:08  
-> **Estado de Certificación:** 🔴 **RECHAZADO EN RE-TEST — 2 Defectos Corregidos, 3 Defectos Abiertos (Regresión Crítica en Edición de `recursos` / CA-2)**
+> **Fecha de Primer Re-Test:** 05/12/2026 21:08  
+> **Fecha de Re-Test Final:** 07/12/2026 15:05  
+> **Estado de Certificación:** 🟢 **APROBADO EN RE-TEST FINAL — 5 Defectos Corregidos y Verificados / 100.0% Casos Conformes (`22/22`)**
 
 ---
 
 ## 1. Resumen Ejecutivo de Auditoría Técnica
 
-Se ejecutó la auditoría inicial (`02/12/2026`) y el ciclo completo de **Re-Test (`05/12/2026`)** posterior a los commits de corrección aplicados en la rama `feature/H77-editar-evento-prevencion`. La verificación abarcó inspección forense de código fuente, ejecución de migraciones Kysely (`npm run db:migrate`), compilación de tipos (`next typegen && tsc --noEmit`), análisis estático (`npm run lint`), ejecución completa de Vitest (`npm test`) y pruebas en vivo contra `http://localhost:3001`, PostgreSQL 16 y el contrato `/openapi.json`.
+Se completó el segundo ciclo de verificación (**Re-Test Final — `07/12/2026`**) sobre la rama `feature/H77-editar-evento-prevencion`, tras la incorporación del commit `fix(eventos-atp): restaurar edicion de recursos con inventario hibrido y emitir recurso:actualizado (HU-77)` y la sincronización con `origin/develop`.
 
-Durante el Re-Test se comprobó que las observaciones **`BUG-H77-API-03`** y **`BUG-H77-API-05`** fueron subsanadas satisfactoriamente: la rama fue sincronizada con `origin/develop` eliminando la migración duplicada `072_` y el archivo residual `035_`, manteniendo la migración canónica `081_evento_prevencion_edicion_auditoria.ts` (con su prueba unitaria y registro en `docs/database/README.md`), adoptando el estado operativo `EN_EJECUCION`, integrando `GET /api/eventos-atp/prevencion/[id]`, corrigiendo el mensaje `403` para exigir explícitamente `prevencion:eventos:crear`, aceptando fechas ISO 8601 con desplazamiento horario (`-03:00`), preservando intactas las misiones históricas en estado `RECHAZADA` y añadiendo aserciones para `PATCH` en las pruebas de OpenAPI. Asimismo, en **`BUG-H77-API-04`**, la emisión de `prevencion:actualizada` mediante Socket.io/Redis Pub/Sub quedó corregida usando `emitirEventoASalas` y tipado estricto en `ServerToClientEvents`.
+La verificación en profundidad incluyó ejecución de migraciones Kysely (`npm run db:migrate`), compilación de tipos (`next typegen && tsc --noEmit`), análisis estático (`npm run lint`), ejecución completa de la suite Vitest (`147` archivos / `1488` tests), auditoría de concurrencia ACID real en PostgreSQL 16 (`Promise.all`), validación del modelo de inventario híbrido (`cantidad_inventario`, `cantidad_en_uso`, `es_individual`, `estado`, `mision_id`), verificación en vivo mediante cliente WebSocket conectado a Socket.io e inspección del contrato `/openapi.json`.
 
-No obstante, al resolver el conflicto de fusión con `origin/develop`, **fue eliminada la propiedad `recursos` del esquema `EditarEventoPrevencionInputSchema` y de la lógica de `editarEventoPrevencionService`**, reemplazando el ajuste transaccional de stock por una lectura pasiva (`solo lectura`). En consecuencia, aunque `obtenerRecursosParaBloqueo` ahora incluye `.orderBy("id", "asc").forUpdate()`, `estado`, `es_individual` y `cantidad_minima`, el servicio nunca la invoca, **`PATCH /api/eventos-atp/prevencion/{id}` rechaza con `400 Bad Request` los envíos que solo modifican `recursos` e ignora silenciosamente el campo `recursos` cuando acompaña otros atributos**, produciendo una regresión directa sobre el **Criterio de Aceptación CA-2**, dejando abiertos `BUG-H77-API-01`, `BUG-H77-API-02` y la emisión de `emitirRecursoActualizado` (`BUG-H77-API-04`), y generando contradicción explícita frente a `/openapi.json` y `docs/api/eventos-atp.md`.
+Los **3 defectos bloqueantes pendientes del ciclo anterior (`BUG-H77-API-01`, `BUG-H77-API-02` y `BUG-H77-API-04`)** —junto a los ya subsanados **`BUG-H77-API-03`** y **`BUG-H77-API-05`**— quedaron **100% corregidos y validados en ambiente en vivo**, restableciéndose íntegramente el cumplimiento de los criterios de aceptación aplicables al backend (`CA-1` a `CA-5`). El endpoint se encuentra certificado como apto para su integración a `develop`.
 
 ### Métricas Consolidadas de Calidad
 
-| Métrica de Calidad | Auditoría Inicial (02/12/2026) | Re-Test (05/12/2026) | Observaciones Técnicas |
-|---|:---:|:---:|---|
-| **Total de Casos de Prueba en Matriz** | **22** | **22** | 5 Defectos (`BUG-H77-API-01` a `05`) + 17 Casos Funcionales, RBAC, Validación, Contrato y Suite (`CP-H77-API-01` a `17`) |
-| **Casos Aprobados (`APROBADO`)** | **17** | **10** | Caída de 17 a 10 por regresión al eliminarse `recursos` en `PATCH` (`CP-H77-API-01`, `04`, `05`, `10`, `14`, `15`, `16` fallidos) |
-| **Defectos Corregidos (`CORREGIDO`)** | **0** | **2** | `BUG-H77-API-03` y `BUG-H77-API-05` corregidos y verificados en vivo |
-| **Defectos Abiertos (`ABIERTO`)** | **5** | **3** | `BUG-H77-API-01`, `BUG-H77-API-02` y `BUG-H77-API-04` (omisión de `emitirRecursoActualizado`) |
-| **Casos Fallidos en Re-Test (`FALLIDO`)** | **0** | **7** | `CP-H77-API-01`, `04`, `05`, `10`, `14`, `15` (remoción de `recursos`) y `16` (desincronización OpenAPI/Docs) |
-| **Tasa de Aprobación Global (`APROBADO` + `CORREGIDO`)** | **77.3%** | **54.5%** | 12/22 casos conformes; bloqueado hasta restaurar edición segura de `recursos` (CA-2) y `recurso:actualizado` |
-| **Suite Automatizada Vitest (Focalizada `H77`)** | **1 archivo / 11 tests** | **2 archivos / 12 tests** | `npm test -- -t "H77"` (`12 passed \| 1328 skipped (1340)` en 131 archivos) |
-| **Suite Directa Prevención + 081 + OpenAPI + Socket** | **3 archivos / 30 tests** | **6 archivos / 47 tests** | 100% verde con mocks; `route.test.ts` ajustó expectativas omitiendo `recursos` |
-| **Suite Completa del Repositorio (Vitest)** | **84 archivos / 950 tests** | **131 archivos / 1340 tests** | `npm test` exitoso (`131 passed`, `1340 passed`) |
-| **Chequeo de Tipos y Linter (`tsc` / `lint`)** | **0 errores** | **0 errores / 0 warnings** | `npx next typegen && npx tsc --noEmit && npm run lint` exit 0; `npm run db:migrate` exit 0 |
-| **Sincronización Git frente a `origin/develop`** | 🔴 **217 commits detrás** | 🟢 **Sincronizado** | `origin/develop` solo registra 27 commits nuevos independientes (módulo `asistencia-social`, sin conflictos con H77) |
+| Métrica de Calidad | Auditoría Inicial (02/12/2026) | Primer Re-Test (05/12/2026) | Re-Test Final (07/12/2026) | Observaciones Técnicas |
+|---|:---:|:---:|:---:|---|
+| **Total de Casos de Prueba en Matriz** | **22** | **22** | **22** | 5 Defectos (`BUG-H77-API-01` a `05`) + 17 Casos Funcionales, RBAC, Validación, Contrato y Suite (`CP-H77-API-01` a `17`) |
+| **Casos Aprobados (`APROBADO`)** | **17** | **10** | **17** | Recuperados los 7 casos funcionales, de stock, límites Zod, `404` de recurso y contrato OpenAPI |
+| **Defectos Corregidos (`CORREGIDO`)** | **0** | **2** | **5** | `BUG-H77-API-01` a `05` cerrados y verificados en vivo |
+| **Defectos Abiertos (`ABIERTO`)** | **5** | **3** | **0** | Sin defectos abiertos |
+| **Casos Fallidos (`FALLIDO`)** | **0** | **7** | **0** | Sin casos fallidos ni regresiones pendientes |
+| **Tasa de Aprobación Global (`APROBADO` + `CORREGIDO`)** | **77.3%** | **54.5%** | **100.0%** | **22/22 casos conformes**; apto para integración a `develop` |
+| **Suite Automatizada Vitest (Focalizada `H77`)** | **1 archivo / 11 tests** | **2 archivos / 12 tests** | **2 archivos / 16 tests** | `npm test -- -t "H77"` (`16 passed \| 1472 skipped (1488)` en `147` archivos) |
+| **Suite Directa Prevención + 081 + OpenAPI + Socket** | **3 archivos / 30 tests** | **6 archivos / 47 tests** | **6 archivos / 54 tests** | Incluye pruebas unitarias de inventario híbrido, `EN_MANTENCION`, `es_individual` y Socket.io |
+| **Suite Completa del Repositorio (Vitest)** | **84 archivos / 950 tests** | **131 archivos / 1340 tests** | **147 archivos / 1488 tests** | `npm test` 100% verde (`147 passed`, `1488 passed`) |
+| **Chequeo de Tipos y Linter (`tsc` / `lint`)** | **0 errores** | **0 errores** | **0 errores** | `npx next typegen && npx tsc --noEmit && npm run lint` y `npm run db:migrate` exit `0` |
+| **Sincronización Git frente a `origin/develop`** | 🔴 **217 commits detrás** | 🟢 **Sincronizado** | 🟢 **0 commits detrás** | Rama al día con `origin/develop` (`0	8` en `git rev-list --left-right --count`) |
 
 ---
 
 ## 2. Registro Técnico de Defectos
 
-### `BUG-H77-API-01`: Ausencia de Bloqueo Pesimista `FOR UPDATE` Efectivo en `PATCH` por Eliminación de Edición de `recursos` (Regresión CA-2)
-* **Severidad:** **CRÍTICA** (Integridad Transaccional / Cumplimiento Funcional CA-2).
-* **Estado en Re-Test:** 🔴 **ABIERTO** *(El repositorio incorporó `.forUpdate()`, pero el servicio dejó de invocar la gestión de recursos).*
-* **Archivos Afectados:**
-  * `src/modules/eventos-atp/evento-prevencion.repository.ts` (líneas 112–131)
-  * `src/modules/eventos-atp/evento-prevencion.schema.ts` (líneas 343–392)
-  * `src/modules/eventos-atp/evento-prevencion.service.ts` (líneas 612–737)
-  * `src/app/api/eventos-atp/prevencion/[id]/__tests__/route.test.ts` (líneas 273–282, 364–406)
-* **Hallazgo de Re-Test:**
-  1. En `evento-prevencion.repository.ts`, `obtenerRecursosParaBloqueo` agregó correctamente `.orderBy("id", "asc").forUpdate()`.
-  2. Sin embargo, tras la fusión con `origin/develop`, `EditarEventoPrevencionInputSchema` eliminó la propiedad `recursos` (aceptando únicamente `nombre`, `descripcion`, `prioridad` y `fechaEstimadaFin`), y `editarEventoPrevencionService` reemplazó la lógica de bloqueo y reasignación de recursos por una consulta de solo lectura (`// 2. Obtener dotación actual de recursos asignados a las misiones del evento (solo lectura)`).
-  3. En `route.test.ts` (líneas 364–406), la prueba unitaria continúa creando espías sobre `obtenerRecursosParaBloqueo`, `devolverStockRecurso` y `descontarStockRecurso`, pero dichos métodos nunca son ejecutados en runtime al invocar `PATCH /api/eventos-atp/prevencion/{id}`.
-* **Evidencia en Vivo (Re-Test `05/12/2026`):**
-  * Petición `PATCH` enviando únicamente `{"recursos":[{"recursoId":"...","cantidad":8}]}` retornó **`HTTP 400 Bad Request`**: `"Debe proporcionar al menos un campo para actualizar (nombre, descripcion, prioridad o fechaEstimadaFin)."`
-  * Petición `PATCH` enviando `{"nombre":"...","descripcion":"...","recursos":[{"recursoId":"...","cantidad":8},{"recursoId":"...","cantidad":3}]}` retornó **`HTTP 200 OK`**, pero mantuvo intacto `recursos: [{"cantidadAsignada":5}]` y no alteró inventario ni `evento_prevencion_recurso`.
-* **Sugerencia Técnica de Corrección:**
-  Restaurar `recursos: z.array(ItemRecursoPrevencionSchema).optional()` en `EditarEventoPrevencionInputSchema` (junto al `.refine(...)` correspondiente) e implementar en `editarEventoPrevencionService` la invocación real de `obtenerRecursosParaBloqueo(trx, todosIds)` (bloqueando con `FOR UPDATE` en orden ascendente) cada vez que `input.recursos !== undefined`, cubriéndolo con pruebas de integración/concurrencia reales sin espías inertes.
+### `BUG-H77-API-01`: Ausencia de Bloqueo Pesimista `FOR UPDATE` Efectivo en `PATCH` y Regresión de Edición de `recursos`
+* **Severidad:** **CRÍTICA** (Concurrencia ACID / Cumplimiento Funcional CA-2).
+* **Estado en Re-Test Final:** 🟢 **CORREGIDO Y VERIFICADO EN RE-TEST (`07/12/2026`)**.
+* **Commit de Corrección:** `fix(eventos-atp): restaurar edicion de recursos con inventario hibrido y emitir recurso:actualizado (HU-77)`
+* **Verificación de Cierre:**
+  * `EditarEventoPrevencionInputSchema` (`src/modules/eventos-atp/evento-prevencion.schema.ts:381-395`) restauró `recursos: z.array(ItemRecursoPrevencionSchema).optional()` dentro del esquema y del refinamiento `.refine(...)`.
+  * `editarEventoPrevencionService` (`src/modules/eventos-atp/evento-prevencion.service.ts:731-803`) invoca `repo.obtenerRecursosParaBloqueo(trx, recursoIds)` con `.orderBy("id", "asc").forUpdate()` dentro de la transacción `db.transaction()`.
+  * **Prueba de Concurrencia Real en Vivo (`8` peticiones `Promise.all` contra PostgreSQL 16):** Con stock `cantidad_inventario = 5, cantidad_en_uso = 0, cantidad_minima = 1` y `8` eventos solicitando `cantidad: 4` simultáneamente, el servidor respondió **`1` x `200 OK` y `7` x `409 Conflict` (0 errores `HTTP 500`)**, dejando en BD `{ estado: "BAJO_STOCK", cantidad_inventario: 5, cantidad_en_uso: 4 }`.
 
 ---
 
-### `BUG-H77-API-02`: Código Obsoleto de Mutación Directa de `cantidad_inventario` (`descontarStockRecurso`/`devolverStockRecurso`) e Inexistencia de Lógica Híbrida de Stock en `PATCH`
-* **Severidad:** **CRÍTICA** (Integridad de Inventario / Reglas de Negocio Logísticas).
-* **Estado en Re-Test:** 🔴 **ABIERTO** *(Pendiente de implementación en `editarEventoPrevencionService` alineada al modelo `cantidad_en_uso` / `es_individual`).*
-* **Archivos Afectados:**
-  * `src/modules/eventos-atp/evento-prevencion.repository.ts` (líneas 112–151, 703–772)
-  * `src/modules/eventos-atp/evento-prevencion.service.ts` (líneas 96–164, 612–737)
-* **Hallazgo de Re-Test:**
-  1. `obtenerRecursosParaBloqueo` (líneas 112–131) ahora proyecta `estado`, `es_individual` y `cantidad_minima`, resolviendo la proyección incompleta de columnas.
-  2. No obstante, al quedar deshabilitada la edición de `recursos` en `PATCH`, el endpoint no valida disponibilidad ni ajusta stock alguno. Adicionalmente, en `evento-prevencion.repository.ts` (líneas 133–151) permanecen sin modificar las funciones heredadas `descontarStockRecurso` y `devolverStockRecurso` (código muerto no invocado), las cuales continúan restando/sumando `cantidad_inventario` sin actualizar `cantidad_en_uso`, `estado` (`NO_DISPONIBLE`/`BAJO_STOCK`/`DISPONIBLE`) ni distinguir activos `es_individual = true` (`ASIGNADO`/`DISPONIBLE`), en contraste con el patrón oficial adoptado en `actualizarRecursoGranelUso` y `actualizarRecursoIndividualAsignado` (líneas 703–772) y `validarDisponibilidadRecursosPrevencion` (líneas 96–164).
-* **Sugerencia Técnica de Corrección:**
-  Al reincorporar `input.recursos` en `editarEventoPrevencionService`, validar `EN_MANTENCION` / `NO_DISPONIBLE` y `es_individual` ante `delta > 0` (`409 Conflict` / `400`), ajustar existencias exclusivamente mediante `cantidad_en_uso`, `estado` (`ASIGNADO`/`DISPONIBLE` o recálculo de `BAJO_STOCK`/`NO_DISPONIBLE`/`DISPONIBLE`) y `actualizado_en` (conservando `cantidad_inventario` y `mision_id` en `evento_prevencion_recurso`), y eliminar las funciones obsoletas `descontarStockRecurso` y `devolverStockRecurso`.
+### `BUG-H77-API-02`: Código Obsoleto (`descontarStockRecurso`/`devolverStockRecurso`) y Gestión Híbrida de Inventario (`es_individual`, `EN_MANTENCION`, `NO_DISPONIBLE`, `recurso.estado`)
+* **Severidad:** **CRÍTICA** (Integridad Logística / Reglas de Negocio).
+* **Estado en Re-Test Final:** 🟢 **CORREGIDO Y VERIFICADO EN RE-TEST (`07/12/2026`)**.
+* **Commit de Corrección:** `fix(eventos-atp): restaurar edicion de recursos con inventario hibrido y emitir recurso:actualizado (HU-77)`
+* **Verificación de Cierre:**
+  * Se eliminaron las funciones obsoletas `descontarStockRecurso` y `devolverStockRecurso` de `src/modules/eventos-atp/evento-prevencion.repository.ts`, incorporándose `actualizarRecursoIndividualDisponible` (líneas 757–776) junto a `actualizarRecursoGranelUso` (líneas 690–734) y `actualizarRecursoIndividualAsignado` (líneas 736–755).
+  * En `src/modules/eventos-atp/evento-prevencion.service.ts` (`validarEdicionRecursosPrevencion`, líneas 153–212) y `src/app/api/eventos-atp/prevencion/[id]/route.ts` (líneas 180–194), verificado en vivo:
+    * Recurso en `EN_MANTENCION` (`delta > 0`) -> **`409 Conflict`**: `"El recurso \"QA Generador Mant H77\" se encuentra en mantención y no puede ser asignado."`
+    * Recurso en `NO_DISPONIBLE` (`delta > 0`) -> **`409 Conflict`**: `"El recurso \"QA Motobomba NoDisp H77\" no se encuentra disponible."`
+    * Activo `es_individual` ya `ASIGNADO` (`delta > 0`) -> **`409 Conflict`**: `"El activo individual \"QA Drone Asig H77\" ya se encuentra asignado a otra misión u operación activa."`
+    * Activo `es_individual` con `cantidad: 2` -> **`400 Bad Request`**: `"El activo individual o vehículo \"QA Camioneta Ind H77\" solo admite una cantidad asignada de 1 unidad."`
+    * Asignación de activo `es_individual` (`cantidad: 1`) preserva `cantidad_inventario = 1` y actualiza `cantidad_en_uso = 1, estado = 'ASIGNADO'`; su posterior remoción restaura `cantidad_en_uso = 0, estado = 'DISPONIBLE'`.
+    * Consumibles ajustan `cantidad_en_uso` y recalculan `recurso.estado` (`20/20 -> NO_DISPONIBLE`, `19/20 con min=2 -> BAJO_STOCK`, `0/20 -> DISPONIBLE`), preservando `mision_id` en `evento_prevencion_recurso`.
 
 ---
 
 ### `BUG-H77-API-03`: Colisión de Prefijo de Migración `072_`, Archivo Residual `035_` y Desfase Frente a `origin/develop` (`EN_EJECUCION` y `GET /{id}`)
 * **Severidad:** **CRÍTICA** (Base de Datos / Integración GitFlow / Contrato de Estados).
-* **Estado en Re-Test:** 🟢 **CORREGIDO Y VERIFICADO EN RE-TEST (`05/12/2026`)**.
-* **Commit de Corrección:** `Merge remote-tracking branch 'origin/develop' into feature/H77-editar-evento-prevencion` / `fix(eventos-atp): resolver observaciones QA de edicion de eventos de prevencion (HU-77)`
+* **Estado en Re-Test Final:** 🟢 **CORREGIDO Y VERIFICADO EN RE-TEST (`07/12/2026`)**.
+* **Commit de Corrección:** `fix(eventos-atp): resolver observaciones QA de edicion de eventos de prevencion (HU-77)`
 * **Verificación de Cierre:**
-  * Se eliminaron `072_evento_prevencion_edicion_auditoria.ts` y `035_permiso_misiones_terreno_verificar.ts`, quedando vigente la migración canónica `081_evento_prevencion_edicion_auditoria.ts` junto a `src/lib/db/migrations/__tests__/081_evento_prevencion_edicion_auditoria.test.ts` (2/2 pruebas aprobadas) y su referencia en `docs/database/README.md` (línea 811). `npm run db:migrate` finalizó con código `0`.
-  * Se integró `origin/develop` (incluyendo `GET /api/eventos-atp/prevencion/[id]` y el estado operativo `EN_EJECUCION`).
-  * Verificado en vivo: `GET /api/eventos-atp/prevencion?estado=EN_EJECUCION` retornó **`HTTP 200 OK`** (`PREV-2026-9001`), y `PATCH` sobre un evento en `EN_EJECUCION` retornó **`HTTP 200 OK`** conservando `estado: "EN_EJECUCION"` y reflejando los cambios en `GET /api/eventos-atp/prevencion/{id}`.
-* **Observación Menor Residual:** La descripción textual en `src/lib/openapi/index.ts` (línea 2332) y `docs/api/eventos-atp.md` (línea 1271) aún cita `"(PLANIFICADA o EN_CURSO)"` en lugar de `"(PLANIFICADA o EN_EJECUCION)"`.
+  * Rama sincronizada al día con `origin/develop` (`0` commits detrás), migración canónica `081_evento_prevencion_edicion_auditoria.ts` validada con su prueba unitaria y `npm run db:migrate` exitoso (`exit 0`).
+  * `GET /api/eventos-atp/prevencion?estado=EN_EJECUCION`, `PATCH` sobre eventos `EN_EJECUCION` y `GET /api/eventos-atp/prevencion/{id}` retornan `200 OK`; `src/lib/openapi/index.ts` (línea 2543) y `docs/api/eventos-atp.md` (líneas 1344 y 1921) alineados a `PLANIFICADA o EN_EJECUCION`.
 
 ---
 
-### `BUG-H77-API-04`: Broadcast Global en Socket.io (`ioInstance.emit`), Salas en Redis Pub/Sub y Emisión de Inventario (`emitirRecursoActualizado`)
+### `BUG-H77-API-04`: Broadcast Global en Socket.io (`ioInstance.emit`), Salas en Redis Pub/Sub y Emisión de `emitirRecursoActualizado`
 * **Severidad:** **ALTA** (Seguridad en Tiempo Real / Socket.io / Redis Pub/Sub).
-* **Estado en Re-Test:** 🔴 **ABIERTO (PARCIALMENTE SUBSANADO — Resta `emitirRecursoActualizado`)**.
-* **Archivos Afectados:**
-  * `src/lib/socket/index.ts` (líneas 695–709) — *Subsanado*
-  * `src/lib/socket/types.ts` (línea 37) — *Subsanado*
-  * `src/modules/eventos-atp/evento-prevencion.service.ts` (líneas 731, 952) — *Pendiente emisión de recursos en `editarEventoPrevencionService`*
-* **Hallazgo de Re-Test:**
-  * **Corregido:** `emitirEventoPrevencionActualizado` ahora delega en `emitirEventoASalas(["sala:encargados", "encargado", "mapa", patrullaRoom, "sala:" + patrullaRoom], "prevencion:actualizada", payload)`, eliminando el broadcast global `(ioInstance as any).emit(...)` y garantizando paridad de salas tanto en memoria como en Redis Pub/Sub; `"prevencion:actualizada"` quedó tipado en `ServerToClientEvents` (`src/lib/socket/types.ts:37`) y validado por `socket-rooms.test.ts` (4/4 pass).
-  * **Pendiente:** Debido a la eliminación de `recursos` en `PATCH`, `editarEventoPrevencionService` continúa sin invocar `emitirRecursoActualizado(...)` cuando se ajustan existencias de inventario (a diferencia de `asignarRecursosPrevencionService` en la línea 952 del mismo servicio).
-* **Sugerencia Técnica de Corrección:**
-  Invocar `emitirRecursoActualizado(recurso)` después del commit transaccional en `editarEventoPrevencionService` para cada recurso cuyo inventario o estado haya sido modificado mediante `input.recursos`.
+* **Estado en Re-Test Final:** 🟢 **CORREGIDO Y VERIFICADO EN RE-TEST (`07/12/2026`)**.
+* **Commit de Corrección:** `fix(eventos-atp): restaurar edicion de recursos con inventario hibrido y emitir recurso:actualizado (HU-77)`
+* **Verificación de Cierre:**
+  * `emitirEventoPrevencionActualizado` utiliza `emitirEventoASalas` con tipado estricto en `ServerToClientEvents` (`socket-rooms.test.ts` aprobado).
+  * `editarEventoPrevencionService` (líneas 890–894) invoca `emitirRecursoActualizado(recurso)` después del commit transaccional para cada recurso cuyo stock o estado haya cambiado (`construirPayloadRecursoSocket`).
+  * **Evidencia en Vivo (Cliente WebSocket Engine.IO v4 autenticado en `"sala:encargados"`):** Al ejecutar las ediciones con cambios de recursos, el cliente recibió tanto `"prevencion:actualizada"` como `"recurso:actualizado"` con los valores actualizados (`estado`, `cantidadEnUso`, `cantidadInventario`), sin emitir notificaciones de recursos cuando se omitió `recursos`.
 
 ---
 
 ### `BUG-H77-API-05`: Mensaje `403 Forbidden` Genérico, Offset ISO 8601 (`-03:00`), Misiones Históricas `RECHAZADA` y Pruebas OpenAPI
 * **Severidad:** **MEDIA** (Seguridad RBAC / Contrato HTTP / Integridad Histórica).
-* **Estado en Re-Test:** 🟢 **CORREGIDO Y VERIFICADO EN RE-TEST (`05/12/2026`)**.
+* **Estado en Re-Test Final:** 🟢 **CORREGIDO Y VERIFICADO EN RE-TEST (`07/12/2026`)**.
 * **Commit de Corrección:** `fix(eventos-atp): resolver observaciones QA de edicion de eventos de prevencion (HU-77)`
 * **Verificación de Cierre:**
-  1. **Mensaje `403` RBAC (`src/app/api/eventos-atp/prevencion/[id]/route.ts:111-115`):** Al autenticar como `supervisor@valdivia.cl`, `PATCH` respondió **`HTTP 403 Forbidden`**: `{"message":"Acceso denegado. Se requiere el permiso 'prevencion:eventos:crear'."}`.
-  2. **Offset horario ISO 8601 (`evento-prevencion.schema.ts:369-376`):** Incorporó `{ offset: true }`; en vivo, `"fechaEstimadaFin": "2026-11-26T20:00:00-03:00"` fue aceptado con **`HTTP 200 OK`**, persistiendo `"2026-11-26T23:00:00.000Z"`.
-  3. **Preservación de misiones históricas (`evento-prevencion.repository.ts:679, 698`):** Tanto `sincronizarMisionPrevencion` como `obtenerMisionYPatrullaDeEventoPrevencion` acotan la operación a estados activos (`["PLANIFICADA", "DESPACHADA", "EN_CURSO"]`). En vivo, al editar el evento con misiones `MIS-QA-7700` (`RECHAZADA`) y `MIS-QA-7701` (`DESPACHADA`), solo se actualizó `MIS-QA-7701`, dejando intacta la misión `RECHAZADA`. *(Nota menor: la sincronización de misión debiera contemplar también un posible estado `EN_EJECUCION` si llegara a utilizarse en `mision`).*
-  4. **Cobertura OpenAPI (`src/app/openapi.json/__tests__/route.test.ts`):** Incorpora aserciones dedicadas para `PATCH /api/eventos-atp/prevencion/{id}` (suite pasando 1/1).
+  * `SUPERVISOR` y `CALL_CENTER` reciben `403 Forbidden`: `{"message":"Acceso denegado. Se requiere el permiso 'prevencion:eventos:crear'."}`.
+  * Fechas con offset `-03:00` (`"2026-11-26T20:00:00-03:00"`) retornan `200 OK` normalizado en UTC (`"2026-11-26T23:00:00.000Z"`).
+  * Misión histórica `MIS-QA-7700` (`RECHAZADA`) se mantiene inalterada mientras `MIS-QA-7701` (`DESPACHADA`) se sincroniza con los nuevos datos; `src/app/openapi.json/__tests__/route.test.ts` cubre `PATCH /api/eventos-atp/prevencion/{id}`.
 
 ---
 
@@ -126,28 +116,28 @@ No obstante, al resolver el conflicto de fusión con `origin/develop`, **fue eli
 
 | ID Caso | Título del Caso de Prueba | Tipo de Prueba | Nivel | Prioridad | Precondición | Datos de Prueba (Payload / Headers / Query) | Resultado Esperado | Resultado Obtenido | Estado | Fecha / Hora Ejecución | Fecha / Hora Re-Test | Solución / Commit |
 |---|---|---|---|---|---|---|---|---|:---:|:---:|:---:|---|
-| `BUG-H77-API-01` | Ausencia de bloqueo `FOR UPDATE` efectivo en `PATCH` por eliminación de edición diferencial de `recursos` (Regresión CA-2) | Concurrencia / Funcional | Repository / Service / API Live | Crítica | Eventos activos en BD con recursos asignables y `obtenerRecursosParaBloqueo` con `.forUpdate()` | `PATCH` con `{"recursos":[{"recursoId":A,"cantidad":8}]}` y `PATCH` mixto con `nombre` + `recursos` | `editarEventoPrevencionService` invoca `obtenerRecursosParaBloqueo` (`FOR UPDATE`) y ajusta stock atómicamente (`200 OK` / `409 Conflict` bajo contención) | Solo `recursos` retorna `400 Bad Request`; `nombre` + `recursos` retorna `200 OK` ignorando `recursos` sin invocar `obtenerRecursosParaBloqueo` | ABIERTO | 02/12/2026 21:17 | (Pendiente) | Pendiente (Rechazado en Code Review) |
-| `BUG-H77-API-02` | Persistencia de código obsoleto `descontarStockRecurso`/`devolverStockRecurso` y ausencia de ajuste híbrido (`cantidad_en_uso`, `es_individual`, `estado`) en `PATCH` | Integridad Logística / Reglas de Negocio | Service / Repository / BD | Crítica | Activo `es_individual = true`, recurso `EN_MANTENCION` y consumible con `cantidad_minima` | `PATCH /api/eventos-atp/prevencion/{id}` modificando `recursos` en los tres escenarios de stock | Rechazar `EN_MANTENCION` (`409`), gestionar `es_individual` vía `cantidad_en_uso`/`ASIGNADO` y recalcular `recurso.estado` eliminando código muerto | `PATCH` no ejecuta ajuste ni validación de inventario al haberse omitido `recursos`; `descontarStockRecurso`/`devolverStockRecurso` siguen en el repositorio | ABIERTO | 02/12/2026 21:17 | (Pendiente) | Pendiente (Rechazado en Code Review) |
-| `BUG-H77-API-03` | Colisión de prefijo `072_` en migraciones, residual `035_` y desfase frente a `origin/develop` (`EN_EJECUCION` y `GET /{id}`) | Integración GitFlow / BD | Migraciones / Schema / API Live | Crítica | Rama `feature/H77-editar-evento-prevencion` actualizada contra `origin/develop` y evento `PREV-2026-9001` (`EN_EJECUCION`) | `npm run db:migrate`, `npm test` y `GET /api/eventos-atp/prevencion?estado=EN_EJECUCION` + `PATCH` en `EN_EJECUCION` | Rama sincronizada, migración canónica `081_` con test y docs, y soporte operativo de `EN_EJECUCION` y `GET /{id}` | Migración `081_` única (`072_`/`035_` eliminadas), `npm run db:migrate` exit 0, `GET ?estado=EN_EJECUCION` y `PATCH` retornan `200 OK` | CORREGIDO | 02/12/2026 21:19 | 05/12/2026 21:06 | fix(eventos-atp): resolver observaciones QA de edicion de eventos de prevencion (HU-77) |
-| `BUG-H77-API-04` | Broadcast global (`ioInstance.emit`), salas en Redis Pub/Sub, tipado `ServerToClientEvents` y omisión de `emitirRecursoActualizado` | Seguridad / Tiempo Real | Socket.io / Service | Alta | Servicio `emitirEventoPrevencionActualizado` y `editarEventoPrevencionService` | Inspección de `src/lib/socket/index.ts`, `types.ts`, `socket-rooms.test.ts` y `editarEventoPrevencionService` | Emisión multi-sala vía `emitirEventoASalas`, evento tipado en `ServerToClientEvents` y emisión de `emitirRecursoActualizado` tras editar recursos | `emitirEventoASalas` y tipado corregidos (`socket-rooms.test.ts` 4/4 pass); sigue faltando `emitirRecursoActualizado` al omitirse `recursos` en `PATCH` | ABIERTO | 02/12/2026 21:17 | (Pendiente) | Pendiente (Rechazado en Code Review) |
-| `BUG-H77-API-05` | Mensaje `403` genérico, rechazo ISO 8601 con offset `-03:00`, sobrescritura de misión `RECHAZADA` y falta de test OpenAPI para `PATCH` | RBAC / Contrato / Integridad | Route / Schema / Repo / Test | Media | `supervisor@valdivia.cl` sin `prevencion:eventos:crear` y evento con misión `RECHAZADA` más misión activa `DESPACHADA` | `PATCH` con `SUPERVISOR`, `PATCH` con `"2026-11-26T20:00:00-03:00"`, cambio de `nombre`/`prioridad` y suite `openapi.json/__tests__/route.test.ts` | `403` citando `'prevencion:eventos:crear'`, offset `-03:00` en `200 OK`, misión `RECHAZADA` intacta y test OpenAPI verde | `403` responde permiso exacto, `-03:00` persiste `23:00:00.000Z`, `MIS-QA-7700` (`RECHAZADA`) intacta y `route.test.ts` OpenAPI pasa 1/1 | CORREGIDO | 02/12/2026 21:17 | 05/12/2026 21:07 | fix(eventos-atp): resolver observaciones QA de edicion de eventos de prevencion (HU-77) |
-| `CP-H77-API-01` | Edición exitosa (`200 OK`) de evento activo modificando `nombre`, `descripcion`, `prioridad`, `fechaEstimadaFin` y `recursos` (CA-1, CA-2) | Funcional | API / E2E Local | Crítica | Evento de prevención activo con recurso A (`cantidadAsignada: 5`) y usuario `ENCARGADO` autenticado con JWT | `PATCH /api/eventos-atp/prevencion/{id}` con `nombre`, `descripcion`, `prioridad`, `fechaEstimadaFin` y `recursos: [{A, 8}, {B, 3}]` | `HTTP 200 OK` actualizando todos los campos solicitados y retornando `recursos` actualizado (`A=8, B=3`) | Actualiza metadatos (`200 OK`), pero ignora silenciosamente `recursos` y retorna `[{A, 5}]` sin modificar inventario | FALLIDO | 02/12/2026 21:17 | 05/12/2026 21:07 | Pendiente (Rechazado en Code Review) |
-| `CP-H77-API-02` | Edición exitosa (`200 OK`) de evento de prevención activo en estado `EN_EJECUCION` (alineado con `origin/develop`) (CA-1, CA-2) | Funcional | API / E2E Local | Crítica | Evento de prevención activo en estado `EN_EJECUCION` | `PATCH /api/eventos-atp/prevencion/{id}` actualizando `nombre`, `descripcion`, `prioridad` y `fechaEstimadaFin` | `HTTP 200 OK` actualizando el evento y conservando estado `EN_EJECUCION` | `HTTP 200 OK` retornando `estado: "EN_EJECUCION"` y reflejando los nuevos valores en `GET /api/eventos-atp/prevencion/{id}` | APROBADO | 02/12/2026 21:17 | 05/12/2026 21:07 | fix(eventos-atp): resolver observaciones QA de edicion de eventos de prevencion (HU-77) |
-| `CP-H77-API-03` | Registro automático de auditoría en PostgreSQL (`actualizado_por_id` y `actualizado_en`) al editar con `ENCARGADO` y `ADMIN` (CA-4) | Auditoría / Persistencia | API / PostgreSQL | Crítica | Evento activo editado sucesivamente por `encargado@valdivia.cl` (`...0003`) y `admin@valdivia.cl` (`...0001`) | `PATCH` con JWT de `encargado` seguido de `PATCH` con JWT de `admin`, inspeccionando respuesta y migración `081_` | `actualizado_por_id` refleja el UUID del editor y `actualizado_en` avanza respecto a `creado_en` | `actualizadoPorId` cambia de `...0003` a `...0001` y `actualizadoEn` avanza de `.265Z` a `.369Z`; migración `081_` activa | APROBADO | 02/12/2026 21:17 | 05/12/2026 21:07 | fix(eventos-atp): resolver observaciones QA de edicion de eventos de prevencion (HU-77) |
-| `CP-H77-API-04` | Reasignación diferencial de recursos consumibles: incremento (`delta > 0`), reducción (`delta < 0`) y remoción completa (CA-2) | Funcional / Lógica de Stock | Service / BD | Crítica | Evento con 5 unidades de Recurso A (`inventario=20, en_uso=5`) y Recurso B libre (`inventario=10, en_uso=0`) | `PATCH /api/eventos-atp/prevencion/{id}` enviando `recursos: [{A, 8}, {B, 3}]` y verificación en tablas `recurso` y `evento_prevencion_recurso` | Ajuste transaccional de stock por delta y sincronización de `evento_prevencion_recurso` | `recurso` permanece intacto (`A: inv=20, en_uso=5`; `B: inv=10, en_uso=0`) y `evento_prevencion_recurso` no cambia | FALLIDO | 02/12/2026 21:17 | 05/12/2026 21:07 | Pendiente (Rechazado en Code Review) |
-| `CP-H77-API-05` | Desvinculación total enviando `recursos: []` y preservación de asignaciones vigentes al omitir `recursos` (CA-2) | Funcional / Borde | Service / BD | Alta | Evento con Recurso A asignado (`cantidadAsignada: 5`) | `PATCH /api/eventos-atp/prevencion/{id}` enviando `{"recursos": []}` | `HTTP 200 OK` devolviendo stock asignado y retornando `recursos: []` | Retorna `HTTP 400 Bad Request`: `"Debe proporcionar al menos un campo para actualizar (nombre, descripcion, prioridad o fechaEstimadaFin)."` | FALLIDO | 02/12/2026 21:17 | 05/12/2026 21:07 | Pendiente (Rechazado en Code Review) |
-| `CP-H77-API-06` | Limpieza explícita de fecha estimada mediante `fechaEstimadaFin: null` persistiendo `NULL` en PostgreSQL (CA-2) | Funcional / Borde | Schema / BD | Media | Evento activo con `fecha_estimada_fin` poblada previamente | `PATCH /api/eventos-atp/prevencion/{id}` con `{"fechaEstimadaFin": null}` | `HTTP 200 OK` con `data.fechaEstimadaFin: null` | Retorna `HTTP 200 OK` con `fechaEstimadaFin: null` persistido en base de datos | APROBADO | 02/12/2026 21:17 | 05/12/2026 21:07 | feat(eventos-atp): implementar edicion de eventos de prevencion activos (H77) |
-| `CP-H77-API-07` | Sincronización de `nombre`, `descripcion` y `prioridad` con misión activa `DESPACHADA` sin alterar misión `RECHAZADA` y visibilidad en `GET /{id}` | Integración | Repository / API Live | Alta | Evento activo con misión `RECHAZADA` (`MIS-QA-7700`) y misión `DESPACHADA` (`MIS-QA-7701`) | `PATCH` actualizando `nombre` y `prioridad`, seguido de consulta en `mision` y `GET /api/eventos-atp/prevencion/{id}` | Solo `MIS-QA-7701` refleja nuevos valores, `MIS-QA-7700` permanece intacta y `GET /{id}` muestra estado actualizado | Verificado en PostgreSQL y `GET /{id}`: `MIS-QA-7701` actualizada a `CRITICA`, `MIS-QA-7700` (`RECHAZADA`, `BAJA`) intacta | APROBADO | 02/12/2026 21:17 | 05/12/2026 21:07 | fix(eventos-atp): resolver observaciones QA de edicion de eventos de prevencion (HU-77) |
-| `CP-H77-API-08` | Bloqueo con `HTTP 409 Conflict` cuando el evento se encuentra en estado `COMPLETADA` o `CANCELADA` (CA-3) | Regla de Negocio / Estado | Service / API Live | Crítica | Eventos `81000000-...-0003` (`COMPLETADA`) y `81000000-...-0004` (`CANCELADA`) | `PATCH /api/eventos-atp/prevencion/{id}` con JWT de `ENCARGADO` y descripción válida | `HTTP 409 Conflict` indicando imposibilidad de edición en estado `COMPLETADA` o `CANCELADA` | `HTTP 409 Conflict` en ambos casos (`"No es posible editar el evento de prevención en estado COMPLETADA."` / `CANCELADA`) | APROBADO | 02/12/2026 21:16 | 05/12/2026 21:04 | feat(eventos-atp): implementar edicion de eventos de prevencion activos (H77) |
-| `CP-H77-API-09` | Bloqueo con `HTTP 409 Conflict` cuando el evento se encuentra desactivado (`activo = false`, `eliminado_en IS NULL`) | Regla de Negocio / Baja Lógica | Service / API Live | Alta | Evento con `activo = false` y `eliminado_en IS NULL` | `PATCH /api/eventos-atp/prevencion/{id}` con JWT de `ENCARGADO` | `HTTP 409 Conflict` bloqueando edición sobre evento desactivado | `HTTP 409 Conflict`: `"No es posible editar el evento de prevención \"QA Inactivo\" porque se encuentra desactivado del sistema."` | APROBADO | 02/12/2026 21:17 | 05/12/2026 21:04 | feat(eventos-atp): implementar edicion de eventos de prevencion activos (H77) |
-| `CP-H77-API-10` | Bloqueo con `HTTP 409 Conflict` cuando el incremento solicitado supera el stock disponible (con reversión transaccional atómica) | Validación / ACID | Service / API Live | Crítica | Recurso A con stock limitado y evento activo | `PATCH` solicitando `recursos: [{recursoId: A, cantidad: 999}]` | `HTTP 409 Conflict` detallando incremento solicitado vs disponible sin mutar BD | Solo `recursos` retorna `400 Bad Request` y acompañado de campo válido retorna `200 OK` sin validar stock | FALLIDO | 02/12/2026 21:17 | 05/12/2026 21:06 | Pendiente (Rechazado en Code Review) |
-| `CP-H77-API-11` | Autenticación JWT estricta (`401 Unauthorized`): sin cabecera, token inválido, bypass `x-user-id` y usuario inactivo (`activo = false`) | Seguridad / Auth | AuthGuard / API Live | Crítica | Endpoint protegido y suite de ruta con JWT inválido/inactivo | `PATCH` sin `Authorization`, con solo `x-user-id`, con token inválido y en pruebas `route.test.ts` | `HTTP 401 Unauthorized` en los 4 escenarios | `401 Unauthorized` verificados en vivo (sin cabecera/`x-user-id`) y en suite `route.test.ts` | APROBADO | 02/12/2026 21:17 | 05/12/2026 21:04 | feat(eventos-atp): implementar edicion de eventos de prevencion activos (H77) |
-| `CP-H77-API-12` | Control de acceso RBAC exigiendo permiso `prevencion:eventos:crear` (`200 OK` para `ENCARGADO`/`ADMIN` y `403` para `SUPERVISOR`/`CALL_CENTER`) (CA-5) | Seguridad / RBAC | Route / Auth / API Live | Crítica | Usuarios `encargado@valdivia.cl`, `admin@valdivia.cl`, `supervisor@valdivia.cl` (`prevencion:eventos:leer`) y `callcenter@valdivia.cl` | `PATCH /api/eventos-atp/prevencion/{id}` con JWT de cada perfil | `200 OK` para `ENCARGADO` y `ADMIN`; `403 Forbidden` exigiendo `'prevencion:eventos:crear'` para `SUPERVISOR` y `CALL_CENTER` | `ENCARGADO` y `ADMIN` acceden con `200 OK`; `SUPERVISOR` retorna `403` con `"Acceso denegado. Se requiere el permiso 'prevencion:eventos:crear'."` | APROBADO | 02/12/2026 21:16 | 05/12/2026 21:06 | fix(eventos-atp): resolver observaciones QA de edicion de eventos de prevencion (HU-77) |
-| `CP-H77-API-13` | Rechazo `400 Bad Request` ante parámetro `id` no UUID, cuerpo JSON malformado y cuerpo vacío `{}` | Validación / HTTP | Route / Schema / API Live | Alta | Usuario autenticado con permiso `prevencion:eventos:crear` | `PATCH` con `id="id-no-uuid"`, body `"{json-roto"` y body `"{}"` | `HTTP 400 Bad Request` con mensaje claro en los 3 casos | Verificado en suite `route.test.ts` (17/17 pass) y validación de esquema en servidor local | APROBADO | 02/12/2026 21:16 | 05/12/2026 21:04 | feat(eventos-atp): implementar edicion de eventos de prevencion activos (H77) |
-| `CP-H77-API-14` | Validación de límites Zod (`400 Bad Request`): `nombre` < 3, `descripcion` < 5 con `.trim()`, `prioridad` inválida, `cantidad <= 0` y fecha inválida | Validación / Límite | Schema / API Live | Alta | Usuario autenticado con permiso `prevencion:eventos:crear` | Payload enviando `recursos: [{recursoId: A, cantidad: 0}]` junto a campo válido y validaciones de texto/fecha | `HTTP 400 Bad Request` reportando error en `recursos.0.cantidad` y campos inválidos | Al omitirse `recursos` de `EditarEventoPrevencionInputSchema`, el esquema dejó de validar `cantidad <= 0` | FALLIDO | 02/12/2026 21:20 | 05/12/2026 21:06 | Pendiente (Rechazado en Code Review) |
-| `CP-H77-API-15` | Respuesta `404 Not Found` ante UUID de evento inexistente, evento eliminado (`eliminado_en IS NOT NULL`) o `recursoId` inexistente | Robustez / DAL | Repository / API Live | Alta | UUID inexistente, evento eliminado lógicamente y `recursoId` ausente en tabla `recurso` | `PATCH` hacia evento eliminado, UUID inexistente y payload con `nombre` válido + `recursoId` inexistente | `HTTP 404 Not Found` en los 3 casos | Evento eliminado/inexistente retorna `404 Not Found`, pero `recursoId` inexistente acompañado de `nombre` válido retorna `200 OK` | FALLIDO | 02/12/2026 21:17 | 05/12/2026 21:07 | Pendiente (Rechazado en Code Review) |
-| `CP-H77-API-16` | Coherencia de contrato `PATCH /api/eventos-atp/prevencion/{id}` en `GET /openapi.json` y `docs/api/eventos-atp.md` | Contrato / Documentación | OpenAPI / Docs | Alta | Servidor local en `:3001` y archivo `docs/api/eventos-atp.md` | Inspección de `GET http://localhost:3001/openapi.json` (`components.schemas.EditarEventoPrevencionInput`, `description`) y `docs/api/eventos-atp.md` | Esquema `EditarEventoPrevencionInput`, descripción OpenAPI y `docs/api/eventos-atp.md` 100% alineados con la implementación y estados `EN_EJECUCION` | `EditarEventoPrevencionInput.properties` expone solo 4 propiedades sin `recursos`, mientras su `description` y `docs/api/eventos-atp.md:1271-1272` aún documentan `recursos` y `EN_CURSO` | FALLIDO | 02/12/2026 21:13 | 05/12/2026 21:07 | Pendiente (Rechazado en Code Review) |
-| `CP-H77-API-17` | Ejecución de suite Vitest completa (`131/131` archivos, `1340/1340` tests), compilación TypeScript (`tsc --noEmit`) y ESLint | Regresión / Calidad | Suite Completa / CI | Alta | Entorno Node.js, Vitest 3.2.7, TypeScript 5 y ESLint 9 | `npm test`, `npm test -- -t "H77"`, `npx vitest run ...` (6 archivos), `npx next typegen && npx tsc --noEmit && npm run lint` | 100% de pruebas aprobadas y 0 errores de compilación o linter | `131/131` archivos (`1340/1340` tests pass), `12/12` `H77` pass, `47/47` en 6 archivos clave, `0` errores `tsc`/`eslint` (mocks ajustados sin `recursos`) | APROBADO | 02/12/2026 21:18 | 05/12/2026 21:08 | fix(eventos-atp): resolver observaciones QA de edicion de eventos de prevencion (HU-77) |
+| `BUG-H77-API-01` | Bloqueo pesimista `FOR UPDATE` efectivo en `obtenerRecursosParaBloqueo` serializando peticiones concurrentes sin `HTTP 500` | Concurrencia / ACID | Repository / Service / API Live | Crítica | `8` eventos `PLANIFICADA` activos y recurso consumible con `cantidad_inventario = 5, en_uso = 0, minima = 1` | `Promise.all` con `8` peticiones `PATCH /api/eventos-atp/prevencion/{id}` solicitando `cantidad: 4` | `1` petición `200 OK` y `7` peticiones `409 Conflict`, cero `500` y `cantidad_en_uso = 4` | Verificado en vivo: `1` x `200 OK`, `7` x `409 Conflict`, `0` x `500`; BD `{ estado: "BAJO_STOCK", inv: 5, en_uso: 4 }` | CORREGIDO | 02/12/2026 21:17 | 07/12/2026 15:04 | fix(eventos-atp): restaurar edicion de recursos con inventario hibrido y emitir recurso:actualizado (HU-77) |
+| `BUG-H77-API-02` | Validación logística e inventario híbrido en `PATCH`: bloqueo `EN_MANTENCION`/`NO_DISPONIBLE`, activos `es_individual`, recálculo de `estado` y eliminación de código muerto | Integridad Logística / Reglas de Negocio | Service / Repository / BD | Crítica | Recursos `EN_MANTENCION`, `NO_DISPONIBLE`, `ASIGNADO`, `es_individual = true` (`DISPONIBLE`) y consumible con `minima = 2` | `PATCH` asignando cada escenario y transicionando consumibles (`20 -> 19 -> 0`) e individuales (`cantidad: 2` / `1` / `[]`) | `409` en no disponibles/asignados, `400` en individual > `1`, `cantidad_inventario` intacto en `es_individual` y recálculo exacto de `estado` | Verificado en vivo y en código: `409`/`400` exactos, `es_individual` alterna `ASIGNADO`/`DISPONIBLE` sin tocar `inventario`, consumibles recalculan `NO_DISPONIBLE`/`BAJO_STOCK`/`DISPONIBLE` | CORREGIDO | 02/12/2026 21:17 | 07/12/2026 15:04 | fix(eventos-atp): restaurar edicion de recursos con inventario hibrido y emitir recurso:actualizado (HU-77) |
+| `BUG-H77-API-03` | Colisión de prefijo `072_` en migraciones, residual `035_` y sincronización con `origin/develop` (`EN_EJECUCION` y `GET /{id}`) | Integración GitFlow / BD | Migraciones / Schema / API Live | Crítica | Rama `feature/H77-editar-evento-prevencion` actualizada con `origin/develop` y evento `PREV-2026-9001` (`EN_EJECUCION`) | `git rev-list --left-right --count origin/develop...HEAD`, `npm run db:migrate` y `GET ?estado=EN_EJECUCION` | Rama sin atraso (`0` detrás), migración canónica `081_` con test/docs y soporte de `EN_EJECUCION` y `GET /{id}` | `0` commits detrás de `origin/develop`, `db:migrate` exit `0`, `081_` única activa, `GET ?estado=EN_EJECUCION` y `PATCH` retornan `200 OK` | CORREGIDO | 02/12/2026 21:19 | 07/12/2026 15:04 | fix(eventos-atp): resolver observaciones QA de edicion de eventos de prevencion (HU-77) |
+| `BUG-H77-API-04` | Emisión multi-sala segura de `prevencion:actualizada` y emisión real de `recurso:actualizado` (`emitirRecursoActualizado`) tras editar recursos | Seguridad / Tiempo Real | Socket.io / Service | Alta | Cliente WebSocket Socket.io autenticado (`ENCARGADO`) unido a sala `"sala:encargados"` | Ejecución de `PATCH` con modificación de recursos y observación de tramas WebSocket entrantes | Recepción de `"prevencion:actualizada"` y `"recurso:actualizado"` con inventario actualizado sin broadcast global | Cliente WebSocket recibió ambos eventos (`prevencion:actualizada` y `recurso:actualizado`) con `estado`, `cantidadEnUso` y `cantidadInventario` exactos | CORREGIDO | 02/12/2026 21:17 | 07/12/2026 15:04 | fix(eventos-atp): restaurar edicion de recursos con inventario hibrido y emitir recurso:actualizado (HU-77) |
+| `BUG-H77-API-05` | Mensaje `403` específico (`prevencion:eventos:crear`), ISO 8601 con offset `-03:00`, preservación de misiones `RECHAZADA` y test OpenAPI para `PATCH` | RBAC / Contrato / Integridad | Route / Schema / Repo / Test | Media | `supervisor@valdivia.cl`, `callcenter@valdivia.cl` y evento con misión `RECHAZADA` más misión `DESPACHADA` | `PATCH` con `SUPERVISOR`/`CALL_CENTER`, `fechaEstimadaFin: "2026-11-26T20:00:00-03:00"`, cambio de título/prioridad y `openapi.json/__tests__/route.test.ts` | `403` citando `'prevencion:eventos:crear'`, offset `-03:00` en `200 OK`, `MIS-QA-7700` intacta y test OpenAPI verde | Verificado en vivo: `403` exacto, `-03:00` persiste `23:00:00.000Z`, `MIS-QA-7700` intacta (`BAJA`, `RECHAZADA`) y suite OpenAPI aprobada | CORREGIDO | 02/12/2026 21:17 | 07/12/2026 15:04 | fix(eventos-atp): resolver observaciones QA de edicion de eventos de prevencion (HU-77) |
+| `CP-H77-API-01` | Edición exitosa (`200 OK`) de evento activo modificando `nombre`, `descripcion`, `prioridad`, `fechaEstimadaFin` y `recursos` (CA-1, CA-2) | Funcional | API / E2E Local | Crítica | Evento de prevención activo con recurso A (`cantidadAsignada: 5`) y usuario `ENCARGADO` autenticado con JWT | `PATCH /api/eventos-atp/prevencion/{id}` con `nombre`, `descripcion`, `prioridad`, `fechaEstimadaFin` (`-03:00`) y `recursos: [{A, 8}, {B, 3}, {Ind, 1}]` | `HTTP 200 OK` actualizando todos los campos solicitados y retornando `recursos` actualizado (`A=8, B=3, Ind=1`) | `HTTP 200 OK` con entidad actualizada, `fechaEstimadaFin: "2026-11-26T23:00:00.000Z"` y `recursos` (`A=8, B=3, Ind=1`) | APROBADO | 02/12/2026 21:17 | 07/12/2026 15:04 | fix(eventos-atp): restaurar edicion de recursos con inventario hibrido y emitir recurso:actualizado (HU-77) |
+| `CP-H77-API-02` | Edición exitosa (`200 OK`) de evento de prevención activo en estado `EN_EJECUCION` (alineado con `origin/develop`) (CA-1, CA-2) | Funcional | API / E2E Local | Crítica | Evento de prevención activo en estado `EN_EJECUCION` | `PATCH /api/eventos-atp/prevencion/{id}` actualizando `nombre`, `descripcion`, `prioridad`, `fechaEstimadaFin` y `recursos` | `HTTP 200 OK` actualizando el evento y conservando estado `EN_EJECUCION` | `HTTP 200 OK` retornando `estado: "EN_EJECUCION"` y reflejando cambios en BD y Socket.io | APROBADO | 02/12/2026 21:17 | 07/12/2026 15:04 | fix(eventos-atp): resolver observaciones QA de edicion de eventos de prevencion (HU-77) |
+| `CP-H77-API-03` | Registro automático de auditoría en PostgreSQL (`actualizado_por_id` y `actualizado_en`) al editar con `ENCARGADO` y `ADMIN` (CA-4) | Auditoría / Persistencia | API / PostgreSQL | Crítica | Evento activo editado sucesivamente por `encargado@valdivia.cl` (`...0003`) y `admin@valdivia.cl` (`...0001`) | `PATCH` con JWT de `encargado` seguido de `PATCH` con JWT de `admin`, verificando `actualizadoPorId` | `actualizado_por_id` refleja el UUID del último editor y `actualizado_en` se actualiza | `actualizadoPorId` cambia de `...0003` (`S1`) a `...0001` (`S2`), con migración `081_` aplicada | APROBADO | 02/12/2026 21:17 | 07/12/2026 15:04 | fix(eventos-atp): resolver observaciones QA de edicion de eventos de prevencion (HU-77) |
+| `CP-H77-API-04` | Reasignación diferencial de recursos: incremento (`delta > 0`), reducción (`delta < 0`), agotamiento y preservación de `mision_id` (CA-2) | Funcional / Lógica de Stock | Service / BD | Crítica | Recurso A (`inv=20, en_uso=5, min=2`), B libre (`inv=10, en_uso=0`) e individual (`inv=1, en_uso=0`) | 1) `[{A,8},{B,3},{Ind,1}]`<br>2) `[{A,20}]` (agota A y libera B/Ind)<br>3) `[{A,19}]` (`BAJO_STOCK`) | Ajuste transaccional en `cantidad_en_uso`, estados `ASIGNADO`/`NO_DISPONIBLE`/`BAJO_STOCK`/`DISPONIBLE` y conservación de `mision_id` | Verificado en PostgreSQL: `A` `en_uso` pasa `8 -> 20 (NO_DISPONIBLE) -> 19 (BAJO_STOCK)`; `B` e `Ind` vuelven a `0 (DISPONIBLE)` y `epr.mision_id` se conserva | APROBADO | 02/12/2026 21:17 | 07/12/2026 15:04 | fix(eventos-atp): restaurar edicion de recursos con inventario hibrido y emitir recurso:actualizado (HU-77) |
+| `CP-H77-API-05` | Desvinculación total enviando únicamente `{"recursos": []}` y preservación de asignaciones al omitir `recursos` (CA-2) | Funcional / Borde | Service / BD | Alta | Evento con recursos asignados (`A=8, B=3, Ind=1` y luego `A=19`) | 1) `PATCH` omitiendo `recursos` (`{"descripcion":...,"fechaEstimadaFin":null}`)<br>2) `PATCH` enviando `{"recursos": []}` | 1) Mantiene `A=8, B=3, Ind=1`<br>2) Devuelve `en_uso=0`, `estado="DISPONIBLE"` y retorna `recursos: []` | Paso 1 conserva intactos `A=8, B=3, Ind=1`; paso 2 retorna `200 OK` con `recursos: []` y BD `en_uso: 0, estado: "DISPONIBLE"` | APROBADO | 02/12/2026 21:17 | 07/12/2026 15:04 | fix(eventos-atp): restaurar edicion de recursos con inventario hibrido y emitir recurso:actualizado (HU-77) |
+| `CP-H77-API-06` | Limpieza explícita de fecha estimada mediante `fechaEstimadaFin: null` persistiendo `NULL` en PostgreSQL (CA-2) | Funcional / Borde | Schema / BD | Media | Evento activo con `fecha_estimada_fin` poblada previamente | `PATCH /api/eventos-atp/prevencion/{id}` con `{"descripcion": ..., "fechaEstimadaFin": null}` | `HTTP 200 OK` con `data.fechaEstimadaFin: null` | Retorna `HTTP 200 OK` con `fechaEstimadaFin: null` persistido en base de datos | APROBADO | 02/12/2026 21:17 | 07/12/2026 15:04 | feat(eventos-atp): implementar edicion de eventos de prevencion activos (H77) |
+| `CP-H77-API-07` | Sincronización de `nombre`, `descripcion` y `prioridad` con misión activa `DESPACHADA` sin alterar misión `RECHAZADA` y consulta `GET /{id}` | Integración | Repository / API Live | Alta | Evento activo con misión `RECHAZADA` (`MIS-QA-7700`) y misión `DESPACHADA` (`MIS-QA-7701`) | `PATCH` actualizando `nombre`, `descripcion` y `prioridad`, seguido de consulta BD en tabla `mision` | Solo `MIS-QA-7701` refleja nuevos valores (`Limpieza colectores Retest2`, `CRITICA`) y `MIS-QA-7700` queda intacta | Verificado en PostgreSQL: `MIS-QA-7701` actualizada a `CRITICA`, `MIS-QA-7700` (`RECHAZADA`, `BAJA`) intacta | APROBADO | 02/12/2026 21:17 | 07/12/2026 15:04 | fix(eventos-atp): resolver observaciones QA de edicion de eventos de prevencion (HU-77) |
+| `CP-H77-API-08` | Bloqueo con `HTTP 409 Conflict` cuando el evento se encuentra en estado `COMPLETADA` o `CANCELADA` (CA-3) | Regla de Negocio / Estado | Service / API Live | Crítica | Eventos `81000000-...-0003` (`COMPLETADA`) y `81000000-...-0004` (`CANCELADA`) | `PATCH /api/eventos-atp/prevencion/{id}` con JWT de `ENCARGADO` y descripción válida | `HTTP 409 Conflict` indicando imposibilidad de edición en estado `COMPLETADA` o `CANCELADA` | `HTTP 409 Conflict` en ambos casos (`"No es posible editar el evento de prevención en estado COMPLETADA."` / `CANCELADA`) | APROBADO | 02/12/2026 21:16 | 07/12/2026 15:04 | feat(eventos-atp): implementar edicion de eventos de prevencion activos (H77) |
+| `CP-H77-API-09` | Bloqueo con `HTTP 409 Conflict` cuando el evento se encuentra desactivado (`activo = false`, `eliminado_en IS NULL`) | Regla de Negocio / Baja Lógica | Service / API Live | Alta | Evento con `activo = false` y `eliminado_en IS NULL` | `PATCH /api/eventos-atp/prevencion/{id}` con JWT de `ENCARGADO` | `HTTP 409 Conflict` bloqueando edición sobre evento desactivado | `HTTP 409 Conflict`: `"No es posible editar el evento de prevención \"QA Inactivo\" porque se encuentra desactivado del sistema."` | APROBADO | 02/12/2026 21:17 | 07/12/2026 15:04 | feat(eventos-atp): implementar edicion de eventos de prevencion activos (H77) |
+| `CP-H77-API-10` | Bloqueo con `HTTP 409 Conflict` cuando el incremento solicitado supera el stock disponible (con reversión transaccional atómica) | Validación / ACID | Service / API Live | Crítica | Recurso A con `inv=20, en_uso=5` (`disponible=15`) asignado con `cantidad=5` | `PATCH` solicitando `recursos: [{recursoId: A, cantidad: 999}]` | `HTTP 409 Conflict` detallando solicitado adicional (`994`) vs disponible (`15`) sin mutar BD | `HTTP 409 Conflict`: `"Stock insuficiente para el recurso \"QA Sacos H77\". Solicitado adicional: 994, Disponible: 15."` | APROBADO | 02/12/2026 21:17 | 07/12/2026 15:04 | fix(eventos-atp): restaurar edicion de recursos con inventario hibrido y emitir recurso:actualizado (HU-77) |
+| `CP-H77-API-11` | Autenticación JWT estricta (`401 Unauthorized`): sin cabecera, bypass `x-user-id`, token inválido y usuario inactivo (`activo = false`) | Seguridad / Auth | AuthGuard / API Live | Crítica | Endpoint protegido y suite `route.test.ts` | `PATCH` sin `Authorization`, con solo `x-user-id`, con `Bearer token.invalido.qa` y prueba unitaria de cuenta inactiva | `HTTP 401 Unauthorized` en todos los escenarios | `HTTP 401 Unauthorized` verificados en vivo (`Se requiere cabecera...` / `Token de sesión inválido o expirado.`) y en `route.test.ts` | APROBADO | 02/12/2026 21:17 | 07/12/2026 15:04 | feat(eventos-atp): implementar edicion de eventos de prevencion activos (H77) |
+| `CP-H77-API-12` | Control de acceso RBAC exigiendo permiso `prevencion:eventos:crear` (`200 OK` para `ENCARGADO`/`ADMIN` y `403` para `SUPERVISOR`/`CALL_CENTER`) (CA-5) | Seguridad / RBAC | Route / Auth / API Live | Crítica | Usuarios `encargado@valdivia.cl`, `admin@valdivia.cl`, `supervisor@valdivia.cl` y `callcenter@valdivia.cl` | `PATCH /api/eventos-atp/prevencion/{id}` con JWT de cada perfil | `200 OK` para `ENCARGADO`/`ADMIN`; `403 Forbidden` citando `'prevencion:eventos:crear'` para `SUPERVISOR`/`CALL_CENTER` | `ENCARGADO`/`ADMIN` acceden con `200 OK`; `SUPERVISOR` y `CALL_CENTER` retornan `403`: `"Acceso denegado. Se requiere el permiso 'prevencion:eventos:crear'."` | APROBADO | 02/12/2026 21:16 | 07/12/2026 15:04 | fix(eventos-atp): resolver observaciones QA de edicion de eventos de prevencion (HU-77) |
+| `CP-H77-API-13` | Rechazo `400 Bad Request` ante parámetro `id` no UUID, cuerpo JSON malformado y cuerpo vacío `{}` | Validación / HTTP | Route / Schema / API Live | Alta | Usuario autenticado con permiso `prevencion:eventos:crear` | `PATCH` con `id="id-no-uuid"`, body `"{json-roto"` y body `"{}"` | `HTTP 400 Bad Request` con errores estructurados en los 3 casos | Verificado en vivo: los 3 escenarios retornaron `HTTP 400 Bad Request` con mensajes exactos incluyendo `recursos` | APROBADO | 02/12/2026 21:16 | 07/12/2026 15:04 | feat(eventos-atp): implementar edicion de eventos de prevencion activos (H77) |
+| `CP-H77-API-14` | Validación de límites Zod (`400 Bad Request`): `descripcion` < 5 con `.trim()`, `cantidad <= 0`, `es_individual` > 1 y fecha `2026-02-30` | Validación / Límite | Schema / API Live | Alta | Usuario autenticado con permiso `prevencion:eventos:crear` | `PATCH` con `descripcion: "   ab   "`, `fechaEstimadaFin: "2026-02-30T10:00:00.000Z"`, `cantidad: 0` y activo individual con `cantidad: 2` | `HTTP 400 Bad Request` reportando errores por campo y regla de negocio | Todos los payloads inválidos fueron rechazados con `HTTP 400 Bad Request` (`recursos.0.cantidad`, `descripcion`, `fechaEstimadaFin`, `es_individual`) | APROBADO | 02/12/2026 21:20 | 07/12/2026 15:04 | fix(eventos-atp): restaurar edicion de recursos con inventario hibrido y emitir recurso:actualizado (HU-77) |
+| `CP-H77-API-15` | Respuesta `404 Not Found` ante UUID de evento inexistente, evento eliminado (`eliminado_en IS NOT NULL`) o `recursoId` inexistente | Robustez / DAL | Repository / API Live | Alta | UUID inexistente, evento con `eliminado_en` no nulo y `recursoId` ausente en `recurso` | `PATCH` hacia UUID inexistente, hacia evento eliminado y enviando `recursoId` inexistente | `HTTP 404 Not Found` en los 3 casos sin mutar inventario | Los 3 escenarios retornaron `HTTP 404 Not Found` en vivo con mensajes específicos | APROBADO | 02/12/2026 21:17 | 07/12/2026 15:04 | fix(eventos-atp): restaurar edicion de recursos con inventario hibrido y emitir recurso:actualizado (HU-77) |
+| `CP-H77-API-16` | Coherencia de contrato `PATCH /api/eventos-atp/prevencion/{id}` en `GET /openapi.json` y `docs/api/eventos-atp.md` | Contrato / Documentación | OpenAPI / Docs | Alta | Servidor local en `:3001` y archivo `docs/api/eventos-atp.md` | Consulta `GET http://localhost:3001/openapi.json` e inspección de `src/lib/openapi/index.ts` y `docs/api/eventos-atp.md` | `EditarEventoPrevencionInput` con las 5 propiedades (incluida `recursos`), descripción `EN_EJECUCION` y docs sincronizadas | Verificado en vivo en `/openapi.json`: expone `["nombre","descripcion","prioridad","fechaEstimadaFin","recursos"]`, ruta `GET/{id}` y `EN_EJECUCION` | APROBADO | 02/12/2026 21:13 | 07/12/2026 15:04 | fix(eventos-atp): restaurar edicion de recursos con inventario hibrido y emitir recurso:actualizado (HU-77) |
+| `CP-H77-API-17` | Ejecución de suite Vitest completa (`147/147` archivos, `1488/1488` tests), `tsc --noEmit`, `npm run lint` y `npm run db:migrate` | Regresión / Calidad | Suite Completa / CI | Alta | Entorno Node.js, Vitest 3.2.7, TypeScript 5, ESLint 9 y PostgreSQL 16 | `npm run db:migrate`, `npx next typegen && npx tsc --noEmit && npm run lint`, `npm test -- -t "H77"`, suite de 6 archivos y `npm test` | 100% de pruebas aprobadas, migraciones limpias y 0 errores de tipos o linter | `147/147` archivos (`1488/1488` pass), `16/16` `H77` pass, `54/54` en 6 archivos clave, `0` errores `tsc`/`eslint` y `db:migrate` exit `0` | APROBADO | 02/12/2026 21:18 | 07/12/2026 15:03 | fix(eventos-atp): restaurar edicion de recursos con inventario hibrido y emitir recurso:actualizado (HU-77) |
 
 ---
 
@@ -155,62 +145,55 @@ No obstante, al resolver el conflicto de fusión con `origin/develop`, **fue eli
 
 ```tsv
 ID Caso	Título del Caso de Prueba	Tipo de Prueba	Nivel	Prioridad	Precondición	Datos de Prueba (Payload / Headers / Query)	Resultado Esperado	Resultado Obtenido	Estado	Fecha / Hora Ejecución	Fecha / Hora Re-Test	Solución / Commit
-BUG-H77-API-01	Ausencia de bloqueo FOR UPDATE efectivo en PATCH por eliminación de edición diferencial de recursos (Regresión CA-2)	Concurrencia / Funcional	Repository / Service / API Live	Crítica	Eventos activos en BD con recursos asignables y obtenerRecursosParaBloqueo con .forUpdate()	PATCH con {"recursos":[{"recursoId":A,"cantidad":8}]} y PATCH mixto con nombre + recursos	editarEventoPrevencionService invoca obtenerRecursosParaBloqueo (FOR UPDATE) y ajusta stock atómicamente (200 OK / 409 Conflict bajo contención)	Solo recursos retorna 400 Bad Request; nombre + recursos retorna 200 OK ignorando recursos sin invocar obtenerRecursosParaBloqueo	ABIERTO	02/12/2026 21:17	(Pendiente)	Pendiente (Rechazado en Code Review)
-BUG-H77-API-02	Persistencia de código obsoleto descontarStockRecurso/devolverStockRecurso y ausencia de ajuste híbrido (cantidad_en_uso, es_individual, estado) en PATCH	Integridad Logística / Reglas de Negocio	Service / Repository / BD	Crítica	Activo es_individual = true, recurso EN_MANTENCION y consumible con cantidad_minima	PATCH /api/eventos-atp/prevencion/{id} modificando recursos en los tres escenarios de stock	Rechazar EN_MANTENCION (409), gestionar es_individual vía cantidad_en_uso/ASIGNADO y recalcular recurso.estado eliminando código muerto	PATCH no ejecuta ajuste ni validación de inventario al haberse omitido recursos; descontarStockRecurso/devolverStockRecurso siguen en el repositorio	ABIERTO	02/12/2026 21:17	(Pendiente)	Pendiente (Rechazado en Code Review)
-BUG-H77-API-03	Colisión de prefijo 072_ en migraciones, residual 035_ y desfase frente a origin/develop (EN_EJECUCION y GET /{id})	Integración GitFlow / BD	Migraciones / Schema / API Live	Crítica	Rama feature/H77-editar-evento-prevencion actualizada contra origin/develop y evento PREV-2026-9001 (EN_EJECUCION)	npm run db:migrate, npm test y GET /api/eventos-atp/prevencion?estado=EN_EJECUCION + PATCH en EN_EJECUCION	Rama sincronizada, migración canónica 081_ con test y docs, y soporte operativo de EN_EJECUCION y GET /{id}	Migración 081_ única (072_/035_ eliminadas), npm run db:migrate exit 0, GET ?estado=EN_EJECUCION y PATCH retornan 200 OK	CORREGIDO	02/12/2026 21:19	05/12/2026 21:06	fix(eventos-atp): resolver observaciones QA de edicion de eventos de prevencion (HU-77)
-BUG-H77-API-04	Broadcast global (ioInstance.emit), salas en Redis Pub/Sub, tipado ServerToClientEvents y omisión de emitirRecursoActualizado	Seguridad / Tiempo Real	Socket.io / Service	Alta	Servicio emitirEventoPrevencionActualizado y editarEventoPrevencionService	Inspección de src/lib/socket/index.ts, types.ts, socket-rooms.test.ts y editarEventoPrevencionService	Emisión multi-sala vía emitirEventoASalas, evento tipado en ServerToClientEvents y emisión de emitirRecursoActualizado tras editar recursos	emitirEventoASalas y tipado corregidos (socket-rooms.test.ts 4/4 pass); sigue faltando emitirRecursoActualizado al omitirse recursos en PATCH	ABIERTO	02/12/2026 21:17	(Pendiente)	Pendiente (Rechazado en Code Review)
-BUG-H77-API-05	Mensaje 403 genérico, rechazo ISO 8601 con offset -03:00, sobrescritura de misión RECHAZADA y falta de test OpenAPI para PATCH	RBAC / Contrato / Integridad	Route / Schema / Repo / Test	Media	supervisor@valdivia.cl sin prevencion:eventos:crear y evento con misión RECHAZADA más misión activa DESPACHADA	PATCH con SUPERVISOR, PATCH con "2026-11-26T20:00:00-03:00", cambio de nombre/prioridad y suite openapi.json/__tests__/route.test.ts	403 citando 'prevencion:eventos:crear', offset -03:00 en 200 OK, misión RECHAZADA intacta y test OpenAPI verde	403 responde permiso exacto, -03:00 persiste 23:00:00.000Z, MIS-QA-7700 (RECHAZADA) intacta y route.test.ts OpenAPI pasa 1/1	CORREGIDO	02/12/2026 21:17	05/12/2026 21:07	fix(eventos-atp): resolver observaciones QA de edicion de eventos de prevencion (HU-77)
-CP-H77-API-01	Edición exitosa (200 OK) de evento activo modificando nombre, descripcion, prioridad, fechaEstimadaFin y recursos (CA-1, CA-2)	Funcional	API / E2E Local	Crítica	Evento de prevención activo con recurso A (cantidadAsignada: 5) y usuario ENCARGADO autenticado con JWT	PATCH /api/eventos-atp/prevencion/{id} con nombre, descripcion, prioridad, fechaEstimadaFin y recursos: [{A, 8}, {B, 3}]	HTTP 200 OK actualizando todos los campos solicitados y retornando recursos actualizado (A=8, B=3)	Actualiza metadatos (200 OK), pero ignora silenciosamente recursos y retorna [{A, 5}] sin modificar inventario	FALLIDO	02/12/2026 21:17	05/12/2026 21:07	Pendiente (Rechazado en Code Review)
-CP-H77-API-02	Edición exitosa (200 OK) de evento de prevención activo en estado EN_EJECUCION (alineado con origin/develop) (CA-1, CA-2)	Funcional	API / E2E Local	Crítica	Evento de prevención activo en estado EN_EJECUCION	PATCH /api/eventos-atp/prevencion/{id} actualizando nombre, descripcion, prioridad y fechaEstimadaFin	HTTP 200 OK actualizando el evento y conservando estado EN_EJECUCION	HTTP 200 OK retornando estado: "EN_EJECUCION" y reflejando los nuevos valores en GET /api/eventos-atp/prevencion/{id}	APROBADO	02/12/2026 21:17	05/12/2026 21:07	fix(eventos-atp): resolver observaciones QA de edicion de eventos de prevencion (HU-77)
-CP-H77-API-03	Registro automático de auditoría en PostgreSQL (actualizado_por_id y actualizado_en) al editar con ENCARGADO y ADMIN (CA-4)	Auditoría / Persistencia	API / PostgreSQL	Crítica	Evento activo editado sucesivamente por encargado@valdivia.cl (...0003) y admin@valdivia.cl (...0001)	PATCH con JWT de encargado seguido de PATCH con JWT de admin, inspeccionando respuesta y migración 081_	actualizado_por_id refleja el UUID del editor y actualizado_en avanza respecto a creado_en	actualizadoPorId cambia de ...0003 a ...0001 y actualizadoEn avanza de .265Z a .369Z; migración 081_ activa	APROBADO	02/12/2026 21:17	05/12/2026 21:07	fix(eventos-atp): resolver observaciones QA de edicion de eventos de prevencion (HU-77)
-CP-H77-API-04	Reasignación diferencial de recursos consumibles: incremento (delta > 0), reducción (delta < 0) y remoción completa (CA-2)	Funcional / Lógica de Stock	Service / BD	Crítica	Evento con 5 unidades de Recurso A (inventario=20, en_uso=5) y Recurso B libre (inventario=10, en_uso=0)	PATCH /api/eventos-atp/prevencion/{id} enviando recursos: [{A, 8}, {B, 3}] y verificación en tablas recurso y evento_prevencion_recurso	Ajuste transaccional de stock por delta y sincronización de evento_prevencion_recurso	recurso permanece intacto (A: inv=20, en_uso=5; B: inv=10, en_uso=0) y evento_prevencion_recurso no cambia	FALLIDO	02/12/2026 21:17	05/12/2026 21:07	Pendiente (Rechazado en Code Review)
-CP-H77-API-05	Desvinculación total enviando recursos: [] y preservación de asignaciones vigentes al omitir recursos (CA-2)	Funcional / Borde	Service / BD	Alta	Evento con Recurso A asignado (cantidadAsignada: 5)	PATCH /api/eventos-atp/prevencion/{id} enviando {"recursos": []}	HTTP 200 OK devolviendo stock asignado y retornando recursos: []	Retorna HTTP 400 Bad Request: "Debe proporcionar al menos un campo para actualizar (nombre, descripcion, prioridad o fechaEstimadaFin)."	FALLIDO	02/12/2026 21:17	05/12/2026 21:07	Pendiente (Rechazado en Code Review)
-CP-H77-API-06	Limpieza explícita de fecha estimada mediante fechaEstimadaFin: null persistiendo NULL en PostgreSQL (CA-2)	Funcional / Borde	Schema / BD	Media	Evento activo con fecha_estimada_fin poblada previamente	PATCH /api/eventos-atp/prevencion/{id} con {"fechaEstimadaFin": null}	HTTP 200 OK con data.fechaEstimadaFin: null	Retorna HTTP 200 OK con fechaEstimadaFin: null persistido en base de datos	APROBADO	02/12/2026 21:17	05/12/2026 21:07	feat(eventos-atp): implementar edicion de eventos de prevencion activos (H77)
-CP-H77-API-07	Sincronización de nombre, descripcion y prioridad con misión activa DESPACHADA sin alterar misión RECHAZADA y visibilidad en GET /{id}	Integración	Repository / API Live	Alta	Evento activo con misión RECHAZADA (MIS-QA-7700) y misión DESPACHADA (MIS-QA-7701)	PATCH actualizando nombre y prioridad, seguido de consulta en mision y GET /api/eventos-atp/prevencion/{id}	Solo MIS-QA-7701 refleja nuevos valores, MIS-QA-7700 permanece intacta y GET /{id} muestra estado actualizado	Verificado en PostgreSQL y GET /{id}: MIS-QA-7701 actualizada a CRITICA, MIS-QA-7700 (RECHAZADA, BAJA) intacta	APROBADO	02/12/2026 21:17	05/12/2026 21:07	fix(eventos-atp): resolver observaciones QA de edicion de eventos de prevencion (HU-77)
-CP-H77-API-08	Bloqueo con HTTP 409 Conflict cuando el evento se encuentra en estado COMPLETADA o CANCELADA (CA-3)	Regla de Negocio / Estado	Service / API Live	Crítica	Eventos 81000000-...-0003 (COMPLETADA) y 81000000-...-0004 (CANCELADA)	PATCH /api/eventos-atp/prevencion/{id} con JWT de ENCARGADO y descripción válida	HTTP 409 Conflict indicando imposibilidad de edición en estado COMPLETADA o CANCELADA	HTTP 409 Conflict en ambos casos ("No es posible editar el evento de prevención en estado COMPLETADA." / CANCELADA)	APROBADO	02/12/2026 21:16	05/12/2026 21:04	feat(eventos-atp): implementar edicion de eventos de prevencion activos (H77)
-CP-H77-API-09	Bloqueo con HTTP 409 Conflict cuando el evento se encuentra desactivado (activo = false, eliminado_en IS NULL)	Regla de Negocio / Baja Lógica	Service / API Live	Alta	Evento con activo = false y eliminado_en IS NULL	PATCH /api/eventos-atp/prevencion/{id} con JWT de ENCARGADO	HTTP 409 Conflict bloqueando edición sobre evento desactivado	HTTP 409 Conflict: "No es posible editar el evento de prevención \"QA Inactivo\" porque se encuentra desactivado del sistema."	APROBADO	02/12/2026 21:17	05/12/2026 21:04	feat(eventos-atp): implementar edicion de eventos de prevencion activos (H77)
-CP-H77-API-10	Bloqueo con HTTP 409 Conflict cuando el incremento solicitado supera el stock disponible (con reversión transaccional atómica)	Validación / ACID	Service / API Live	Crítica	Recurso A con stock limitado y evento activo	PATCH solicitando recursos: [{recursoId: A, cantidad: 999}]	HTTP 409 Conflict detallando incremento solicitado vs disponible sin mutar BD	Solo recursos retorna 400 Bad Request y acompañado de campo válido retorna 200 OK sin validar stock	FALLIDO	02/12/2026 21:17	05/12/2026 21:06	Pendiente (Rechazado en Code Review)
-CP-H77-API-11	Autenticación JWT estricta (401 Unauthorized): sin cabecera, token inválido, bypass x-user-id y usuario inactivo (activo = false)	Seguridad / Auth	AuthGuard / API Live	Crítica	Endpoint protegido y suite de ruta con JWT inválido/inactivo	PATCH sin Authorization, con solo x-user-id, con token inválido y en pruebas route.test.ts	HTTP 401 Unauthorized en los 4 escenarios	401 Unauthorized verificados en vivo (sin cabecera/x-user-id) y en suite route.test.ts	APROBADO	02/12/2026 21:17	05/12/2026 21:04	feat(eventos-atp): implementar edicion de eventos de prevencion activos (H77)
-CP-H77-API-12	Control de acceso RBAC exigiendo permiso prevencion:eventos:crear (200 OK para ENCARGADO/ADMIN y 403 para SUPERVISOR/CALL_CENTER) (CA-5)	Seguridad / RBAC	Route / Auth / API Live	Crítica	Usuarios encargado@valdivia.cl, admin@valdivia.cl, supervisor@valdivia.cl (prevencion:eventos:leer) y callcenter@valdivia.cl	PATCH /api/eventos-atp/prevencion/{id} con JWT de cada perfil	200 OK para ENCARGADO y ADMIN; 403 Forbidden exigiendo 'prevencion:eventos:crear' para SUPERVISOR y CALL_CENTER	ENCARGADO y ADMIN acceden con 200 OK; SUPERVISOR retorna 403 con "Acceso denegado. Se requiere el permiso 'prevencion:eventos:crear'."	APROBADO	02/12/2026 21:16	05/12/2026 21:06	fix(eventos-atp): resolver observaciones QA de edicion de eventos de prevencion (HU-77)
-CP-H77-API-13	Rechazo 400 Bad Request ante parámetro id no UUID, cuerpo JSON malformado y cuerpo vacío {}	Validación / HTTP	Route / Schema / API Live	Alta	Usuario autenticado con permiso prevencion:eventos:crear	PATCH con id="id-no-uuid", body "{json-roto" y body "{}"	HTTP 400 Bad Request con mensaje claro en los 3 casos	Verificado en suite route.test.ts (17/17 pass) y validación de esquema en servidor local	APROBADO	02/12/2026 21:16	05/12/2026 21:04	feat(eventos-atp): implementar edicion de eventos de prevencion activos (H77)
-CP-H77-API-14	Validación de límites Zod (400 Bad Request): nombre < 3, descripcion < 5 con .trim(), prioridad inválida, cantidad <= 0 y fecha inválida	Validación / Límite	Schema / API Live	Alta	Usuario autenticado con permiso prevencion:eventos:crear	Payload enviando recursos: [{recursoId: A, cantidad: 0}] junto a campo válido y validaciones de texto/fecha	HTTP 400 Bad Request reportando error en recursos.0.cantidad y campos inválidos	Al omitirse recursos de EditarEventoPrevencionInputSchema, el esquema dejó de validar cantidad <= 0	FALLIDO	02/12/2026 21:20	05/12/2026 21:06	Pendiente (Rechazado en Code Review)
-CP-H77-API-15	Respuesta 404 Not Found ante UUID de evento inexistente, evento eliminado (eliminado_en IS NOT NULL) o recursoId inexistente	Robustez / DAL	Repository / API Live	Alta	UUID inexistente, evento eliminado lógicamente y recursoId ausente en tabla recurso	PATCH hacia evento eliminado, UUID inexistente y payload con nombre válido + recursoId inexistente	HTTP 404 Not Found en los 3 casos	Evento eliminado/inexistente retorna 404 Not Found, pero recursoId inexistente acompañado de nombre válido retorna 200 OK	FALLIDO	02/12/2026 21:17	05/12/2026 21:07	Pendiente (Rechazado en Code Review)
-CP-H77-API-16	Coherencia de contrato PATCH /api/eventos-atp/prevencion/{id} en GET /openapi.json y docs/api/eventos-atp.md	Contrato / Documentación	OpenAPI / Docs	Alta	Servidor local en :3001 y archivo docs/api/eventos-atp.md	Inspección de GET http://localhost:3001/openapi.json (components.schemas.EditarEventoPrevencionInput, description) y docs/api/eventos-atp.md	Esquema EditarEventoPrevencionInput, descripción OpenAPI y docs/api/eventos-atp.md 100% alineados con la implementación y estados EN_EJECUCION	EditarEventoPrevencionInput.properties expone solo 4 propiedades sin recursos, mientras su description y docs/api/eventos-atp.md:1271-1272 aún documentan recursos y EN_CURSO	FALLIDO	02/12/2026 21:13	05/12/2026 21:07	Pendiente (Rechazado en Code Review)
-CP-H77-API-17	Ejecución de suite Vitest completa (131/131 archivos, 1340/1340 tests), compilación TypeScript (tsc --noEmit) y ESLint	Regresión / Calidad	Suite Completa / CI	Alta	Entorno Node.js, Vitest 3.2.7, TypeScript 5 y ESLint 9	npm test, npm test -- -t "H77", npx vitest run ... (6 archivos), npx next typegen && npx tsc --noEmit && npm run lint	100% de pruebas aprobadas y 0 errores de compilación o linter	131/131 archivos (1340/1340 tests pass), 12/12 H77 pass, 47/47 en 6 archivos clave, 0 errores tsc/eslint (mocks ajustados sin recursos)	APROBADO	02/12/2026 21:18	05/12/2026 21:08	fix(eventos-atp): resolver observaciones QA de edicion de eventos de prevencion (HU-77)
+BUG-H77-API-01	Bloqueo pesimista FOR UPDATE efectivo en obtenerRecursosParaBloqueo serializando peticiones concurrentes sin HTTP 500	Concurrencia / ACID	Repository / Service / API Live	Crítica	8 eventos PLANIFICADA activos y recurso consumible con cantidad_inventario = 5, en_uso = 0, minima = 1	Promise.all con 8 peticiones PATCH /api/eventos-atp/prevencion/{id} solicitando cantidad: 4	1 petición 200 OK y 7 peticiones 409 Conflict, cero 500 y cantidad_en_uso = 4	Verificado en vivo: 1 x 200 OK, 7 x 409 Conflict, 0 x 500; BD { estado: "BAJO_STOCK", inv: 5, en_uso: 4 }	CORREGIDO	02/12/2026 21:17	07/12/2026 15:04	fix(eventos-atp): restaurar edicion de recursos con inventario hibrido y emitir recurso:actualizado (HU-77)
+BUG-H77-API-02	Validación logística e inventario híbrido en PATCH: bloqueo EN_MANTENCION/NO_DISPONIBLE, activos es_individual, recálculo de estado y eliminación de código muerto	Integridad Logística / Reglas de Negocio	Service / Repository / BD	Crítica	Recursos EN_MANTENCION, NO_DISPONIBLE, ASIGNADO, es_individual = true (DISPONIBLE) y consumible con minima = 2	PATCH asignando cada escenario y transicionando consumibles (20 -> 19 -> 0) e individuales (cantidad: 2 / 1 / [])	409 en no disponibles/asignados, 400 en individual > 1, cantidad_inventario intacto en es_individual y recálculo exacto de estado	Verificado en vivo y en código: 409/400 exactos, es_individual alterna ASIGNADO/DISPONIBLE sin tocar inventario, consumibles recalculan NO_DISPONIBLE/BAJO_STOCK/DISPONIBLE	CORREGIDO	02/12/2026 21:17	07/12/2026 15:04	fix(eventos-atp): restaurar edicion de recursos con inventario hibrido y emitir recurso:actualizado (HU-77)
+BUG-H77-API-03	Colisión de prefijo 072_ en migraciones, residual 035_ y sincronización con origin/develop (EN_EJECUCION y GET /{id})	Integración GitFlow / BD	Migraciones / Schema / API Live	Crítica	Rama feature/H77-editar-evento-prevencion actualizada con origin/develop y evento PREV-2026-9001 (EN_EJECUCION)	git rev-list --left-right --count origin/develop...HEAD, npm run db:migrate y GET ?estado=EN_EJECUCION	Rama sin atraso (0 detrás), migración canónica 081_ con test/docs y soporte de EN_EJECUCION y GET /{id}	0 commits detrás de origin/develop, db:migrate exit 0, 081_ única activa, GET ?estado=EN_EJECUCION y PATCH retornan 200 OK	CORREGIDO	02/12/2026 21:19	07/12/2026 15:04	fix(eventos-atp): resolver observaciones QA de edicion de eventos de prevencion (HU-77)
+BUG-H77-API-04	Emisión multi-sala segura de prevencion:actualizada y emisión real de recurso:actualizado (emitirRecursoActualizado) tras editar recursos	Seguridad / Tiempo Real	Socket.io / Service	Alta	Cliente WebSocket Socket.io autenticado (ENCARGADO) unido a sala "sala:encargados"	Ejecución de PATCH con modificación de recursos y observación de tramas WebSocket entrantes	Recepción de "prevencion:actualizada" y "recurso:actualizado" con inventario actualizado sin broadcast global	Cliente WebSocket recibió ambos eventos (prevencion:actualizada y recurso:actualizado) con estado, cantidadEnUso y cantidadInventario exactos	CORREGIDO	02/12/2026 21:17	07/12/2026 15:04	fix(eventos-atp): restaurar edicion de recursos con inventario hibrido y emitir recurso:actualizado (HU-77)
+BUG-H77-API-05	Mensaje 403 específico (prevencion:eventos:crear), ISO 8601 con offset -03:00, preservación de misiones RECHAZADA y test OpenAPI para PATCH	RBAC / Contrato / Integridad	Route / Schema / Repo / Test	Media	supervisor@valdivia.cl, callcenter@valdivia.cl y evento con misión RECHAZADA más misión DESPACHADA	PATCH con SUPERVISOR/CALL_CENTER, fechaEstimadaFin: "2026-11-26T20:00:00-03:00", cambio de título/prioridad y openapi.json/__tests__/route.test.ts	403 citando 'prevencion:eventos:crear', offset -03:00 en 200 OK, MIS-QA-7700 intacta y test OpenAPI verde	Verificado en vivo: 403 exacto, -03:00 persiste 23:00:00.000Z, MIS-QA-7700 intacta (BAJA, RECHAZADA) y suite OpenAPI aprobada	CORREGIDO	02/12/2026 21:17	07/12/2026 15:04	fix(eventos-atp): resolver observaciones QA de edicion de eventos de prevencion (HU-77)
+CP-H77-API-01	Edición exitosa (200 OK) de evento activo modificando nombre, descripcion, prioridad, fechaEstimadaFin y recursos (CA-1, CA-2)	Funcional	API / E2E Local	Crítica	Evento de prevención activo con recurso A (cantidadAsignada: 5) y usuario ENCARGADO autenticado con JWT	PATCH /api/eventos-atp/prevencion/{id} con nombre, descripcion, prioridad, fechaEstimadaFin (-03:00) y recursos: [{A, 8}, {B, 3}, {Ind, 1}]	HTTP 200 OK actualizando todos los campos solicitados y retornando recursos actualizado (A=8, B=3, Ind=1)	HTTP 200 OK con entidad actualizada, fechaEstimadaFin: "2026-11-26T23:00:00.000Z" y recursos (A=8, B=3, Ind=1)	APROBADO	02/12/2026 21:17	07/12/2026 15:04	fix(eventos-atp): restaurar edicion de recursos con inventario hibrido y emitir recurso:actualizado (HU-77)
+CP-H77-API-02	Edición exitosa (200 OK) de evento de prevención activo en estado EN_EJECUCION (alineado con origin/develop) (CA-1, CA-2)	Funcional	API / E2E Local	Crítica	Evento de prevención activo en estado EN_EJECUCION	PATCH /api/eventos-atp/prevencion/{id} actualizando nombre, descripcion, prioridad, fechaEstimadaFin y recursos	HTTP 200 OK actualizando el evento y conservando estado EN_EJECUCION	HTTP 200 OK retornando estado: "EN_EJECUCION" y reflejando cambios en BD y Socket.io	APROBADO	02/12/2026 21:17	07/12/2026 15:04	fix(eventos-atp): resolver observaciones QA de edicion de eventos de prevencion (HU-77)
+CP-H77-API-03	Registro automático de auditoría en PostgreSQL (actualizado_por_id y actualizado_en) al editar con ENCARGADO y ADMIN (CA-4)	Auditoría / Persistencia	API / PostgreSQL	Crítica	Evento activo editado sucesivamente por encargado@valdivia.cl (...0003) y admin@valdivia.cl (...0001)	PATCH con JWT de encargado seguido de PATCH con JWT de admin, verificando actualizadoPorId	actualizado_por_id refleja el UUID del último editor y actualizado_en se actualiza	actualizadoPorId cambia de ...0003 (S1) a ...0001 (S2), con migración 081_ aplicada	APROBADO	02/12/2026 21:17	07/12/2026 15:04	fix(eventos-atp): resolver observaciones QA de edicion de eventos de prevencion (HU-77)
+CP-H77-API-04	Reasignación diferencial de recursos: incremento (delta > 0), reducción (delta < 0), agotamiento y preservación de mision_id (CA-2)	Funcional / Lógica de Stock	Service / BD	Crítica	Recurso A (inv=20, en_uso=5, min=2), B libre (inv=10, en_uso=0) e individual (inv=1, en_uso=0)	1) [{A,8},{B,3},{Ind,1}]; 2) [{A,20}] (agota A y libera B/Ind); 3) [{A,19}] (BAJO_STOCK)	Ajuste transaccional en cantidad_en_uso, estados ASIGNADO/NO_DISPONIBLE/BAJO_STOCK/DISPONIBLE y conservación de mision_id	Verificado en PostgreSQL: A en_uso pasa 8 -> 20 (NO_DISPONIBLE) -> 19 (BAJO_STOCK); B e Ind vuelven a 0 (DISPONIBLE) y epr.mision_id se conserva	APROBADO	02/12/2026 21:17	07/12/2026 15:04	fix(eventos-atp): restaurar edicion de recursos con inventario hibrido y emitir recurso:actualizado (HU-77)
+CP-H77-API-05	Desvinculación total enviando únicamente {"recursos": []} y preservación de asignaciones al omitir recursos (CA-2)	Funcional / Borde	Service / BD	Alta	Evento con recursos asignados (A=8, B=3, Ind=1 y luego A=19)	1) PATCH omitiendo recursos ({"descripcion":...,"fechaEstimadaFin":null}); 2) PATCH enviando {"recursos": []}	1) Mantiene A=8, B=3, Ind=1; 2) Devuelve en_uso=0, estado="DISPONIBLE" y retorna recursos: []	Paso 1 conserva intactos A=8, B=3, Ind=1; paso 2 retorna 200 OK con recursos: [] y BD en_uso: 0, estado: "DISPONIBLE"	APROBADO	02/12/2026 21:17	07/12/2026 15:04	fix(eventos-atp): restaurar edicion de recursos con inventario hibrido y emitir recurso:actualizado (HU-77)
+CP-H77-API-06	Limpieza explícita de fecha estimada mediante fechaEstimadaFin: null persistiendo NULL en PostgreSQL (CA-2)	Funcional / Borde	Schema / BD	Media	Evento activo con fecha_estimada_fin poblada previamente	PATCH /api/eventos-atp/prevencion/{id} con {"descripcion": ..., "fechaEstimadaFin": null}	HTTP 200 OK con data.fechaEstimadaFin: null	Retorna HTTP 200 OK con fechaEstimadaFin: null persistido en base de datos	APROBADO	02/12/2026 21:17	07/12/2026 15:04	feat(eventos-atp): implementar edicion de eventos de prevencion activos (H77)
+CP-H77-API-07	Sincronización de nombre, descripcion y prioridad con misión activa DESPACHADA sin alterar misión RECHAZADA y consulta GET /{id}	Integración	Repository / API Live	Alta	Evento activo con misión RECHAZADA (MIS-QA-7700) y misión DESPACHADA (MIS-QA-7701)	PATCH actualizando nombre, descripcion y prioridad, seguido de consulta BD en tabla mision	Solo MIS-QA-7701 refleja nuevos valores (Limpieza colectores Retest2, CRITICA) y MIS-QA-7700 queda intacta	Verificado en PostgreSQL: MIS-QA-7701 actualizada a CRITICA, MIS-QA-7700 (RECHAZADA, BAJA) intacta	APROBADO	02/12/2026 21:17	07/12/2026 15:04	fix(eventos-atp): resolver observaciones QA de edicion de eventos de prevencion (HU-77)
+CP-H77-API-08	Bloqueo con HTTP 409 Conflict cuando el evento se encuentra en estado COMPLETADA o CANCELADA (CA-3)	Regla de Negocio / Estado	Service / API Live	Crítica	Eventos 81000000-...-0003 (COMPLETADA) y 81000000-...-0004 (CANCELADA)	PATCH /api/eventos-atp/prevencion/{id} con JWT de ENCARGADO y descripción válida	HTTP 409 Conflict indicando imposibilidad de edición en estado COMPLETADA o CANCELADA	HTTP 409 Conflict en ambos casos ("No es posible editar el evento de prevención en estado COMPLETADA." / CANCELADA)	APROBADO	02/12/2026 21:16	07/12/2026 15:04	feat(eventos-atp): implementar edicion de eventos de prevencion activos (H77)
+CP-H77-API-09	Bloqueo con HTTP 409 Conflict cuando el evento se encuentra desactivado (activo = false, eliminado_en IS NULL)	Regla de Negocio / Baja Lógica	Service / API Live	Alta	Evento con activo = false y eliminado_en IS NULL	PATCH /api/eventos-atp/prevencion/{id} con JWT de ENCARGADO	HTTP 409 Conflict bloqueando edición sobre evento desactivado	HTTP 409 Conflict: "No es posible editar el evento de prevención \"QA Inactivo\" porque se encuentra desactivado del sistema."	APROBADO	02/12/2026 21:17	07/12/2026 15:04	feat(eventos-atp): implementar edicion de eventos de prevencion activos (H77)
+CP-H77-API-10	Bloqueo con HTTP 409 Conflict cuando el incremento solicitado supera el stock disponible (con reversión transaccional atómica)	Validación / ACID	Service / API Live	Crítica	Recurso A con inv=20, en_uso=5 (disponible=15) asignado con cantidad=5	PATCH solicitando recursos: [{recursoId: A, cantidad: 999}]	HTTP 409 Conflict detallando solicitado adicional (994) vs disponible (15) sin mutar BD	HTTP 409 Conflict: "Stock insuficiente para el recurso \"QA Sacos H77\". Solicitado adicional: 994, Disponible: 15."	APROBADO	02/12/2026 21:17	07/12/2026 15:04	fix(eventos-atp): restaurar edicion de recursos con inventario hibrido y emitir recurso:actualizado (HU-77)
+CP-H77-API-11	Autenticación JWT estricta (401 Unauthorized): sin cabecera, bypass x-user-id, token inválido y usuario inactivo (activo = false)	Seguridad / Auth	AuthGuard / API Live	Crítica	Endpoint protegido y suite route.test.ts	PATCH sin Authorization, con solo x-user-id, con Bearer token.invalido.qa y prueba unitaria de cuenta inactiva	HTTP 401 Unauthorized en todos los escenarios	HTTP 401 Unauthorized verificados en vivo (Se requiere cabecera... / Token de sesión inválido o expirado.) y en route.test.ts	APROBADO	02/12/2026 21:17	07/12/2026 15:04	feat(eventos-atp): implementar edicion de eventos de prevencion activos (H77)
+CP-H77-API-12	Control de acceso RBAC exigiendo permiso prevencion:eventos:crear (200 OK para ENCARGADO/ADMIN y 403 para SUPERVISOR/CALL_CENTER) (CA-5)	Seguridad / RBAC	Route / Auth / API Live	Crítica	Usuarios encargado@valdivia.cl, admin@valdivia.cl, supervisor@valdivia.cl y callcenter@valdivia.cl	PATCH /api/eventos-atp/prevencion/{id} con JWT de cada perfil	200 OK para ENCARGADO/ADMIN; 403 Forbidden citando 'prevencion:eventos:crear' para SUPERVISOR/CALL_CENTER	ENCARGADO/ADMIN acceden con 200 OK; SUPERVISOR y CALL_CENTER retornan 403: "Acceso denegado. Se requiere el permiso 'prevencion:eventos:crear'."	APROBADO	02/12/2026 21:16	07/12/2026 15:04	fix(eventos-atp): resolver observaciones QA de edicion de eventos de prevencion (HU-77)
+CP-H77-API-13	Rechazo 400 Bad Request ante parámetro id no UUID, cuerpo JSON malformado y cuerpo vacío {}	Validación / HTTP	Route / Schema / API Live	Alta	Usuario autenticado con permiso prevencion:eventos:crear	PATCH con id="id-no-uuid", body "{json-roto" y body "{}"	HTTP 400 Bad Request con errores estructurados en los 3 casos	Verificado en vivo: los 3 escenarios retornaron HTTP 400 Bad Request con mensajes exactos incluyendo recursos	APROBADO	02/12/2026 21:16	07/12/2026 15:04	feat(eventos-atp): implementar edicion de eventos de prevencion activos (H77)
+CP-H77-API-14	Validación de límites Zod (400 Bad Request): descripcion < 5 con .trim(), cantidad <= 0, es_individual > 1 y fecha 2026-02-30	Validación / Límite	Schema / API Live	Alta	Usuario autenticado con permiso prevencion:eventos:crear	PATCH con descripcion: "   ab   ", fechaEstimadaFin: "2026-02-30T10:00:00.000Z", cantidad: 0 y activo individual con cantidad: 2	HTTP 400 Bad Request reportando errores por campo y regla de negocio	Todos los payloads inválidos fueron rechazados con HTTP 400 Bad Request (recursos.0.cantidad, descripcion, fechaEstimadaFin, es_individual)	APROBADO	02/12/2026 21:20	07/12/2026 15:04	fix(eventos-atp): restaurar edicion de recursos con inventario hibrido y emitir recurso:actualizado (HU-77)
+CP-H77-API-15	Respuesta 404 Not Found ante UUID de evento inexistente, evento eliminado (eliminado_en IS NOT NULL) o recursoId inexistente	Robustez / DAL	Repository / API Live	Alta	UUID inexistente, evento con eliminado_en no nulo y recursoId ausente en recurso	PATCH hacia UUID inexistente, hacia evento eliminado y enviando recursoId inexistente	HTTP 404 Not Found en los 3 casos sin mutar inventario	Los 3 escenarios retornaron HTTP 404 Not Found en vivo con mensajes específicos	APROBADO	02/12/2026 21:17	07/12/2026 15:04	fix(eventos-atp): restaurar edicion de recursos con inventario hibrido y emitir recurso:actualizado (HU-77)
+CP-H77-API-16	Coherencia de contrato PATCH /api/eventos-atp/prevencion/{id} en GET /openapi.json y docs/api/eventos-atp.md	Contrato / Documentación	OpenAPI / Docs	Alta	Servidor local en :3001 y archivo docs/api/eventos-atp.md	Consulta GET http://localhost:3001/openapi.json e inspección de src/lib/openapi/index.ts y docs/api/eventos-atp.md	EditarEventoPrevencionInput con las 5 propiedades (incluida recursos), descripción EN_EJECUCION y docs sincronizadas	Verificado en vivo en /openapi.json: expone ["nombre","descripcion","prioridad","fechaEstimadaFin","recursos"], ruta GET/{id} y EN_EJECUCION	APROBADO	02/12/2026 21:13	07/12/2026 15:04	fix(eventos-atp): restaurar edicion de recursos con inventario hibrido y emitir recurso:actualizado (HU-77)
+CP-H77-API-17	Ejecución de suite Vitest completa (147/147 archivos, 1488/1488 tests), tsc --noEmit, npm run lint y npm run db:migrate	Regresión / Calidad	Suite Completa / CI	Alta	Entorno Node.js, Vitest 3.2.7, TypeScript 5, ESLint 9 y PostgreSQL 16	npm run db:migrate, npx next typegen && npx tsc --noEmit && npm run lint, npm test -- -t "H77", suite de 6 archivos y npm test	100% de pruebas aprobadas, migraciones limpias y 0 errores de tipos o linter	147/147 archivos (1488/1488 pass), 16/16 H77 pass, 54/54 en 6 archivos clave, 0 errores tsc/eslint y db:migrate exit 0	APROBADO	02/12/2026 21:18	07/12/2026 15:03	fix(eventos-atp): restaurar edicion de recursos con inventario hibrido y emitir recurso:actualizado (HU-77)
 ```
 
 ---
 
 ## 5. Guía de Ejecución Paso a Paso y Evidencias Replicables
 
-### 5.1 Pruebas Automatizadas en Re-Test (Vitest, Migraciones, TypeScript y ESLint)
+### 5.1 Pruebas Automatizadas en Re-Test Final (`07/12/2026`)
 
-#### 5.1.1 Verificación de Migraciones Kysely y Comparación Git con `origin/develop`
+#### 5.1.1 Sincronización Git, Migraciones Kysely, Tipos y ESLint
 ```bash
 git rev-list --left-right --count origin/develop...HEAD
 npm run db:migrate
+npx next typegen && npx tsc --noEmit && npm run lint
 ```
 
 **Salida de Consola:**
 ```text
-27	4
+0	8
 Todas las migraciones se completaron correctamente.
+✓ Types generated successfully
+(0 errores tsc / 0 errores y 0 warnings en npm run lint)
 ```
 
-#### 5.1.2 Suite Focalizada de HU-77 mediante Filtro `-t`
+#### 5.1.2 Suite Focalizada de HU-77 mediante Filtro `-t` y Archivos Relacionados
 ```bash
 npm test -- -t "H77"
-```
 
-**Salida de Consola:**
-```text
- Test Files  2 passed | 129 skipped (131)
-      Tests  12 passed | 1328 skipped (1340)
-   Duration  9.79s (transform 10.28s, setup 0ms, collect 79.61s, tests 80ms, environment 66ms, prepare 19.71s)
-```
-
-#### 5.1.3 Ejecución Directa de Archivos de Prueba Relacionados (Prevención, Migración `081`, OpenAPI y Socket Rooms)
-```bash
 npx vitest run \
   src/app/api/eventos-atp/prevencion/\[id\]/__tests__/route.test.ts \
   src/modules/eventos-atp/__tests__/evento-prevencion.test.ts \
@@ -222,34 +205,30 @@ npx vitest run \
 
 **Salida de Consola:**
 ```text
- ✓ src/lib/socket/__tests__/socket-rooms.test.ts (4 tests) 9ms
- ✓ src/lib/db/migrations/__tests__/081_evento_prevencion_edicion_auditoria.test.ts (2 tests) 4ms
- ✓ src/modules/eventos-atp/__tests__/evento-prevencion.repository.test.ts (3 tests) 10ms
- ✓ src/modules/eventos-atp/__tests__/evento-prevencion.test.ts (20 tests) 20ms
- ✓ src/app/api/eventos-atp/prevencion/[id]/__tests__/route.test.ts (17 tests) 29ms
- ✓ src/app/openapi.json/__tests__/route.test.ts (1 test) 165ms
+ Test Files  2 passed | 145 skipped (147)
+      Tests  16 passed | 1472 skipped (1488)
+   Duration  8.90s
 
  Test Files  6 passed (6)
-      Tests  47 passed (47)
-   Duration  1.02s
+      Tests  54 passed (54)
+   Duration  3.59s
 ```
 
-#### 5.1.4 Suite Completa, Chequeo de Tipos y ESLint
+#### 5.1.3 Suite Completa del Repositorio
 ```bash
 npm test
-npx next typegen && npx tsc --noEmit && npm run lint
 ```
 
 **Salida de Consola:**
 ```text
- Test Files  131 passed (131)
-      Tests  1340 passed (1340)
-(0 errores tsc / 0 errores y 0 warnings en npm run lint)
+ Test Files  147 passed (147)
+      Tests  1488 passed (1488)
+   Duration  25.05s
 ```
 
 ---
 
-### 5.2 Pruebas Replicables de Contrato HTTP mediante `cURL` (Evidencias en Vivo — Re-Test `05/12/2026`)
+### 5.2 Pruebas Replicables de Contrato HTTP, Inventario Híbrido, Concurrencia y Tiempo Real (En Vivo — `07/12/2026`)
 
 #### Obtención Previa de Tokens JWT
 ```bash
@@ -267,50 +246,53 @@ SUP_TOKEN=$(curl -s -X POST "http://localhost:3001/api/seguridad/login" \
   -H "Content-Type: application/json" \
   -d '{"identificador":"supervisor@valdivia.cl","password":"Valdivia2026!"}' \
   | node -e 'console.log(JSON.parse(require("fs").readFileSync(0,"utf8")).data.token)')
-```
 
-#### Caso 1: Soporte Operativo del Estado `EN_EJECUCION` en Listado (`200 OK` — Verificación `BUG-H77-API-03`)
-```bash
-curl -s -i -X GET "http://localhost:3001/api/eventos-atp/prevencion?estado=EN_EJECUCION" \
-  -H "Authorization: Bearer $ENC_TOKEN"
-```
-
-**Respuesta HTTP/JSON Obtenida:**
-```http
-HTTP/1.1 200 OK
-content-type: application/json
-
-{"message":"Eventos de prevención obtenidos exitosamente.","data":[{"id":"81000000-0000-4000-8000-000000000001","codigo":"PREV-2026-9001","nombre":"Limpieza preventiva de sumideros en Angachilla","descripcion":"Despeje de colectores y rejillas de aguas lluvias previo a sistema frontal.","sector":"Humedal Angachilla","direccionTexto":"Pasaje Los Robles s/n con Av. Simpson","prioridad":"ALTA","estado":"EN_EJECUCION","latitud":-39.8456,"longitud":-73.2389,"ubicacionGeoJson":{"type":"Point","coordinates":[-73.2389,-39.8456]},"puntoCritico":{"id":"40000000-0000-4000-8000-000000000001","codigo":"PC-ANG-01","nombre":"Sector Humedal Angachilla - Pasaje Los Robles","descripcion":"Zona baja susceptible a inundación fluvial y anegamiento en periodo invernal","tipoRiesgo":"Inundación y anegamiento fluvial","prioridad":"ALTA","latitud":-39.8456,"longitud":-73.2389,"ubicacionGeoJson":{"type":"Point","coordinates":[-73.2389,-39.8456]}},"delegacion":{"id":"30000000-0000-4000-8000-000000000002","codigo":"DEL_SUR","nombre":"Delegación Municipal Sur"},"mision":null,"patrulla":null,"cuadrilla":null,"recursos":[{"recursoId":"e1000000-0000-4000-8000-000000000001","nombre":"Motobomba Caudal 4\"","cantidadAsignada":4}],"fechaEstimadaFin":null,"eventoAtpId":null,"creadoPorId":"d1000000-0000-4000-8000-000000000004","actualizadoPorId":null,"creadoEn":"2026-11-25T20:21:49.521Z","actualizadoEn":"2026-11-26T17:52:47.468Z"}],"meta":{"total":1,"page":1,"limit":20,"totalPages":1,"hasNext":false,"hasPrev":false}}
-```
-
-#### Caso 2: Autenticación `401`, Bloqueo `409`, Baja Lógica `409`, Eliminado `404` y RBAC `403` (`BUG-H77-API-05` Subsanado)
-```bash
-curl -s -i -X PATCH "http://localhost:3001/api/eventos-atp/prevencion/81000000-0000-4000-8000-000000000003" \
+CC_TOKEN=$(curl -s -X POST "http://localhost:3001/api/seguridad/login" \
   -H "Content-Type: application/json" \
-  -d '{"descripcion":"Prueba sin auth"}'
+  -d '{"identificador":"callcenter@valdivia.cl","password":"Valdivia2026!"}' \
+  | node -e 'console.log(JSON.parse(require("fs").readFileSync(0,"utf8")).data.token)')
+```
+
+#### Caso 1: Seguridad (`401` / `403`), Estados Terminales (`409`) y Validación de Límites (`400` / `404`)
+```bash
+curl -s -i -X PATCH "http://localhost:3001/api/eventos-atp/prevencion/id-no-uuid" \
+  -H "Authorization: Bearer $ENC_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"descripcion":"Prueba"}'
+
+curl -s -i -X PATCH "http://localhost:3001/api/eventos-atp/prevencion/81000000-0000-4000-8000-000000000003" \
+  -H "Authorization: Bearer $ENC_TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{}'
 
 curl -s -i -X PATCH "http://localhost:3001/api/eventos-atp/prevencion/81000000-0000-4000-8000-000000000003" \
   -H "Authorization: Bearer $SUP_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"descripcion":"Prueba supervisor"}'
+  -d '{"descripcion":"Sup test"}'
 
 curl -s -i -X PATCH "http://localhost:3001/api/eventos-atp/prevencion/81000000-0000-4000-8000-000000000003" \
   -H "Authorization: Bearer $ENC_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"descripcion":"Intento editar completado"}'
+  -d '{"descripcion":"Completado test"}'
 
 curl -s -i -X PATCH "http://localhost:3001/api/eventos-atp/prevencion/81000000-0000-4000-8000-000000000004" \
   -H "Authorization: Bearer $ENC_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"descripcion":"Intento editar cancelado"}'
+  -d '{"descripcion":"Cancelado test"}'
 ```
 
 **Respuestas HTTP/JSON Obtenidas:**
 ```http
-HTTP/1.1 401 Unauthorized
+HTTP/1.1 400 Bad Request
 content-type: application/json
 
-{"message":"Se requiere cabecera de autenticación Authorization: Bearer <token>."}
+{"message":"Identificador de evento de prevención inválido.","errors":[{"campo":"id","mensaje":"El identificador del evento de prevención debe ser un UUID válido"}]}
+```
+```http
+HTTP/1.1 400 Bad Request
+content-type: application/json
+
+{"message":"Datos de entrada inválidos para editar el evento de prevención.","errors":[{"campo":"","mensaje":"Debe proporcionar al menos un campo para actualizar (nombre, descripcion, prioridad, fechaEstimadaFin o recursos)."}]}
 ```
 ```http
 HTTP/1.1 403 Forbidden
@@ -331,80 +313,87 @@ content-type: application/json
 {"message":"No es posible editar el evento de prevención en estado CANCELADA."}
 ```
 
-#### Caso 3: Regresión de `recursos` — Envío Exclusivo de `recursos` Rechazado (`400 Bad Request` — `BUG-H77-API-01`, `CP-H77-API-05`, `CP-H77-API-10`)
+#### Caso 2: Reglas de Inventario Híbrido (`EN_MANTENCION`, `NO_DISPONIBLE`, `ASIGNADO`, `es_individual > 1` y Stock Insuficiente — `BUG-H77-API-02`)
 ```bash
-curl -s -i -X PATCH "http://localhost:3001/api/eventos-atp/prevencion/81000000-0000-4000-8000-000000000003" \
-  -H "Authorization: Bearer $ENC_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"recursos":[{"recursoId":"99770000-0000-4000-8000-000000000011","cantidad":8}]}'
+# Recurso EN_MANTENCION -> 409
+{"message":"El recurso \"QA Generador Mant H77\" se encuentra en mantención y no puede ser asignado."}
+
+# Recurso NO_DISPONIBLE -> 409
+{"message":"El recurso \"QA Motobomba NoDisp H77\" no se encuentra disponible."}
+
+# Activo individual ya ASIGNADO -> 409
+{"message":"El activo individual \"QA Drone Asig H77\" ya se encuentra asignado a otra misión u operación activa."}
+
+# Activo individual con cantidad > 1 -> 400
+{"message":"El activo individual o vehículo \"QA Camioneta Ind H77\" solo admite una cantidad asignada de 1 unidad."}
+
+# Solicitud adicional sobre disponible (999 sobre 5 ya asignados, disponible 15) -> 409
+{"message":"Stock insuficiente para el recurso \"QA Sacos H77\". Solicitado adicional: 994, Disponible: 15."}
 ```
 
-**Respuesta HTTP/JSON Obtenida:**
-```http
-HTTP/1.1 400 Bad Request
-content-type: application/json
-
-{"message":"Datos de entrada inválidos para editar el evento de prevención.","errors":[{"campo":"","mensaje":"Debe proporcionar al menos un campo para actualizar (nombre, descripcion, prioridad o fechaEstimadaFin)."}]}
-```
-
-#### Caso 4: Edición Mixta en `EN_EJECUCION`, Offset `-03:00` Aceptado, Misión `RECHAZADA` Intacta y Omisión Silenciosa de `recursos` (`CP-H77-API-01`, `02`, `03`, `04`, `07`, `BUG-H77-API-05`)
+#### Caso 3: Edición Diferencial en `EN_EJECUCION`, Activo Individual, Offset `-03:00`, Auditoría, Misiones y Eventos Socket.io (`CP-H77-API-01`..`07`, `BUG-H77-API-04`)
 ```bash
 curl -s -i -X PATCH "http://localhost:3001/api/eventos-atp/prevencion/99770000-0000-4000-8000-000000000021" \
   -H "Authorization: Bearer $ENC_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
-    "nombre": "Limpieza colectores H77 Retest",
-    "descripcion": "Actualizacion en EN_EJECUCION ignorando recursos enviados.",
+    "nombre": "Limpieza colectores Retest2",
+    "descripcion": "Ajuste diferencial mas activo individual por temporal.",
     "prioridad": "CRITICA",
     "fechaEstimadaFin": "2026-11-26T20:00:00-03:00",
     "recursos": [
-      { "recursoId": "99770000-0000-4000-8000-000000000011", "cantidad": 8 },
-      { "recursoId": "99770000-0000-4000-8000-000000000012", "cantidad": 3 }
+      { "recursoId": "99770000-0000-4000-8000-000000000101", "cantidad": 8 },
+      { "recursoId": "99770000-0000-4000-8000-000000000102", "cantidad": 3 },
+      { "recursoId": "99770000-0000-4000-8000-000000000103", "cantidad": 1 }
     ]
   }'
-
-curl -s -i -X GET "http://localhost:3001/api/eventos-atp/prevencion/99770000-0000-4000-8000-000000000021" \
-  -H "Authorization: Bearer $ENC_TOKEN"
-
-curl -s -i -X PATCH "http://localhost:3001/api/eventos-atp/prevencion/99770000-0000-4000-8000-000000000021" \
-  -H "Authorization: Bearer $ADM_TOKEN" \
-  -H "Content-Type: application/json" \
-  -d '{"fechaEstimadaFin": null}'
 ```
 
-**Respuestas HTTP/JSON Obtenidas (nótese `recursos` sin alterar en `cantidadAsignada: 5` pese a haberse enviado `8` y `3`, y ambas misiones en `GET /{id}`):**
-```http
-HTTP/1.1 200 OK
-content-type: application/json
+**Evidencias Verificadas en BD y Socket.io (`sala:encargados`):**
+```json
+// Tabla recurso tras asignación:
+[
+  {"id":"99770000-0000-4000-8000-000000000101","es_individual":false,"estado":"DISPONIBLE","cantidad_inventario":20,"cantidad_en_uso":8},
+  {"id":"99770000-0000-4000-8000-000000000102","es_individual":false,"estado":"DISPONIBLE","cantidad_inventario":10,"cantidad_en_uso":3},
+  {"id":"99770000-0000-4000-8000-000000000103","es_individual":true,"estado":"ASIGNADO","cantidad_inventario":1,"cantidad_en_uso":1}
+]
 
-{"message":"Evento de prevención actualizado exitosamente.","data":{"id":"99770000-0000-4000-8000-000000000021","codigo":"PREV-QA-7701","nombre":"Limpieza colectores H77 Retest","descripcion":"Actualizacion en EN_EJECUCION ignorando recursos enviados.","sector":"Angachilla","direccionTexto":null,"prioridad":"CRITICA","estado":"EN_EJECUCION","latitud":-39.84,"longitud":-73.23,"puntoCritico":null,"delegacion":{"id":"30000000-0000-4000-8000-000000000002","codigo":"DEL_SUR","nombre":"Delegación Municipal Sur"},"mision":{"id":"99770000-0000-4000-8000-000000000031","codigo":"MIS-QA-7701","titulo":"Limpieza colectores H77 Retest","estado":"DESPACHADA","tipoMision":"PREVENCION"},"patrulla":null,"recursos":[{"recursoId":"99770000-0000-4000-8000-000000000011","nombre":"QA Sacos Arena H77","cantidadAsignada":5}],"fechaEstimadaFin":"2026-11-26T23:00:00.000Z","eventoAtpId":null,"creadoPorId":"00000000-0000-4000-8000-000000000001","actualizadoPorId":"00000000-0000-4000-8000-000000000003","creadoEn":"2026-12-06T00:07:43.212Z","actualizadoEn":"2026-12-06T00:07:43.265Z"}}
+// Tabla mision (MIS-QA-7700 RECHAZADA preservada intacta):
+[
+  {"codigo":"MIS-QA-7700","titulo":"Mision Rechazada Previa","prioridad":"BAJA","estado":"RECHAZADA"},
+  {"codigo":"MIS-QA-7701","titulo":"Limpieza colectores Retest2","prioridad":"CRITICA","estado":"DESPACHADA"}
+]
+
+// Eventos WebSocket recibidos en cliente conectado a sala:encargados:
+[
+  {"event":"prevencion:actualizada","id":"99770000-0000-4000-8000-000000000021","estado":"EN_EJECUCION"},
+  {"event":"recurso:actualizado","id":"99770000-0000-4000-8000-000000000101","estado":"DISPONIBLE","enUso":8,"inv":20},
+  {"event":"recurso:actualizado","id":"99770000-0000-4000-8000-000000000102","estado":"DISPONIBLE","enUso":3,"inv":10},
+  {"event":"recurso:actualizado","id":"99770000-0000-4000-8000-000000000103","estado":"ASIGNADO","enUso":1,"inv":1}
+]
 ```
-```http
-HTTP/1.1 200 OK
-content-type: application/json
 
-{"message":"Detalle del evento de prevención obtenido exitosamente.","data":{"id":"99770000-0000-4000-8000-000000000021","codigo":"PREV-QA-7701","nombre":"Limpieza colectores H77 Retest","descripcion":"Actualizacion en EN_EJECUCION ignorando recursos enviados.","sector":"Angachilla","direccionTexto":null,"prioridad":"CRITICA","estado":"EN_EJECUCION","latitud":-39.84,"longitud":-73.23,"ubicacionGeoJson":null,"puntoCritico":null,"delegacion":{"id":"30000000-0000-4000-8000-000000000002","codigo":"DEL_SUR","nombre":"Delegación Municipal Sur"},"misiones":[{"id":"99770000-0000-4000-8000-000000000032","codigo":"MIS-QA-7700","titulo":"Mision Rechazada Previa","estado":"RECHAZADA","tipoMision":"PREVENCION","patrulla":null,"cuadrilla":null,"fechaInicio":null,"fechaCierre":null,"creadoEn":"2026-12-06T00:07:43.218Z"},{"id":"99770000-0000-4000-8000-000000000031","codigo":"MIS-QA-7701","titulo":"Limpieza colectores H77 Retest","estado":"DESPACHADA","tipoMision":"PREVENCION","patrulla":null,"cuadrilla":null,"fechaInicio":null,"fechaCierre":null,"creadoEn":"2026-12-06T00:07:43.218Z"}],"recursosAsignados":[{"id":"2a414c43-ad4c-4209-9549-f3567b165d6b","recursoId":"99770000-0000-4000-8000-000000000011","nombre":"QA Sacos Arena H77","esIndividual":false,"cantidadAsignada":5,"misionId":"99770000-0000-4000-8000-000000000031","creadoEn":"2026-12-06T00:07:43.224Z"}],"fechaEstimadaFin":"2026-11-26T23:00:00.000Z","creadoPorId":"00000000-0000-4000-8000-000000000001","actualizadoPorId":"00000000-0000-4000-8000-000000000003","creadoEn":"2026-12-06T00:07:43.212Z","actualizadoEn":"2026-12-06T00:07:43.265Z"}}
-```
-```http
-HTTP/1.1 200 OK
-content-type: application/json
-
-{"message":"Evento de prevención actualizado exitosamente.","data":{"id":"99770000-0000-4000-8000-000000000021","codigo":"PREV-QA-7701","nombre":"Limpieza colectores H77 Retest","descripcion":"Actualizacion en EN_EJECUCION ignorando recursos enviados.","sector":"Angachilla","direccionTexto":null,"prioridad":"CRITICA","estado":"EN_EJECUCION","latitud":-39.84,"longitud":-73.23,"puntoCritico":null,"delegacion":{"id":"30000000-0000-4000-8000-000000000002","codigo":"DEL_SUR","nombre":"Delegación Municipal Sur"},"mision":{"id":"99770000-0000-4000-8000-000000000031","codigo":"MIS-QA-7701","titulo":"Limpieza colectores H77 Retest","estado":"DESPACHADA","tipoMision":"PREVENCION"},"patrulla":null,"recursos":[{"recursoId":"99770000-0000-4000-8000-000000000011","nombre":"QA Sacos Arena H77","cantidadAsignada":5}],"fechaEstimadaFin":null,"eventoAtpId":null,"creadoPorId":"00000000-0000-4000-8000-000000000001","actualizadoPorId":"00000000-0000-4000-8000-000000000001","creadoEn":"2026-12-06T00:07:43.212Z","actualizadoEn":"2026-12-06T00:07:43.369Z"}}
+#### Caso 4: Prueba de Concurrencia ACID (`8` Peticiones Simultáneas `Promise.all` — `BUG-H77-API-01`)
+```text
+Tally HTTP: {"200":1,"409":7}  (0 respuestas HTTP 500)
+Estado final en recurso: {"estado":"BAJO_STOCK","cantidad_inventario":5,"cantidad_en_uso":4}
 ```
 
-#### Caso 5: Inconsistencia del Contrato `/openapi.json` en `EditarEventoPrevencionInput` (`CP-H77-API-16`)
+#### Caso 5: Verificación de Contrato OpenAPI (`/openapi.json` — `CP-H77-API-16`)
 ```bash
 curl -s "http://localhost:3001/openapi.json" | node -e '
 const oa = JSON.parse(require("fs").readFileSync(0, "utf8"));
 console.log(JSON.stringify({
-  props: Object.keys(oa.components?.schemas?.EditarEventoPrevencionInput?.properties || {}),
-  description: oa.paths?.["/api/eventos-atp/prevencion/{id}"]?.patch?.description
+  hasPatch: Boolean(oa.paths?.["/api/eventos-atp/prevencion/{id}"]?.patch),
+  hasGetId: Boolean(oa.paths?.["/api/eventos-atp/prevencion/{id}"]?.get),
+  inputProps: Object.keys(oa.components?.schemas?.EditarEventoPrevencionInput?.properties || {}),
+  patchDesc: oa.paths?.["/api/eventos-atp/prevencion/{id}"]?.patch?.description
 }));'
 ```
 
 **Respuesta JSON Obtenida:**
 ```json
-{"props":["nombre","descripcion","prioridad","fechaEstimadaFin"],"description":"Permite modificar nombre, descripción de tareas, prioridad, fecha estimada de finalización y recursos materiales vinculados a un evento de prevención activo (PLANIFICADA o EN_CURSO). Bloquea con 409 Conflict si el evento está COMPLETADA, CANCELADA o inactivo. Registra auditoría (actualizado_en, actualizado_por_id) y sincroniza inventario y misión asociada."}
+{"hasPatch":true,"hasGetId":true,"inputProps":["nombre","descripcion","prioridad","fechaEstimadaFin","recursos"],"patchDesc":"Permite modificar nombre, descripción de tareas, prioridad, fecha estimada de finalización y recursos materiales vinculados a un evento de prevención activo (PLANIFICADA o EN_EJECUCION). Bloquea con 409 Conflict si el evento está COMPLETADA, CANCELADA o inactivo. Registra auditoría (actualizado_en, actualizado_por_id) y sincroniza inventario y misión asociada."}
 ```
 
 ---
@@ -413,8 +402,8 @@ console.log(JSON.stringify({
 
 | Criterio de Aceptación (CA) | Casos de Prueba / Defectos Asociados | Estado en Backend (`sgrai-api`) | Observaciones Técnicas |
 |---|---|:---:|---|
-| **CA-1:** En el detalle del evento de prevención, debe existir la opción 'Editar Preventivo'. | `CP-H77-API-02`, `CP-H77-API-16`, `BUG-H77-API-03` | 🟡 **PARCIAL (Rutas Integrables / Contrato Desalineado)** | La rama ya integra `GET /api/eventos-atp/prevencion/[id]` junto a `PATCH /api/eventos-atp/prevencion/{id}` y soporta `EN_EJECUCION` (`BUG-H77-API-03` cerrado), pero la especificación OpenAPI de entrada omitió `recursos` frente a su propia descripción y `docs/api/eventos-atp.md` (`CP-H77-API-16`). La opción visual en UI corresponde a `sgrai-web`. |
-| **CA-2:** El modal debe permitir modificar: descripción de tareas, fecha estimada de finalización y recursos materiales vinculados. | `CP-H77-API-01`, `CP-H77-API-04`, `CP-H77-API-05`, `CP-H77-API-06`, `CP-H77-API-10`, `CP-H77-API-14`, `CP-H77-API-15`, `BUG-H77-API-01`, `BUG-H77-API-02`, `BUG-H77-API-04` | 🔴 **NO CONFORME (Regresión Bloqueante)** | La edición de `nombre`, `descripcion`, `prioridad` y `fechaEstimadaFin` (incluyendo offset `-03:00` y `null`) funciona correctamente; sin embargo, el endpoint perdió por completo el soporte para editar `recursos` en `PATCH /api/eventos-atp/prevencion/{id}`, bloqueando cualquier ajuste diferencial de materiales e incumpliendo directamente CA-2 (`BUG-H77-API-01`, `BUG-H77-API-02` y omisión de `emitirRecursoActualizado` en `BUG-H77-API-04`). |
+| **CA-1:** En el detalle del evento de prevención, debe existir la opción 'Editar Preventivo'. | `CP-H77-API-01`, `CP-H77-API-02`, `CP-H77-API-16`, `BUG-H77-API-03` | 🟢 **CUMPLIDO (Backend API / Contrato)** | La rama integra `GET /api/eventos-atp/prevencion/{id}`, expone `PATCH /api/eventos-atp/prevencion/{id}` con todas sus propiedades y `EN_EJECUCION` en `/openapi.json` y `docs/api/eventos-atp.md`. La opción visual en UI corresponde a `sgrai-web`. |
+| **CA-2:** El modal debe permitir modificar: descripción de tareas, fecha estimada de finalización y recursos materiales vinculados. | `CP-H77-API-01`, `CP-H77-API-04`, `CP-H77-API-05`, `CP-H77-API-06`, `CP-H77-API-10`, `CP-H77-API-14`, `CP-H77-API-15`, `BUG-H77-API-01`, `BUG-H77-API-02`, `BUG-H77-API-04` | 🟢 **CUMPLIDO** | `PATCH` permite modificar `nombre`, `descripcion`, `prioridad`, `fechaEstimadaFin` (incluyendo offset `-03:00` y `null`) y `recursos` (tanto de forma aislada como combinada) con bloqueo `FOR UPDATE`, lógica híbrida de stock y emisión Socket.io de `prevencion:actualizada` y `recurso:actualizado`. El modal visual corresponde a `sgrai-web`. |
 | **CA-3:** La acción debe estar bloqueada con `409 Conflict` si el evento se encuentra en estado `COMPLETADA` o `CANCELADA`. | `CP-H77-API-08`, `CP-H77-API-09`, `BUG-H77-API-03` | 🟢 **CUMPLIDO** | Bloquea determinísticamente con `409 Conflict` eventos en estado `COMPLETADA`, `CANCELADA` o desactivados (`activo = false`), permitiendo edición sobre `PLANIFICADA` y `EN_EJECUCION`. |
 | **CA-4:** Cada actualización debe registrar auditoría (`actualizado_en`, `actualizado_por_id`). | `CP-H77-API-03`, `CP-H77-API-07`, `BUG-H77-API-03`, `BUG-H77-API-05` | 🟢 **CUMPLIDO** | Migración canónica `081_evento_prevencion_edicion_auditoria.ts` validada con su prueba unitaria; `actualizado_por_id` y `actualizado_en` se persisten correctamente para `ENCARGADO` y `ADMIN`, manteniendo intactas las misiones históricas en estado `RECHAZADA`. |
 | **CA-5:** El endpoint `PATCH /api/eventos-atp/prevencion/{id}` debe requerir permiso `prevencion:eventos:crear`. | `CP-H77-API-11`, `CP-H77-API-12`, `BUG-H77-API-05` | 🟢 **CUMPLIDO** | Rechaza con `401` credenciales ausentes/inválidas y con `403` perfiles sin `prevencion:eventos:crear` (`SUPERVISOR`, `CALL_CENTER`), entregando el mensaje específico `"Acceso denegado. Se requiere el permiso 'prevencion:eventos:crear'."`. |
