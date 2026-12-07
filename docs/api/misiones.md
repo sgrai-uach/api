@@ -41,7 +41,7 @@ El módulo de **Misiones** articula las acciones tácticas en terreno ejecutadas
 
 | Método | Endpoint | Permiso Requerido | Propósito |
 |---|---|---|---|
-| `GET` | `/api/misiones` | `misiones:leer` / Sesión válida | Listar misiones tácticas con paginación estándar, metadatos `meta` y filtros multicriterio (H34 / H60, incluye `eventoAtpId`). |
+| `GET` | `/api/misiones` | `misiones:leer` (o terreno PWA) | Listar misiones tácticas con paginación estándar, metadatos `meta` y filtros multicriterio (H34 / H48 Supervisor solo lectura / H60, incluye `eventoAtpId`). |
 | `GET` | `/api/misiones/{id}` | `misiones:leer` | Consultar detalle exhaustivo de una misión por su ID (incidente, cuadrilla/patrulla, tiempos y reportes con adjuntos - HU-17). |
 | `POST` | `/api/misiones` | `misiones:asignar` | Despacho y asignación de misión operativa a terreno: verificación primaria con patrulla (HU-20) o atención técnica con cuadrilla liberando la patrulla previa (HU-21 / Regla ICS §3.2). |
 | `POST` | `/api/misiones/{id}/aceptar` | `misiones:terreno:ejecutar` / `misiones:terreno:verificar` | Confirmar y aceptar misión asignada desde terreno (PWA), transicionando de `DESPACHADA` a `EN_CURSO`, registrando `fecha_inicio` y el hito `'Asignación Aceptada por Cuadrilla'` (HU-40, pasando cuadrilla a `EN_MISION` e incidente a `EN_ATENCION`) o `'Misión Aceptada por Patrulla'` (HU-36) en `mision_hito`. |
@@ -60,11 +60,12 @@ El módulo de **Misiones** articula las acciones tácticas en terreno ejecutadas
 
 ## 3. Especificación de Endpoints
 
-### 3.1. `GET /api/misiones` (H34: Listado de Misiones con Filtros para el Encargado)
+### 3.1. `GET /api/misiones` (H34 / H48 / H60: Listado de Misiones con Filtros para Encargado y Supervisor)
 
-Permite al Encargado consultar el catálogo de misiones operativas desplegadas o planificadas en la comuna, filtrando simultáneamente por múltiples criterios combinados con lógica conjuntiva (`AND`).
+Permite al **Encargado** (H34) y al **Supervisor Estratégico** en vista de solo lectura (H48) consultar el catálogo de misiones operativas desplegadas o planificadas en la comuna, filtrando simultáneamente por múltiples criterios combinados con lógica conjuntiva (`AND`).
 
 - **Autenticación requerida:** `Authorization: Bearer <token_jwt>` (requiere sesión de usuario válida en SGRAI).
+- **Permiso RBAC requerido:** `misiones:leer` (asignado a `SUPERVISOR`, `ENCARGADO` y `ADMIN`; con fallback a `misiones:terreno:verificar`, `misiones:terreno:ejecutar` o `reportes:crear` para sincronización móvil de `sgrai-pwa`). Si el usuario carece de estos permisos, responde **`403 Forbidden`** (`"No cuenta con el permiso requerido: misiones:leer"`).
 
 #### Parámetros de Consulta (Query Params)
 
@@ -75,12 +76,12 @@ Permite al Encargado consultar el catálogo de misiones operativas desplegadas o
 | `estado` | `string` | No | Estado operativo (`PLANIFICADA`, `DESPACHADA`, `EN_CURSO`, `COMPLETADA`, `CANCELADA`, `RECHAZADA`). | `EN_CURSO` |
 | `tipoMision` | `string` | No | Tipo táctico (`VERIFICACION`, `ATENCION_CUADRILLA`, `PREVENCION`, `RECUPERACION`, `ASISTENCIA_SOCIAL`). | `ATENCION_CUADRILLA` |
 | `prioridad` | `string` | No | Severidad de la misión (`BAJA`, `MEDIA`, `ALTA`, `CRITICA`). | `ALTA` |
-| `delegacionId` | `UUID` | No | UUID de la delegación territorial asociada. | `30000000-0000-4000-8000-000000000001` |
+| `delegacionId` | `UUID` | No | UUID de la delegación territorial asociada (vía incidente, evento de prevención, punto crítico, recuperación, cuadrilla o patrulla). | `30000000-0000-4000-8000-000000000001` |
 | `incidenteId` | `UUID` | No | UUID del incidente específico atendido. | `a0000000-0000-4000-8000-000000000001` |
 | `cuadrillaId` | `UUID` | No | UUID de la cuadrilla asignada. | `c0000000-0000-4000-8000-000000000001` |
 | `patrullaId` | `UUID` | No | UUID de la patrulla verificadora asignada. | `p0000000-0000-4000-8000-000000000001` |
 | `eventoAtpId` | `UUID` | No | Filtra misiones cuya entidad de origen (`incidente`, `evento_prevencion` o `recuperacion`) está vinculada al Evento ATP indicado (H60). | `50000000-0000-4000-8000-000000000001` |
-| `busqueda` | `string` | No | Búsqueda insensible a mayúsculas sobre código, título o descripción. | `Inundación` |
+| `busqueda` | `string` | No | Búsqueda insensible a mayúsculas sobre código, título, descripción, códigos/nombres de incidente, prevención, recuperación, Evento ATP o unidad asignada. | `Inundación` |
 | `ordenarPor` | `string` | No (default: `creadoEn`) | Atributo de ordenamiento (`creadoEn`, `codigo`, `prioridad`). | `creadoEn` |
 | `orden` | `string` | No (default: `desc`) | Dirección (`asc` o `desc`). | `desc` |
 
@@ -102,6 +103,18 @@ Permite al Encargado consultar el catálogo de misiones operativas desplegadas o
       "trazabilidadNotificacion": null,
       "incidenteId": "a0000000-0000-4000-8000-000000000001",
       "incidenteCodigo": "INC-58291045",
+      "prevencionId": null,
+      "prevencionCodigo": null,
+      "prevencionNombre": null,
+      "eventoPrevencionId": null,
+      "eventoPrevencionCodigo": null,
+      "eventoPrevencionNombre": null,
+      "recuperacionId": null,
+      "recuperacionCodigo": null,
+      "recuperacionNombre": null,
+      "eventoAtpId": null,
+      "eventoAtpCodigo": null,
+      "eventoAtpNombre": null,
       "cuadrillaId": "c0000000-0000-4000-8000-000000000001",
       "cuadrillaNombre": "Cuadrilla Vías y Canales 1",
       "patrullaId": null,

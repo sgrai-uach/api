@@ -52,6 +52,15 @@ El módulo **Seguridad** centraliza la autenticación formal de funcionarios, em
 | `DELEGADO_CUADRILLA` | Delegado de Cuadrilla | Jefe operativo en terreno que coordina la cuadrilla y misión |
 | `BRIGADISTA` | Personal Operativo Terreno | Miembro ejecutor de cuadrilla en labores en terreno |
 
+### 2.1 Matriz RBAC de Referencia — Supervisión y Consulta de Misiones (H48)
+
+| Permiso | Código | Roles Autorizados | Endpoints Cubiertos (Solo Lectura) |
+|---|---|---|---|
+| Visualizar Detalle de Misiones | `misiones:leer` | `SUPERVISOR`, `ENCARGADO`, `ADMIN` | `GET /api/misiones`, `GET /api/misiones/{id}` |
+| Verificar / Ejecutar en Terreno | `misiones:terreno:verificar`, `misiones:terreno:ejecutar`, `reportes:crear` | `PATRULLA_VERIFICADORA`, `DELEGADO_CUADRILLA`, `ADMIN` | Fallback operativo en `GET /api/misiones` y `GET /api/misiones/{id}` para sincronización PWA |
+
+> El rol `SUPERVISOR` cuenta con `misiones:leer` asignado en `rol_permiso` (reforzado de forma idempotente en la migración `093_permiso_misiones_leer_supervisor_e_indices.ts`), pero **no** posee `misiones:asignar` ni permisos de mutación táctica, garantizando acceso estricto de solo lectura.
+
 ---
 
 ## 3. Endpoints del Módulo
