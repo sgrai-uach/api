@@ -6,6 +6,7 @@ import { sembrarPuntosCriticos } from "../seed-puntos-criticos";
 import { sembrarEventosRecuperacion } from "../seed-recuperacion";
 import { sembrarEventosPrevencion } from "../seed-eventos-prevencion";
 import { sembrarFixtureH21 } from "../seed-h21";
+import { sembrarFixtureH25 } from "./h25";
 import { sembrarFixtureH38 } from "./h38";
 import { sembrarFixtureH41 } from "./h41";
 import { sembrarFixtureH73 } from "../seed-h73";
@@ -41,6 +42,11 @@ const MODULES: SeedModule[] = [
     id: "kanban",
     descripcion: "Incidentes, misiones, cuadrillas y recursos del tablero Kanban",
     run: () => sembrarDatosKanban(),
+  },
+  {
+    id: "h25",
+    descripcion: "Fixture QA HU-25: derivar incidente resuelto a Asistencia Social",
+    run: () => sembrarFixtureH25(),
   },
   {
     id: "estados",
@@ -98,6 +104,7 @@ function imprimirAyuda(): void {
   console.log("  npm run db:seed -- --only=h38        Ejecuta solo el módulo indicado");
   console.log("  npm run db:seed -- --only=h21,h38    Ejecuta varios módulos");
   console.log("  npm run db:seed -- --only=h41        Fixture H41 (rechazo de cuadrilla)");
+  console.log("  npm run db:seed -- --only=h25        Fixture H25 (asistencia social post-incidente)");
   console.log("  npm run db:seed -- --skip=estados    Omite módulos");
   console.log("  npm run db:seed -- --clean           Limpia fixtures QA y vuelve a sembrar");
   console.log("");

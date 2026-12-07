@@ -266,11 +266,16 @@ export interface RecuperacionTable {
   delegacion_id: string | null;
   evento_atp_id: string | null;
   fecha_estimada_fin: Date | null;
-  fecha_cierre?: Date | null;
-  observaciones_cierre?: string | null;
+  fecha_cierre: Date | null;
+  observaciones_cierre: string | null;
   eliminado_en?: Date | null;
   creado_por_id: string;
   actualizado_por_id: string | null;
+  cerrado_por_id?: string | null;
+  reporte_patrulla_resumen?: string | null;
+  reporte_patrulla_consumos?: unknown | null;
+  reporte_patrulla_en?: Date | string | null;
+  reporte_patrulla_por_id?: string | null;
   creado_en: Generated<Date>;
   actualizado_en: Generated<Date>;
 }
@@ -280,7 +285,11 @@ export interface RecuperacionRecursoTable {
   recuperacion_id: string;
   recurso_id: string;
   mision_id?: string | null;
+  descontado_de_uso?: ColumnType<boolean, boolean | undefined, boolean>;
   cantidad_asignada: number;
+  cantidad_consumida?: number | null;
+  cantidad_devuelta?: number | null;
+  devuelto_en?: Date | null;
   creado_en: Generated<Date>;
 }
 
@@ -319,7 +328,15 @@ export interface EventoAsistenciaSocialTable {
   delegacion_id: string | null;
   asistente_social_id: string | null;
   evento_atp_id: string | null;
+  detalles_evaluacion?: ColumnType<
+    Record<string, unknown> | null,
+    Record<string, unknown> | string | null | undefined,
+    Record<string, unknown> | string | null
+  >;
   creado_por_id: string;
+  asignado_por_id: string | null;
+  asignado_en: Date | null;
+  actualizado_por_id: string | null;
   creado_en: Generated<Date>;
   actualizado_en: Generated<Date>;
   eliminado_en: Date | null;
@@ -522,9 +539,9 @@ export interface IncidenteTable {
   operador_id?: string | null;
   encargado_id: string | null;
   aviso_id?: string | null;
+  evento_atp_id: string | null;
   fecha_cierre?: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
   motivo_no_abordable?: ColumnType<string | null, string | null | undefined, string | null>;
-  evento_atp_id: string | null;
   creado_en: Generated<Date>;
   actualizado_en: Generated<Date>;
 }

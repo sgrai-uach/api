@@ -44,12 +44,13 @@ El módulo de **Misiones** articula las acciones tácticas en terreno ejecutadas
 | `GET` | `/api/misiones` | `misiones:leer` / Sesión válida | Listar misiones tácticas con paginación estándar, metadatos `meta` y filtros multicriterio (H34 / H60, incluye `eventoAtpId`). |
 | `GET` | `/api/misiones/{id}` | `misiones:leer` | Consultar detalle exhaustivo de una misión por su ID (incidente, cuadrilla/patrulla, tiempos y reportes con adjuntos - HU-17). |
 | `POST` | `/api/misiones` | `misiones:asignar` | Despacho y asignación de misión operativa a terreno: verificación primaria con patrulla (HU-20) o atención técnica con cuadrilla liberando la patrulla previa (HU-21 / Regla ICS §3.2). |
-| `POST` | `/api/misiones/{id}/rechazar` | `misiones:terreno:verificar` | Rechazo motivado de una misión de verificación desde terreno, liberando la patrulla a `DISPONIBLE` y revirtiendo el incidente a `REPORTADO` (HU-69). |
-| `POST` | `/api/misiones/{id}/aceptar` | `misiones:terreno:verificar` | Confirmar y aceptar misión asignada desde terreno (PWA), transicionando de `DESPACHADA` a `EN_CURSO`, registrando `fecha_inicio` y el hito `'Misión Aceptada por Patrulla'` en `mision_hito` (HU-36). |
+| `POST` | `/api/misiones/{id}/aceptar` | `misiones:terreno:ejecutar` / `misiones:terreno:verificar` | Confirmar y aceptar misión asignada desde terreno (PWA), transicionando de `DESPACHADA` a `EN_CURSO`, registrando `fecha_inicio` y el hito `'Asignación Aceptada por Cuadrilla'` (HU-40, pasando cuadrilla a `EN_MISION` e incidente a `EN_ATENCION`) o `'Misión Aceptada por Patrulla'` (HU-36) en `mision_hito`. |
+| `POST` | `/api/misiones/{id}/rechazar` | `misiones:terreno:ejecutar` / `misiones:terreno:verificar` | Rechazar asignación de misión por Delegado de Cuadrilla (HU-41) o Patrulla Verificadora (HU-69) con justificación técnica obligatoria (≥ 5 caracteres). |
 | `POST` | `/api/misiones/{id}/cerrar` | `misiones:terreno:ejecutar` | Enviar informe técnico final de resolución de emergencia por Delegado de Cuadrilla, descontar materiales consumidos, cerrar la misión (`COMPLETADA`) y devolver la cuadrilla a `DISPONIBLE` (HU-68). |
 | `POST` | `/api/incidentes/{id}/prioridad/calcular` | `misiones:terreno:verificar` | Calcular la `prioridad_sugerida` y factores gatillantes en base al formulario de evaluación técnica en terreno de la patrulla verificadora (HU-38). |
 | `PATCH` | `/api/incidentes/{id}/prioridad` | `misiones:terreno:verificar` | Confirmar o modificar la prioridad del incidente y enviar el reporte de evaluación en terreno versionado (`versionReporte: 1, 2...`) al Centro de Mando, registrando el hito `PRIORIDAD_ASIGNADA` o `PRIORIDAD_RECTIFICADA` en `mision_hito` (HU-38). |
 | `POST` | `/api/misiones/{id}/reporte` | `reportes:crear` | Enviar el informe técnico consolidado de verificación en terreno (`VERIFICACION_CIERRE`), cerrar la misión (`COMPLETADA`), liberar la patrulla (`DISPONIBLE`), gestionar la solicitud de Ficha FIBE (`requiere_asistencia_social`) y ejecutar el descarte fundado (`NO_ABORDABLE`) si corresponde (HU-39). |
+| `POST` | `/api/misiones/{id}/reportar-cierre-recuperacion` | `reportes:crear` | Enviar reporte de cierre de operativo de recuperación desde terreno (resumen y consumo de insumos) para confirmación formal en Centro de Mando (HU-75). |
 | `POST` | `/api/misiones/{id}/rechazar` | `misiones:terreno:ejecutar` | Rechazar asignación de misión por Delegado de Cuadrilla con justificación técnica obligatoria (≥ 5 caracteres, Regla §3.3), devolviendo la cuadrilla a `DISPONIBLE` y el incidente a `VERIFICANDO` o `REPORTADO` (HU-41). |
 | `PATCH` | `/api/terreno/notificaciones/{id}/estado` | `misiones:terreno:verificar` | Confirmar de forma idempotente acuse de recibo técnico ('RECIBIDA') o lectura operativa ('LEIDA') desde terreno (HU-35). |
 | `GET` | `/api/terreno/misiones/pendientes` | `misiones:terreno:verificar` | Consultar misiones asignadas con notificaciones en PENDIENTE_ENVIO o ENVIADA para reconciliación offline (HU-35). |
@@ -691,6 +692,31 @@ Permite al cliente móvil (`sgrai-pwa`) consultar las misiones asignadas cuyas n
 
 ---
 
+### 3.8.5. `POST /api/misiones/{id}/aceptar` (HU-36 / HU-40: Aceptación de Misión por Cuadrilla o Patrulla Verificadora en PWA)
+
+Permite al **Delegado de Cuadrilla (HU-40)** o a la **Patrulla Verificadora (HU-36)** confirmar desde su dispositivo móvil (`sgrai-pwa`) que acepta la misión asignada e inicia el desplazamiento hacia la emergencia.
+
+- **Autenticación requerida:** `Authorization: Bearer <token_jwt>`
+- **Permiso RBAC requerido:**
+  - `misiones:terreno:ejecutar` para misiones de cuadrilla (`ATENCION_CUADRILLA`, HU-40).
+  - `misiones:terreno:verificar` para misiones de patrulla (`VERIFICACION`, HU-36).
+
+#### Reglas de Negocio y Transición Atómica
+1. **Validación de Estado Inicial (`DESPACHADA`):** Solo se pueden aceptar misiones que se encuentren actualmente en estado `DESPACHADA`. Si la misión ya está `EN_CURSO` o en otro estado, responde `409 Conflict`.
+2. **Transición Atómica para Cuadrilla (`ATENCION_CUADRILLA` — HU-40):**
+   - Valida pertenencia del usuario a la cuadrilla (`cuadrilla.usuario_delegado_id` o integrante activo en `cuadrilla_personal`, salvo `ADMIN`).
+   - (1) Actualiza `mision.estado` de `DESPACHADA` a `EN_CURSO` fijando `fecha_inicio = CURRENT_TIMESTAMP`.
+   - (2) Actualiza `cuadrilla.estado = 'EN_MISION'` y sincroniza `usuario.estado_operativo = 'en_mision'` para la dotación.
+   - (3) Actualiza `incidente.estado = 'EN_ATENCION'`.
+   - (4) Inserta en `mision_hito` el hito `hito = 'MISION_ACEPTADA'` con `descripcion = 'Asignación Aceptada por Cuadrilla'`.
+   - Emite `mision:actualizada`, `incidente:actualizado` (`EN_ATENCION`) y `cuadrilla:actualizada` (`EN_MISION`) hacia el Centro de Mando.
+3. **Transición Atómica para Patrulla Verificadora (`VERIFICACION` — HU-36):**
+   - Actualiza `mision.estado` de `DESPACHADA` a `EN_CURSO`, fija `fecha_inicio = CURRENT_TIMESTAMP` y registra `'Misión Aceptada por Patrulla'` (`MISION_ACEPTADA`).
+   - Mantiene `patrulla_verificadora.estado = 'EN_VERIFICACION'` e `incidente.estado = 'VERIFICANDO'` (nunca se utiliza `'En camino'`).
+   - Emite el evento `mision:actualizada` hacia las salas del Centro de Mando.
+
+---
+
 ### 3.9. `GET /api/geolocalizacion/posiciones` (HU-70: Posiciones GPS Activas de Unidades en Terreno)
 
 Permite al Centro de Mando (`sgrai-web`) consultar de forma instantánea el snapshot de últimas posiciones GPS conocidas de todas las patrullas y cuadrillas operativas en misión activa (`EN_CURSO`) que se encuentren vigentes en la caché de Redis (TTL 300 segundos).
@@ -710,7 +736,7 @@ Permite al Centro de Mando (`sgrai-web`) consultar de forma instantánea el snap
 - **`401 Unauthorized`:** Token JWT ausente, inválido, expirado o usuario inactivo.
 - **`403 Forbidden`:** El rol del usuario autenticado carece del permiso `misiones:leer` y no es Administrador.
 
-#### Ejemplo de Respuesta Exitosa (`HTTP 200 OK`)
+#### Ejemplo de Respuesta Exitosa (`HTTP 200 OK` — `GET /api/geolocalizacion/posiciones`)
 
 ```json
 {
@@ -917,7 +943,7 @@ Permite al **Delegado de Cuadrilla** completar y enviar desde la aplicación de 
 - **`401 Unauthorized`:**
   - Petición sin token JWT Bearer, sesión expirada o usuario inactivo.
 - **`403 Forbidden`:**
-  - El usuario no cuenta con el permiso requerido (`misiones:leer` para consulta, `misiones:asignar` para despacho, `reportes:crear` para el envío de informe técnico en `POST /api/misiones/{id}/reporte`, `misiones:terreno:verificar` para aceptación/rechazo de patrulla y endpoints de terreno `PATCH /api/terreno/notificaciones/{id}/estado` y `GET /api/terreno/misiones/pendientes`, `misiones:terreno:ejecutar` para rechazo de cuadrilla en `POST /api/misiones/{id}/rechazar` y cierre en `POST /api/misiones/{id}/cerrar`), o intenta operar sobre una misión asignada a otra unidad.
+  - El usuario no cuenta con el permiso requerido (`misiones:leer` para consulta, `misiones:asignar` para despacho, `reportes:crear` para el envío de informe técnico en `POST /api/misiones/{id}/reporte`, `misiones:terreno:ejecutar` para aceptación/rechazo/cierre por cuadrilla en HU-40/HU-41/HU-68, `misiones:terreno:verificar` para aceptación/rechazo por patrulla en HU-36/HU-69 y endpoints de terreno `PATCH /api/terreno/notificaciones/{id}/estado` y `GET /api/terreno/misiones/pendientes`), o intenta operar sobre una misión asignada a otra unidad.
   - Pertenencia a unidad ajena: En `POST /api/misiones/{id}/aceptar`, `POST /api/misiones/{id}/rechazar`, `POST /api/misiones/{id}/reporte`, `POST /api/misiones/{id}/cerrar` y `PATCH /api/terreno/notificaciones/{id}/estado`, si la misión o notificación pertenece a otra cuadrilla/patrulla y el usuario no es `ADMIN`.
 - **`404 Not Found`:**
   - En `GET /api/misiones/{id}`, `POST /api/misiones/{id}/aceptar`, `POST /api/misiones/{id}/rechazar`, `POST /api/misiones/{id}/reporte` y `POST /api/misiones/{id}/cerrar`: No existe ninguna misión (o recurso material en `cerrar`) con el UUID proporcionado.
@@ -944,8 +970,8 @@ Permite al **Delegado de Cuadrilla** completar y enviar desde la aplicación de 
     2. **Unidad no disponible concurrentemente:** La patrulla o cuadrilla seleccionada no se encuentra en estado `DISPONIBLE` (ej. asignada concurrentemente a otra misión).
     3. **Incidente no en estado apto:** Para verificación con patrulla, el incidente no está en `REPORTADO`. Para despacho de cuadrilla, el incidente no está en `REPORTADO` ni `VERIFICANDO` (ej. ya en `EN_ATENCION` o `RESUELTO`).
   - En `POST /api/misiones/{id}/aceptar`:
-    1. La misión no se encuentra en estado `DESPACHADA` (ej. ya está `EN_CURSO` o `COMPLETADA`) o no tiene una patrulla verificadora asignada.
-    2. La patrulla verificadora fue desactivada o no está en estado `EN_VERIFICACION`, o el incidente asociado no se encuentra en estado `VERIFICANDO`.
+    1. La misión no se encuentra en estado `DESPACHADA` (ej. ya está `EN_CURSO` o `COMPLETADA`) o no tiene una unidad (cuadrilla o patrulla) asignada.
+    2. La unidad asignada (cuadrilla o patrulla verificadora) fue desactivada o está en estado incompatible (`NO_DISPONIBLE`, o patrulla no `EN_VERIFICACION`/`EN_PREVENCION`/`EN_RECUPERACION`), o el incidente asociado está en estado terminal (`RESUELTO`, `NO_ABORDABLE`) o distinto de `VERIFICANDO` para verificación.
   - En `POST /api/misiones/{id}/rechazar`:
     1. La misión ya fue rechazada previamente, no se encuentra en estado `DESPACHADA`, sufrió una actualización concurrente o no tiene una unidad compatible asignada.
     2. El incidente asociado ya se encuentra en un estado terminal (`RESUELTO` o `NO_ABORDABLE`).
@@ -985,8 +1011,9 @@ Al confirmarse la asignación o rechazo de misiones operativas mediante `POST /a
    - **Salas destino:** `sala:encargados`, `encargado` y `mapa`.
    - **Propósito:** Mover automáticamente la tarjeta del incidente en el tablero Kanban (`VERIFICANDO`, `EN_ATENCION` o `REPORTADO`) o reflejar el informe técnico final de cuadrilla sin recarga.
 7. **`mision:actualizada`**:
-   - **Salas destino:** `encargado`, `sala:encargados`, `supervisor`, `mapa` y `cuadrilla:{cuadrillaId}` / `patrulla:{patrullaId}`.
-   - **Propósito:** Notificar al Centro de Mando y al mapa en tiempo real la aceptación en terreno de una misión (`DESPACHADA` → `EN_CURSO`, hito `MISION_ACEPTADA`, HU-36), su cierre con informe técnico de verificación (HU-39) o el cierre final de cuadrilla (`EN_CURSO` → `COMPLETADA`, hito `MISION_COMPLETADA`, `reporteTerreno`, HU-68).
+   - **Salas destino:** `encargado`, `sala:encargados`, `supervisor`, `mapa` y sala de la unidad (`cuadrilla:{cuadrillaId}` o `patrulla:{patrullaId}`).
+   - **Payload:** `{ misionId, codigo, estado, tipoMision, patrullaId, patrullaNombre, cuadrillaId, cuadrillaNombre, incidenteId, incidenteCodigo, prioridad, fechaInicio, fechaCierre, hito, reporteTerreno, actualizadoEn }`.
+   - **Propósito:** Notificar al Centro de Mando y al mapa en tiempo real la aceptación en terreno de una misión por patrulla (HU-36) o por cuadrilla (`DESPACHADA` → `EN_CURSO`, hito `MISION_ACEPTADA` con glosa `'Asignación Aceptada por Cuadrilla'`, HU-40), su cierre con informe técnico de verificación (HU-39) o el cierre final de cuadrilla (`EN_CURSO` → `COMPLETADA`, hito `MISION_COMPLETADA`, `reporteTerreno`, HU-68). Incluye metadatos (`cuadrillaNombre`, `patrullaNombre`, `incidenteCodigo`, `prioridad`) para renderizar notificaciones tipo Toast enriquecidas en el Centro de Mando.
 8. **`mision:rechazada` (HU-41 / HU-69)**:
    - **Salas destino:** `encargado`, `sala:encargados`, `supervisor`, `cuadrilla:{cuadrillaId}` (si aplica), `patrulla:{patrullaId}` (si aplica) y difusión global.
    - **Payload:** `{ misionId, codigo, tipoMision, motivo, justificacionRechazo, cuadrillaId, cuadrillaNombre, patrullaId, patrullaNombre, incidenteId, incidenteCodigo, rechazadoPorId, rechazadoEn }`.
@@ -1037,3 +1064,41 @@ Al confirmarse la asignación o rechazo de misiones operativas mediante `POST /a
 - En `GET /api/misiones`, cada ítem incluye `incidenteTipoAfectacion` y proyecta `titulo` sincronizado con la tipología actual del incidente para misiones `VERIFICACION`.
 - En `GET /api/misiones/{id}`, el objeto `evaluaciones` (`{ tipologiaEvaluada, tipologiaEvaluadaEn, prioridadEvaluada, prioridadEvaluadaEn, versionReportePrioridad, personasAfectadasPrevias, reporteVerificacionEnviado, reporteVerificacionEnviadoEn, dictamenVerificacion, reporteCuadrillaEnviado, reporteCuadrillaEnviadoEn }`) expone el estado persistido en servidor de las secciones de evaluación y cierre en terreno, permitiendo que la aplicación web y la PWA precarguen `personasAfectadasPrevias` e indiquen como completados los reportes ya enviados sin depender del almacenamiento local del dispositivo.
 - Cada hito de `bitacoraTiempos` incluye `id` y `metadatos` opcionales para vincular directamente el reporte de reclasificación (`reclasificacion-{hitoId}`).
+
+---
+
+## 7. Catastro Preliminar por Familia y Contacto Condicional en `POST /api/misiones/{id}/reporte` (H38 / H39)
+
+- Los datos familiares y de contacto capturados en `PATCH /api/incidentes/{id}/prioridad` (H38) y `POST /api/misiones/{id}/reporte` (H39) son **estrictamente preliminares** y **NO constituyen una FIBE** (*Ficha Básica de Emergencias*).
+- Si en `POST /api/misiones/{id}/reporte` se marca `requiere_asistencia_social = true`, es obligatorio declarar al menos 1 familia en `familias[]` con `nucleoFamiliarTotal >= 1`, coherencia demográfica estricta y datos preliminares de contacto por cada familia (`contactoNombre` ≥ 2 caracteres y `contactoTelefono` ≥ 7 caracteres; `contactoRut` es opcional y se valida con Módulo 11 si se informa).
+- Cuando `requiere_asistencia_social = false`, tanto `familias[]` como sus datos de contacto son opcionales.
+
+---
+
+### 3.X. `POST /api/misiones/{id}/reportar-cierre-recuperacion` (HU-75: Reporte de Cierre de Recuperación desde Terreno)
+
+Permite a la patrulla verificadora asignada a una misión de tipo `RECUPERACION` en estado `EN_CURSO` enviar el resumen de cierre y el consumo de insumos en terreno sin cerrar aún el operativo (deja el operativo listo para su conclusión formal en el Centro de Mando mediante `POST /api/eventos-atp/recuperacion/{id}/cerrar`).
+
+- **Permiso RBAC:** `reportes:crear` (y pertenencia a la patrulla asignada, salvo Administrador).
+- **Seguridad:** `BearerAuth` (`Authorization: Bearer <token>`).
+- **Body (`application/json`):**
+  ```json
+  {
+    "resumenCierre": "Se entregaron 6 kits familiares en sector Niebla.",
+    "consumos": [
+      {
+        "recursoId": "75300000-0000-4000-8000-000000000001",
+        "cantidadConsumida": 6
+      }
+    ],
+    "latitud": -39.8685,
+    "longitud": -73.3958
+  }
+  ```
+- **Reglas de validación:**
+  - `resumenCierre`: string entre `10` y `2000` caracteres.
+  - `consumos`: sin `recursoId` duplicados; cada recurso debe pertenecer al operativo, `cantidadConsumida <= cantidadAsignada`, y para activos individuales (`esIndividual: true`) solo se permite `cantidadConsumida = 0`.
+  - `latitud` y `longitud`: opcionales, pero si se informa una debe informarse la otra.
+- **Respuesta `200 OK`:** Retorna `misionId`, `recuperacionId`, `reportePatrulla` (`resumen`, `consumos`, `reportadoEn`, `reportadoPor`) y `hito` (`REPORTE_CIERRE_RECUPERACION`).
+- **Errores:** `400` (validación/consumo inválido), `401` (no autenticado), `403` (sin permiso o patrulla ajena), `404` (misión u operativo eliminado/no encontrado), `409` (no es misión `RECUPERACION`, patrulla inactiva o estado distinto a `EN_CURSO`/`EN_EJECUCION`).
+- **Nota sobre `GET /api/misiones/{id}`:** Para misiones de tipo `RECUPERACION`, el detalle incluye `recuperacion` (`id`, `codigo`, `estado`, `sector`, `recursos[]` con `esIndividual`, y `reportePatrulla`).

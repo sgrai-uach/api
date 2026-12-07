@@ -4,6 +4,11 @@ import {
   EstadoNotificacionMisionEnum,
   NotificacionMisionDetalleSchema,
 } from "./notificacion-mision.schema";
+import {
+  FamiliaAfectadaInputSchema,
+  validarCoherenciaFamilia,
+  validarContactosFamiliasFibe,
+} from "@/modules/shared/familia-afectada.schema";
 
 extendZodWithOpenApi(z);
 
@@ -314,6 +319,42 @@ export const MisionDetalleCompletoSchema = z.object({
   patrulla: PatrullaMisionDetalleSchema.nullable().openapi({
     description: "Patrulla verificadora asignada (null si fue asignada una cuadrilla operativa)",
   }),
+  recuperacion: z
+    .object({
+      id: z.string().uuid(),
+      codigo: z.string(),
+      estado: z.string(),
+      sector: z.string(),
+      recursos: z.array(
+        z.object({
+          recursoId: z.string().uuid(),
+          nombre: z.string(),
+          esIndividual: z.boolean().optional(),
+          cantidadAsignada: z.number(),
+        })
+      ),
+      reportePatrulla: z
+        .object({
+          resumen: z.string(),
+          consumos: z.array(
+            z.object({
+              recursoId: z.string().uuid(),
+              cantidadConsumida: z.number().int().min(0),
+            })
+          ),
+          reportadoEn: z.string(),
+          reportadoPor: z
+            .object({
+              id: z.string().uuid(),
+              nombre: z.string(),
+            })
+            .nullable(),
+        })
+        .nullable()
+        .optional(),
+    })
+    .nullable()
+    .optional(),
   bitacoraTiempos: z.array(MisionBitacoraHitoSchema).openapi({
     description: "Hitos cronológicos de tiempo de la misión para análisis táctico (HU-17)",
   }),
@@ -436,7 +477,7 @@ export const CrearMisionResponseSchema = z.object({
 export type CrearMisionResponse = z.infer<typeof CrearMisionResponseSchema>;
 
 // ==========================================
-// HU-36: Aceptación de Misión por Patrulla Verificadora
+// HU-36 / HU-40: Aceptación de Misión en Terreno (Patrulla Verificadora y Delegado de Cuadrilla)
 // ==========================================
 
 export const AceptarMisionInputSchema = z
@@ -478,11 +519,12 @@ export const MisionHitoRegistradoSchema = z
     misionId: z.string().uuid().openapi({ description: "Identificador único UUID de la misión" }),
     hito: z.string().openapi({ description: "Código canónico del hito", example: "MISION_ACEPTADA" }),
     descripcion: z.string().openapi({
-      description: "Glosa descriptiva del hito operativo",
-      example: "Misión Aceptada por Patrulla",
+      description:
+        "Glosa descriptiva del hito operativo ('Asignación Aceptada por Cuadrilla' en HU-40 o 'Misión Aceptada por Patrulla' en HU-36)",
+      example: "Asignación Aceptada por Cuadrilla",
     }),
     registradoPorId: z.string().uuid().nullable().openapi({
-      description: "UUID del funcionario de patrulla en sesión que confirmó la salida",
+      description: "UUID del funcionario en sesión (Delegado de Cuadrilla o líder de patrulla) que confirmó la aceptación",
     }),
     latitud: z.number().nullable().openapi({ description: "Latitud reportada al momento del hito" }),
     longitud: z.number().nullable().openapi({ description: "Longitud reportada al momento del hito" }),
@@ -495,7 +537,8 @@ export type MisionHitoRegistrado = z.infer<typeof MisionHitoRegistradoSchema>;
 export const AceptarMisionResponseSchema = z
   .object({
     message: z.string().openapi({
-      example: "Misión aceptada exitosamente. La patrulla se encuentra en trayecto para iniciar la evaluación.",
+      example:
+        "Asignación de misión aceptada exitosamente. La cuadrilla inicia el desplazamiento y asume la atención del incidente.",
     }),
     data: z.object({
       mision: z.object({
@@ -508,17 +551,30 @@ export const AceptarMisionResponseSchema = z
         prioridad: PrioridadMisionEnum,
         incidenteId: z.string().uuid().nullable(),
         patrullaId: z.string().uuid().nullable(),
+        cuadrillaId: z.string().uuid().nullable().optional(),
         fechaInicio: z.string().openapi({
           description: "Timestamp ISO 8601 fijado al momento de aceptar la misión",
         }),
         actualizadoEn: z.string(),
       }),
+      cuadrilla: z
+        .object({
+          id: z.string().uuid(),
+          nombre: z.string(),
+          estado: z.string().openapi({
+            description: "Actualizado a EN_MISION al aceptar la asignación (HU-40)",
+            example: "EN_MISION",
+          }),
+          delegacionId: z.string().uuid().nullable().optional(),
+        })
+        .nullable()
+        .optional(),
       patrulla: z
         .object({
           id: z.string().uuid(),
           nombre: z.string(),
           estado: z.string().openapi({
-            description: "Se mantiene en EN_VERIFICACION durante el trayecto y evaluación",
+            description: "Se mantiene en EN_VERIFICACION durante el trayecto y evaluación (HU-36)",
             example: "EN_VERIFICACION",
           }),
         })
@@ -528,9 +584,11 @@ export const AceptarMisionResponseSchema = z
           id: z.string().uuid(),
           codigo: z.string(),
           estado: z.string().openapi({
-            description: "Permanece en estado canónico VERIFICANDO (no 'En camino')",
-            example: "VERIFICANDO",
+            description:
+              "EN_ATENCION cuando acepta una cuadrilla (HU-40) o VERIFICANDO cuando acepta una patrulla (HU-36)",
+            example: "EN_ATENCION",
           }),
+          prioridad: z.string().optional(),
         })
         .nullable(),
       hito: MisionHitoRegistradoSchema,
@@ -648,6 +706,95 @@ export const AsignarCuadrillaMisionResponseSchema = z
   .openapi("AsignarCuadrillaMisionResponse");
 
 export type AsignarCuadrillaMisionResponse = z.infer<typeof AsignarCuadrillaMisionResponseSchema>;
+
+// ==========================================
+// Reporte de Cierre en Terreno para Misión de Recuperación (Patrulla -> Centro de Mando)
+// ==========================================
+
+export const ReportarCierreRecuperacionInputSchema = z
+  .object({
+    resumenCierre: z
+      .string()
+      .trim()
+      .min(10, "El resumen de cierre debe tener al menos 10 caracteres.")
+      .max(2000, "El resumen de cierre no puede superar los 2000 caracteres.")
+      .openapi({
+        description: "Resumen de labores realizadas y ayudas entregadas en terreno por la patrulla",
+      }),
+    consumos: z
+      .array(
+        z.object({
+          recursoId: z.string().uuid("El identificador del recurso debe ser un UUID válido."),
+          cantidadConsumida: z
+            .number()
+            .int("La cantidad consumida debe ser un número entero.")
+            .min(0, "La cantidad consumida no puede ser negativa."),
+        })
+      )
+      .optional()
+      .default([]),
+    latitud: z.number().min(-90).max(90).optional(),
+    longitud: z.number().min(-180).max(180).optional(),
+  })
+  .superRefine((val, ctx) => {
+    const vistos = new Set<string>();
+    val.consumos.forEach((item, index) => {
+      if (vistos.has(item.recursoId)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["consumos", index, "recursoId"],
+          message: `El recurso '${item.recursoId}' está duplicado en la lista de consumos.`,
+        });
+      }
+      vistos.add(item.recursoId);
+    });
+
+    const tieneLat = val.latitud !== undefined;
+    const tieneLng = val.longitud !== undefined;
+    if (tieneLat !== tieneLng) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [tieneLat ? "longitud" : "latitud"],
+        message: "Si se informan coordenadas GPS, deben incluirse tanto latitud como longitud.",
+      });
+    }
+  })
+  .openapi("ReportarCierreRecuperacionInput");
+
+export type ReportarCierreRecuperacionInput = z.infer<
+  typeof ReportarCierreRecuperacionInputSchema
+>;
+
+export const ReportarCierreRecuperacionResponseSchema = z
+  .object({
+    message: z.string(),
+    data: z.object({
+      misionId: z.string().uuid(),
+      recuperacionId: z.string().uuid(),
+      reportePatrulla: z.object({
+        resumen: z.string(),
+        consumos: z.array(
+          z.object({
+            recursoId: z.string().uuid(),
+            cantidadConsumida: z.number().int().min(0),
+          })
+        ),
+        reportadoEn: z.string(),
+        reportadoPor: z
+          .object({
+            id: z.string().uuid(),
+            nombre: z.string(),
+          })
+          .nullable(),
+      }),
+      hito: MisionHitoRegistradoSchema,
+    }),
+  })
+  .openapi("ReportarCierreRecuperacionResponse");
+
+export type ReportarCierreRecuperacionResponse = z.infer<
+  typeof ReportarCierreRecuperacionResponseSchema
+>;
 
 // ==========================================
 // HU-39: Informe Técnico de Verificación en Terreno y Cierre de Misión
@@ -793,6 +940,13 @@ export const CrearReporteVerificacionInputSchema = z
         example: true,
       }),
     requiere_asistencia_social: z.boolean().optional(),
+    familias: z
+      .array(FamiliaAfectadaInputSchema)
+      .optional()
+      .openapi({
+        description:
+          "Desglose preliminar por familia u hogar afectado. Cuando requiere_asistencia_social es true, se exige al menos 1 familia coherente con nombre y teléfono de contacto preliminares (no constituye una FIBE).",
+      }),
     adjuntoIds: z
       .array(z.string().uuid("Cada identificador de adjunto debe ser un UUID válido."))
       .max(20, "No se pueden vincular más de 20 adjuntos por reporte.")
@@ -877,6 +1031,26 @@ export const CrearReporteVerificacionInputSchema = z
         path: ["motivo_no_abordable"],
         message:
           "Cuando el dictamen es 'NO_ABORDABLE', el campo 'motivo_no_abordable' es obligatorio y debe contener al menos 15 caracteres.",
+      });
+    }
+
+    const requiereAsistenciaSocial = Boolean(
+      data.requiereAsistenciaSocial ?? data.requiere_asistencia_social ?? false
+    );
+    if (requiereAsistenciaSocial) {
+      validarContactosFamiliasFibe(
+        data.familias as Array<Record<string, unknown>> | undefined,
+        ctx,
+        ["familias"]
+      );
+    } else if (Array.isArray(data.familias) && data.familias.length > 0) {
+      data.familias.forEach((fam, idx) => {
+        validarCoherenciaFamilia(
+          fam as Record<string, unknown>,
+          ctx,
+          ["familias", idx],
+          { minimoIntegrantes: 0, validarRutSiExiste: true }
+        );
       });
     }
   })
@@ -1164,6 +1338,24 @@ export const CerrarMisionCuadrillaBodySchema = z
         description: "Indica si durante los trabajos se detectó vulnerabilidad social que requiera Ficha FIBE",
         example: false,
       }),
+    personas_afectadas: z
+      .number({ message: "La cantidad de personas afectadas debe ser un número entero." })
+      .int("La cantidad de personas afectadas debe ser un número entero.")
+      .min(0, "La cantidad de personas afectadas no puede ser negativa.")
+      .max(5000, "La cantidad de personas afectadas excede el máximo permitido.")
+      .optional()
+      .openapi({
+        description:
+          "Cantidad de personas afectadas constatadas o actualizadas al cerrar la misión de cuadrilla (opcional; si se omite hereda reportes previos del incidente)",
+        example: 4,
+      }),
+    familias: z
+      .array(FamiliaAfectadaInputSchema)
+      .optional()
+      .openapi({
+        description:
+          "Desglose preliminar opcional por familia afectada para derivación social DGRD / FIBE",
+      }),
     adjunto_ids: z
       .array(z.string().uuid("Cada identificador de adjunto debe ser un UUID válido."))
       .max(20, "No se pueden vincular más de 20 adjuntos por informe.")
@@ -1227,6 +1419,8 @@ export type CerrarMisionCuadrillaInput = {
   danosEstimados: string | null;
   requiereApoyoAdicional: boolean;
   requiereAsistenciaSocial: boolean;
+  personasAfectadas?: number;
+  familias?: Array<z.infer<typeof FamiliaAfectadaInputSchema>>;
   adjuntoIds: string[];
   adjuntos: AdjuntoReporteInput[];
   latitud?: number;
@@ -1252,6 +1446,19 @@ export const CerrarMisionCuadrillaInputSchema = z
     requiereApoyoAdicional: z.boolean().optional(),
     requiere_asistencia_social: z.boolean().optional(),
     requiereAsistenciaSocial: z.boolean().optional(),
+    personas_afectadas: z
+      .number({ message: "La cantidad de personas afectadas debe ser un número entero." })
+      .int("La cantidad de personas afectadas debe ser un número entero.")
+      .min(0, "La cantidad de personas afectadas no puede ser negativa.")
+      .max(5000, "La cantidad de personas afectadas excede el máximo permitido.")
+      .optional(),
+    personasAfectadas: z
+      .number({ message: "La cantidad de personas afectadas debe ser un número entero." })
+      .int("La cantidad de personas afectadas debe ser un número entero.")
+      .min(0, "La cantidad de personas afectadas no puede ser negativa.")
+      .max(5000, "La cantidad de personas afectadas excede el máximo permitido.")
+      .optional(),
+    familias: z.array(FamiliaAfectadaInputSchema).optional(),
     adjunto_ids: z.array(z.string().uuid("Cada identificador de adjunto debe ser un UUID válido.")).max(20, "No se pueden vincular más de 20 adjuntos por informe.").optional(),
     adjuntoIds: z.array(z.string().uuid("Cada identificador de adjunto debe ser un UUID válido.")).max(20, "No se pueden vincular más de 20 adjuntos por informe.").optional(),
     adjuntos: z.array(AdjuntoReporteInputSchema).max(20, "No se pueden adjuntar más de 20 archivos por informe.").optional(),
@@ -1386,6 +1593,18 @@ export const CerrarMisionCuadrillaInputSchema = z
         message: "Debe proporcionar tanto latitud como longitud si incluye coordenadas GPS.",
       });
     }
+
+    // 6. Coherencia demográfica opcional de familias afectadas (HU-25 / H39)
+    if (Array.isArray(data.familias) && data.familias.length > 0) {
+      data.familias.forEach((fam, idx) => {
+        validarCoherenciaFamilia(
+          fam as Record<string, unknown>,
+          ctx,
+          ["familias", idx],
+          { minimoIntegrantes: 0, validarRutSiExiste: true }
+        );
+      });
+    }
   })
   .transform((data): CerrarMisionCuadrillaInput => {
     const resumenFaenas = String(data.resumen_faenas ?? data.resumenFaenas ?? "").trim();
@@ -1410,6 +1629,7 @@ export const CerrarMisionCuadrillaInputSchema = z
     const danosRaw = data.danos_estimados ?? data.danosEstimados;
     const danosEstimados =
       typeof danosRaw === "string" && danosRaw.trim().length > 0 ? danosRaw.trim() : null;
+    const personasAfectadas = data.personas_afectadas ?? data.personasAfectadas;
 
     return {
       resumenFaenas,
@@ -1424,6 +1644,8 @@ export const CerrarMisionCuadrillaInputSchema = z
       requiereAsistenciaSocial: Boolean(
         data.requiere_asistencia_social ?? data.requiereAsistenciaSocial ?? false
       ),
+      ...(personasAfectadas !== undefined ? { personasAfectadas } : {}),
+      ...(Array.isArray(data.familias) ? { familias: data.familias } : {}),
       adjuntoIds: data.adjunto_ids ?? data.adjuntoIds ?? [],
       adjuntos: data.adjuntos ?? [],
       latitud: data.latitud,
