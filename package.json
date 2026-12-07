@@ -19,8 +19,10 @@
     "seed:eventos-atp": "tsx scripts/seed/index.ts --only=eventos-atp",
     "seed:patrullas": "tsx scripts/seed/index.ts --only=patrullas",
     "seed:h21": "tsx scripts/seed/index.ts --only=h21",
+    "seed:h25": "tsx scripts/seed/index.ts --only=h25",
     "seed:h73": "tsx scripts/seed/index.ts --only=h73",
-    "seed:h74": "tsx scripts/seed/index.ts --only=h74"
+    "seed:h74": "tsx scripts/seed/index.ts --only=h74",
+    "seed:h75": "tsx scripts/seed-h75.ts"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^9.1.0",

@@ -4,9 +4,11 @@ import {
   aceptarMisionPatrullaRepo,
   rechazarMisionRepo,
   asignarCuadrillaIncidenteRepo,
+  reportarCierreRecuperacionRepo,
   crearReporteVerificacionYCerrarMisionRepo,
   cerrarMisionCuadrillaRepo,
 } from "./mision.repository";
+import { obtenerRecuperacionDetallePorIdRepo } from "@/modules/eventos-atp/recuperacion.repository";
 import type {
   MisionDetalleCompleto,
   MisionBitacoraHito,
@@ -19,6 +21,8 @@ import type {
   AceptarMisionResponse,
   AsignarCuadrillaMisionInput,
   AsignarCuadrillaMisionResponse,
+  ReportarCierreRecuperacionInput,
+  ReportarCierreRecuperacionResponse,
   CrearReporteVerificacionInput,
   EnviarReporteVerificacionResponse,
   CerrarMisionCuadrillaInput,
@@ -35,6 +39,7 @@ import {
   tieneConexionEnSala,
   notificarPatrullaLiberada,
   emitirCuadrillaActualizada,
+  emitirRecuperacionActualizada,
   emitirRecursoActualizado,
   notificarMisionRechazada,
 } from "@/lib/socket";
@@ -117,6 +122,7 @@ export async function obtenerDetalleMisionService(
   const {
     mision,
     recursosCuadrilla,
+    recursosPatrulla = [],
     reportesTerreno: reportesRaw,
     hitos = [],
     adjuntosIncidente = [],
@@ -244,6 +250,8 @@ export async function obtenerDetalleMisionService(
             ? `Reporte de Evaluación #${versionReporte} (Rectificación)`
             : `Reporte de Evaluación #1 (Inicial)`;
 
+    const esReporteCuadrilla = tipoReporte === "REPORTE_CUADRILLA";
+
     return {
       id: rep.id,
       misionId: rep.mision_id,
@@ -271,13 +279,13 @@ export async function obtenerDetalleMisionService(
       observaciones: rep.observaciones ?? null,
       personasAfectadas: Number(rep.personas_afectadas ?? 0),
       estadoTerreno: rep.estado_terreno || "FINALIZADO",
-      ...(rep.horas_hombre !== undefined
+      ...(esReporteCuadrilla && rep.horas_hombre !== undefined
         ? {
             horasHombre:
               rep.horas_hombre !== null ? Number(rep.horas_hombre) : null,
           }
         : {}),
-      ...(rep.materiales_consumidos !== undefined
+      ...(esReporteCuadrilla && rep.materiales_consumidos !== undefined
         ? {
             materialesConsumidos: parsearMaterialesConsumidos(
               rep.materiales_consumidos
@@ -352,18 +360,19 @@ export async function obtenerDetalleMisionService(
   // 6. Mapeo de Patrulla Asignada
   const patrulla = mision.patrulla_id
     ? {
-      id: mision.patrulla_id,
-      nombre: mision.patrulla_nombre ?? "Patrulla Verificadora",
-      estado: mision.patrulla_estado ?? "DISPONIBLE",
-      delegacionNombre: mision.patrulla_delegacion_nombre ?? null,
-      lider: mision.lider_id
-        ? {
-          id: mision.lider_id,
-          nombre: mision.lider_nombre ?? "Líder de Patrulla",
-          email: mision.lider_email ?? "",
-        }
-        : null,
-    }
+        id: mision.patrulla_id,
+        nombre: mision.patrulla_nombre ?? "Patrulla Verificadora",
+        estado: mision.patrulla_estado ?? "DISPONIBLE",
+        delegacionNombre: mision.patrulla_delegacion_nombre ?? null,
+        lider: mision.lider_id
+          ? {
+              id: mision.lider_id,
+              nombre: mision.lider_nombre ?? "Líder de Patrulla",
+              email: mision.lider_email ?? "",
+            }
+          : null,
+        recursos: recursosPatrulla,
+      }
     : null;
 
   // 7. Mapeo de Creador y Encargado
@@ -454,6 +463,7 @@ export async function obtenerDetalleMisionService(
     tipoMision: mision.tipo_mision as MisionDetalleCompleto["tipoMision"],
     estado: mision.estado as MisionDetalleCompleto["estado"],
     prioridad: mision.prioridad as MisionDetalleCompleto["prioridad"],
+    eventoPrevencionId: mision.evento_prevencion_id ?? null,
     justificacionRechazo: mision.justificacion_rechazo,
     ...(mision.trazabilidad_notificacion
       ? {
@@ -471,6 +481,7 @@ export async function obtenerDetalleMisionService(
     prevencion,
     cuadrilla,
     patrulla,
+    recuperacion: resultado.recuperacionDetalle ?? null,
     bitacoraTiempos,
     reportesTerreno: reportesMapeados,
     adjuntos: adjuntosConsolidados,
@@ -685,20 +696,91 @@ export async function asignarPatrullaVerificacionService(
   };
 }
 /**
- * HU-36 - Servicio de negocio para confirmar y aceptar una misión asignada a una patrulla verificadora.
+ * HU-36 / HU-40 - Servicio de negocio para confirmar y aceptar una misión asignada
+ * a una patrulla verificadora (HU-36) o a una cuadrilla operativa (HU-40).
  *
  * 1. Ejecuta la transición atómica en base de datos (`DESPACHADA` -> `EN_CURSO`, `fecha_inicio = CURRENT_TIMESTAMP`,
  *    registro de hito `'MISION_ACEPTADA'` en `mision_hito`).
- * 2. Mantiene la patrulla en `EN_VERIFICACION` y el incidente en `VERIFICANDO`.
- * 3. Emite en tiempo real el evento WebSocket `mision:actualizada` hacia la sala `encargado` del Centro de Mando.
+ * 2. Para cuadrilla (HU-40): actualiza `cuadrilla.estado = 'EN_MISION'`, `incidente.estado = 'EN_ATENCION'`,
+ *    y emite `mision:actualizada`, `incidente:actualizado` y `cuadrilla:actualizada` al Centro de Mando.
+ * 3. Para patrulla (HU-36): mantiene patrulla en `EN_VERIFICACION` e incidente en `VERIFICANDO`,
+ *    y emite `mision:actualizada`.
  */
 export async function aceptarMisionService(
   misionId: string,
   usuarioId: string,
   esAdmin = false,
-  input?: AceptarMisionInput
+  input?: AceptarMisionInput,
+  opcionesPermiso?: {
+    puedeEjecutarCuadrilla?: boolean;
+    puedeVerificarPatrulla?: boolean;
+  }
 ): Promise<AceptarMisionResponse> {
-  const resultado = await aceptarMisionPatrullaRepo(misionId, usuarioId, esAdmin, input);
+  const resultado = opcionesPermiso
+    ? await aceptarMisionPatrullaRepo(misionId, usuarioId, esAdmin, input, opcionesPermiso)
+    : await aceptarMisionPatrullaRepo(misionId, usuarioId, esAdmin, input);
+
+  if (resultado.cuadrilla) {
+    try {
+      notificarMisionActualizada({
+        misionId: resultado.mision.id,
+        codigo: resultado.mision.codigo,
+        estado: resultado.mision.estado,
+        tipoMision: resultado.mision.tipoMision,
+        patrullaId: resultado.mision.patrullaId,
+        cuadrillaId: resultado.mision.cuadrillaId ?? resultado.cuadrilla.id,
+        cuadrillaNombre: resultado.cuadrilla.nombre,
+        incidenteId: resultado.mision.incidenteId,
+        incidenteCodigo: resultado.incidente?.codigo ?? null,
+        prioridad: resultado.incidente?.prioridad ?? resultado.mision.prioridad,
+        fechaInicio: resultado.mision.fechaInicio,
+        hito: {
+          id: resultado.hito.id,
+          hito: resultado.hito.hito,
+          descripcion: resultado.hito.descripcion,
+          registradoPorId: resultado.hito.registradoPorId,
+          creadoEn: resultado.hito.creadoEn,
+        },
+        actualizadoEn: resultado.mision.actualizadoEn,
+      });
+
+      if (resultado.incidente?.id) {
+        notificarIncidenteActualizado({
+          id: resultado.incidente.id,
+          codigo: resultado.incidente.codigo,
+          nuevoEstado: resultado.incidente.estado || "EN_ATENCION",
+          prioridad: resultado.incidente.prioridad ?? resultado.mision.prioridad,
+          actualizadoEn: resultado.mision.actualizadoEn,
+        });
+      }
+
+      emitirCuadrillaActualizada({
+        id: resultado.cuadrilla.id,
+        nombre: resultado.cuadrilla.nombre,
+        estado: resultado.cuadrilla.estado,
+        delegacionId: resultado.cuadrilla.delegacionId ?? null,
+      });
+    } catch (error) {
+      console.error("Error al emitir eventos WebSocket tras aceptar asignación de cuadrilla:", error);
+    }
+
+    return {
+      message:
+        "Asignación de misión aceptada exitosamente. La cuadrilla inicia el desplazamiento y asume la atención del incidente.",
+      data: {
+        mision: resultado.mision,
+        cuadrilla: {
+          id: resultado.cuadrilla.id,
+          nombre: resultado.cuadrilla.nombre,
+          estado: resultado.cuadrilla.estado,
+          delegacionId: resultado.cuadrilla.delegacionId ?? null,
+        },
+        patrulla: resultado.patrulla,
+        incidente: resultado.incidente,
+        hito: resultado.hito,
+      },
+    };
+  }
 
   try {
     notificarMisionActualizada({
@@ -718,17 +800,89 @@ export async function aceptarMisionService(
       },
       actualizadoEn: resultado.mision.actualizadoEn,
     });
+
+    if (resultado.recuperacionActualizadaId) {
+      const detalleRec = await obtenerRecuperacionDetallePorIdRepo(
+        resultado.recuperacionActualizadaId
+      );
+      if (detalleRec) {
+        emitirRecuperacionActualizada({
+          ...detalleRec,
+          accion: "EN_EJECUCION",
+        });
+      }
+    }
   } catch (error) {
     console.error("Error al emitir evento WebSocket mision:actualizada:", error);
   }
 
   return {
     message:
-      "Misión aceptada exitosamente. La patrulla se encuentra en trayecto para iniciar la evaluación.",
+      resultado.mision.tipoMision === "RECUPERACION"
+        ? "Misión de recuperación aceptada exitosamente. Operativo en ejecución."
+        : "Misión aceptada exitosamente. La patrulla se encuentra en trayecto para iniciar la evaluación.",
     data: {
       mision: resultado.mision,
       patrulla: resultado.patrulla,
       incidente: resultado.incidente,
+      hito: resultado.hito,
+    },
+  };
+}
+
+export async function reportarCierreRecuperacionService(
+  misionId: string,
+  usuarioId: string,
+  esAdmin = false,
+  input: ReportarCierreRecuperacionInput
+): Promise<ReportarCierreRecuperacionResponse> {
+  const resultado = await reportarCierreRecuperacionRepo(
+    misionId,
+    usuarioId,
+    esAdmin,
+    input
+  );
+
+  try {
+    const detalleRec = await obtenerRecuperacionDetallePorIdRepo(resultado.recuperacionId);
+    if (detalleRec) {
+      emitirRecuperacionActualizada({
+        ...detalleRec,
+        accion: "REPORTE_TERRENO",
+      });
+    }
+
+    notificarMisionActualizada({
+      misionId: resultado.misionId,
+      codigo: resultado.misionCodigo,
+      estado: "EN_CURSO",
+      tipoMision: "RECUPERACION",
+      patrullaId: resultado.patrullaId,
+      incidenteId: null,
+      fechaInicio: resultado.fechaInicio,
+      hito: {
+        id: resultado.hito.id,
+        hito: resultado.hito.hito,
+        descripcion: resultado.hito.descripcion,
+        registradoPorId: resultado.hito.registradoPorId,
+        creadoEn: resultado.hito.creadoEn,
+      },
+      actualizadoEn: resultado.reportePatrulla.reportadoEn,
+    });
+  } catch (error) {
+    console.error(
+      "Error al emitir notificaciones Socket.io tras reporte de cierre de recuperación:",
+      error
+    );
+  }
+
+  return {
+    message:
+      "Reporte de cierre enviado al Centro de Mando. Pendiente de confirmación formal.",
+    data: {
+      misionId: resultado.misionId,
+      recuperacionId: resultado.recuperacionId,
+      reportePatrulla: resultado.reportePatrulla,
       hito: resultado.hito,
     },
   };
