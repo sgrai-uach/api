@@ -482,6 +482,24 @@ describe("Endpoint GET /openapi.json", () => {
     ]);
     expect(spec.components.schemas.AdjuntoCreadoResponse).toBeDefined();
     expect(spec.components.schemas.ListarAdjuntosResponse).toBeDefined();
+
+    // Ruta y esquemas de Reportería y Analítica (H45: Dashboard Estadístico del Supervisor)
+    expect(spec.paths["/api/dashboard/estadisticas"]).toBeDefined();
+    expect(spec.paths["/api/dashboard/estadisticas"].get).toBeDefined();
+    expect(spec.paths["/api/dashboard/estadisticas"].get.security).toEqual([
+      { BearerAuth: [] },
+    ]);
+    expect(spec.paths["/api/dashboard/estadisticas"].get.responses["200"]).toBeDefined();
+    expect(spec.paths["/api/dashboard/estadisticas"].get.responses["400"]).toBeDefined();
+    expect(spec.paths["/api/dashboard/estadisticas"].get.responses["401"]).toBeDefined();
+    expect(spec.paths["/api/dashboard/estadisticas"].get.responses["403"]).toBeDefined();
+    expect(spec.paths["/api/dashboard/estadisticas"].get.responses["500"]).toBeDefined();
+    expect(spec.components.schemas.DashboardEstadisticasResponse).toBeDefined();
+    expect(spec.components.schemas.DashboardKpis).toBeDefined();
+    expect(spec.components.schemas.ResumenInventarioDashboard).toBeDefined();
+    expect(spec.components.schemas.AlertaBajoStockItem).toBeDefined();
+    expect(spec.components.schemas.IncidenteMensualItem).toBeDefined();
+    expect(spec.components.schemas.TiempoDelegacionItem).toBeDefined();
   });
 });
 

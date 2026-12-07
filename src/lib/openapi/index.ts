@@ -206,6 +206,18 @@ import {
 } from "@/modules/misiones/mision.schema";
 
 import {
+  DashboardEstadisticasQuerySchema,
+  DashboardKpisSchema,
+  ResumenInventarioDashboardSchema,
+  AlertaBajoStockItemSchema,
+  IncidenteMensualItemSchema,
+  IncidenteTipologiaItemSchema,
+  TiempoDelegacionItemSchema,
+  DashboardEstadisticasDataSchema,
+  DashboardEstadisticasResponseSchema,
+} from "@/modules/reporteria-y-analitica/dashboard-estadisticas.schema";
+
+import {
   CrearEventoAsistenciaSocialInputSchema,
   ListarEventosAsistenciaSocialQuerySchema,
   EventoAsistenciaSocialResponseSchema,
@@ -3893,6 +3905,54 @@ registry.registerPath({
     },
     500: {
       description: "Error interno del servidor al consultar posiciones activas",
+    },
+  },
+});
+
+// ==========================================
+// RUTAS REPORTERÍA Y ANALÍTICA (H45)
+// ==========================================
+registry.register("DashboardEstadisticasQuery", DashboardEstadisticasQuerySchema);
+registry.register("DashboardKpis", DashboardKpisSchema);
+registry.register("ResumenInventarioDashboard", ResumenInventarioDashboardSchema);
+registry.register("AlertaBajoStockItem", AlertaBajoStockItemSchema);
+registry.register("IncidenteMensualItem", IncidenteMensualItemSchema);
+registry.register("IncidenteTipologiaItem", IncidenteTipologiaItemSchema);
+registry.register("TiempoDelegacionItem", TiempoDelegacionItemSchema);
+registry.register("DashboardEstadisticasData", DashboardEstadisticasDataSchema);
+registry.register("DashboardEstadisticasResponse", DashboardEstadisticasResponseSchema);
+
+registry.registerPath({
+  method: "get",
+  path: "/api/dashboard/estadisticas",
+  summary: "Obtener estadísticas agregadas del dashboard gerencial (H45)",
+  description:
+    "Retorna KPIs consolidados, nivel de consumo de inventario y alertas BAJO_STOCK, incidentes mensuales por estado y tipología, y tiempos promedio de respuesta y resolución por delegación municipal. Requiere permiso 'dashboard:estadisticas:leer'.",
+  tags: ["Reportería y Analítica"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    query: DashboardEstadisticasQuerySchema,
+  },
+  responses: {
+    200: {
+      description: "Estadísticas del dashboard obtenidas exitosamente",
+      content: {
+        "application/json": {
+          schema: DashboardEstadisticasResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Parámetros de consulta inválidos (rango > 366 días, fechas inválidas o UUID inválido)",
+    },
+    401: {
+      description: "No autenticado / token Bearer ausente o inválido",
+    },
+    403: {
+      description: "Acceso denegado. Se requiere el permiso 'dashboard:estadisticas:leer'.",
+    },
+    500: {
+      description: "Error interno del servidor al calcular estadísticas del dashboard",
     },
   },
 });
