@@ -2,6 +2,7 @@ import { seguridadService } from "@/modules/seguridad/service";
 import {
   PERMISO_CREAR_EVENTO_ATP,
   PERMISO_LEER_EVENTO_ATP,
+  PERMISO_VINCULAR_EVENTO_ATP,
 } from "@/modules/seguridad/permisos.constants";
 import { NotFoundError } from "@/modules/seguridad/errors";
 import { emitirEventoAtpCreado } from "@/lib/socket";
@@ -137,8 +138,16 @@ export async function crearEventoAtpService(
  */
 const PERMISOS_CONSULTA_EVENTO_ATP = [PERMISO_LEER_EVENTO_ATP];
 
+const PERMISOS_DETALLE_EVENTO_ATP = [
+  PERMISO_LEER_EVENTO_ATP,
+  PERMISO_VINCULAR_EVENTO_ATP,
+];
+
 const MENSAJE_ACCESO_DENEGADO_CONSULTA_ATP =
   "Acceso denegado. Se requiere el permiso 'eventos_atp:leer' o el rol Administrador para consultar Eventos ATP.";
+
+const MENSAJE_ACCESO_DENEGADO_DETALLE_ATP =
+  "Acceso denegado. Se requiere el permiso 'eventos_atp:leer', 'eventos_atp:vincular' o el rol Administrador para consultar el detalle del Evento ATP.";
 
 /**
  * Lista Eventos ATP con filtros y paginación.
@@ -192,8 +201,8 @@ export async function obtenerEventoAtpDetalleService(
 ): Promise<EventoAtpDetalle> {
   await seguridadService.validarAccesoRoles(
     usuarioId,
-    PERMISOS_CONSULTA_EVENTO_ATP,
-    MENSAJE_ACCESO_DENEGADO_CONSULTA_ATP
+    PERMISOS_DETALLE_EVENTO_ATP,
+    MENSAJE_ACCESO_DENEGADO_DETALLE_ATP
   );
 
   const registro = await obtenerEventoAtpPorId(id);

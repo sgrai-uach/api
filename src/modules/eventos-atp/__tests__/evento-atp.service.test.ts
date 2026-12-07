@@ -295,8 +295,8 @@ describe("evento-atp.service - Listado y detalle (H60)", () => {
     expect(resultado.vinculos.incidentes).toHaveLength(1);
     expect(seguridadService.validarAccesoRoles).toHaveBeenCalledWith(
       admin.id,
-      [PERMISO_LEER_EVENTO_ATP],
-      expect.stringContaining("eventos_atp:leer")
+      [PERMISO_LEER_EVENTO_ATP, "eventos_atp:vincular"],
+      expect.stringContaining("eventos_atp:vincular")
     );
   });
 

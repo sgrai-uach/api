@@ -10,7 +10,7 @@ import {
   type Driver,
   type QueryResult,
 } from "kysely";
-import { up, down } from "../076_evento_atp_lectura";
+import { up, down } from "../089_evento_atp_lectura";
 
 class CapturingConnection implements DatabaseConnection {
   constructor(public queries: CompiledQuery[]) {}
@@ -59,7 +59,7 @@ function crearDbDePruebas() {
   return { db, sql: () => driver.queries.map((q) => q.sql).join("\n") };
 }
 
-describe("Migración 076 - Lectura de Eventos ATP (H62)", () => {
+describe("Migración 089 - Lectura de Eventos ATP (H62)", () => {
   it("debe crear el permiso eventos_atp:leer", async () => {
     const { db, sql } = crearDbDePruebas();
 
@@ -71,7 +71,7 @@ describe("Migración 076 - Lectura de Eventos ATP (H62)", () => {
     expect(sqlEjecutado).toContain("insert into permiso");
   });
 
-  it("debe asignar el permiso al Administrador y al Encargado del Centro de Mando", async () => {
+  it("debe asignar el permiso al Administrador, Encargado del Centro de Mando y Supervisor", async () => {
     const { db, sql } = crearDbDePruebas();
 
     await up(db);
@@ -84,6 +84,9 @@ describe("Migración 076 - Lectura de Eventos ATP (H62)", () => {
     );
     expect(sqlEjecutado).toContain(
       "20000000-0000-4000-8000-000000000003"
+    );
+    expect(sqlEjecutado).toContain(
+      "20000000-0000-4000-8000-000000000010"
     );
   });
 

@@ -93,15 +93,15 @@ El módulo **Eventos ATP** gestiona los puntos críticos, sectores de alta vulne
 | `GET` | `/api/eventos-atp/{id}` | Obtener el detalle de un Evento ATP y sus entidades vinculadas agrupadas por tipo (H60). |
 | `POST` | `/api/eventos-atp/{id}/vinculos` | Vincular o reasignar entidades a un Evento ATP ACTIVO (H60). |
 | `DELETE` | `/api/eventos-atp/{id}/vinculos` | Desvincular entidades de un Evento ATP sin eliminar sus registros (H60). |
-| `GET` | `/api/eventos-atp/prevencion` | Listar eventos de prevención con filtro `eventoAtpId`, estado, delegación y paginación `page`/`limit` (H76 / H60). |
-| `GET` | `/api/eventos-atp/recuperacion` | Listar operativos de recuperación; admite filtros `eventoAtpId`, estado, delegación y paginación `page`/`limit` (aliases `pagina`/`limite`) (H73 / H60). |
 
 > Nota: Los contratos OpenAPI 3.0 se autogeneran a partir de los esquemas Zod y están expuestos públicamente en `GET /openapi.json`.
 
 ### Permisos de consulta y vinculación (H60 / H62)
 
 - `POST` y `DELETE /api/eventos-atp/{id}/vinculos` requieren exclusivamente `eventos_atp:vincular`.
-- `GET /api/eventos-atp`, `GET /api/eventos-atp/{id}` y `GET /api/eventos-atp/{id}/resumen` requieren `eventos_atp:leer` o el rol Administrador. La migración `076_evento_atp_lectura.ts` crea el permiso y lo asigna a los roles **Administrador** y **Encargado del Centro de Mando**.
+- `GET /api/eventos-atp` y `GET /api/eventos-atp/{id}/resumen` requieren `eventos_atp:leer` o el rol Administrador.
+- `GET /api/eventos-atp/{id}` acepta `eventos_atp:leer` o `eventos_atp:vincular` para mantener compatibilidad con H60.
+- La migración `089_evento_atp_lectura.ts` crea `eventos_atp:leer` y lo asigna a **Administrador**, **Encargado del Centro de Mando** y **Supervisor**.
 - `GET /api/eventos-atp/prevencion` requiere `prevencion:eventos:leer` o `eventos_atp:vincular`.
 - `GET /api/eventos-atp/recuperacion` y `GET /api/eventos-atp/recuperacion/{id}` aceptan `recuperacion:leer`, `misiones:leer`, `recuperacion:crear`, `misiones:asignar` o `eventos_atp:vincular`.
 - Cuando falta autorización en `/vinculos`, el mensaje cita explícitamente el permiso requerido (`eventos_atp:vincular`).
@@ -182,6 +182,9 @@ Resumen liviano para el drawer administrativo. No carga las entidades completas;
     "fechaTermino": "2026-05-03T18:00:00.000Z",
     "estado": "ACTIVO",
     "delegaciones": [],
+    "creadoPorId": "00000000-0000-4000-8000-000000000001",
+    "creadoEn": "2026-05-01T09:55:00.000Z",
+    "actualizadoEn": "2026-05-01T09:55:00.000Z",
     "contadores": {
       "incidentes": 8,
       "eventosPrevencion": 3,
@@ -194,6 +197,16 @@ Resumen liviano para el drawer administrativo. No carga las entidades completas;
 ```
 
 Los contadores se calculan con una consulta de agregación fija por tabla, filtrando registros activos y no eliminados lógicamente. No se consulta una vez por entidad.
+
+**Errores esperados:**
+
+| Código | Situación |
+|---|---|
+| `400` | UUID inválido en la ruta |
+| `401` | Sin autenticación |
+| `403` | Sin `eventos_atp:leer` ni rol Administrador |
+| `404` | Evento ATP inexistente |
+| `500` | Error interno |
 
 ---
 
@@ -1909,7 +1922,7 @@ Solamente se emite `evento_atp:vinculado` cuando al menos una fila fue modificad
 - El listado admite `estado`, `tipoAmenaza`, `fechaDesde`, `fechaHasta`, `delegacionId`, `busqueda`, `page` y `limit`. Cada elemento incluye `totalVinculados`, calculado con una consulta agrupada por tabla para evitar N+1.
 - El detalle devuelve `vinculos` agrupados en `incidentes`, `eventosPrevencion`, `recuperaciones` y `eventosAsistenciaSocial`, además de `totalVinculados`.
 - El resumen devuelve los contadores agregados por tipo en `contadores`.
-- Los tres endpoints de lectura aceptan `eventos_atp:leer` o el rol Administrador. El permiso se asigna además al Encargado del Centro de Mando mediante la migración `076`.
+- `GET /api/eventos-atp` y `GET /api/eventos-atp/{id}/resumen` aceptan `eventos_atp:leer` o el rol Administrador. `GET /api/eventos-atp/{id}` también acepta `eventos_atp:vincular` por compatibilidad con H60. La migración `089` asigna lectura a Administrador, Encargado y Supervisor.
 
 ---
 

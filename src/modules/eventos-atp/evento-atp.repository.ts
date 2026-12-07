@@ -7,10 +7,12 @@ import type {
   NivelAlertaEventoAtp,
   TipoAmenazaEventoAtp,
 } from "@/lib/db/types";
-import type {
-  ContadoresEntidadesEventoAtp,
-  EntidadVinculadaEventoAtp,
-  VinculosEventoAtp,
+import {
+  normalizarFechaDesdeEventoAtp,
+  normalizarFechaHastaEventoAtp,
+  type ContadoresEntidadesEventoAtp,
+  type EntidadVinculadaEventoAtp,
+  type VinculosEventoAtp,
 } from "./evento-atp.schema";
 
 export interface DatosCrearEventoAtpRepo {
@@ -317,32 +319,6 @@ export interface FiltrosListarEventosAtp {
   busqueda?: string;
 }
 
-const REGEX_FECHA_CALENDARIO = /^\d{4}-\d{2}-\d{2}$/;
-
-/**
- * Normaliza el límite inferior del rango de vigencia. Si el cliente envía solo
- * una fecha calendario, se usa el inicio de ese día en UTC.
- */
-function normalizarFechaDesde(valor: string): Date {
-  const fecha = new Date(valor);
-  if (REGEX_FECHA_CALENDARIO.test(valor.trim())) {
-    fecha.setUTCHours(0, 0, 0, 0);
-  }
-  return fecha;
-}
-
-/**
- * Normaliza el límite superior del rango de vigencia. Si el cliente envía solo
- * una fecha calendario, se incluye el día completo.
- */
-function normalizarFechaHasta(valor: string): Date {
-  const fecha = new Date(valor);
-  if (REGEX_FECHA_CALENDARIO.test(valor.trim())) {
-    fecha.setUTCHours(23, 59, 59, 999);
-  }
-  return fecha;
-}
-
 /**
  * Escapa comodines de LIKE/ILIKE para evitar búsquedas desmedidas.
  */
@@ -415,7 +391,7 @@ export async function listarEventosAtpPaginadosRepo(
       query = query.where(
         "evento_atp.fecha_termino",
         ">=",
-        normalizarFechaDesde(filtros.fechaDesde)
+        normalizarFechaDesdeEventoAtp(filtros.fechaDesde)
       );
     }
 
@@ -423,7 +399,7 @@ export async function listarEventosAtpPaginadosRepo(
       query = query.where(
         "evento_atp.fecha_inicio",
         "<=",
-        normalizarFechaHasta(filtros.fechaHasta)
+        normalizarFechaHastaEventoAtp(filtros.fechaHasta)
       );
     }
 

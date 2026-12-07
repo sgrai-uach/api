@@ -294,6 +294,28 @@ describe("Endpoint GET /openapi.json", () => {
       spec.paths["/api/eventos-atp/asistencia-social"].post.responses["409"]
     ).toBeDefined();
 
+    // Rutas y contrato H62: listado filtrado y resumen de entidades
+    expect(spec.paths["/api/eventos-atp/{id}/resumen"].get).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/{id}/resumen"].get.security).toEqual([
+      { BearerAuth: [] },
+    ]);
+    expect(
+      spec.components.schemas.ObtenerResumenEventoAtpResponse
+    ).toBeDefined();
+
+    const listadoAtpQuery = JSON.stringify(
+      spec.paths["/api/eventos-atp"].get.parameters ?? []
+    );
+    expect(listadoAtpQuery).toContain("tipoAmenaza");
+    expect(listadoAtpQuery).toContain("fechaDesde");
+    expect(listadoAtpQuery).toContain("fechaHasta");
+
+    const listadoAtpResponse = JSON.stringify(
+      spec.paths["/api/eventos-atp"].get.responses["200"]
+    );
+    expect(listadoAtpResponse).toContain("totalPages");
+    expect(listadoAtpResponse).toContain("totalVinculados");
+
     // Rutas de Misiones (HU-17 y HU-39)
     expect(spec.paths["/api/misiones/{id}"]).toBeDefined();
     expect(spec.paths["/api/misiones/{id}"].get).toBeDefined();

@@ -314,6 +314,41 @@ describe("Route Handler GET /api/eventos-atp (H60)", () => {
     expect(res.status).toBe(403);
   });
 
+  it("debe tratar estado, tipoAmenaza y delegacionId vacíos como filtros omitidos", async () => {
+    vi.spyOn(authGuard, "extraerUsuarioId").mockResolvedValueOnce(encargadoId);
+    vi.spyOn(eventoAtpService, "listarEventosAtpService").mockResolvedValueOnce({
+      message: "Listado de Eventos ATP obtenido exitosamente.",
+      data: [],
+      meta: {
+        total: 0,
+        page: 1,
+        limit: 20,
+        totalPages: 0,
+        hasNext: false,
+        hasPrev: false,
+      },
+      total: 0,
+      totalPages: 0,
+    });
+
+    const req = new NextRequest(
+      "http://localhost:3000/api/eventos-atp?estado=&tipoAmenaza=&delegacionId=",
+      { method: "GET" }
+    );
+
+    const res = await GET(req);
+
+    expect(res.status).toBe(200);
+    expect(eventoAtpService.listarEventosAtpService).toHaveBeenCalledWith(
+      expect.objectContaining({
+        estado: undefined,
+        tipoAmenaza: undefined,
+        delegacionId: undefined,
+      }),
+      encargadoId
+    );
+  });
+
   it("debe responder 200 con data vacío y total 0 cuando no hay registros", async () => {
     vi.spyOn(authGuard, "extraerUsuarioId").mockResolvedValueOnce(encargadoId);
     vi.spyOn(eventoAtpService, "listarEventosAtpService").mockResolvedValueOnce({

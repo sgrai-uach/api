@@ -20,6 +20,14 @@
 
 ---
 
+## Correcciones aplicadas para Re-Test (07/12/2026)
+
+- `BUG-H62-API-01`: migración renumerada a `089_evento_atp_lectura.ts` después de `088`, con suite de prueba actualizada.
+- `BUG-H62-API-02`: validación estricta de fechas calendario/ISO-8601, rechazo de rollover y comparación con límites normalizados de inicio/fin de día.
+- `BUG-H62-API-03`: `eventos_atp:leer` asignado también a `SUPERVISOR`; `GET /api/eventos-atp/{id}` acepta `eventos_atp:vincular` por compatibilidad H60.
+- `BUG-H62-API-04`: `estado`, `tipoAmenaza` y `delegacionId` vacíos se normalizan a `undefined`.
+- `BUG-H62-API-05`: cobertura OpenAPI, ejemplos de resumen con auditoría y documentación de migración/permisos actualizados.
+
 ## 1. Resumen Ejecutivo de Auditoría Técnica
 
 Se realizó la auditoría forense de código fuente, verificación de sincronización Git frente a `origin/develop`, ejecución de migraciones Kysely (`001` a `076`) y semillas en base de datos PostgreSQL 16 + PostGIS limpia (`sgrai_qa_h62`), análisis estático (`ESLint` y `tsc --noEmit`), compilación de producción (`npm run build`), ejecución de suites automatizadas en Vitest y pruebas funcionales/RBAC en vivo mediante HTTP sobre los endpoints `GET /api/eventos-atp`, `GET /api/eventos-atp/{id}` y `GET /api/eventos-atp/{id}/resumen`.
