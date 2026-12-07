@@ -9,6 +9,7 @@ Este documento describe el módulo de **Reportería y Analítica** de `sgrai-api
 | Método | Ruta | Propósito | Permiso RBAC Requerido |
 |---|---|---|---|
 | `GET` | `/api/dashboard/estadisticas` | Retorna KPIs consolidados, nivel de consumo de inventario y alertas `BAJO_STOCK`, incidentes mensuales por estado y tipología, y tiempos promedio de respuesta/resolución por delegación municipal. | `dashboard:estadisticas:leer` |
+| `GET` | `/api/reportes/senapred/alfa37g` | Genera y descarga el Informe Alfa 37G oficial para SENAPRED en formato PDF (`formato=pdf`) o CSV (`formato=csv`), registrando auditoría persistente en `auditoria_exportacion_reporte`. | `reportes:senapred:exportar` |
 
 El detalle completo de parámetros de consulta (`periodo`, `delegacionId`, `estado`, `fechaDesde`, `fechaHasta`, `eventoAtpId`, `busqueda`) y estructura de respuesta vive en la especificación OpenAPI generada (`GET /openapi.json`).
 
@@ -43,3 +44,34 @@ El detalle completo de parámetros de consulta (`periodo`, `delegacionId`, `esta
 ## 4. Trazabilidad con Frontends
 
 - **Vista Web (`sgrai-web`):** `/gestion/dashboard` — ver manual de usuario [`H45-dashboard-estadistico-supervisor.md`](../../../web/docs/manuals/H45-dashboard-estadistico-supervisor.md).
+- **Vista Web (`sgrai-web`):** `/gestion/reportes` — ver manual de usuario [`H46-exportar-reporte-senapred.md`](../../../web/docs/manuals/H46-exportar-reporte-senapred.md).
+
+---
+
+## 5. Exportación Informe Alfa 37G (SENAPRED — H46)
+
+### 5.1 Parámetros y Cabeceras de Respuesta (`GET /api/reportes/senapred/alfa37g`)
+
+- **Query params:**
+  - `fechaDesde` (**obligatorio**, `YYYY-MM-DD`, zona `America/Santiago`).
+  - `fechaHasta` (**obligatorio**, `YYYY-MM-DD`, zona `America/Santiago`, máximo **366 días**).
+  - `delegacionId` (opcional, UUID v4).
+  - `eventoAtpId` (opcional, UUID v4).
+  - `formato` (opcional, `'pdf' | 'csv'`, por defecto `'pdf'`).
+- **Cabeceras de descarga (`200 OK`):**
+  - `Content-Type`: `application/pdf` o `text/csv; charset=utf-8` (con BOM UTF-8 y delimitador `;`).
+  - `Content-Disposition`: `attachment; filename="informe-alfa-37g-<alcance>-<fechaDesde>_a_<fechaHasta>.<pdf|csv>"`.
+  - `X-Reporte-Auditoria-Id`: UUID del registro persistente en `auditoria_exportacion_reporte`.
+  - `Cache-Control: no-store, max-age=0` y `X-Content-Type-Options: nosniff`.
+- **Errores esperables adicionales:**
+  - `404 Not Found`: `delegacionId` o `eventoAtpId` indicado no existe en base de datos.
+
+### 5.2 Mapeo Oficial SGRAI → Taxonomía SENAPRED Informe Alfa 37G
+
+| Sección Alfa 37G | Fuente en SGRAI (`PostgreSQL`) | Regla de Consolidación / Mapeo |
+|---|---|---|
+| **I. Identificación y Alcance** | `delegacion`, `evento_atp`, `usuario`, `auditoria_exportacion_reporte` | Región de Los Ríos, Provincia de Valdivia, Comuna de Valdivia, rango en `America/Santiago`, solicitante y Folio de Auditoría. |
+| **II. Resumen Comunal de Eventos** | `incidente`, `tipo_incidente`, `evento_prevencion`, `recuperacion` | Conteo por estado ICS (`REPORTADO`, `VERIFICANDO`, `EN_ATENCION`, `RESUELTO`, `NO_ABORDABLE`), prioridad, tipología (`COALESCE(tipo_incidente.nombre, tipo_afectacion)`), delegación y operativos de prevención/recuperación activos. |
+| **III. Catastro de Personas y Familias** | `evento_asistencia_social` y `reporte_terreno` (`detalles_evaluacion`) | **Regla anti-doble conteo:** Si un `incidente_id` posee ficha en `evento_asistencia_social` (`estado <> 'DESCARTADO'`), sus cifras prevalecen sobre el último `reporte_terreno`. Consolida personas, familias, niños (`<14`), adultos mayores (`>=65`), discapacidad, electrodependientes y mascotas. |
+| **IV. Evaluación Habitacional** | `detalles_evaluacion.familias[].nivelCompromisoVivienda` o campo raíz `nivelCompromisoVivienda` | `SIN_DANO` → Sin daño · `LEVE` → **Daño Menor (habitable)** · `MODERADO` → **Daño Mayor (no habitable)** · `GRAVE_INHABITABLE` → **Destruida / Inhabitable**. |
+| **V. Despliegue de Recursos y Cuadrillas** | `mision`, `cuadrilla`, `patrulla_verificadora`, `cuadrilla_recurso`, `recuperacion_recurso`, `evento_prevencion_recurso`, `reporte_terreno` | Misiones por tipo/estado, cuadrillas movilizadas con suma de `horas_hombre`, patrullas movilizadas y recursos logísticos movilizados/consumidos (`materiales_consumidos`). |
