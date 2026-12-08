@@ -6,7 +6,7 @@ import * as authService from "@/modules/seguridad/auth.service";
 import * as kanbanService from "@/modules/incidentes/incidente-kanban.service";
 
 vi.mock("@/modules/seguridad/auth.service", () => ({
-  verificarPermiso: vi.fn(),
+  verificarAlgunPermiso: vi.fn(),
 }));
 
 vi.mock("@/modules/incidentes/incidente-kanban.service", () => ({
@@ -19,7 +19,7 @@ describe("Route Handler GET /api/incidentes/[id]", () => {
   });
 
   it("debe retornar 401 si falta cabecera de autenticación", async () => {
-    vi.mocked(authService.verificarPermiso).mockRejectedValueOnce(
+    vi.mocked(authService.verificarAlgunPermiso).mockRejectedValueOnce(
       new UnauthorizedError("Se requiere cabecera de autenticación X-User-Id.")
     );
 
@@ -31,9 +31,9 @@ describe("Route Handler GET /api/incidentes/[id]", () => {
     expect(res.status).toBe(401);
   });
 
-  it("debe retornar 403 si el rol no posee el permiso incidentes:kanban", async () => {
-    vi.mocked(authService.verificarPermiso).mockRejectedValueOnce(
-      new ForbiddenError("No cuenta con el permiso requerido: incidentes:kanban")
+  it("debe retornar 403 si el rol no posee incidentes:kanban ni incidentes:leer", async () => {
+    vi.mocked(authService.verificarAlgunPermiso).mockRejectedValueOnce(
+      new ForbiddenError("No cuenta con ninguno de los permisos requeridos: incidentes:kanban, incidentes:leer")
     );
 
     const req = new NextRequest("http://localhost:3001/api/incidentes/a0000000-0000-4000-8000-000000000001", {
@@ -47,10 +47,12 @@ describe("Route Handler GET /api/incidentes/[id]", () => {
   });
 
   it("debe retornar 400 si el parámetro id no es un UUID", async () => {
-    vi.mocked(authService.verificarPermiso).mockResolvedValueOnce({
+    vi.mocked(authService.verificarAlgunPermiso).mockResolvedValueOnce({
       id: "00000000-0000-4000-8000-000000000003",
       nombre: "Encargado",
       rol: "Encargado",
+      permisos: ["incidentes:kanban"],
+      esAdmin: false,
     });
 
     const req = new NextRequest("http://localhost:3001/api/incidentes/codigo-invalido", {
@@ -66,10 +68,12 @@ describe("Route Handler GET /api/incidentes/[id]", () => {
   });
 
   it("debe retornar 404 si el incidente no existe", async () => {
-    vi.mocked(authService.verificarPermiso).mockResolvedValueOnce({
+    vi.mocked(authService.verificarAlgunPermiso).mockResolvedValueOnce({
       id: "00000000-0000-4000-8000-000000000003",
       nombre: "Encargado",
       rol: "Encargado",
+      permisos: ["incidentes:kanban"],
+      esAdmin: false,
     });
 
     vi.mocked(kanbanService.obtenerDetalleIncidenteService).mockResolvedValueOnce(null);
@@ -87,11 +91,13 @@ describe("Route Handler GET /api/incidentes/[id]", () => {
     expect(json.message).toContain("No se encontró ningún incidente");
   });
 
-  it("debe retornar 200 con el detalle completo del incidente", async () => {
-    vi.mocked(authService.verificarPermiso).mockResolvedValueOnce({
+  it("debe retornar 200 con el detalle completo del incidente para Encargado (sin enmascarar PII)", async () => {
+    vi.mocked(authService.verificarAlgunPermiso).mockResolvedValueOnce({
       id: "00000000-0000-4000-8000-000000000003",
       nombre: "Encargado",
       rol: "Encargado",
+      permisos: ["incidentes:kanban"],
+      esAdmin: false,
     });
 
     const mockDetalle = {
@@ -143,8 +149,39 @@ describe("Route Handler GET /api/incidentes/[id]", () => {
     });
 
     expect(res.status).toBe(200);
+    expect(kanbanService.obtenerDetalleIncidenteService).toHaveBeenCalledWith(
+      "a0000000-0000-4000-8000-000000000001",
+      undefined
+    );
     const json = await res.json();
     expect(json.data.codigo).toBe("INC-58291045");
     expect(json.data.informante.nombre).toBe("Juan Perez");
+  });
+
+  it("BUG-H51-API-01: autoriza SUPERVISOR con incidentes:leer y solicita enmascaramiento PII", async () => {
+    vi.mocked(authService.verificarAlgunPermiso).mockResolvedValueOnce({
+      id: "00000000-0000-4000-8000-000000000010",
+      nombre: "Supervisor Estratégico",
+      rol: "Supervisor Estratégico",
+      permisos: ["incidentes:leer"],
+      esAdmin: false,
+    });
+    vi.mocked(kanbanService.obtenerDetalleIncidenteService).mockResolvedValueOnce({
+      id: "a0000000-0000-4000-8000-000000000001",
+    } as never);
+
+    const req = new NextRequest(
+      "http://localhost:3001/api/incidentes/a0000000-0000-4000-8000-000000000001",
+      { headers: { "x-user-id": "00000000-0000-4000-8000-000000000010" } }
+    );
+    const res = await GET(req, {
+      params: Promise.resolve({ id: "a0000000-0000-4000-8000-000000000001" }),
+    });
+
+    expect(res.status).toBe(200);
+    expect(kanbanService.obtenerDetalleIncidenteService).toHaveBeenCalledWith(
+      "a0000000-0000-4000-8000-000000000001",
+      { enmascararPii: true }
+    );
   });
 });

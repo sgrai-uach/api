@@ -229,7 +229,7 @@ describe("Route Handler GET /api/misiones (Listado Encargado - H34)", () => {
     });
 
     const req = new NextRequest(
-      "http://localhost:3000/api/misiones?estado=&tipoMision=&delegacionId=&busqueda=&prioridad=%20%20&eventoAtpId=",
+      "http://localhost:3000/api/misiones?estado=&tipoMision=&delegacionId=&busqueda=&prioridad=%20%20&eventoAtpId=&fechaDesde=&fechaHasta=",
       {
         headers: { authorization: "Bearer token" },
       }

@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   listarIncidentesKanbanService,
   obtenerDetalleIncidenteService,
+  enmascararRutInformante,
+  enmascararTelefonoInformante,
 } from "../incidente-kanban.service";
 import * as repo from "../incidente-kanban.repository";
 
@@ -899,6 +901,63 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
           creadoEn: "2026-11-10T11:00:00.000Z",
         },
       ]);
+    });
+
+    it("BUG-H51-API-01: enmascara RUT, teléfono y anula metadatos Asterisk cuando enmascararPii es true", async () => {
+      expect(enmascararRutInformante("12.345.678-9")).toBe("12.***.***-9");
+      expect(enmascararRutInformante("9876543-k")).toBe("9.***.***-K");
+      expect(enmascararTelefonoInformante("+56911223344")).toBe("+56 9 **** 3344");
+      expect(enmascararTelefonoInformante("+5622112233")).toBe("+56 **** 2233");
+      expect(enmascararTelefonoInformante("911223344")).toBe("**** 3344");
+
+      vi.mocked(repo.obtenerIncidenteDetallePorIdRepo).mockResolvedValueOnce({
+        incidente: {
+          id: "a0000000-0000-4000-8000-000000000005",
+          codigo: "INC-2026-0005",
+          codigo_seguimiento: "10000005",
+          tipo_afectacion: "Inundación",
+          descripcion: "Anegamiento",
+          direccion_texto: "Picarte 100",
+          latitud: -39.81,
+          longitud: -73.24,
+          estado: "EN_ATENCION",
+          prioridad: "ALTA",
+          requiere_asistencia_social: false,
+          fuente_origen: "LLAMADA_TELEFONICA",
+          asterisk_call_id: "call-123",
+          asterisk_caller_phone: "+56911223344",
+          creado_en: new Date("2026-11-10T10:00:00Z"),
+          actualizado_en: new Date("2026-11-10T10:00:00Z"),
+          informante_id: "b0000000-0000-4000-8000-000000000001",
+          informante_rut: "12.345.678-9",
+          informante_nombre: "María",
+          informante_telefono: "+56911223344",
+          delegacion_id: null,
+          delegacion_nombre: null,
+          delegacion_descripcion: null,
+          creador_id: null,
+          creador_nombre: null,
+          creador_email: null,
+          encargado_id: null,
+          encargado_nombre: null,
+          encargado_email: null,
+        },
+        misiones: [],
+        recursosAsociados: [],
+        reportesEvaluacionTerreno: [],
+        adjuntosIncidente: [],
+        justificacionReclasificacion: null,
+      } as never);
+
+      const detalle = await obtenerDetalleIncidenteService(
+        "a0000000-0000-4000-8000-000000000005",
+        { enmascararPii: true }
+      );
+
+      expect(detalle?.asteriskCallId).toBeNull();
+      expect(detalle?.asteriskCallerPhone).toBeNull();
+      expect(detalle?.informante?.rut).toBe("12.***.***-9");
+      expect(detalle?.informante?.telefono).toBe("+56 9 **** 3344");
     });
   });
 });
