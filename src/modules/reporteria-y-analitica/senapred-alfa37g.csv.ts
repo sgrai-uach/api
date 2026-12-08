@@ -1,4 +1,5 @@
 import type { InformeAlfa37gConsolidado } from "./senapred-alfa37g.schema";
+import { formatearEstadoRecursoLegible } from "./senapred-alfa37g.utils";
 
 const BOM_UTF8 = "\uFEFF";
 const DELIMITADOR = ";";
@@ -53,6 +54,7 @@ export function generarCsvInformeAlfa37g(
   // SECCION I
   lineas.push(filaCsv(["SECCION I - IDENTIFICACION Y ALCANCE"]));
   lineas.push(filaCsv(["Campo", "Valor"]));
+  lineas.push(filaCsv(["Fecha y Hora de Emision (Chile)", metadatos.emitidoEnTextoChile]));
   lineas.push(filaCsv(["Region", metadatos.jurisdiccion.region]));
   lineas.push(filaCsv(["Provincia", metadatos.jurisdiccion.provincia]));
   lineas.push(filaCsv(["Comuna", metadatos.jurisdiccion.comuna]));
@@ -173,14 +175,25 @@ export function generarCsvInformeAlfa37g(
         r.delegacionNombre,
         r.cantidadMovilizada,
         r.cantidadConsumida,
-        r.estadoActual,
+        formatearEstadoRecursoLegible(r.estadoActual),
       ])
     );
   }
   lineas.push("");
 
   // SECCION VI
-  lineas.push(filaCsv(["SECCION VI - AUDITORIA DE EMISION"]));
+  lineas.push(filaCsv(["SECCION VI - DATOS DE EMISION Y TRAZABILIDAD"]));
+  lineas.push(filaCsv(["Emitido por", metadatos.solicitante.nombre]));
+  lineas.push(filaCsv(["RUT Emisor", metadatos.solicitante.rut || "No registrado"]));
+  lineas.push(filaCsv(["Rol Institucional", metadatos.solicitante.rol]));
+  lineas.push(filaCsv(["Correo Institucional", metadatos.solicitante.email || "No registrado"]));
+  lineas.push(
+    filaCsv([
+      "Delegacion del Emisor",
+      metadatos.solicitante.delegacionNombre || "Nivel Central / Comunal",
+    ])
+  );
+  lineas.push(filaCsv(["Fecha y Hora de Emision (Chile)", metadatos.emitidoEnTextoChile]));
   lineas.push(filaCsv(["Folio Auditoria", metadatos.auditoriaId]));
   lineas.push(filaCsv(["Nombre Archivo", metadatos.nombreArchivo]));
   lineas.push(filaCsv(["Timestamp ISO", metadatos.emitidoEnIso]));

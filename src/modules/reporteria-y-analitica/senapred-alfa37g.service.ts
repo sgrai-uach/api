@@ -3,6 +3,7 @@ import {
   obtenerDatosCrudosAlfa37gRepo,
   obtenerDelegacionPorIdRepo,
   obtenerEventoAtpPorIdRepo,
+  obtenerPerfilEmisorPorIdRepo,
   registrarAuditoriaExportacionRepo,
 } from "./senapred-alfa37g.repository";
 import { generarCsvInformeAlfa37g } from "./senapred-alfa37g.csv";
@@ -21,6 +22,9 @@ export interface UsuarioSolicitanteAlfa37g {
   id: string;
   nombre: string;
   rol: string;
+  rut?: string | null;
+  email?: string | null;
+  delegacionNombre?: string | null;
 }
 
 export interface ResultadoExportacionAlfa37g {
@@ -58,12 +62,27 @@ export async function exportarInformeAlfa37gService(
 
   const formato: FormatoSenapred = query.formato ?? "pdf";
 
-  const crudos = await obtenerDatosCrudosAlfa37gRepo({
-    fechaDesde: query.fechaDesde,
-    fechaHasta: query.fechaHasta,
-    delegacionId: query.delegacionId,
-    eventoAtpId: query.eventoAtpId,
-  });
+  const [crudos, perfilEmisor] = await Promise.all([
+    obtenerDatosCrudosAlfa37gRepo({
+      fechaDesde: query.fechaDesde,
+      fechaHasta: query.fechaHasta,
+      delegacionId: query.delegacionId,
+      eventoAtpId: query.eventoAtpId,
+    }),
+    typeof obtenerPerfilEmisorPorIdRepo === "function"
+      ? obtenerPerfilEmisorPorIdRepo(usuario.id)
+      : Promise.resolve(null),
+  ]);
+
+  const solicitanteEnriquecido: UsuarioSolicitanteAlfa37g = {
+    id: usuario.id,
+    nombre: perfilEmisor?.nombre || usuario.nombre,
+    rol: perfilEmisor?.rol_nombre || usuario.rol,
+    rut: perfilEmisor?.rut ?? usuario.rut ?? null,
+    email: perfilEmisor?.email ?? usuario.email ?? null,
+    delegacionNombre:
+      perfilEmisor?.delegacion_nombre ?? usuario.delegacionNombre ?? null,
+  };
 
   const nombreArchivo = construirNombreArchivoAlfa37g({
     fechaDesde: query.fechaDesde,
@@ -81,7 +100,7 @@ export async function exportarInformeAlfa37gService(
     nombreArchivo,
     auditoriaId: "pendiente",
     emitidoEn: new Date(),
-    solicitante: usuario,
+    solicitante: solicitanteEnriquecido,
     delegacion,
     eventoAtp,
   });
@@ -113,7 +132,7 @@ export async function exportarInformeAlfa37gService(
     nombreArchivo,
     auditoriaId: auditoria.id,
     emitidoEn: auditoria.creado_en,
-    solicitante: usuario,
+    solicitante: solicitanteEnriquecido,
     delegacion,
     eventoAtp,
   });

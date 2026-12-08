@@ -5,11 +5,13 @@ const {
   mockObtenerDelegacionPorIdRepo,
   mockObtenerEventoAtpPorIdRepo,
   mockObtenerDatosCrudosAlfa37gRepo,
+  mockObtenerPerfilEmisorPorIdRepo,
   mockRegistrarAuditoriaExportacionRepo,
 } = vi.hoisted(() => ({
   mockObtenerDelegacionPorIdRepo: vi.fn(),
   mockObtenerEventoAtpPorIdRepo: vi.fn(),
   mockObtenerDatosCrudosAlfa37gRepo: vi.fn(),
+  mockObtenerPerfilEmisorPorIdRepo: vi.fn(),
   mockRegistrarAuditoriaExportacionRepo: vi.fn(),
 }));
 
@@ -17,6 +19,7 @@ vi.mock("../senapred-alfa37g.repository", () => ({
   obtenerDelegacionPorIdRepo: mockObtenerDelegacionPorIdRepo,
   obtenerEventoAtpPorIdRepo: mockObtenerEventoAtpPorIdRepo,
   obtenerDatosCrudosAlfa37gRepo: mockObtenerDatosCrudosAlfa37gRepo,
+  obtenerPerfilEmisorPorIdRepo: mockObtenerPerfilEmisorPorIdRepo,
   registrarAuditoriaExportacionRepo: mockRegistrarAuditoriaExportacionRepo,
 }));
 
@@ -40,6 +43,14 @@ describe("senapred-alfa37g.service", () => {
     mockRegistrarAuditoriaExportacionRepo.mockResolvedValue({
       id: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
       creado_en: new Date("2026-10-31T14:00:00Z"),
+    });
+    mockObtenerPerfilEmisorPorIdRepo.mockResolvedValue({
+      id: "usr-1",
+      nombre: "María José Ñanco",
+      rut: "12345678-9",
+      email: "maria@valdivia.cl",
+      rol_nombre: "Supervisor Estratégico",
+      delegacion_nombre: "Delegación Sur",
     });
   });
 

@@ -35,7 +35,22 @@ const { capturedQueries, mockMisionesRows, mockReportesMisionRows, crearFakeDb }
           return { rows: mockReportesMisionRows };
         }
 
-        if (compiledQuery.sql.includes('insert into "auditoria_exportacion_reporte"')) {
+        if (compiledQuery.sql.includes('from "usuario"')) {
+      return {
+        rows: [
+          {
+            id: "00000000-0000-4000-8000-000000000010",
+            nombre: "Supervisor Estratégico",
+            rut: "12345678-9",
+            email: "supervisor@valdivia.cl",
+            rol_nombre: "Supervisor Estratégico",
+            delegacion_nombre: "Delegación Norte",
+          },
+        ],
+      };
+    }
+
+    if (compiledQuery.sql.includes('insert into "auditoria_exportacion_reporte"')) {
           return {
             rows: [
               {
@@ -99,6 +114,7 @@ vi.mock("@/lib/db", () => ({
 
 import {
   obtenerDatosCrudosAlfa37gRepo,
+  obtenerPerfilEmisorPorIdRepo,
   registrarAuditoriaExportacionRepo,
 } from "../senapred-alfa37g.repository";
 
@@ -206,5 +222,23 @@ describe("senapred-alfa37g.repository — Regresión SQL Kysely (H46)", () => {
     expect(capturedQueries[0]?.sql).toContain(
       'insert into "auditoria_exportacion_reporte"'
     );
+  });
+
+  it("consulta los datos completos del emisor en obtenerPerfilEmisorPorIdRepo", async () => {
+    const perfil = await obtenerPerfilEmisorPorIdRepo(
+      "00000000-0000-4000-8000-000000000010"
+    );
+
+    expect(perfil).toEqual({
+      id: "00000000-0000-4000-8000-000000000010",
+      nombre: "Supervisor Estratégico",
+      rut: "12345678-9",
+      email: "supervisor@valdivia.cl",
+      rol_nombre: "Supervisor Estratégico",
+      delegacion_nombre: "Delegación Norte",
+    });
+    expect(capturedQueries[0]?.sql).toContain('from "usuario"');
+    expect(capturedQueries[0]?.sql).toContain('left join "rol"');
+    expect(capturedQueries[0]?.sql).toContain('left join "delegacion"');
   });
 });

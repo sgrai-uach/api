@@ -18,6 +18,47 @@ export interface EventoAtpFiltroRepo {
   estado: string;
 }
 
+export interface PerfilEmisorRepo {
+  id: string;
+  nombre: string;
+  rut: string | null;
+  email: string | null;
+  rol_nombre: string | null;
+  delegacion_nombre: string | null;
+}
+
+export async function obtenerPerfilEmisorPorIdRepo(
+  usuarioId: string
+): Promise<PerfilEmisorRepo | null> {
+  const fila = await db
+    .selectFrom("usuario")
+    .leftJoin("rol", "rol.id", "usuario.rol_id")
+    .leftJoin("delegacion", "delegacion.id", "usuario.delegacion_id")
+    .select([
+      "usuario.id",
+      "usuario.nombre",
+      "usuario.rut",
+      "usuario.email",
+      "rol.nombre as rol_nombre",
+      "delegacion.nombre as delegacion_nombre",
+    ])
+    .where("usuario.id", "=", usuarioId)
+    .executeTakeFirst();
+
+  if (!fila) {
+    return null;
+  }
+
+  return {
+    id: fila.id,
+    nombre: fila.nombre,
+    rut: fila.rut ?? null,
+    email: fila.email ?? null,
+    rol_nombre: fila.rol_nombre ?? null,
+    delegacion_nombre: fila.delegacion_nombre ?? null,
+  };
+}
+
 export interface FilaIncidenteAlfa37g {
   id: string;
   codigo: string;

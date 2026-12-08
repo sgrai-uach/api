@@ -1,19 +1,122 @@
 import type { InformeAlfa37gConsolidado } from "./senapred-alfa37g.schema";
+import { formatearEstadoRecursoLegible } from "./senapred-alfa37g.utils";
 
 const PAGE_WIDTH = 595; // A4 pt
 const PAGE_HEIGHT = 842;
 const MARGIN_LEFT = 40;
 const MARGIN_RIGHT = 40;
-const CONTENT_WIDTH = PAGE_WIDTH - MARGIN_LEFT - MARGIN_RIGHT;
+const CONTENT_WIDTH = PAGE_WIDTH - MARGIN_LEFT - MARGIN_RIGHT; // 515 pt
 const TOP_START_Y = 785;
 const BOTTOM_LIMIT_Y = 58;
 
 const COLOR_TEAL = "0.106 0.435 0.490"; // #1B6F7D
 const COLOR_TEAL_DARK = "0.078 0.314 0.353"; // #14505A
+const COLOR_INFO_BG = "0.878 0.949 0.945"; // #E0F2F1
 const COLOR_BG_LIGHT = "0.925 0.937 0.953"; // #ECEFF3
 const COLOR_BORDER = "0.800 0.824 0.851"; // #CCD2D9
 const COLOR_TEXT_DARK = "0.169 0.169 0.169"; // #2B2B2B
 const COLOR_TEXT_MUTED = "0.373 0.404 0.431"; // #5F676E
+
+/**
+ * Estima el ancho en puntos PDF de una cadena en Helvetica / Helvetica-Bold
+ * utilizando métricas proporcionales por categoría de glifo.
+ */
+export function medirAnchoTextoPt(
+  texto: string,
+  fontSize: number,
+  font: "F1" | "F2" = "F1"
+): number {
+  let unidades = 0;
+
+  for (const ch of texto) {
+    if ("iljI!.,:;|'·".includes(ch)) {
+      unidades += 278;
+    } else if ("ftr()[]/- ".includes(ch)) {
+      unidades += 320;
+    } else if ("mwMW@%—".includes(ch)) {
+      unidades += 850;
+    } else if (ch >= "A" && ch <= "Z") {
+      unidades += 690;
+    } else if ("ÁÉÍÓÚÜÑ".includes(ch)) {
+      unidades += 700;
+    } else {
+      unidades += 556;
+    }
+  }
+
+  const factorBold = font === "F2" ? 1.07 : 1.0;
+  return (unidades / 1000) * fontSize * factorBold;
+}
+
+/**
+ * Divide un texto en líneas que caben dentro de `maxWidthPt` sin truncar con "...".
+ * Solo parte palabras individuales sin espacios cuando exceden el ancho completo.
+ */
+export function envolverTextoLineas(
+  texto: string,
+  maxWidthPt: number,
+  fontSize: number,
+  font: "F1" | "F2" = "F1"
+): string[] {
+  const limpio = texto.replace(/\s+/g, " ").trim();
+  if (!limpio) {
+    return [""];
+  }
+
+  const anchoSeguro = Math.max(24, maxWidthPt);
+  const palabras = limpio.split(" ");
+  const lineas: string[] = [];
+  let actual = "";
+
+  const partirPalabraLarga = (palabra: string): string[] => {
+    const fragmentos: string[] = [];
+    let buffer = "";
+    for (const ch of palabra) {
+      const candidato = buffer + ch;
+      if (buffer && medirAnchoTextoPt(candidato, fontSize, font) > anchoSeguro) {
+        fragmentos.push(buffer);
+        buffer = ch;
+      } else {
+        buffer = candidato;
+      }
+    }
+    if (buffer) {
+      fragmentos.push(buffer);
+    }
+    return fragmentos;
+  };
+
+  for (const palabra of palabras) {
+    if (medirAnchoTextoPt(palabra, fontSize, font) > anchoSeguro) {
+      if (actual) {
+        lineas.push(actual);
+        actual = "";
+      }
+      const trozos = partirPalabraLarga(palabra);
+      for (let i = 0; i < trozos.length - 1; i++) {
+        lineas.push(trozos[i]!);
+      }
+      actual = trozos[trozos.length - 1] ?? "";
+      continue;
+    }
+
+    const candidato = actual ? `${actual} ${palabra}` : palabra;
+    if (medirAnchoTextoPt(candidato, fontSize, font) <= anchoSeguro) {
+      actual = candidato;
+    } else {
+      if (actual) {
+        lineas.push(actual);
+      }
+      actual = palabra;
+    }
+  }
+
+  if (actual) {
+    lineas.push(actual);
+  }
+
+  return lineas.length > 0 ? lineas : [""];
+}
 
 /**
  * Convierte texto Unicode a bytes WinAnsi (CP1252) y escapa caracteres especiales PDF.
@@ -47,20 +150,32 @@ function encodePdfWinAnsi(text: string): string {
   return Buffer.from(bytes).toString("latin1");
 }
 
-function truncarTexto(texto: string, maxChars: number): string {
-  const limpio = texto.replace(/\s+/g, " ").trim();
-  if (limpio.length <= maxChars) return limpio;
-  return `${limpio.slice(0, Math.max(1, maxChars - 3))}...`;
+export type KeyValueGridRow =
+  | {
+      kind?: "pair";
+      left: [string, string];
+      right?: [string, string];
+    }
+  | {
+      kind: "full";
+      full: [string, string];
+    };
+
+interface BuilderContext {
+  folioAuditoria: string;
+  emitidoEnTextoChile: string;
+  fechaDesde: string;
+  fechaHasta: string;
 }
 
 class PdfDocumentBuilder {
   private pages: string[][] = [];
   private currentCommands: string[] = [];
   private y = TOP_START_Y;
-  private readonly folioAuditoria: string;
+  private readonly ctx: BuilderContext;
 
-  constructor(folioAuditoria: string) {
-    this.folioAuditoria = folioAuditoria;
+  constructor(ctx: BuilderContext) {
+    this.ctx = ctx;
     this.startPage(true);
   }
 
@@ -72,36 +187,78 @@ class PdfDocumentBuilder {
 
     if (esPrimera) {
       // Franja institucional superior
-      this.drawRect(0, PAGE_HEIGHT - 64, PAGE_WIDTH, 64, COLOR_TEAL_DARK, true);
-      this.drawRect(0, PAGE_HEIGHT - 68, PAGE_WIDTH, 4, COLOR_TEAL, true);
+      this.drawRect(0, PAGE_HEIGHT - 58, PAGE_WIDTH, 58, COLOR_TEAL_DARK, true);
+      this.drawRect(0, PAGE_HEIGHT - 61, PAGE_WIDTH, 3, COLOR_TEAL, true);
       this.drawText(
         "ILUSTRE MUNICIPALIDAD DE VALDIVIA — DGRD",
         MARGIN_LEFT,
-        PAGE_HEIGHT - 26,
-        11,
+        PAGE_HEIGHT - 23,
+        10.5,
         "F2",
         "1 1 1"
       );
       this.drawText(
         "INFORME ALFA 37G — REPORTE CONSOLIDADO PARA SENAPRED",
         MARGIN_LEFT,
-        PAGE_HEIGHT - 44,
-        13,
+        PAGE_HEIGHT - 41,
+        12.5,
         "F2",
         "1 1 1"
       );
-      this.y = PAGE_HEIGHT - 86;
+
+      // Banda destacada con Fecha y Hora de Emisión + Período informado
+      const bannerY = PAGE_HEIGHT - 91;
+      this.drawRect(
+        MARGIN_LEFT,
+        bannerY,
+        CONTENT_WIDTH,
+        22,
+        COLOR_INFO_BG,
+        true,
+        COLOR_TEAL
+      );
+      this.drawText(
+        `FECHA DE EMISIÓN: ${this.ctx.emitidoEnTextoChile} (Hora de Chile)`,
+        MARGIN_LEFT + 8,
+        bannerY + 7.5,
+        9,
+        "F2",
+        COLOR_TEAL_DARK
+      );
+
+      const textoPeriodo = `Período informado: ${this.ctx.fechaDesde} al ${this.ctx.fechaHasta}`;
+      const anchoPeriodo = medirAnchoTextoPt(textoPeriodo, 8.5, "F2");
+      this.drawText(
+        textoPeriodo,
+        MARGIN_LEFT + CONTENT_WIDTH - anchoPeriodo - 8,
+        bannerY + 7.5,
+        8.5,
+        "F2",
+        COLOR_TEAL_DARK
+      );
+
+      this.y = bannerY - 10;
     } else {
       this.drawRect(0, PAGE_HEIGHT - 34, PAGE_WIDTH, 34, COLOR_TEAL_DARK, true);
       this.drawText(
         "INFORME ALFA 37G — SENAPRED (CONTINUACIÓN)",
         MARGIN_LEFT,
         PAGE_HEIGHT - 22,
-        10,
+        9.5,
         "F2",
         "1 1 1"
       );
-      this.y = PAGE_HEIGHT - 54;
+      const textoEmitido = `Emitido: ${this.ctx.emitidoEnTextoChile}`;
+      const anchoEmitido = medirAnchoTextoPt(textoEmitido, 8.5, "F1");
+      this.drawText(
+        textoEmitido,
+        MARGIN_LEFT + CONTENT_WIDTH - anchoEmitido,
+        PAGE_HEIGHT - 22,
+        8.5,
+        "F1",
+        "1 1 1"
+      );
+      this.y = PAGE_HEIGHT - 50;
     }
   }
 
@@ -153,72 +310,162 @@ class PdfDocumentBuilder {
   }
 
   drawSectionHeader(title: string): void {
-    this.ensureSpace(32);
+    this.ensureSpace(34);
     this.y -= 6;
-    this.drawRect(MARGIN_LEFT, this.y - 18, CONTENT_WIDTH, 20, COLOR_TEAL, true);
-    this.drawText(title, MARGIN_LEFT + 8, this.y - 12, 10, "F2", "1 1 1");
-    this.y -= 26;
+    this.drawRect(MARGIN_LEFT, this.y - 19, CONTENT_WIDTH, 20, COLOR_TEAL, true);
+    this.drawText(title, MARGIN_LEFT + 8, this.y - 12.5, 9.5, "F2", "1 1 1");
+    this.y -= 24;
   }
 
-  drawKeyValueGrid(pairs: Array<[string, string]>): void {
-    const rowHeight = 16;
-    const colWidth = CONTENT_WIDTH / 2;
+  drawKeyValueGrid(rows: KeyValueGridRow[]): void {
+    const colWidth = CONTENT_WIDTH / 2; // 257.5 pt
+    const fontSize = 8.5;
+    const lineHeight = 11;
+    const padX = 6;
+    const labelValueGap = 8;
 
-    for (let i = 0; i < pairs.length; i += 2) {
-      this.ensureSpace(rowHeight + 4);
-      const left = pairs[i];
-      const right = pairs[i + 1];
+    let maxLeftLabelW = 0;
+    let maxRightLabelW = 0;
 
-      this.drawRect(
-        MARGIN_LEFT,
-        this.y - rowHeight,
-        CONTENT_WIDTH,
-        rowHeight,
-        i % 4 === 0 ? COLOR_BG_LIGHT : "1 1 1",
-        true,
-        COLOR_BORDER
+    for (const row of rows) {
+      if (row.kind === "full") continue;
+      maxLeftLabelW = Math.max(
+        maxLeftLabelW,
+        medirAnchoTextoPt(`${row.left[0]}:`, fontSize, "F2")
       );
+      if (row.right) {
+        maxRightLabelW = Math.max(
+          maxRightLabelW,
+          medirAnchoTextoPt(`${row.right[0]}:`, fontSize, "F2")
+        );
+      }
+    }
 
-      if (left) {
-        this.drawText(`${left[0]}:`, MARGIN_LEFT + 6, this.y - 11, 8.5, "F2", COLOR_TEXT_DARK);
+    const leftLabelBoxW = Math.min(maxLeftLabelW + labelValueGap, colWidth * 0.62);
+    const rightLabelBoxW = Math.min(maxRightLabelW + labelValueGap, colWidth * 0.62);
+
+    rows.forEach((row, idx) => {
+      const bg = idx % 2 === 0 ? COLOR_BG_LIGHT : "1 1 1";
+
+      if (row.kind === "full") {
+        const [label, valor] = row.full;
+        const labelText = `${label}:`;
+        const labelW = Math.min(
+          medirAnchoTextoPt(labelText, fontSize, "F2") + labelValueGap,
+          165
+        );
+        const valMaxW = CONTENT_WIDTH - padX * 2 - labelW;
+        const valLines = envolverTextoLineas(valor, valMaxW, fontSize, "F1");
+        const rowH = Math.max(18, valLines.length * lineHeight + 7);
+
+        this.ensureSpace(rowH + 2);
+        this.drawRect(MARGIN_LEFT, this.y - rowH, CONTENT_WIDTH, rowH, bg, true, COLOR_BORDER);
+        this.drawText(labelText, MARGIN_LEFT + padX, this.y - 12, fontSize, "F2", COLOR_TEXT_DARK);
+        valLines.forEach((linea, lIdx) => {
+          this.drawText(
+            linea,
+            MARGIN_LEFT + padX + labelW,
+            this.y - 12 - lIdx * lineHeight,
+            fontSize,
+            "F1",
+            COLOR_TEXT_DARK
+          );
+        });
+
+        this.y -= rowH;
+        return;
+      }
+
+      const leftLabelText = `${row.left[0]}:`;
+      const leftLabelLines = envolverTextoLineas(
+        leftLabelText,
+        leftLabelBoxW - 4,
+        fontSize,
+        "F2"
+      );
+      const leftValMaxW = colWidth - padX * 2 - leftLabelBoxW;
+      const leftValLines = envolverTextoLineas(row.left[1], leftValMaxW, fontSize, "F1");
+
+      let rightLabelLines: string[] = [];
+      let rightValLines: string[] = [];
+      if (row.right) {
+        const rightLabelText = `${row.right[0]}:`;
+        rightLabelLines = envolverTextoLineas(
+          rightLabelText,
+          rightLabelBoxW - 4,
+          fontSize,
+          "F2"
+        );
+        const rightValMaxW = colWidth - padX * 2 - rightLabelBoxW;
+        rightValLines = envolverTextoLineas(row.right[1], rightValMaxW, fontSize, "F1");
+      }
+
+      const maxLines = Math.max(
+        leftLabelLines.length,
+        leftValLines.length,
+        rightLabelLines.length,
+        rightValLines.length,
+        1
+      );
+      const rowH = Math.max(18, maxLines * lineHeight + 7);
+
+      this.ensureSpace(rowH + 2);
+      this.drawRect(MARGIN_LEFT, this.y - rowH, CONTENT_WIDTH, rowH, bg, true, COLOR_BORDER);
+
+      leftLabelLines.forEach((linea, lIdx) => {
         this.drawText(
-          truncarTexto(left[1], 36),
-          MARGIN_LEFT + 102,
-          this.y - 11,
-          8.5,
+          linea,
+          MARGIN_LEFT + padX,
+          this.y - 12 - lIdx * lineHeight,
+          fontSize,
+          "F2",
+          COLOR_TEXT_DARK
+        );
+      });
+      leftValLines.forEach((linea, lIdx) => {
+        this.drawText(
+          linea,
+          MARGIN_LEFT + padX + leftLabelBoxW,
+          this.y - 12 - lIdx * lineHeight,
+          fontSize,
           "F1",
           COLOR_TEXT_DARK
         );
-      }
+      });
 
-      if (right) {
+      if (row.right) {
         this.drawLine(
           MARGIN_LEFT + colWidth,
           this.y,
           MARGIN_LEFT + colWidth,
-          this.y - rowHeight
+          this.y - rowH
         );
-        this.drawText(
-          `${right[0]}:`,
-          MARGIN_LEFT + colWidth + 6,
-          this.y - 11,
-          8.5,
-          "F2",
-          COLOR_TEXT_DARK
-        );
-        this.drawText(
-          truncarTexto(right[1], 34),
-          MARGIN_LEFT + colWidth + 102,
-          this.y - 11,
-          8.5,
-          "F1",
-          COLOR_TEXT_DARK
-        );
+        rightLabelLines.forEach((linea, lIdx) => {
+          this.drawText(
+            linea,
+            MARGIN_LEFT + colWidth + padX,
+            this.y - 12 - lIdx * lineHeight,
+            fontSize,
+            "F2",
+            COLOR_TEXT_DARK
+          );
+        });
+        rightValLines.forEach((linea, lIdx) => {
+          this.drawText(
+            linea,
+            MARGIN_LEFT + colWidth + padX + rightLabelBoxW,
+            this.y - 12 - lIdx * lineHeight,
+            fontSize,
+            "F1",
+            COLOR_TEXT_DARK
+          );
+        });
       }
 
-      this.y -= rowHeight;
-    }
-    this.y -= 6;
+      this.y -= rowH;
+    });
+
+    this.y -= 8;
   }
 
   drawTable(
@@ -227,16 +474,40 @@ class PdfDocumentBuilder {
     rows: string[][],
     emptyMessage = "Sin registros para el período y filtros seleccionados."
   ): void {
-    const headerH = 18;
-    const rowH = 16;
+    const fontSize = 8.5;
+    const lineHeight = 11;
+    const padX = 5;
+
+    const headerLinesPorCol = headers.map((h, idx) =>
+      envolverTextoLineas(h, (colWidths[idx] ?? 80) - padX * 2, fontSize, "F2")
+    );
+    const maxHeaderLines = Math.max(...headerLinesPorCol.map((l) => l.length), 1);
+    const headerH = Math.max(19, maxHeaderLines * lineHeight + 8);
 
     const drawHeader = () => {
-      this.ensureSpace(headerH + rowH);
-      this.drawRect(MARGIN_LEFT, this.y - headerH, CONTENT_WIDTH, headerH, COLOR_BG_LIGHT, true, COLOR_BORDER);
+      this.ensureSpace(headerH + 20);
+      this.drawRect(
+        MARGIN_LEFT,
+        this.y - headerH,
+        CONTENT_WIDTH,
+        headerH,
+        COLOR_BG_LIGHT,
+        true,
+        COLOR_BORDER
+      );
       let cursorX = MARGIN_LEFT;
-      headers.forEach((h, idx) => {
+      headerLinesPorCol.forEach((lines, idx) => {
         const w = colWidths[idx] ?? 80;
-        this.drawText(truncarTexto(h, Math.floor(w / 4.8)), cursorX + 5, this.y - 12, 8.5, "F2", COLOR_TEAL_DARK);
+        lines.forEach((linea, lIdx) => {
+          this.drawText(
+            linea,
+            cursorX + padX,
+            this.y - 12 - lIdx * lineHeight,
+            fontSize,
+            "F2",
+            COLOR_TEAL_DARK
+          );
+        });
         cursorX += w;
       });
       this.y -= headerH;
@@ -245,14 +516,36 @@ class PdfDocumentBuilder {
     drawHeader();
 
     if (rows.length === 0) {
-      this.ensureSpace(rowH + 6);
-      this.drawRect(MARGIN_LEFT, this.y - rowH, CONTENT_WIDTH, rowH, "1 1 1", true, COLOR_BORDER);
-      this.drawText(emptyMessage, MARGIN_LEFT + 6, this.y - 11, 8.5, "F1", COLOR_TEXT_MUTED);
-      this.y -= rowH + 6;
+      const emptyLines = envolverTextoLineas(
+        emptyMessage,
+        CONTENT_WIDTH - padX * 2,
+        fontSize,
+        "F1"
+      );
+      const emptyH = Math.max(18, emptyLines.length * lineHeight + 7);
+      this.ensureSpace(emptyH + 6);
+      this.drawRect(MARGIN_LEFT, this.y - emptyH, CONTENT_WIDTH, emptyH, "1 1 1", true, COLOR_BORDER);
+      emptyLines.forEach((linea, lIdx) => {
+        this.drawText(
+          linea,
+          MARGIN_LEFT + padX,
+          this.y - 12 - lIdx * lineHeight,
+          fontSize,
+          "F1",
+          COLOR_TEXT_MUTED
+        );
+      });
+      this.y -= emptyH + 8;
       return;
     }
 
     rows.forEach((row, rIdx) => {
+      const cellLinesPorCol = row.map((cell, idx) =>
+        envolverTextoLineas(cell, (colWidths[idx] ?? 80) - padX * 2, fontSize, "F1")
+      );
+      const maxLines = Math.max(...cellLinesPorCol.map((l) => l.length), 1);
+      const rowH = Math.max(18, maxLines * lineHeight + 7);
+
       if (this.y - rowH < BOTTOM_LIMIT_Y) {
         this.startPage(false);
         drawHeader();
@@ -269,16 +562,18 @@ class PdfDocumentBuilder {
       );
 
       let cursorX = MARGIN_LEFT;
-      row.forEach((cell, idx) => {
+      cellLinesPorCol.forEach((lines, idx) => {
         const w = colWidths[idx] ?? 80;
-        this.drawText(
-          truncarTexto(cell, Math.max(8, Math.floor(w / 4.6))),
-          cursorX + 5,
-          this.y - 11,
-          8.5,
-          "F1",
-          COLOR_TEXT_DARK
-        );
+        lines.forEach((linea, lIdx) => {
+          this.drawText(
+            linea,
+            cursorX + padX,
+            this.y - 12 - lIdx * lineHeight,
+            fontSize,
+            "F1",
+            COLOR_TEXT_DARK
+          );
+        });
         cursorX += w;
       });
 
@@ -289,9 +584,22 @@ class PdfDocumentBuilder {
   }
 
   drawNote(text: string): void {
-    this.ensureSpace(20);
-    this.drawText(truncarTexto(text, 108), MARGIN_LEFT, this.y - 10, 8, "F1", COLOR_TEXT_MUTED);
-    this.y -= 16;
+    const lines = envolverTextoLineas(text, CONTENT_WIDTH, 8, "F1");
+    const lineHeight = 11;
+    const totalH = lines.length * lineHeight + 6;
+    this.ensureSpace(totalH);
+
+    lines.forEach((linea, idx) => {
+      this.drawText(
+        linea,
+        MARGIN_LEFT,
+        this.y - 10 - idx * lineHeight,
+        8,
+        "F1",
+        COLOR_TEXT_MUTED
+      );
+    });
+    this.y -= totalH;
   }
 
   build(): Buffer {
@@ -301,21 +609,21 @@ class PdfDocumentBuilder {
 
     const totalPages = this.pages.length;
     const finalizedStreams = this.pages.map((cmds, idx) => {
+      const textoPagina = `Página ${idx + 1} de ${totalPages}`;
+      const anchoPagina = medirAnchoTextoPt(textoPagina, 7.5, "F1");
+
       const footerCmds = [
         `${COLOR_BORDER} RG 0.6 w ${MARGIN_LEFT} 38 m ${PAGE_WIDTH - MARGIN_RIGHT} 38 l S`,
         `BT /F1 7.5 Tf ${COLOR_TEXT_MUTED} rg ${MARGIN_LEFT} 26 Td (${encodePdfWinAnsi(
-          `SGRAI Valdivia · Informe Alfa 37G · Auditoria ${this.folioAuditoria}`
+          `SGRAI Valdivia · Informe Alfa 37G · Auditoría ${this.ctx.folioAuditoria}`
         )}) Tj ET`,
-        `BT /F1 7.5 Tf ${COLOR_TEXT_MUTED} rg ${PAGE_WIDTH - MARGIN_RIGHT - 72} 26 Td (${encodePdfWinAnsi(
-          `Pagina ${idx + 1} de ${totalPages}`
+        `BT /F1 7.5 Tf ${COLOR_TEXT_MUTED} rg ${PAGE_WIDTH - MARGIN_RIGHT - anchoPagina} 26 Td (${encodePdfWinAnsi(
+          textoPagina
         )}) Tj ET`,
       ];
       return [...cmds, ...footerCmds].join("\n");
     });
 
-    // Objetos PDF:
-    // 1: Catalog, 2: Pages, 3: Font F1 (Helvetica), 4: Font F2 (Helvetica-Bold)
-    // Luego pares (Page, ContentStream) por cada página
     const objects: string[] = [];
     const pageObjIds: number[] = [];
 
@@ -348,7 +656,7 @@ class PdfDocumentBuilder {
     let currentOffset = Buffer.byteLength(header, "latin1");
 
     for (let id = 1; id < objects.length; id++) {
-      const objStr = objects[id];
+      const objStr = objects[id]!;
       offsets[id] = currentOffset;
       chunks.push(objStr);
       currentOffset += Buffer.byteLength(objStr, "latin1");
@@ -370,54 +678,90 @@ class PdfDocumentBuilder {
 export function generarPdfInformeAlfa37g(
   informe: InformeAlfa37gConsolidado
 ): Buffer {
-  const { metadatos, resumenEventos, catastroPersonas, evaluacionHabitacional, despliegueRecursos } =
-    informe;
+  const {
+    metadatos,
+    resumenEventos,
+    catastroPersonas,
+    evaluacionHabitacional,
+    despliegueRecursos,
+  } = informe;
 
-  const pdf = new PdfDocumentBuilder(metadatos.auditoriaId);
+  const pdf = new PdfDocumentBuilder({
+    folioAuditoria: metadatos.auditoriaId,
+    emitidoEnTextoChile: metadatos.emitidoEnTextoChile,
+    fechaDesde: metadatos.filtros.fechaDesde,
+    fechaHasta: metadatos.filtros.fechaHasta,
+  });
 
-  // SECCION I
-  pdf.drawSectionHeader("SECCION I. IDENTIFICACION Y ALCANCE TERRITORIAL (ALFA 37G)");
+  // SECCIÓN I
+  pdf.drawSectionHeader("SECCIÓN I. IDENTIFICACIÓN Y ALCANCE TERRITORIAL (ALFA 37G)");
   pdf.drawKeyValueGrid([
-    ["Region / Provincia", `${metadatos.jurisdiccion.region} / ${metadatos.jurisdiccion.provincia}`],
-    ["Comuna", metadatos.jurisdiccion.comuna],
-    ["Periodo Desde", metadatos.filtros.fechaDesde],
-    ["Periodo Hasta", metadatos.filtros.fechaHasta],
-    ["Delegacion", metadatos.filtros.delegacionNombre],
-    [
-      "Evento ATP",
-      metadatos.filtros.eventoAtpCodigo
-        ? `${metadatos.filtros.eventoAtpCodigo} - ${metadatos.filtros.eventoAtpNombre ?? ""}`
-        : "Consolidado general (todos)",
-    ],
-    ["Emitido por", `${metadatos.solicitante.nombre} (${metadatos.solicitante.rol})`],
-    ["Fecha Emision", metadatos.emitidoEnTextoChile],
-    ["Folio Auditoria", metadatos.auditoriaId],
-    ["Formato", "PDF Formal (Alfa 37G)"],
+    {
+      left: ["Región", metadatos.jurisdiccion.region],
+      right: ["Provincia", metadatos.jurisdiccion.provincia],
+    },
+    {
+      left: ["Comuna", metadatos.jurisdiccion.comuna],
+      right: ["Formato", "PDF Formal (Alfa 37G)"],
+    },
+    {
+      left: ["Período Desde", metadatos.filtros.fechaDesde],
+      right: ["Período Hasta", metadatos.filtros.fechaHasta],
+    },
+    {
+      left: ["Delegación", metadatos.filtros.delegacionNombre],
+      right: [
+        "Evento ATP",
+        metadatos.filtros.eventoAtpCodigo
+          ? `${metadatos.filtros.eventoAtpCodigo} — ${metadatos.filtros.eventoAtpNombre ?? ""}`
+          : "Consolidado general (todos)",
+      ],
+    },
   ]);
 
-  // SECCION II
-  pdf.drawSectionHeader("SECCION II. RESUMEN COMUNAL DE EVENTOS");
+  // SECCIÓN II
+  pdf.drawSectionHeader("SECCIÓN II. RESUMEN COMUNAL DE EVENTOS");
   pdf.drawKeyValueGrid([
-    ["Total Incidentes", String(resumenEventos.totalIncidentes)],
-    ["Reportados / Verif.", `${resumenEventos.porEstadoIcs.reportado} / ${resumenEventos.porEstadoIcs.verificando}`],
-    ["En Atencion / Resueltos", `${resumenEventos.porEstadoIcs.enAtencion} / ${resumenEventos.porEstadoIcs.resuelto}`],
-    ["No Abordables", String(resumenEventos.porEstadoIcs.noAbordable)],
-    ["Prioridad Critica / Alta", `${resumenEventos.porPrioridad.critica} / ${resumenEventos.porPrioridad.alta}`],
-    ["Prioridad Media / Baja", `${resumenEventos.porPrioridad.media} / ${resumenEventos.porPrioridad.baja}`],
-    ["Operativos Prevencion", String(resumenEventos.operativosPrevencion)],
-    ["Operativos Recuperacion", String(resumenEventos.operativosRecuperacion)],
+    {
+      left: ["Total Incidentes", String(resumenEventos.totalIncidentes)],
+      right: [
+        "Reportados / Verif.",
+        `${resumenEventos.porEstadoIcs.reportado} / ${resumenEventos.porEstadoIcs.verificando}`,
+      ],
+    },
+    {
+      left: [
+        "En Atención / Resueltos",
+        `${resumenEventos.porEstadoIcs.enAtencion} / ${resumenEventos.porEstadoIcs.resuelto}`,
+      ],
+      right: ["No Abordables", String(resumenEventos.porEstadoIcs.noAbordable)],
+    },
+    {
+      left: [
+        "Prioridad Crítica / Alta",
+        `${resumenEventos.porPrioridad.critica} / ${resumenEventos.porPrioridad.alta}`,
+      ],
+      right: [
+        "Prioridad Media / Baja",
+        `${resumenEventos.porPrioridad.media} / ${resumenEventos.porPrioridad.baja}`,
+      ],
+    },
+    {
+      left: ["Operativos Prevención", String(resumenEventos.operativosPrevencion)],
+      right: ["Operativos Recuperación", String(resumenEventos.operativosRecuperacion)],
+    },
   ]);
 
   pdf.drawTable(
-    ["Tipologia de Incidente", "Cantidad"],
-    [395, 120],
+    ["Tipología de Incidente", "Cantidad"],
+    [420, 95],
     resumenEventos.porTipologia.map((t) => [t.tipologia, String(t.cantidad)]),
     "Sin incidentes registrados por tipología en el período."
   );
 
   pdf.drawTable(
-    ["Delegacion Municipal", "Total Incidentes", "Activos", "Resueltos/Cerrados"],
-    [235, 95, 90, 95],
+    ["Delegación Municipal", "Total Incidentes", "Activos", "Resueltos / Cerrados"],
+    [245, 90, 80, 100],
     resumenEventos.porDelegacion.map((d) => [
       d.delegacionNombre,
       String(d.totalIncidentes),
@@ -427,36 +771,68 @@ export function generarPdfInformeAlfa37g(
     "Sin incidentes agrupados por delegación en el período."
   );
 
-  // SECCION III
-  pdf.drawSectionHeader("SECCION III. CATASTRO DE PERSONAS Y FAMILIAS AFECTADAS");
+  // SECCIÓN III
+  pdf.drawSectionHeader("SECCIÓN III. CATASTRO DE PERSONAS Y FAMILIAS AFECTADAS");
   pdf.drawKeyValueGrid([
-    ["Personas Afectadas", String(catastroPersonas.personasAfectadas)],
-    ["Familias Afectadas", String(catastroPersonas.familiasAfectadas)],
-    ["Ninos / Ninas (<14)", String(catastroPersonas.ninos)],
-    ["Adultos Mayores (>=65)", String(catastroPersonas.adultosMayores)],
-    ["Discapacidad", String(catastroPersonas.personasDiscapacitadas)],
-    ["Electrodependientes", String(catastroPersonas.personasElectrodependientes)],
-    ["Mascotas Afectadas", String(catastroPersonas.mascotasAfectadas)],
-    ["Casos FIBE / Eval. Terreno", `${catastroPersonas.casosAsistenciaSocialFibe} / ${catastroPersonas.incidentesConEvaluacionTerreno}`],
+    {
+      left: ["Personas Afectadas", String(catastroPersonas.personasAfectadas)],
+      right: ["Familias Afectadas", String(catastroPersonas.familiasAfectadas)],
+    },
+    {
+      left: ["Niños / Niñas (<14)", String(catastroPersonas.ninos)],
+      right: ["Adultos Mayores (>=65)", String(catastroPersonas.adultosMayores)],
+    },
+    {
+      left: ["Discapacidad", String(catastroPersonas.personasDiscapacitadas)],
+      right: [
+        "Electrodependientes",
+        String(catastroPersonas.personasElectrodependientes),
+      ],
+    },
+    {
+      left: ["Mascotas Afectadas", String(catastroPersonas.mascotasAfectadas)],
+      right: [
+        "Casos FIBE / Eval. Terreno",
+        `${catastroPersonas.casosAsistenciaSocialFibe} / ${catastroPersonas.incidentesConEvaluacionTerreno}`,
+      ],
+    },
   ]);
   pdf.drawNote(
-    "Nota metodologica: Cuando un incidente posee ficha de Asistencia Social (FIBE), sus cifras prevalecen sobre el reporte preliminar de terreno para evitar doble conteo."
+    "Nota metodológica: Cuando un incidente posee ficha de Asistencia Social (FIBE), sus cifras prevalecen sobre el reporte preliminar de terreno para evitar doble conteo."
   );
 
-  // SECCION IV
-  pdf.drawSectionHeader("SECCION IV. EVALUACION HABITACIONAL (TAXONOMIA SENAPRED)");
+  // SECCIÓN IV
+  pdf.drawSectionHeader("SECCIÓN IV. EVALUACIÓN HABITACIONAL (TAXONOMÍA SENAPRED)");
   pdf.drawKeyValueGrid([
-    ["Viviendas Sin Dano", String(evaluacionHabitacional.viviendasSinDano)],
-    ["Dano Menor (Habitable)", String(evaluacionHabitacional.viviendasDanoMenor)],
-    ["Dano Mayor (No Hab.)", String(evaluacionHabitacional.viviendasDanoMayor)],
-    ["Destruida / Inhabitable", String(evaluacionHabitacional.viviendasDestruidasInhabitables)],
-    ["Total con Dano", String(evaluacionHabitacional.totalViviendasConDano)],
-    ["Total Evaluadas", String(evaluacionHabitacional.totalViviendasEvaluadas)],
+    {
+      left: ["Viviendas Sin Daño", String(evaluacionHabitacional.viviendasSinDano)],
+      right: [
+        "Daño Menor (Habitable)",
+        String(evaluacionHabitacional.viviendasDanoMenor),
+      ],
+    },
+    {
+      left: [
+        "Daño Mayor (No Hab.)",
+        String(evaluacionHabitacional.viviendasDanoMayor),
+      ],
+      right: [
+        "Destruida / Inhabitable",
+        String(evaluacionHabitacional.viviendasDestruidasInhabitables),
+      ],
+    },
+    {
+      left: ["Total con Daño", String(evaluacionHabitacional.totalViviendasConDano)],
+      right: [
+        "Total Evaluadas",
+        String(evaluacionHabitacional.totalViviendasEvaluadas),
+      ],
+    },
   ]);
 
   pdf.drawTable(
-    ["Delegacion", "Sin Dano", "Dano Menor", "Dano Mayor", "Destruida", "Total"],
-    [165, 65, 75, 75, 70, 65],
+    ["Delegación", "Sin Daño", "Daño Menor", "Daño Mayor", "Destruida", "Total"],
+    [185, 62, 68, 68, 72, 60],
     evaluacionHabitacional.porDelegacion.map((h) => [
       h.delegacionNombre,
       String(h.sinDano),
@@ -468,18 +844,28 @@ export function generarPdfInformeAlfa37g(
     "Sin evaluaciones habitacionales registradas en el período."
   );
 
-  // SECCION V
-  pdf.drawSectionHeader("SECCION V. DESPLIEGUE DE RECURSOS TACTICOS Y CUADRILLAS");
+  // SECCIÓN V
+  pdf.drawSectionHeader("SECCIÓN V. DESPLIEGUE DE RECURSOS TÁCTICOS Y CUADRILLAS");
   pdf.drawKeyValueGrid([
-    ["Misiones Desplegadas", String(despliegueRecursos.totalMisiones)],
-    ["Cuadrillas Movilizadas", String(despliegueRecursos.totalCuadrillasMovilizadas)],
-    ["Patrullas Movilizadas", String(despliegueRecursos.totalPatrullasMovilizadas)],
-    ["Horas-Hombre Totales", String(despliegueRecursos.totalHorasHombre)],
+    {
+      left: ["Misiones Desplegadas", String(despliegueRecursos.totalMisiones)],
+      right: [
+        "Cuadrillas Movilizadas",
+        String(despliegueRecursos.totalCuadrillasMovilizadas),
+      ],
+    },
+    {
+      left: [
+        "Patrullas Movilizadas",
+        String(despliegueRecursos.totalPatrullasMovilizadas),
+      ],
+      right: ["Horas-Hombre Totales", String(despliegueRecursos.totalHorasHombre)],
+    },
   ]);
 
   pdf.drawTable(
-    ["Cuadrilla Operativa", "Delegacion", "Misiones", "Horas-Hombre"],
-    [205, 140, 80, 90],
+    ["Cuadrilla Operativa", "Delegación", "Misiones", "Horas-Hombre"],
+    [205, 165, 65, 80],
     despliegueRecursos.cuadrillas.map((c) => [
       c.nombre,
       c.delegacionNombre,
@@ -490,48 +876,45 @@ export function generarPdfInformeAlfa37g(
   );
 
   pdf.drawTable(
-    ["Recurso Logistico", "Delegacion", "Movilizado", "Consumido", "Estado"],
-    [185, 115, 70, 65, 80],
+    ["Recurso Logístico", "Delegación", "Movilizado", "Consumido", "Estado"],
+    [180, 145, 58, 58, 74],
     despliegueRecursos.recursosMovilizados.map((r) => [
       r.nombre,
       r.delegacionNombre,
       String(r.cantidadMovilizada),
       String(r.cantidadConsumida),
-      r.estadoActual,
+      formatearEstadoRecursoLegible(r.estadoActual),
     ]),
     "Sin recursos logísticos movilizados ni consumidos en el período."
   );
 
-  // SECCION VI
-  pdf.drawSectionHeader("SECCION VI. VALIDACION Y FIRMA INSTITUCIONAL");
-  pdf.ensureSpace(74);
-  pdf.drawRect(MARGIN_LEFT, pdf["y"] - 64, CONTENT_WIDTH, 60, COLOR_BG_LIGHT, true, COLOR_BORDER);
-  pdf.drawText(
-    "Certifico que la informacion consolidada en este Informe Alfa 37G corresponde a los registros operativos vigentes en SGRAI DGRD Valdivia.",
-    MARGIN_LEFT + 8,
-    pdf["y"] - 18,
-    8,
-    "F1",
-    COLOR_TEXT_DARK
-  );
-  pdf.drawLine(MARGIN_LEFT + 20, pdf["y"] - 44, MARGIN_LEFT + 230, pdf["y"] - 44, COLOR_TEXT_DARK);
-  pdf.drawLine(MARGIN_LEFT + 285, pdf["y"] - 44, MARGIN_LEFT + 495, pdf["y"] - 44, COLOR_TEXT_DARK);
-  pdf.drawText(
-    `Responsable: ${truncarTexto(metadatos.solicitante.nombre, 28)}`,
-    MARGIN_LEFT + 20,
-    pdf["y"] - 56,
-    8,
-    "F2",
-    COLOR_TEXT_DARK
-  );
-  pdf.drawText(
-    "Timbre y Recepcion SENAPRED",
-    MARGIN_LEFT + 285,
-    pdf["y"] - 56,
-    8,
-    "F2",
-    COLOR_TEXT_DARK
-  );
+  // SECCIÓN VI — DATOS DE EMISIÓN Y TRAZABILIDAD
+  pdf.drawSectionHeader("SECCIÓN VI. DATOS DE EMISIÓN Y TRAZABILIDAD");
+  pdf.drawKeyValueGrid([
+    {
+      left: ["Emitido por", metadatos.solicitante.nombre],
+      right: ["RUT", metadatos.solicitante.rut || "No registrado"],
+    },
+    {
+      left: ["Rol Institucional", metadatos.solicitante.rol],
+      right: ["Correo Institucional", metadatos.solicitante.email || "No registrado"],
+    },
+    {
+      left: [
+        "Delegación del Emisor",
+        metadatos.solicitante.delegacionNombre || "Nivel Central / Comunal",
+      ],
+      right: ["Fecha y Hora de Emisión", metadatos.emitidoEnTextoChile],
+    },
+    {
+      kind: "full",
+      full: ["Folio de Auditoría", metadatos.auditoriaId],
+    },
+    {
+      kind: "full",
+      full: ["Archivo Generado", metadatos.nombreArchivo],
+    },
+  ]);
 
   return pdf.build();
 }

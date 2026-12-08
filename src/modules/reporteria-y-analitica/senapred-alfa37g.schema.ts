@@ -80,6 +80,9 @@ export interface MetadatosEmisionAlfa37g {
     id: string;
     nombre: string;
     rol: string;
+    rut?: string | null;
+    email?: string | null;
+    delegacionNombre?: string | null;
   };
   jurisdiccion: {
     region: string;

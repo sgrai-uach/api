@@ -251,6 +251,19 @@ export function construirNombreArchivoAlfa37g(params: {
   return `informe-alfa-37g-${alcance}-${params.fechaDesde}_a_${params.fechaHasta}.${params.formato}`;
 }
 
+export function formatearEstadoRecursoLegible(estado: string): string {
+  const normalizado = estado.trim().toUpperCase();
+  if (normalizado === "DISPONIBLE") return "Disponible";
+  if (normalizado === "ASIGNADO") return "Asignado";
+  if (normalizado === "EN_MANTENCION") return "En mantención";
+  if (normalizado === "BAJO_STOCK") return "Bajo stock";
+  if (normalizado === "NO_DISPONIBLE") return "No disponible";
+
+  const legible = estado.trim().replace(/_/g, " ").toLowerCase();
+  if (!legible) return "Desconocido";
+  return legible.charAt(0).toUpperCase() + legible.slice(1);
+}
+
 export interface ContextoConsolidacionAlfa37g {
   fechaDesde: string;
   fechaHasta: string;
@@ -262,6 +275,9 @@ export interface ContextoConsolidacionAlfa37g {
     id: string;
     nombre: string;
     rol: string;
+    rut?: string | null;
+    email?: string | null;
+    delegacionNombre?: string | null;
   };
   delegacion: DelegacionFiltroRepo | null;
   eventoAtp: EventoAtpFiltroRepo | null;
@@ -631,7 +647,14 @@ export function consolidarInformeAlfa37g(
       emitidoEnIso: contexto.emitidoEn.toISOString(),
       emitidoEnTextoChile: formatearFechaHoraChile(contexto.emitidoEn),
       nombreArchivo: contexto.nombreArchivo,
-      solicitante: contexto.solicitante,
+      solicitante: {
+        id: contexto.solicitante.id,
+        nombre: contexto.solicitante.nombre,
+        rol: contexto.solicitante.rol,
+        rut: contexto.solicitante.rut ?? null,
+        email: contexto.solicitante.email ?? null,
+        delegacionNombre: contexto.solicitante.delegacionNombre ?? null,
+      },
       jurisdiccion: {
         region: "Región de Los Ríos",
         provincia: "Provincia de Valdivia",
