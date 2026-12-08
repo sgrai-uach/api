@@ -281,7 +281,7 @@ export async function obtenerDatosCrudosAlfa37gRepo(
     qRecuperacion = qRecuperacion.where("recuperacion.evento_atp_id", "=", filtros.eventoAtpId);
   }
 
-  // 5. Misiones desplegadas y horas-hombre/materiales de reporte_terreno
+  // 5. Misiones desplegadas (sin LATERAL crudo; horas_hombre y materiales_consumidos se consultan por lote)
   let qMisiones = db
     .selectFrom("mision")
     .leftJoin("incidente", "incidente.id", "mision.incidente_id")
@@ -290,27 +290,6 @@ export async function obtenerDatosCrudosAlfa37gRepo(
     .leftJoin("cuadrilla", "cuadrilla.id", "mision.cuadrilla_id")
     .leftJoin("delegacion as del_cuad", "del_cuad.id", "cuadrilla.delegacion_id")
     .leftJoin("patrulla_verificadora", "patrulla_verificadora.id", "mision.patrulla_id")
-    .leftJoin(
-      sql`LATERAL (
-        SELECT
-          coalesce(sum(rt.horas_hombre), 0)::numeric AS horas_hombre,
-          (
-            SELECT coalesce(jsonb_agg(elem), '[]'::jsonb)
-            FROM reporte_terreno rt2,
-                 LATERAL jsonb_array_elements(
-                   CASE
-                     WHEN jsonb_typeof(rt2.materiales_consumidos) = 'array'
-                     THEN rt2.materiales_consumidos
-                     ELSE '[]'::jsonb
-                   END
-                 ) AS elem
-            WHERE rt2.mision_id = mision.id
-          ) AS materiales_consumidos
-        FROM reporte_terreno rt
-        WHERE rt.mision_id = mision.id
-      ) rt_agg`.as("rt_agg"),
-      (join) => join.onTrue()
-    )
     .where("mision.creado_en", ">=", inicio)
     .where("mision.creado_en", "<", fin)
     .select([
@@ -321,10 +300,6 @@ export async function obtenerDatosCrudosAlfa37gRepo(
       "cuadrilla.nombre as cuadrilla_nombre",
       "del_cuad.nombre as cuadrilla_delegacion_nombre",
       "mision.patrulla_id",
-      sql<number>`coalesce(rt_agg.horas_hombre, 0)::float`.as("horas_hombre"),
-      sql<unknown>`coalesce(rt_agg.materiales_consumidos, '[]'::jsonb)`.as(
-        "materiales_consumidos"
-      ),
     ]);
 
   if (filtros.delegacionId) {
@@ -449,6 +424,14 @@ export async function obtenerDatosCrudosAlfa37gRepo(
     qCatalogoRecursos.execute(),
   ]);
 
+  const misionIds = Array.from(
+    new Set(
+      misionesRaw
+        .map((m) => m.id)
+        .filter((id): id is string => typeof id === "string" && id.length > 0)
+    )
+  );
+
   const cuadrillaIds = Array.from(
     new Set(
       misionesRaw
@@ -457,35 +440,73 @@ export async function obtenerDatosCrudosAlfa37gRepo(
     )
   );
 
-  let recursosCuadrillas: FilaRecursoAsignadoAlfa37g[] = [];
-  if (cuadrillaIds.length > 0) {
-    const recCuadrillaRaw = await db
-      .selectFrom("cuadrilla_recurso")
-      .innerJoin("recurso", "recurso.id", "cuadrilla_recurso.recurso_id")
-      .leftJoin("delegacion", "delegacion.id", "recurso.delegacion_id")
-      .where("cuadrilla_recurso.cuadrilla_id", "in", cuadrillaIds)
-      .where((eb) =>
-        eb.or([
-          eb("cuadrilla_recurso.activo", "is", null),
-          eb("cuadrilla_recurso.activo", "=", true),
-        ])
-      )
-      .select([
-        "recurso.id as recurso_id",
-        "recurso.nombre",
-        "delegacion.nombre as delegacion_nombre",
-        "recurso.estado",
-        "cuadrilla_recurso.cantidad_asignada as cantidad",
-      ])
-      .execute();
+  const [recCuadrillaRaw, reportesMisionRaw] = await Promise.all([
+    cuadrillaIds.length > 0
+      ? db
+          .selectFrom("cuadrilla_recurso")
+          .innerJoin("recurso", "recurso.id", "cuadrilla_recurso.recurso_id")
+          .leftJoin("delegacion", "delegacion.id", "recurso.delegacion_id")
+          .where("cuadrilla_recurso.cuadrilla_id", "in", cuadrillaIds)
+          .where((eb) =>
+            eb.or([
+              eb("cuadrilla_recurso.activo", "is", null),
+              eb("cuadrilla_recurso.activo", "=", true),
+            ])
+          )
+          .select([
+            "recurso.id as recurso_id",
+            "recurso.nombre",
+            "delegacion.nombre as delegacion_nombre",
+            "recurso.estado",
+            "cuadrilla_recurso.cantidad_asignada as cantidad",
+          ])
+          .execute()
+      : Promise.resolve([]),
+    misionIds.length > 0
+      ? db
+          .selectFrom("reporte_terreno")
+          .where("mision_id", "in", misionIds)
+          .select(["mision_id", "horas_hombre", "materiales_consumidos"])
+          .execute()
+      : Promise.resolve([]),
+  ]);
 
-    recursosCuadrillas = recCuadrillaRaw.map((r) => ({
-      recurso_id: r.recurso_id,
-      nombre: r.nombre,
-      delegacion_nombre: r.delegacion_nombre ?? null,
-      estado: r.estado,
-      cantidad: Number(r.cantidad ?? 0),
-    }));
+  const recursosCuadrillas: FilaRecursoAsignadoAlfa37g[] = recCuadrillaRaw.map((r) => ({
+    recurso_id: r.recurso_id,
+    nombre: r.nombre,
+    delegacion_nombre: r.delegacion_nombre ?? null,
+    estado: r.estado,
+    cantidad: Number(r.cantidad ?? 0),
+  }));
+
+  const agregadoPorMision = new Map<
+    string,
+    { horasHombre: number; materiales: unknown[] }
+  >();
+
+  for (const rt of reportesMisionRaw) {
+    const actual = agregadoPorMision.get(rt.mision_id) ?? {
+      horasHombre: 0,
+      materiales: [],
+    };
+    const horas = Number(rt.horas_hombre ?? 0);
+    if (Number.isFinite(horas) && horas > 0) {
+      actual.horasHombre += horas;
+    }
+
+    let materialesRaw: unknown = rt.materiales_consumidos;
+    if (typeof materialesRaw === "string") {
+      try {
+        materialesRaw = JSON.parse(materialesRaw);
+      } catch {
+        materialesRaw = [];
+      }
+    }
+    if (Array.isArray(materialesRaw)) {
+      actual.materiales.push(...materialesRaw);
+    }
+
+    agregadoPorMision.set(rt.mision_id, actual);
   }
 
   return {
@@ -522,17 +543,20 @@ export async function obtenerDatosCrudosAlfa37gRepo(
     })),
     operativosPrevencion: Number(prevencionRes?.total ?? 0),
     operativosRecuperacion: Number(recuperacionRes?.total ?? 0),
-    misiones: misionesRaw.map((m) => ({
-      id: m.id,
-      tipo_mision: m.tipo_mision,
-      estado: m.estado,
-      cuadrilla_id: m.cuadrilla_id ?? null,
-      cuadrilla_nombre: m.cuadrilla_nombre ?? null,
-      cuadrilla_delegacion_nombre: m.cuadrilla_delegacion_nombre ?? null,
-      patrulla_id: m.patrulla_id ?? null,
-      horas_hombre: Number(m.horas_hombre ?? 0),
-      materiales_consumidos: m.materiales_consumidos,
-    })),
+    misiones: misionesRaw.map((m) => {
+      const agg = agregadoPorMision.get(m.id);
+      return {
+        id: m.id,
+        tipo_mision: m.tipo_mision,
+        estado: m.estado,
+        cuadrilla_id: m.cuadrilla_id ?? null,
+        cuadrilla_nombre: m.cuadrilla_nombre ?? null,
+        cuadrilla_delegacion_nombre: m.cuadrilla_delegacion_nombre ?? null,
+        patrulla_id: m.patrulla_id ?? null,
+        horas_hombre: agg?.horasHombre ?? 0,
+        materiales_consumidos: agg?.materiales ?? [],
+      };
+    }),
     recursosCuadrillas,
     recursosRecuperacion: recRecuperacionRaw.map((r) => ({
       recurso_id: r.recurso_id,
