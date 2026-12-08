@@ -216,6 +216,10 @@ import {
   DashboardEstadisticasDataSchema,
   DashboardEstadisticasResponseSchema,
 } from "@/modules/reporteria-y-analitica/dashboard-estadisticas.schema";
+import {
+  ExportarSenapredAlfa37gQuerySchema,
+  FormatoSenapredSchema,
+} from "@/modules/reporteria-y-analitica/senapred-alfa37g.schema";
 
 import {
   CrearEventoAsistenciaSocialInputSchema,
@@ -3953,6 +3957,66 @@ registry.registerPath({
     },
     500: {
       description: "Error interno del servidor al calcular estadísticas del dashboard",
+    },
+  },
+});
+
+// ==========================================
+// RUTAS REPORTERÍA SENAPRED ALFA 37G (H46)
+// ==========================================
+registry.register("FormatoSenapred", FormatoSenapredSchema);
+registry.register("ExportarSenapredAlfa37gQuery", ExportarSenapredAlfa37gQuerySchema);
+
+registry.registerPath({
+  method: "get",
+  path: "/api/reportes/senapred/alfa37g",
+  summary: "Exportar Informe Alfa 37G consolidado para SENAPRED (H46)",
+  description:
+    "Genera y descarga el reporte oficial consolidado en estándar Informe Alfa 37G (PDF formal o CSV UTF-8) con resumen comunal de eventos, catastro de personas y familias, evaluación habitacional y despliegue de recursos/cuadrillas. Registra auditoría persistente de cada descarga. Requiere permiso 'reportes:senapred:exportar'.",
+  tags: ["Reportería y Analítica"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    query: ExportarSenapredAlfa37gQuerySchema,
+  },
+  responses: {
+    200: {
+      description: "Informe Alfa 37G generado y descargado exitosamente",
+      headers: z.object({
+        "Content-Disposition": z.string().openapi({
+          example: 'attachment; filename="informe-alfa-37g-comuna-valdivia-2026-10-01_a_2026-10-31.pdf"',
+        }),
+        "X-Reporte-Auditoria-Id": z.string().uuid().openapi({
+          description: "UUID del registro persistente en auditoria_exportacion_reporte",
+        }),
+      }),
+      content: {
+        "application/pdf": {
+          schema: z.string().openapi({
+            format: "binary",
+            description: "Documento PDF formal del Informe Alfa 37G",
+          }),
+        },
+        "text/csv": {
+          schema: z.string().openapi({
+            description: "Archivo CSV UTF-8 con BOM delimitado por punto y coma",
+          }),
+        },
+      },
+    },
+    400: {
+      description: "Parámetros inválidos (fechas obligatorias ausentes, rango > 366 días o formato inválido)",
+    },
+    401: {
+      description: "No autenticado / token Bearer ausente o inválido",
+    },
+    403: {
+      description: "Acceso denegado. Se requiere el permiso 'reportes:senapred:exportar'.",
+    },
+    404: {
+      description: "Delegación municipal o Evento ATP especificado no encontrado",
+    },
+    500: {
+      description: "Error interno del servidor al generar el Informe Alfa 37G",
     },
   },
 });

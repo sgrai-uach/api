@@ -500,6 +500,21 @@ describe("Endpoint GET /openapi.json", () => {
     expect(spec.components.schemas.AlertaBajoStockItem).toBeDefined();
     expect(spec.components.schemas.IncidenteMensualItem).toBeDefined();
     expect(spec.components.schemas.TiempoDelegacionItem).toBeDefined();
+
+    // Ruta y esquemas de Exportación Informe Alfa 37G SENAPRED (H46)
+    expect(spec.paths["/api/reportes/senapred/alfa37g"]).toBeDefined();
+    expect(spec.paths["/api/reportes/senapred/alfa37g"].get).toBeDefined();
+    expect(spec.paths["/api/reportes/senapred/alfa37g"].get.security).toEqual([
+      { BearerAuth: [] },
+    ]);
+    expect(spec.paths["/api/reportes/senapred/alfa37g"].get.responses["200"]).toBeDefined();
+    expect(spec.paths["/api/reportes/senapred/alfa37g"].get.responses["400"]).toBeDefined();
+    expect(spec.paths["/api/reportes/senapred/alfa37g"].get.responses["401"]).toBeDefined();
+    expect(spec.paths["/api/reportes/senapred/alfa37g"].get.responses["403"]).toBeDefined();
+    expect(spec.paths["/api/reportes/senapred/alfa37g"].get.responses["404"]).toBeDefined();
+    expect(spec.paths["/api/reportes/senapred/alfa37g"].get.responses["500"]).toBeDefined();
+    expect(spec.components.schemas.FormatoSenapred).toBeDefined();
+    expect(spec.components.schemas.ExportarSenapredAlfa37gQuery).toBeDefined();
   });
 });
 

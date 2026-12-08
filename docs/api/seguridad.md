@@ -58,9 +58,10 @@ El módulo **Seguridad** centraliza la autenticación formal de funcionarios, em
 |---|---|---|---|
 | Visualizar Detalle de Misiones | `misiones:leer` | `SUPERVISOR`, `ENCARGADO`, `ADMIN` | `GET /api/misiones`, `GET /api/misiones/{id}` |
 | Visualizar Dashboard Estadístico de Gestión | `dashboard:estadisticas:leer` | `SUPERVISOR`, `ADMIN` | `GET /api/dashboard/estadisticas` |
+| Exportar Reporte Oficial SENAPRED (Alfa 37G) | `reportes:senapred:exportar` | `SUPERVISOR`, `ADMIN` | `GET /api/reportes/senapred/alfa37g` |
 | Verificar / Ejecutar en Terreno | `misiones:terreno:verificar`, `misiones:terreno:ejecutar`, `reportes:crear` | `PATRULLA_VERIFICADORA`, `DELEGADO_CUADRILLA`, `ADMIN` | Fallback operativo en `GET /api/misiones` y `GET /api/misiones/{id}` para sincronización PWA |
 
-> El rol `SUPERVISOR` cuenta con `misiones:leer` (`093_permiso_misiones_leer_supervisor_e_indices.ts`) y `dashboard:estadisticas:leer` (`095_supervisor_permisos_estadisticas.ts`) asignados en `rol_permiso`, pero **no** posee `misiones:asignar` ni permisos de mutación táctica, garantizando acceso estricto de solo lectura.
+> El rol `SUPERVISOR` cuenta con `misiones:leer` (`093_permiso_misiones_leer_supervisor_e_indices.ts`), `dashboard:estadisticas:leer` (`095_supervisor_permisos_estadisticas.ts`) y `reportes:senapred:exportar` (`096_supervisor_permiso_senapred_y_auditoria.ts`) asignados en `rol_permiso`, pero **no** posee `misiones:asignar` ni permisos de mutación táctica, garantizando acceso estricto de solo lectura y reportería oficial.
 
 ---
 
