@@ -50,13 +50,9 @@ export async function listarIncidentesPaginadosRepo(filtros: ListarIncidentesQue
     .leftJoin("informante", "informante.id", "incidente.informante_id")
     .leftJoin("delegacion", "delegacion.id", "incidente.delegacion_id");
 
-  // Filtro por Estado (case-insensitive para tolerar variantes históricas)
+  // Filtro por Estado (en mayúsculas canónicas conforme a GEMINI.md §6 para aprovechar idx_incidente_delegacion_estado_creado_en)
   if (filtros.estado) {
-    consultaBase = consultaBase.where(
-      sql`upper(incidente.estado)`,
-      "=",
-      filtros.estado.toUpperCase()
-    );
+    consultaBase = consultaBase.where("incidente.estado", "=", filtros.estado);
   }
 
   // Filtro por Prioridad
@@ -79,7 +75,9 @@ export async function listarIncidentesPaginadosRepo(filtros: ListarIncidentesQue
     consultaBase = consultaBase.where((eb) =>
       eb.or([
         eb("incidente.codigo", "ilike", patron),
+        eb("incidente.folio", "ilike", patron),
         eb("incidente.codigo_seguimiento", "ilike", patron),
+        eb("incidente.tipo_afectacion", "ilike", patron),
         eb("incidente.direccion_texto", "ilike", patron),
         eb("incidente.descripcion", "ilike", patron),
       ])
@@ -111,7 +109,7 @@ export async function listarIncidentesPaginadosRepo(filtros: ListarIncidentesQue
       .where(
         "incidente.creado_en",
         ">=",
-        sql<Date>`(${sql.val(filtros.fecha)}::date AT TIME ZONE 'America/Santiago')`
+        sql<Date>`(${sql.val(filtros.fecha)}::timestamp AT TIME ZONE 'America/Santiago')`
       )
       .where(
         "incidente.creado_en",
@@ -123,19 +121,19 @@ export async function listarIncidentesPaginadosRepo(filtros: ListarIncidentesQue
       .where(
         "incidente.creado_en",
         ">=",
-        sql<Date>`(CURRENT_DATE AT TIME ZONE 'America/Santiago')`
+        sql<Date>`((CURRENT_TIMESTAMP AT TIME ZONE 'America/Santiago')::date::timestamp AT TIME ZONE 'America/Santiago')`
       )
       .where(
         "incidente.creado_en",
         "<",
-        sql<Date>`((CURRENT_DATE + INTERVAL '1 day') AT TIME ZONE 'America/Santiago')`
+        sql<Date>`(((CURRENT_TIMESTAMP AT TIME ZONE 'America/Santiago')::date + INTERVAL '1 day') AT TIME ZONE 'America/Santiago')`
       );
   } else if (filtros.fechaDesde || filtros.fechaHasta) {
     if (filtros.fechaDesde) {
       consultaBase = consultaBase.where(
         "incidente.creado_en",
         ">=",
-        sql<Date>`(${sql.val(filtros.fechaDesde)}::date AT TIME ZONE 'America/Santiago')`
+        sql<Date>`(${sql.val(filtros.fechaDesde)}::timestamp AT TIME ZONE 'America/Santiago')`
       );
     }
     if (filtros.fechaHasta) {

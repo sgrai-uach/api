@@ -5,7 +5,7 @@ import {
   PaginationMetaSchema,
 } from "@/lib/shared/pagination.schema";
 import {
-  FechaIsoCortaSchema,
+  FiltrosSupervisorBaseFields,
   validarRangoFechasSupervisor,
 } from "@/lib/shared/supervisor-filters.schema";
 import { EstadoNotificacionMisionEnum } from "./notificacion-mision.schema";
@@ -44,7 +44,7 @@ export const ListarMisionesQuerySchema = PaginationQuerySchema.extend({
     description: "Filtrar por nivel de severidad o prioridad",
     example: "ALTA",
   }),
-  delegacionId: z.string().uuid().optional().openapi({
+  delegacionId: FiltrosSupervisorBaseFields.delegacionId.openapi({
     description:
       "Filtrar por UUID de delegación territorial efectiva (COALESCE de incidente, evento de prevención, punto crítico, recuperación, cuadrilla o patrulla)",
     example: "30000000-0000-4000-8000-000000000001",
@@ -58,25 +58,17 @@ export const ListarMisionesQuerySchema = PaginationQuerySchema.extend({
   patrullaId: z.string().uuid().optional().openapi({
     description: "Filtrar por UUID de patrulla verificadora asignada",
   }),
-  eventoAtpId: z.string().uuid().optional().openapi({
+  eventoAtpId: FiltrosSupervisorBaseFields.eventoAtpId.openapi({
     description: "Filtrar misiones cuya entidad de origen (incidente, prevención o recuperación) está vinculada a un Evento ATP",
     example: "50000000-0000-4000-8000-000000000001",
   }),
-  busqueda: z.string().trim().max(120, "La búsqueda no puede superar 120 caracteres").optional().openapi({
+  busqueda: FiltrosSupervisorBaseFields.busqueda.openapi({
     description:
       "Búsqueda textual sobre código, título o descripción de la misión, incidente, evento de prevención, punto crítico, recuperación, Evento ATP o unidad asignada",
     example: "Inundación",
   }),
-  fechaDesde: FechaIsoCortaSchema.optional().openapi({
-    description:
-      "Inicio inclusivo del rango de fechas de creación en zona America/Santiago (YYYY-MM-DD)",
-    example: "2026-10-01",
-  }),
-  fechaHasta: FechaIsoCortaSchema.optional().openapi({
-    description:
-      "Fin inclusivo del rango de fechas de creación en zona America/Santiago (YYYY-MM-DD). Máximo 366 días respecto a fechaDesde.",
-    example: "2026-10-31",
-  }),
+  fechaDesde: FiltrosSupervisorBaseFields.fechaDesde,
+  fechaHasta: FiltrosSupervisorBaseFields.fechaHasta,
   ordenarPor: z.enum(["creadoEn", "codigo", "prioridad"]).default("creadoEn").openapi({
     description: "Campo de ordenamiento",
     example: "creadoEn",

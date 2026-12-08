@@ -1,8 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { obtenerDetalleIncidenteService } from "@/modules/incidentes/incidente-kanban.service";
-import { verificarPermiso } from "@/modules/seguridad/auth.service";
+import { verificarAlgunPermiso } from "@/modules/seguridad/auth.service";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
-import { PERMISO_KANBAN_INCIDENTES } from "@/modules/seguridad/permisos.constants";
+import {
+  PERMISO_KANBAN_INCIDENTES,
+  PERMISO_LEER_INCIDENTES,
+} from "@/modules/seguridad/permisos.constants";
 import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/auth.errors";
 import { z } from "zod";
 
@@ -14,9 +17,12 @@ interface RouteContext {
 
 export async function GET(req: NextRequest, props: RouteContext) {
   try {
-    // 1. Extraer cabecera y validar autorización RBAC
+    // 1. Extraer cabecera y validar autorización RBAC (gestión Kanban o lectura supervisión)
     const usuarioId = await extraerUsuarioId(req);
-    await verificarPermiso(usuarioId, PERMISO_KANBAN_INCIDENTES);
+    const usuarioAutenticado = await verificarAlgunPermiso(usuarioId, [
+      PERMISO_KANBAN_INCIDENTES,
+      PERMISO_LEER_INCIDENTES,
+    ]);
 
     // 2. Extraer y validar parámetro de ruta
     const { id } = await props.params;
@@ -28,8 +34,17 @@ export async function GET(req: NextRequest, props: RouteContext) {
       );
     }
 
-    // 3. Consultar detalle del incidente
-    const detalle = await obtenerDetalleIncidenteService(resultadoValidacion.data);
+    // 3. Determinar si el perfil es de solo lectura (sin permiso operativo incidentes:kanban ni Administrador)
+    const esSoloLectura =
+      !usuarioAutenticado.esAdmin &&
+      usuarioAutenticado.rol !== "Administrador" &&
+      !usuarioAutenticado.permisos.includes(PERMISO_KANBAN_INCIDENTES);
+
+    // 4. Consultar detalle del incidente (enmascarando PII para perfiles de solo lectura)
+    const detalle = await obtenerDetalleIncidenteService(
+      resultadoValidacion.data,
+      esSoloLectura ? { enmascararPii: true } : undefined
+    );
     if (!detalle) {
       return NextResponse.json(
         { message: "No se encontró ningún incidente con el identificador proporcionado." },

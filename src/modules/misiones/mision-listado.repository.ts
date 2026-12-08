@@ -112,7 +112,7 @@ export async function listarMisionesPaginadoRepo(filtros: ListarMisionesQuery) {
     baseQuery = baseQuery.where(
       "mision.creado_en",
       ">=",
-      sql<Date>`(${sql.val(filtros.fechaDesde)}::date AT TIME ZONE 'America/Santiago')`
+      sql<Date>`(${sql.val(filtros.fechaDesde)}::timestamp AT TIME ZONE 'America/Santiago')`
     );
   }
 

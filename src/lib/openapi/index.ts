@@ -1062,7 +1062,7 @@ registry.registerPath({
     },
     400: { description: "Parámetros de consulta no válidos" },
     401: { description: "No autenticado / token Bearer ausente o inválido" },
-    403: { description: "No cuenta con el permiso requerido: incidentes:kanban" },
+    403: { description: "No cuenta con ninguno de los permisos requeridos: incidentes:kanban o incidentes:leer" },
     500: { description: "Error interno del servidor" },
   },
 });
@@ -1072,7 +1072,7 @@ registry.registerPath({
   method: "get",
   path: "/api/incidentes/{id}",
   description:
-    "Obtiene la información exhaustiva de un incidente específico, incluyendo informante, delegación, misiones operativas y recursos asociados.",
+    "Obtiene la información exhaustiva de un incidente específico, incluyendo informante, delegación, misiones operativas y recursos asociados. Para perfiles de solo lectura (`incidentes:leer` sin `incidentes:kanban`), enmascara el RUT y teléfono del informante y omite metadatos telefónicos de Asterisk.",
   summary: "Consultar detalle completo de un incidente",
   tags: ["Incidentes"],
   security: [{ BearerAuth: [] }],
@@ -1092,7 +1092,7 @@ registry.registerPath({
     },
     400: { description: "Identificador de incidente no válido (debe ser UUID)" },
     401: { description: "No autenticado" },
-    403: { description: "No autorizado / falta permiso incidentes:kanban" },
+    403: { description: "No autorizado / requiere permiso incidentes:kanban o incidentes:leer" },
     404: { description: "Incidente no encontrado" },
     500: { description: "Error interno del servidor" },
   },

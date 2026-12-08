@@ -6,6 +6,8 @@ import {
 } from "@/lib/shared/pagination.schema";
 import {
   FechaIsoCortaSchema,
+  FiltrosSupervisorBaseFields,
+  esFechaCalendarioIsoValida,
   validarRangoFechasSupervisor,
 } from "@/lib/shared/supervisor-filters.schema";
 import { EstadoNotificacionMisionEnum } from "@/modules/misiones/notificacion-mision.schema";
@@ -45,28 +47,22 @@ export const ListarIncidentesQuerySchema = PaginationQuerySchema.extend({
     description: "Filtrar por tipo de afectación o emergencia",
     example: "Inundación",
   }),
-  busqueda: z.string().optional().openapi({
-    description: "Búsqueda textual sobre código, dirección o descripción del incidente",
+  busqueda: FiltrosSupervisorBaseFields.busqueda.openapi({
+    description: "Búsqueda textual sobre código, folio, tipo de afectación, dirección o descripción del incidente",
     example: "Picarte",
   }),
-  delegacionId: z
-    .string()
-    .uuid("El identificador de delegación debe ser un UUID válido")
-    .optional()
-    .openapi({
-      description: "Filtrar por UUID de delegación territorial",
-      example: "30000000-0000-4000-8000-000000000001",
-    }),
+  delegacionId: FiltrosSupervisorBaseFields.delegacionId,
   fuenteOrigen: FuenteOrigenIncidenteEnum.optional().openapi({
     description: "Filtrar por canal de origen del reporte",
     example: "LLAMADA_TELEFONICA",
   }),
-  fecha: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "El formato de fecha debe ser YYYY-MM-DD")
+  fecha: FechaIsoCortaSchema.refine(
+    esFechaCalendarioIsoValida,
+    "fecha no corresponde a una fecha de calendario válida."
+  )
     .optional()
     .openapi({
-      description: "Filtrar incidentes por fecha específica (YYYY-MM-DD)",
+      description: "Filtrar incidentes por fecha específica válida (YYYY-MM-DD)",
       example: "2026-10-03",
     }),
   soloHoy: z
@@ -76,20 +72,16 @@ export const ListarIncidentesQuerySchema = PaginationQuerySchema.extend({
       description: "Filtrar únicamente incidentes registrados en el día actual (zona horaria Chile)",
       example: true,
     }),
-  eventoAtpId: z
-    .string()
-    .uuid("El identificador de Evento ATP debe ser un UUID válido")
-    .optional()
-    .openapi({
-      description: "Filtrar incidentes vinculados a un Evento ATP específico",
-      example: "50000000-0000-4000-8000-000000000001",
-    }),
-  fechaDesde: FechaIsoCortaSchema.optional().openapi({
+  eventoAtpId: FiltrosSupervisorBaseFields.eventoAtpId.openapi({
+    description: "Filtrar incidentes vinculados a un Evento ATP específico",
+    example: "50000000-0000-4000-8000-000000000001",
+  }),
+  fechaDesde: FiltrosSupervisorBaseFields.fechaDesde.openapi({
     description:
       "Inicio inclusivo del rango de fechas de creación en zona America/Santiago (YYYY-MM-DD)",
     example: "2026-10-01",
   }),
-  fechaHasta: FechaIsoCortaSchema.optional().openapi({
+  fechaHasta: FiltrosSupervisorBaseFields.fechaHasta.openapi({
     description:
       "Fin inclusivo del rango de fechas de creación en zona America/Santiago (YYYY-MM-DD). Máximo 366 días respecto a fechaDesde.",
     example: "2026-10-31",
