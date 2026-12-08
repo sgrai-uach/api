@@ -186,6 +186,7 @@ import {
 } from "@/modules/eventos-atp/recuperacion.schema";
 
 import {
+  MisionDetalleCompletoSchema,
   MisionDetalleResponseSchema,
   MisionIdParamSchema,
   AceptarMisionInputSchema,
@@ -1660,23 +1661,18 @@ registry.registerPath({
     500: { description: "Error interno del servidor" },
   },
 });
+registry.register("MisionDetalleCompleto", MisionDetalleCompletoSchema);
+registry.register("MisionDetalleResponse", MisionDetalleResponseSchema);
+
 registry.registerPath({
   method: "get",
   path: "/api/misiones/{id}",
   description:
-    "Obtiene la información exhaustiva de una misión operativa específica, incluyendo el incidente asociado o punto de prevención, la cuadrilla o patrulla asignada con sus recursos, la bitácora de tiempos y los reportes de terreno levantados con su evidencia multimedia.",
+    "Obtiene la información exhaustiva de una misión operativa específica, incluyendo el incidente asociado, punto de prevención, evento de prevención, operativo de recuperación, Evento ATP vinculado, la cuadrilla o patrulla asignada con sus recursos, la bitácora de tiempos y los reportes de terreno levantados con su evidencia multimedia.",
   summary: "Consultar detalle completo de una misión operativa",
   tags: ["Misiones"],
   security: [{ BearerAuth: [] }],
   request: {
-    headers: z.object({
-      authorization: z.string().optional().describe("Token Bearer JWT de sesión"),
-      "x-user-id": z
-        .string()
-        .uuid()
-        .optional()
-        .openapi({ description: "ID del usuario Encargado, Administrador o Supervisor autenticado" }),
-    }),
     params: z.object({
       id: MisionIdParamSchema,
     }),

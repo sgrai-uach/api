@@ -45,7 +45,8 @@ export const ListarMisionesQuerySchema = PaginationQuerySchema.extend({
     example: "ALTA",
   }),
   delegacionId: z.string().uuid().optional().openapi({
-    description: "Filtrar por UUID de delegación territorial asociada (vía incidente o patrulla/cuadrilla)",
+    description:
+      "Filtrar por UUID de delegación territorial efectiva (COALESCE de incidente, evento de prevención, punto crítico, recuperación, cuadrilla o patrulla)",
     example: "30000000-0000-4000-8000-000000000001",
   }),
   incidenteId: z.string().uuid().optional().openapi({
@@ -62,7 +63,8 @@ export const ListarMisionesQuerySchema = PaginationQuerySchema.extend({
     example: "50000000-0000-4000-8000-000000000001",
   }),
   busqueda: z.string().trim().max(120, "La búsqueda no puede superar 120 caracteres").optional().openapi({
-    description: "Búsqueda textual sobre código, título o descripción de la misión",
+    description:
+      "Búsqueda textual sobre código, título o descripción de la misión, incidente, evento de prevención, punto crítico, recuperación, Evento ATP o unidad asignada",
     example: "Inundación",
   }),
   fechaDesde: FechaIsoCortaSchema.optional().openapi({

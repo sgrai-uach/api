@@ -206,6 +206,117 @@ describe("Mision Service - obtenerDetalleMisionService (HU-17)", () => {
     expect(detalle?.reportesTerreno).toEqual([]);
   });
 
+  it("BUG-H48-API-03: debe incluir eventoPrevencion y eventoAtp en misión PREVENCION sin prevencion_id", async () => {
+    vi.mocked(misionRepo.obtenerMisionDetallePorIdRepo).mockResolvedValueOnce({
+      mision: {
+        id: "82000000-0000-4000-8000-000000000005",
+        codigo: "MIS-2026-9005",
+        titulo: "Limpieza preventiva de sumideros",
+        descripcion: "Despeje preventivo en sector Las Ánimas",
+        tipo_mision: "PREVENCION",
+        estado: "EN_CURSO",
+        prioridad: "ALTA",
+        justificacion_rechazo: null,
+        incidente_id: null,
+        prevencion_id: null,
+        evento_prevencion_id: "81000000-0000-4000-8000-000000000005",
+        cuadrilla_id: null,
+        patrulla_id: null,
+        encargado_id: null,
+        creado_por_id: "00000000-0000-4000-8000-000000000001",
+        fecha_inicio: new Date("2026-12-01T10:00:00Z"),
+        fecha_cierre: null,
+        creado_en: new Date("2026-12-01T09:00:00Z"),
+        actualizado_en: new Date("2026-12-01T10:00:00Z"),
+        evento_prevencion_codigo: "PREV-2026-9005",
+        evento_prevencion_nombre: "Limpieza Sumideros Norte",
+        evento_prevencion_descripcion: "Mantención de colectores",
+        evento_prevencion_sector: "Las Ánimas",
+        evento_prevencion_direccion: "Av. Pedro Aguirre Cerda 400",
+        evento_prevencion_estado: "EN_EJECUCION",
+        evento_prevencion_latitud: "-39.805",
+        evento_prevencion_longitud: "-73.235",
+        evento_prevencion_delegacion_nombre: "Delegación Municipal Norte",
+        evento_atp_id: "50000000-0000-4000-8000-000000000001",
+        evento_atp_codigo: "ATP-2026-001",
+        evento_atp_nombre: "Sistema Frontal Invierno",
+        evento_atp_nivel_alerta: "AMARILLA",
+        evento_atp_estado: "ACTIVO",
+      },
+      recursosCuadrilla: [],
+      reportesTerreno: [],
+    });
+
+    const detalle = await obtenerDetalleMisionService("82000000-0000-4000-8000-000000000005");
+    expect(detalle?.incidente).toBeNull();
+    expect(detalle?.prevencion).toBeNull();
+    expect(detalle?.eventoPrevencion).toEqual({
+      id: "81000000-0000-4000-8000-000000000005",
+      codigo: "PREV-2026-9005",
+      nombre: "Limpieza Sumideros Norte",
+      descripcion: "Mantención de colectores",
+      sector: "Las Ánimas",
+      direccion: "Av. Pedro Aguirre Cerda 400",
+      estado: "EN_EJECUCION",
+      latitud: -39.805,
+      longitud: -73.235,
+      delegacionNombre: "Delegación Municipal Norte",
+    });
+    expect(detalle?.eventoAtp).toEqual({
+      id: "50000000-0000-4000-8000-000000000001",
+      codigo: "ATP-2026-001",
+      nombre: "Sistema Frontal Invierno",
+      nivelAlerta: "AMARILLA",
+      estado: "ACTIVO",
+    });
+  });
+
+  it("BUG-H48-API-03: debe incluir recuperacion.nombre y eventoAtp en misión RECUPERACION", async () => {
+    vi.mocked(misionRepo.obtenerMisionDetallePorIdRepo).mockResolvedValueOnce({
+      mision: {
+        id: "83000000-0000-4000-8000-000000000006",
+        codigo: "MIS-2026-9006",
+        titulo: "Reposición de pasarela",
+        descripcion: null,
+        tipo_mision: "RECUPERACION",
+        estado: "EN_CURSO",
+        prioridad: "ALTA",
+        justificacion_rechazo: null,
+        incidente_id: null,
+        prevencion_id: null,
+        recuperacion_id: "91000000-0000-4000-8000-000000000001",
+        cuadrilla_id: null,
+        patrulla_id: null,
+        encargado_id: null,
+        creado_por_id: "00000000-0000-4000-8000-000000000001",
+        fecha_inicio: new Date("2026-12-01T10:00:00Z"),
+        fecha_cierre: null,
+        creado_en: new Date("2026-12-01T09:00:00Z"),
+        actualizado_en: new Date("2026-12-01T10:00:00Z"),
+        evento_atp_id: "50000000-0000-4000-8000-000000000002",
+        evento_atp_codigo: "ATP-2026-002",
+        evento_atp_nombre: "Temporal Costero",
+        evento_atp_nivel_alerta: "ROJA",
+        evento_atp_estado: "ACTIVO",
+      },
+      recursosCuadrilla: [],
+      recuperacionDetalle: {
+        id: "91000000-0000-4000-8000-000000000001",
+        codigo: "REC-2026-0001",
+        nombre: "Rehabilitación Pasarela Collico",
+        estado: "EN_EJECUCION",
+        sector: "Collico",
+        recursos: [],
+        reportePatrulla: null,
+      },
+      reportesTerreno: [],
+    });
+
+    const detalle = await obtenerDetalleMisionService("83000000-0000-4000-8000-000000000006");
+    expect(detalle?.recuperacion?.nombre).toBe("Rehabilitación Pasarela Collico");
+    expect(detalle?.eventoAtp?.codigo).toBe("ATP-2026-002");
+  });
+
   it("debe incluir hitos de trazabilidad real (ej. TIPOLOGIA_RECLASIFICADA) en bitacoraTiempos", async () => {
     vi.mocked(misionRepo.obtenerMisionDetallePorIdRepo).mockResolvedValueOnce({
       mision: {

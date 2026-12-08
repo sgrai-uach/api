@@ -214,6 +214,36 @@ describe("Route Handler GET /api/misiones (Listado Encargado - H34)", () => {
     const resFechaInvalida = await GET(reqFechaInvalida);
     expect(resFechaInvalida.status).toBe(400);
   });
+
+  it("BUG-H48-API-01: debe ignorar query params vacíos o con espacios y responder 200 OK", async () => {
+    vi.mocked(authGuard.extraerUsuarioId).mockResolvedValueOnce("00000000-0000-4000-8000-000000000010");
+    vi.mocked(authService.verificarPermiso).mockResolvedValueOnce({
+      id: "00000000-0000-4000-8000-000000000010",
+      nombre: "Supervisor Estratégico",
+      rol: "Supervisor Estratégico",
+    });
+    vi.mocked(misionListadoService.listarMisionesService).mockResolvedValueOnce({
+      message: "Listado de misiones obtenido exitosamente",
+      data: [],
+      meta: { total: 0, page: 1, limit: 20, totalPages: 0, hasNext: false, hasPrev: false },
+    });
+
+    const req = new NextRequest(
+      "http://localhost:3000/api/misiones?estado=&tipoMision=&delegacionId=&busqueda=&prioridad=%20%20&eventoAtpId=",
+      {
+        headers: { authorization: "Bearer token" },
+      }
+    );
+    const res = await GET(req);
+
+    expect(res.status).toBe(200);
+    expect(misionListadoService.listarMisionesService).toHaveBeenCalledWith({
+      page: 1,
+      limit: 20,
+      ordenarPor: "creadoEn",
+      orden: "desc",
+    });
+  });
 });
 
 describe("Route Handler POST /api/misiones (HU-20: Asignar Patrulla Verificadora)", () => {

@@ -310,6 +310,21 @@ describe("Endpoint GET /openapi.json", () => {
     expect(spec.paths["/api/misiones/{id}"].get.responses["403"].description).toContain(
       "reportes:crear"
     );
+    // BUG-H48-API-04 y BUG-H48-API-03: sin cabecera fantasma x-user-id/authorization y schemas registrados
+    const misionDetalleParams = spec.paths["/api/misiones/{id}"].get.parameters ?? [];
+    expect(
+      misionDetalleParams.some(
+        (p: { in?: string; name?: string }) =>
+          p.in === "header" && ["x-user-id", "authorization"].includes((p.name ?? "").toLowerCase())
+      )
+    ).toBe(false);
+    expect(spec.components.schemas.MisionDetalleCompleto).toBeDefined();
+    expect(spec.components.schemas.MisionDetalleResponse).toBeDefined();
+    expect(spec.components.schemas.MisionDetalleCompleto.properties.eventoPrevencion).toBeDefined();
+    expect(spec.components.schemas.MisionDetalleCompleto.properties.eventoAtp).toBeDefined();
+    expect(
+      spec.components.schemas.MisionDetalleCompleto.properties.recuperacion.properties.nombre
+    ).toBeDefined();
     expect(spec.paths["/api/misiones/{id}/reporte"]).toBeDefined();
     expect(spec.paths["/api/misiones/{id}/reporte"].post).toBeDefined();
     expect(spec.paths["/api/misiones/{id}/reporte"].post.security).toEqual([

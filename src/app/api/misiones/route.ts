@@ -25,6 +25,17 @@ import {
   BadRequestError,
 } from "@/modules/seguridad/errors";
 
+function extraerQueryMisiones(searchParams: URLSearchParams): Record<string, string> {
+  const queryRaw: Record<string, string> = {};
+  for (const [clave, valor] of searchParams.entries()) {
+    const valorLimpio = valor.trim();
+    if (valorLimpio.length > 0) {
+      queryRaw[clave] = valorLimpio;
+    }
+  }
+  return queryRaw;
+}
+
 /**
  * GET /api/misiones
  *
@@ -84,7 +95,7 @@ export async function GET(request: NextRequest) {
     }
 
     const searchParams = request.nextUrl.searchParams;
-    const queryRaw = Object.fromEntries(searchParams.entries());
+    const queryRaw = extraerQueryMisiones(searchParams);
 
     const validacion = ListarMisionesQuerySchema.safeParse(queryRaw);
     if (!validacion.success) {
