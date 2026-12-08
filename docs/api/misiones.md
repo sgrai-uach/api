@@ -26,7 +26,7 @@ El módulo de **Misiones** articula las acciones tácticas en terreno ejecutadas
    - Cuando una misión es de origen preventivo, el objeto `incidente` retorna `null` y se expone el objeto `prevencion` con la identificación geográfica y territorial del sector.
 
 5. **Relación Territorial por Delegaciones:**
-   - Las misiones se vinculan territorialmente a una delegación municipal a través del incidente atendido o de la base de la cuadrilla/patrulla asignada (`COALESCE(incidente.delegacion_id, cuadrilla.delegacion_id, patrulla_verificadora.delegacion_id)`).
+   - Las misiones se vinculan territorialmente a una delegación municipal mediante resolución `COALESCE(incidente.delegacion_id, evento_prevencion.delegacion_id, prevencion.delegacion_id, recuperacion.delegacion_id, cuadrilla.delegacion_id, patrulla_verificadora.delegacion_id)`.
 
 6. **Resolución de Archivos Multimedia en Arquitectura On-Premise con Caddy:**
    - Las URLs expuestas en el array de adjuntos (`url`) utilizan rutas relativas canónicas (ej. `/uploads/evidencia/...`).
@@ -51,7 +51,6 @@ El módulo de **Misiones** articula las acciones tácticas en terreno ejecutadas
 | `PATCH` | `/api/incidentes/{id}/prioridad` | `misiones:terreno:verificar` | Confirmar o modificar la prioridad del incidente y enviar el reporte de evaluación en terreno versionado (`versionReporte: 1, 2...`) al Centro de Mando, registrando el hito `PRIORIDAD_ASIGNADA` o `PRIORIDAD_RECTIFICADA` en `mision_hito` (HU-38). |
 | `POST` | `/api/misiones/{id}/reporte` | `reportes:crear` | Enviar el informe técnico consolidado de verificación en terreno (`VERIFICACION_CIERRE`), cerrar la misión (`COMPLETADA`), liberar la patrulla (`DISPONIBLE`), gestionar la solicitud de Ficha FIBE (`requiere_asistencia_social`) y ejecutar el descarte fundado (`NO_ABORDABLE`) si corresponde (HU-39). |
 | `POST` | `/api/misiones/{id}/reportar-cierre-recuperacion` | `reportes:crear` | Enviar reporte de cierre de operativo de recuperación desde terreno (resumen y consumo de insumos) para confirmación formal en Centro de Mando (HU-75). |
-| `POST` | `/api/misiones/{id}/rechazar` | `misiones:terreno:ejecutar` | Rechazar asignación de misión por Delegado de Cuadrilla con justificación técnica obligatoria (≥ 5 caracteres, Regla §3.3), devolviendo la cuadrilla a `DISPONIBLE` y el incidente a `VERIFICANDO` o `REPORTADO` (HU-41). |
 | `PATCH` | `/api/terreno/notificaciones/{id}/estado` | `misiones:terreno:verificar` | Confirmar de forma idempotente acuse de recibo técnico ('RECIBIDA') o lectura operativa ('LEIDA') desde terreno (HU-35). |
 | `GET` | `/api/terreno/misiones/pendientes` | `misiones:terreno:verificar` | Consultar misiones asignadas con notificaciones en PENDIENTE_ENVIO o ENVIADA para reconciliación offline (HU-35). |
 | `GET` | `/api/geolocalizacion/posiciones` | `misiones:leer` / Administrador | Consultar snapshot de últimas posiciones GPS activas de unidades en terreno desde caché Redis (HU-70). |
@@ -140,15 +139,17 @@ Permite al **Encargado** (H34) y al **Supervisor Estratégico** en vista de solo
 
 ---
 
-### 3.2. `GET /api/misiones/{id}` (HU-17: Detalle Completo de Misión)
+### 3.2. `GET /api/misiones/{id}` (HU-17 / H48: Detalle Completo de Misión)
 
-Obtiene la información exhaustiva de una misión operativa específica, incluyendo el incidente asociado o punto de prevención, la cuadrilla o patrulla asignada con sus recursos, la bitácora de tiempos y los reportes de terreno levantados con su evidencia multimedia.
+Obtiene la información exhaustiva de una misión operativa específica, incluyendo el incidente asociado, punto de prevención, `eventoPrevencion`, `recuperacion` (con `nombre`, `recursos` y `reportePatrulla`), `eventoAtp` vinculado, la cuadrilla o patrulla asignada con sus recursos, la bitácora de tiempos y los reportes de terreno levantados con su evidencia multimedia.
+
+- **Autenticación requerida:** `Authorization: Bearer <token_jwt>` (requiere sesión de usuario válida en SGRAI).
+- **Permiso RBAC requerido:** `misiones:leer` (o permisos de terreno `misiones:terreno:verificar`, `misiones:terreno:ejecutar`, `reportes:crear` para `sgrai-pwa`).
 
 #### Cabeceras Obligatorias (Headers)
 | Cabecera | Tipo | Obligatorio | Descripción |
 |---|---|---|---|
-| `Authorization` | Bearer Token | Sí* | Token JWT de sesión o cabecera `X-User-Id`. |
-| `X-User-Id` | UUID | Opcional/Compat | Identificador del usuario que realiza la consulta. Debe poseer permiso `misiones:leer`. |
+| `Authorization` | Bearer Token | Sí | Token JWT de sesión (`Authorization: Bearer <token>`). |
 
 #### Parámetros de Ruta (Path Parameters)
 | Parámetro | Tipo | Obligatorio | Descripción |

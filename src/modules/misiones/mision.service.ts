@@ -339,6 +339,36 @@ export async function obtenerDetalleMisionService(
     }
     : null;
 
+  // 4.1 Mapeo de Evento de Prevención (si aplica cuando tipoMision es PREVENCION)
+  const eventoPrevencion =
+    mision.evento_prevencion_id &&
+    (mision.evento_prevencion_codigo != null || mision.evento_prevencion_nombre != null)
+      ? {
+          id: mision.evento_prevencion_id,
+          codigo: mision.evento_prevencion_codigo ?? "",
+          nombre: mision.evento_prevencion_nombre ?? "",
+          descripcion: mision.evento_prevencion_descripcion ?? null,
+          sector: mision.evento_prevencion_sector ?? null,
+          direccion: mision.evento_prevencion_direccion ?? null,
+          estado: mision.evento_prevencion_estado ?? "PLANIFICADA",
+          latitud: Number(mision.evento_prevencion_latitud ?? -39.819588),
+          longitud: Number(mision.evento_prevencion_longitud ?? -73.245209),
+          delegacionNombre: mision.evento_prevencion_delegacion_nombre ?? null,
+        }
+      : null;
+
+  // 4.2 Mapeo de Evento ATP vinculado a la entidad de origen
+  const eventoAtp =
+    mision.evento_atp_id && mision.evento_atp_codigo != null
+      ? {
+          id: mision.evento_atp_id,
+          codigo: mision.evento_atp_codigo,
+          nombre: mision.evento_atp_nombre ?? "",
+          nivelAlerta: mision.evento_atp_nivel_alerta ?? "VERDE",
+          estado: mision.evento_atp_estado ?? "ACTIVO",
+        }
+      : null;
+
   // 5. Mapeo de Cuadrilla Asignada
   const cuadrilla = mision.cuadrilla_id
     ? {
@@ -479,6 +509,8 @@ export async function obtenerDetalleMisionService(
     encargado,
     incidente,
     prevencion,
+    eventoPrevencion,
+    eventoAtp,
     cuadrilla,
     patrulla,
     recuperacion: resultado.recuperacionDetalle ?? null,

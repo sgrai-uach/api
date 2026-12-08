@@ -44,6 +44,7 @@ export interface MisionDetalleQueryResult {
     trazabilidad_notificacion?: string | null;
     incidente_id: string | null;
     prevencion_id: string | null;
+    recuperacion_id?: string | null;
     evento_prevencion_id?: string | null;
     cuadrilla_id: string | null;
     patrulla_id: string | null;
@@ -78,6 +79,24 @@ export interface MisionDetalleQueryResult {
     prevencion_latitud?: number | string | null;
     prevencion_longitud?: number | string | null;
     prevencion_delegacion_nombre?: string | null;
+
+    // Evento de Prevención
+    evento_prevencion_codigo?: string | null;
+    evento_prevencion_nombre?: string | null;
+    evento_prevencion_descripcion?: string | null;
+    evento_prevencion_sector?: string | null;
+    evento_prevencion_direccion?: string | null;
+    evento_prevencion_estado?: string | null;
+    evento_prevencion_latitud?: number | string | null;
+    evento_prevencion_longitud?: number | string | null;
+    evento_prevencion_delegacion_nombre?: string | null;
+
+    // Evento ATP vinculado
+    evento_atp_id?: string | null;
+    evento_atp_codigo?: string | null;
+    evento_atp_nombre?: string | null;
+    evento_atp_nivel_alerta?: string | null;
+    evento_atp_estado?: string | null;
 
     // Creador
     creador_id?: string | null;
@@ -116,6 +135,7 @@ export interface MisionDetalleQueryResult {
   recuperacionDetalle?: {
     id: string;
     codigo: string;
+    nombre?: string | null;
     estado: string;
     sector: string;
     recursos: Array<{ recursoId: string; nombre: string; esIndividual?: boolean; cantidadAsignada: number }>;
@@ -209,6 +229,20 @@ export async function obtenerMisionDetallePorIdRepo(
       .leftJoin("delegacion as delegacion_incidente", "delegacion_incidente.id", "incidente.delegacion_id")
       .leftJoin("prevencion", "prevencion.id", "mision.prevencion_id")
       .leftJoin("delegacion as delegacion_prevencion", "delegacion_prevencion.id", "prevencion.delegacion_id")
+      .leftJoin("evento_prevencion", "evento_prevencion.id", "mision.evento_prevencion_id")
+      .leftJoin(
+        "delegacion as delegacion_evento_prevencion",
+        "delegacion_evento_prevencion.id",
+        "evento_prevencion.delegacion_id"
+      )
+      .leftJoin("recuperacion", "recuperacion.id", "mision.recuperacion_id")
+      .leftJoin("evento_atp", (join) =>
+        join.on(
+          "evento_atp.id",
+          "=",
+          sql`COALESCE(incidente.evento_atp_id, evento_prevencion.evento_atp_id, recuperacion.evento_atp_id)`
+        )
+      )
       .leftJoin("usuario as creador", "creador.id", "mision.creado_por_id")
       .leftJoin("usuario as encargado", "encargado.id", "mision.encargado_id")
       .leftJoin("cuadrilla", "cuadrilla.id", "mision.cuadrilla_id")
@@ -270,6 +304,24 @@ export async function obtenerMisionDetallePorIdRepo(
         "prevencion.latitud as prevencion_latitud",
         "prevencion.longitud as prevencion_longitud",
         "delegacion_prevencion.nombre as prevencion_delegacion_nombre",
+
+        // Evento de Prevención
+        "evento_prevencion.codigo as evento_prevencion_codigo",
+        "evento_prevencion.nombre as evento_prevencion_nombre",
+        "evento_prevencion.descripcion as evento_prevencion_descripcion",
+        "evento_prevencion.sector as evento_prevencion_sector",
+        "evento_prevencion.direccion_texto as evento_prevencion_direccion",
+        "evento_prevencion.estado as evento_prevencion_estado",
+        "evento_prevencion.latitud as evento_prevencion_latitud",
+        "evento_prevencion.longitud as evento_prevencion_longitud",
+        "delegacion_evento_prevencion.nombre as evento_prevencion_delegacion_nombre",
+
+        // Evento ATP vinculado
+        "evento_atp.id as evento_atp_id",
+        "evento_atp.codigo as evento_atp_codigo",
+        "evento_atp.nombre as evento_atp_nombre",
+        "evento_atp.nivel_alerta as evento_atp_nivel_alerta",
+        "evento_atp.estado as evento_atp_estado",
 
         // Creador
         "creador.id as creador_id",
@@ -559,6 +611,7 @@ export async function obtenerMisionDetallePorIdRepo(
   let recuperacionDetalle: {
     id: string;
     codigo: string;
+    nombre?: string | null;
     estado: string;
     sector: string;
     recursos: Array<{ recursoId: string; nombre: string; esIndividual?: boolean; cantidadAsignada: number }>;
@@ -576,6 +629,7 @@ export async function obtenerMisionDetallePorIdRepo(
       .select([
         "recuperacion.id",
         "recuperacion.codigo",
+        "recuperacion.nombre",
         "recuperacion.estado",
         "recuperacion.sector",
         sql<string | null>`CASE WHEN (to_jsonb(recuperacion) ? 'reporte_patrulla_resumen') THEN (to_jsonb(recuperacion)->>'reporte_patrulla_resumen') ELSE NULL END`.as("reporte_patrulla_resumen"),
@@ -633,6 +687,7 @@ export async function obtenerMisionDetallePorIdRepo(
       recuperacionDetalle = {
         id: recRow.id,
         codigo: recRow.codigo,
+        nombre: recRow.nombre ?? null,
         estado: recRow.estado,
         sector: recRow.sector,
         recursos: recInsumos.map((r) => ({

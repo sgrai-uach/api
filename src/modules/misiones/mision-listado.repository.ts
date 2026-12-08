@@ -82,16 +82,7 @@ export async function listarMisionesPaginadoRepo(filtros: ListarMisionesQuery) {
   }
 
   if (filtros.delegacionId) {
-    baseQuery = baseQuery.where((eb) =>
-      eb.or([
-        eb("incidente.delegacion_id", "=", filtros.delegacionId!),
-        eb("evento_prevencion.delegacion_id", "=", filtros.delegacionId!),
-        eb("prevencion.delegacion_id", "=", filtros.delegacionId!),
-        eb("recuperacion.delegacion_id", "=", filtros.delegacionId!),
-        eb("cuadrilla.delegacion_id", "=", filtros.delegacionId!),
-        eb("patrulla_verificadora.delegacion_id", "=", filtros.delegacionId!),
-      ])
-    );
+    baseQuery = baseQuery.where("delegacion.id", "=", filtros.delegacionId);
   }
 
   if (filtros.incidenteId) {
@@ -151,7 +142,13 @@ export async function listarMisionesPaginadoRepo(filtros: ListarMisionesQuery) {
   if (filtros.ordenarPor === "codigo") {
     baseQuery = baseQuery.orderBy("mision.codigo", orden);
   } else if (filtros.ordenarPor === "prioridad") {
-    baseQuery = baseQuery.orderBy("mision.prioridad", orden);
+    const sqlPrioridad = sql`CASE mision.prioridad
+      WHEN 'CRITICA' THEN 4
+      WHEN 'ALTA' THEN 3
+      WHEN 'MEDIA' THEN 2
+      WHEN 'BAJA' THEN 1
+      ELSE 0 END`;
+    baseQuery = baseQuery.orderBy(sqlPrioridad, orden).orderBy("mision.creado_en", "desc");
   } else {
     baseQuery = baseQuery.orderBy("mision.creado_en", orden);
   }
