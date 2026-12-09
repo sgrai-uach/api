@@ -1,6 +1,10 @@
 import { sql, type Kysely, type Transaction } from "kysely";
 import { db } from "@/lib/db";
-import { BadRequestError, ConflictError } from "@/modules/seguridad/errors";
+import {
+  BadRequestError,
+  ConflictError,
+  NotFoundError,
+} from "@/modules/seguridad/errors";
 import type {
   Database,
   EstadoEventoAtp,
@@ -38,6 +42,7 @@ export interface FilaEventoAtp {
   fecha_termino: Date;
   estado: EstadoEventoAtp;
   creado_por_id: string | null;
+  actualizado_por_id?: string | null;
   creado_en: Date;
   actualizado_en: Date;
 }
@@ -677,4 +682,153 @@ export async function obtenerEstadoEventoAtp(
     .executeTakeFirst();
 
   return fila ?? null;
+}
+
+/* ==========================================================================
+   H64 - Edición y cierre de Eventos ATP
+   ========================================================================== */
+
+export const CODIGO_CONFLICTO_EDICION_EVENTO_ATP =
+  "EVENTO_ATP_NO_EDITABLE";
+
+export interface DatosActualizarEventoAtpRepo {
+  nombre?: string;
+  descripcion?: string;
+  tipoAmenaza?: TipoAmenazaEventoAtp;
+  nivelAlerta?: NivelAlertaEventoAtp;
+  fechaInicio?: Date;
+  fechaTermino?: Date;
+  delegacionIds?: string[];
+  estado?: "ACTIVO" | "FINALIZADO";
+}
+
+/**
+ * Actualiza un Evento ATP activo y, opcionalmente, decreta su cierre oficial.
+ *
+ * Reglas de negocio:
+ * - La fila se bloquea con FOR UPDATE para serializar ediciones concurrentes.
+ * - Solo se permite editar eventos en estado ACTIVO.
+ * - La transición permitida es ACTIVO -> FINALIZADO.
+ * - Al finalizar se exige explícitamente la fecha real de término, que debe ser
+ *   igual o posterior a la fecha de inicio resultante.
+ * - Si se envían delegaciones, se sincroniza la tabla puente por diferencia.
+ * - Cada edición registra `actualizado_en` y `actualizado_por_id`.
+ */
+export async function actualizarEventoAtpRepo(
+  id: string,
+  datos: DatosActualizarEventoAtpRepo,
+  usuarioId: string
+): Promise<ResultadoInsercionEventoAtp> {
+  return await db.transaction().execute(async (trx) => {
+    const actual = await trx
+      .selectFrom("evento_atp")
+      .selectAll()
+      .where("id", "=", id)
+      .forUpdate()
+      .executeTakeFirst();
+
+    if (!actual) {
+      throw new NotFoundError(`El Evento ATP '${id}' no existe en el sistema.`);
+    }
+
+    if (actual.estado !== "ACTIVO") {
+      throw new ConflictError(
+        `No es posible editar un Evento ATP en estado ${actual.estado}.`,
+        CODIGO_CONFLICTO_EDICION_EVENTO_ATP
+      );
+    }
+
+    if (datos.estado === "FINALIZADO" && datos.fechaTermino === undefined) {
+      throw new BadRequestError(
+        "Debe ingresar la fecha y hora real de término para finalizar el evento."
+      );
+    }
+
+    const fechaInicio = datos.fechaInicio ?? actual.fecha_inicio;
+    const fechaTermino = datos.fechaTermino ?? actual.fecha_termino;
+
+    if (fechaTermino.getTime() < fechaInicio.getTime()) {
+      throw new BadRequestError(
+        "La fecha y hora de término debe ser mayor o igual a la fecha y hora de inicio."
+      );
+    }
+
+    if (datos.delegacionIds !== undefined) {
+      const { faltantes } = await verificarDelegacionesExisten(
+        datos.delegacionIds,
+        trx
+      );
+
+      if (faltantes.length > 0) {
+        throw new BadRequestError(
+          `Las siguientes delegaciones no existen en el sistema: ${faltantes.join(", ")}.`
+        );
+      }
+
+      const actuales = await trx
+        .selectFrom("evento_atp_delegacion")
+        .select("delegacion_id")
+        .where("evento_atp_id", "=", id)
+        .execute();
+
+      const actualesIds = new Set(actuales.map((fila) => fila.delegacion_id));
+      const nuevosIds = new Set(datos.delegacionIds);
+      const agregar = datos.delegacionIds.filter(
+        (delegacionId) => !actualesIds.has(delegacionId)
+      );
+      const quitar = Array.from(actualesIds).filter(
+        (delegacionId) => !nuevosIds.has(delegacionId)
+      );
+
+      if (agregar.length > 0) {
+        await trx
+          .insertInto("evento_atp_delegacion")
+          .values(
+            agregar.map((delegacionId) => ({
+              evento_atp_id: id,
+              delegacion_id: delegacionId,
+            }))
+          )
+          .execute();
+      }
+
+      if (quitar.length > 0) {
+        await trx
+          .deleteFrom("evento_atp_delegacion")
+          .where("evento_atp_id", "=", id)
+          .where("delegacion_id", "in", quitar)
+          .execute();
+      }
+    }
+
+    const fila = await trx
+      .updateTable("evento_atp")
+      .set({
+        nombre: datos.nombre ?? actual.nombre,
+        descripcion: datos.descripcion ?? actual.descripcion,
+        tipo_amenaza: datos.tipoAmenaza ?? actual.tipo_amenaza,
+        nivel_alerta: datos.nivelAlerta ?? actual.nivel_alerta,
+        fecha_inicio: fechaInicio,
+        fecha_termino: fechaTermino,
+        estado: datos.estado ?? actual.estado,
+        actualizado_en: sql<Date>`CURRENT_TIMESTAMP`,
+        actualizado_por_id: usuarioId,
+      })
+      .where("id", "=", id)
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    const delegaciones = await trx
+      .selectFrom("evento_atp_delegacion as ed")
+      .innerJoin("delegacion as d", "d.id", "ed.delegacion_id")
+      .select(["d.id as id", "d.codigo as codigo", "d.nombre as nombre"])
+      .where("ed.evento_atp_id", "=", id)
+      .orderBy("d.nombre", "asc")
+      .execute();
+
+    return {
+      evento: fila as unknown as FilaEventoAtp,
+      delegaciones: delegaciones as unknown as FilaDelegacionEventoAtp[],
+    };
+  });
 }
