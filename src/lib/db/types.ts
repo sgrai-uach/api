@@ -368,6 +368,7 @@ export interface EventoAtpTable {
   fecha_termino: Date;
   estado: ColumnType<EstadoEventoAtp, EstadoEventoAtp | undefined, EstadoEventoAtp>;
   creado_por_id: string | null;
+  actualizado_por_id: string | null;
   creado_en: Generated<Date>;
   actualizado_en: Generated<Date>;
 }

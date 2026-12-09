@@ -48,6 +48,7 @@ export interface ServerToClientEvents {
   "punto_critico:creado": (payload: unknown) => void;
   "evento_atp:creado": (payload: unknown) => void;
   "evento_atp:vinculado": (payload: unknown) => void;
+  "evento_atp:actualizado": (payload: unknown) => void;
   "punto_critico:eliminado": (payload: {
     id: string;
     codigo: string;

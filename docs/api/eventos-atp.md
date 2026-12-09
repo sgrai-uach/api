@@ -92,17 +92,19 @@ El módulo **Eventos ATP** gestiona los puntos críticos, sectores de alta vulne
 | `GET` | `/api/eventos-atp` | Listar Eventos ATP con paginación H34, filtros por estado, tipo de amenaza, rango de vigencia, delegación y búsqueda, incluyendo el total de entidades vinculadas (H60 / H62). |
 | `GET` | `/api/eventos-atp/{id}/resumen` | Obtener el resumen técnico del Evento ATP y los contadores agregados por tipo de entidad (H62). |
 | `GET` | `/api/eventos-atp/{id}` | Obtener el detalle de un Evento ATP y sus entidades vinculadas agrupadas por tipo (H60). |
+| `PATCH` | `/api/eventos-atp/{id}` | Editar datos, nivel de alerta, fechas y delegaciones de un Evento ATP ACTIVO, o decretar su cierre oficial con fecha real de término (H64). |
 | `POST` | `/api/eventos-atp/{id}/vinculos` | Vincular o reasignar entidades a un Evento ATP ACTIVO (H60). |
 | `DELETE` | `/api/eventos-atp/{id}/vinculos` | Desvincular entidades de un Evento ATP sin eliminar sus registros (H60). |
 
 > Nota: Los contratos OpenAPI 3.0 se autogeneran a partir de los esquemas Zod y están expuestos públicamente en `GET /openapi.json`.
 
-### Permisos de consulta y vinculación (H60 / H62)
+### Permisos de consulta, vinculación y edición (H60 / H62 / H64)
 
 - `POST` y `DELETE /api/eventos-atp/{id}/vinculos` requieren exclusivamente `eventos_atp:vincular`.
 - `GET /api/eventos-atp` y `GET /api/eventos-atp/{id}/resumen` requieren `eventos_atp:leer` o el rol Administrador.
 - `GET /api/eventos-atp/{id}` acepta `eventos_atp:leer` o `eventos_atp:vincular` para mantener compatibilidad con H60.
 - La migración `089_evento_atp_lectura.ts` crea `eventos_atp:leer` y lo asigna a **Administrador**, **Encargado del Centro de Mando** y **Supervisor**.
+- `PATCH /api/eventos-atp/{id}` requiere exclusivamente `eventos_atp:editar` o el rol Administrador. La migración `100_evento_atp_edicion.ts` crea el permiso y lo asigna al Administrador.
 - `GET /api/eventos-atp/prevencion` requiere `prevencion:eventos:leer` o `eventos_atp:vincular`.
 - `GET /api/eventos-atp/recuperacion` y `GET /api/eventos-atp/recuperacion/{id}` aceptan `recuperacion:leer`, `misiones:leer`, `recuperacion:crear`, `misiones:asignar` o `eventos_atp:vincular`.
 - Cuando falta autorización en `/vinculos`, el mensaje cita explícitamente el permiso requerido (`eventos_atp:vincular`).
@@ -2203,3 +2205,96 @@ Asigna formalmente un profesional con rol `ASISTENTE_SOCIAL` en estado operativo
 - **Coherencia demográfica estricta por familia:** `nucleoFamiliarTotal >= 1`, `cantidadNinos + cantidadAdultosMayores <= nucleoFamiliarTotal`, `personasDiscapacitadas <= nucleoFamiliarTotal`, `personasElectrodependientes <= nucleoFamiliarTotal`, `mascotasAfectadas >= 0`, y `contactoRut` validado con Módulo 11 si se informa.
 - **Separación de contacto por familia:** cuando `detallesEvaluacion.familias[]` contiene elementos, cada familia almacena su propio contacto preliminar (`contactoNombre`, `contactoTelefono`, `contactoRut`), se descarta cualquier contacto global aproximado y las columnas raíz `contacto_nombre`, `contacto_telefono` y `contacto_rut` se sincronizan desde la primera familia que registre contacto.
 - **Búsqueda en JSONB:** el filtro `busqueda` en `GET /api/eventos-atp/asistencia-social` busca también sobre el texto serializado de `detalles_evaluacion` (`CAST(detalles_evaluacion AS TEXT) ILIKE`).
+
+---
+
+## 18. Detalle de Endpoint: `PATCH /api/eventos-atp/{id}` (H64)
+
+Edita un Evento ATP activo y permite decretar su cierre oficial. El contrato es parcial: se puede enviar cualquier subconjunto de campos editables, pero al menos uno.
+
+### Permiso
+
+- Rol **Administrador**, o permiso explícito **`eventos_atp:editar`**.
+- La migración `100_evento_atp_edicion.ts` crea el permiso y lo asigna al Administrador.
+- `401` sin autenticación; `403` sin permiso.
+
+### Campos editables
+
+| Campo | Tipo | Regla |
+|---|---|---|
+| `nombre` | string | 3–150 caracteres. |
+| `descripcion` | string | 10–2.000 caracteres. |
+| `tipoAmenaza` | enum | Catálogo homologado H61. |
+| `nivelAlerta` | enum | `VERDE`, `AMARILLA` o `ROJA`. |
+| `fechaInicio` | ISO-8601 | Fecha y hora válida. |
+| `fechaTermino` | ISO-8601 | Estimada mientras `ACTIVO`; real y obligatoria al finalizar. |
+| `delegacionIds` | UUID[] | Reemplaza el alcance territorial. Arreglo vacío = comunal centralizado. |
+| `estado` | enum | Solo `ACTIVO` o `FINALIZADO`. |
+
+El campo `codigo` es inmutable y cualquier intento de enviarlo responde `400`.
+
+### Máquina de estados
+
+```text
+ACTIVO ──── edición de datos ───────────────► ACTIVO
+ACTIVO ──── estado=FINALIZADO + fecha real ─► FINALIZADO
+FINALIZADO ─────────────────────────────────► solo lectura
+CANCELADO ──────────────────────────────────► solo lectura / legado
+```
+
+- Solo se permite `ACTIVO → FINALIZADO`.
+- No se permite reabrir un evento finalizado.
+- El cierre no elimina ni desvincula entidades históricas.
+- El cierre no se bloquea por operaciones activas; esa validación pertenece a H63.
+
+### Reglas transaccionales
+
+1. Se bloquea la fila del Evento ATP con `FOR UPDATE`.
+2. Se valida que el estado actual sea `ACTIVO`.
+3. Se fusionan los campos enviados con el registro actual.
+4. Se valida `fechaTermino >= fechaInicio` sobre los valores resultantes.
+5. Si `estado = FINALIZADO`, se exige que `fechaTermino` venga explícitamente en el payload.
+6. Si se envían delegaciones, se validan activas y se sincroniza `evento_atp_delegacion` por diferencia.
+7. Se actualiza `actualizado_en = CURRENT_TIMESTAMP` y `actualizado_por_id = usuario.id`.
+
+### Respuesta `200 OK`
+
+```json
+{
+  "message": "Evento ATP actualizado exitosamente.",
+  "data": {
+    "id": "50000000-0000-4000-8000-000000000001",
+    "codigo": "ATP-2026-0001",
+    "nombre": "Sistema Frontal Mayo 2026",
+    "descripcion": "Sistema frontal con precipitaciones intensas.",
+    "tipoAmenaza": "METEOROLOGICA",
+    "nivelAlerta": "ROJA",
+    "fechaInicio": "2026-05-01T10:00:00.000Z",
+    "fechaTermino": "2026-05-05T18:00:00.000Z",
+    "estado": "FINALIZADO",
+    "delegaciones": [],
+    "creadoPorId": "00000000-0000-4000-8000-000000000001",
+    "creadoEn": "2026-05-01T09:55:00.000Z",
+    "actualizadoEn": "2026-05-05T19:00:00.000Z"
+  }
+}
+```
+
+### Errores
+
+| Código | Causa |
+|---|---|
+| `400` | UUID inválido, JSON inválido, payload vacío, fechas inconsistentes, cierre sin fecha real, delegaciones inexistentes o duplicadas, `codigo` en el payload. |
+| `401` | Sin autenticación. |
+| `403` | Sin permiso `eventos_atp:editar` ni rol Administrador. |
+| `404` | Evento inexistente. |
+| `409` | Evento `FINALIZADO` o `CANCELADO`; no admite edición. Código `EVENTO_ATP_NO_EDITABLE`. |
+| `500` | Error interno. |
+
+### Evento WebSocket: `evento_atp:actualizado`
+
+Tras el commit exitoso se emite en una sola llamada multi-sala a `admin`, `encargado`, `supervisor` y `mapa`, sin broadcast global. El payload es el objeto completo del Evento ATP actualizado, incluyendo `estado`, `fechaTermino`, `delegaciones` y `actualizadoEn`.
+
+### Contrato OpenAPI
+
+La operación `patch` queda publicada en `GET /openapi.json` con los esquemas `ActualizarEventoAtpInput` y `ActualizarEventoAtpResponse`, y las respuestas `200`, `400`, `401`, `403`, `404`, `409` y `500`.

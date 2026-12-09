@@ -1,14 +1,17 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
+  actualizarEventoAtpService,
   crearEventoAtpService,
   listarEventosAtpService,
   obtenerEventoAtpDetalleService,
   obtenerResumenEventoAtpService,
+  MENSAJE_ACCESO_DENEGADO_EDITAR_EVENTO_ATP,
   MENSAJE_ACCESO_DENEGADO_EVENTO_ATP,
 } from "../evento-atp.service";
 import { seguridadService } from "@/modules/seguridad/service";
 import {
   PERMISO_CREAR_EVENTO_ATP,
+  PERMISO_EDITAR_EVENTO_ATP,
   PERMISO_LEER_EVENTO_ATP,
 } from "@/modules/seguridad/permisos.constants";
 import * as repository from "../evento-atp.repository";
@@ -27,6 +30,7 @@ vi.mock("@/modules/seguridad/service", () => ({
 }));
 
 vi.mock("../evento-atp.repository", () => ({
+  actualizarEventoAtpRepo: vi.fn(),
   insertarEventoAtpConDelegaciones: vi.fn(),
   listarEventosAtpPaginadosRepo: vi.fn(),
   obtenerEventoAtpPorId: vi.fn(),
@@ -36,6 +40,7 @@ vi.mock("../evento-atp.repository", () => ({
 }));
 
 vi.mock("@/lib/socket", () => ({
+  emitirEventoAtpActualizado: vi.fn(),
   emitirEventoAtpCreado: vi.fn(),
 }));
 
@@ -351,5 +356,105 @@ describe("evento-atp.service - Listado y detalle (H60)", () => {
       obtenerResumenEventoAtpService(eventoGuardado.id, admin.id)
     ).rejects.toBeInstanceOf(NotFoundError);
     expect(repository.contarEntidadesEventoAtp).not.toHaveBeenCalled();
+  });
+});
+
+describe("evento-atp.service - Edición y cierre (H64)", () => {
+  const eventoActualizado: repository.FilaEventoAtp = {
+    ...eventoGuardado,
+    nombre: "Sistema Frontal Actualizado",
+    nivel_alerta: "ROJA",
+    fecha_termino: new Date("2026-05-05T18:00:00.000Z"),
+    estado: "FINALIZADO",
+    actualizado_por_id: admin.id,
+    actualizado_en: new Date("2026-05-05T19:00:00.000Z"),
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(seguridadService.validarAccesoRoles).mockResolvedValue(admin);
+    vi.mocked(repository.actualizarEventoAtpRepo).mockResolvedValue({
+      evento: eventoActualizado,
+      delegaciones: [delegacionGuardada],
+    });
+  });
+
+  it("exige el permiso eventos_atp:editar y retorna el evento actualizado", async () => {
+    const resultado = await actualizarEventoAtpService(
+      eventoGuardado.id,
+      {
+        nombre: "Sistema Frontal Actualizado",
+        nivelAlerta: "ROJA",
+        fechaTermino: "2026-05-05T18:00",
+        estado: "FINALIZADO",
+      },
+      admin.id
+    );
+
+    expect(seguridadService.validarAccesoRoles).toHaveBeenCalledWith(
+      admin.id,
+      [PERMISO_EDITAR_EVENTO_ATP],
+      MENSAJE_ACCESO_DENEGADO_EDITAR_EVENTO_ATP
+    );
+    expect(repository.actualizarEventoAtpRepo).toHaveBeenCalledWith(
+      eventoGuardado.id,
+      expect.objectContaining({
+        nombre: "Sistema Frontal Actualizado",
+        nivelAlerta: "ROJA",
+        estado: "FINALIZADO",
+        fechaTermino: new Date("2026-05-05T18:00"),
+      }),
+      admin.id
+    );
+    expect(resultado.estado).toBe("FINALIZADO");
+    expect(resultado.nombre).toBe("Sistema Frontal Actualizado");
+  });
+
+  it("emite evento_atp:actualizado después de editar", async () => {
+    const { emitirEventoAtpActualizado } = await import("@/lib/socket");
+
+    await actualizarEventoAtpService(
+      eventoGuardado.id,
+      { nivelAlerta: "ROJA" },
+      admin.id
+    );
+
+    expect(emitirEventoAtpActualizado).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: eventoGuardado.id,
+        estado: "FINALIZADO",
+      })
+    );
+  });
+
+  it("no revierte la edición si falla la emisión WebSocket", async () => {
+    const { emitirEventoAtpActualizado } = await import("@/lib/socket");
+    vi.mocked(emitirEventoAtpActualizado).mockImplementationOnce(() => {
+      throw new Error("socket caído");
+    });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await expect(
+      actualizarEventoAtpService(
+        eventoGuardado.id,
+        { nivelAlerta: "ROJA" },
+        admin.id
+      )
+    ).resolves.toMatchObject({ estado: "FINALIZADO" });
+
+    expect(errorSpy).toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
+
+  it("rechaza el cierre sin fecha real antes de llegar al repositorio", async () => {
+    await expect(
+      actualizarEventoAtpService(
+        eventoGuardado.id,
+        { estado: "FINALIZADO" },
+        admin.id
+      )
+    ).rejects.toThrow(/fecha y hora real de término/i);
+
+    expect(repository.actualizarEventoAtpRepo).not.toHaveBeenCalled();
   });
 });

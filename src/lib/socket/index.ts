@@ -360,6 +360,36 @@ export function emitirEventoAtpVinculado(payload: unknown): void {
 }
 
 /**
+ * Emite la notificación de un Evento ATP editado o finalizado (H64) a las
+ * salas administrativas, operativas y del mapa.
+ */
+export function emitirEventoAtpActualizado(payload: unknown): void {
+  const salas = ["admin", "encargado", "supervisor", "mapa"];
+
+  if (ioInstance) {
+    // Una sola emisión multi-sala: Socket.io deduplica los sockets presentes en
+    // más de una sala y no realiza broadcast global.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (ioInstance.to(salas) as any).emit("evento_atp:actualizado", payload);
+    return;
+  }
+
+  const publisher = getRedisPublisher();
+  if (publisher) {
+    publisher
+      .publish(
+        REDIS_SOCKET_CHANNEL,
+        JSON.stringify({
+          room: salas,
+          event: "evento_atp:actualizado",
+          payload,
+        })
+      )
+      .catch(() => { });
+  }
+}
+
+/**
  * Emite la notificación de nuevo evento de recuperación creado a las vistas de Encargado y al mapa interactivo.
  */
 export function emitirRecuperacionCreada(payload: unknown): void {

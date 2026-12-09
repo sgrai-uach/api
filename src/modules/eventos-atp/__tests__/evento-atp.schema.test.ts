@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  ActualizarEventoAtpInputSchema,
   CrearEventoAtpInputSchema,
   ListarEventosAtpQuerySchema,
   NivelAlertaEventoAtpSchema,
@@ -283,5 +284,79 @@ describe("Evento ATP - Filtros de listado (H62)", () => {
       expect(resultado.data.tipoAmenaza).toBeUndefined();
       expect(resultado.data.delegacionId).toBeUndefined();
     }
+  });
+});
+
+describe("Evento ATP - Esquema de edición Zod (H64)", () => {
+  it("acepta una actualización parcial de datos", () => {
+    const resultado = ActualizarEventoAtpInputSchema.safeParse({
+      nombre: "Sistema Frontal Actualizado",
+      nivelAlerta: "ROJA",
+    });
+
+    expect(resultado.success).toBe(true);
+  });
+
+  it("rechaza un cuerpo vacío", () => {
+    const resultado = ActualizarEventoAtpInputSchema.safeParse({});
+    expect(resultado.success).toBe(false);
+  });
+
+  it("rechaza el código como campo no editable", () => {
+    const resultado = ActualizarEventoAtpInputSchema.safeParse({
+      codigo: "ATP-2026-9999",
+      nombre: "Intento de cambio de código",
+    });
+
+    expect(resultado.success).toBe(false);
+  });
+
+  it("exige fecha real de término al finalizar", () => {
+    const resultado = ActualizarEventoAtpInputSchema.safeParse({
+      estado: "FINALIZADO",
+    });
+
+    expect(resultado.success).toBe(false);
+    if (!resultado.success) {
+      expect(resultado.error.issues.some((issue) => issue.path.includes("fechaTermino"))).toBe(
+        true
+      );
+    }
+  });
+
+  it("acepta el cierre con fecha real igual o posterior al inicio", () => {
+    const resultado = ActualizarEventoAtpInputSchema.safeParse({
+      fechaInicio: "2026-05-01T10:00",
+      fechaTermino: "2026-05-01T10:00",
+      estado: "FINALIZADO",
+    });
+
+    expect(resultado.success).toBe(true);
+  });
+
+  it("rechaza término anterior al inicio cuando ambas fechas vienen en el payload", () => {
+    const resultado = ActualizarEventoAtpInputSchema.safeParse({
+      fechaInicio: "2026-05-03T10:00",
+      fechaTermino: "2026-05-01T10:00",
+    });
+
+    expect(resultado.success).toBe(false);
+  });
+
+  it("rechaza delegaciones duplicadas", () => {
+    const id = "30000000-0000-4000-8000-000000000001";
+    const resultado = ActualizarEventoAtpInputSchema.safeParse({
+      delegacionIds: [id, id],
+    });
+
+    expect(resultado.success).toBe(false);
+  });
+
+  it("rechaza el estado CANCELADO en la edición", () => {
+    const resultado = ActualizarEventoAtpInputSchema.safeParse({
+      estado: "CANCELADO",
+    });
+
+    expect(resultado.success).toBe(false);
   });
 });

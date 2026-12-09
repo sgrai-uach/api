@@ -246,6 +246,18 @@ describe("Endpoint GET /openapi.json", () => {
     expect(spec.paths["/api/eventos-atp/{id}"].get.security).toEqual([
       { BearerAuth: [] },
     ]);
+
+    // Edición y cierre de Eventos ATP (H64)
+    expect(spec.paths["/api/eventos-atp/{id}"].patch).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/{id}"].patch.security).toEqual([
+      { BearerAuth: [] },
+    ]);
+    expect(spec.paths["/api/eventos-atp/{id}"].patch.responses["200"]).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/{id}"].patch.responses["400"]).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/{id}"].patch.responses["403"]).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/{id}"].patch.responses["409"]).toBeDefined();
+    expect(spec.components.schemas.ActualizarEventoAtpInput).toBeDefined();
+    expect(spec.components.schemas.ActualizarEventoAtpResponse).toBeDefined();
     expect(spec.paths["/api/eventos-atp/{id}/vinculos"].post).toBeDefined();
     expect(spec.paths["/api/eventos-atp/{id}/vinculos"].post.security).toEqual([
       { BearerAuth: [] },
