@@ -23,6 +23,7 @@ export const PERMISO_CREAR_EVENTO_PREVENCION = "prevencion:eventos:crear";
 export const PERMISO_CREAR_EVENTO_ATP = "eventos_atp:crear";
 export const PERMISO_LEER_EVENTO_ATP = "eventos_atp:leer";
 export const PERMISO_VINCULAR_EVENTO_ATP = "eventos_atp:vincular";
+export const PERMISO_EDITAR_EVENTO_ATP = "eventos_atp:editar";
 export const PERMISO_LEER_EVENTOS_PREVENCION = "prevencion:eventos:leer";
 export const PERMISO_LEER_PERSONAL = "personal:leer";
 export const PERMISO_CREAR_PERSONAL = "personal:crear";
