@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
+  emitirEventoAtpActualizado,
   emitirEventoAtpCreado,
   emitirEventoAtpVinculado,
   setSocketServer,
@@ -69,5 +70,41 @@ describe("emitirEventoAtpVinculado (H60)", () => {
     ]);
     expect(emit).toHaveBeenCalledTimes(1);
     expect(emit).toHaveBeenCalledWith("evento_atp:vinculado", payload);
+  });
+});
+
+describe("emitirEventoAtpActualizado (H64)", () => {
+  const emit = vi.fn();
+  const to = vi.fn(() => ({ emit }));
+  const emitGlobal = vi.fn();
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    setSocketServer({ to, emit: emitGlobal } as any);
+  });
+
+  afterEach(() => {
+    setSocketServer(null as any);
+  });
+
+  it("emite a admin, encargado, supervisor y mapa, sin broadcast global", () => {
+    const payload = {
+      id: "50000000-0000-4000-8000-000000000001",
+      codigo: "ATP-2026-0001",
+      estado: "FINALIZADO",
+    };
+
+    emitirEventoAtpActualizado(payload);
+
+    expect(to).toHaveBeenCalledTimes(1);
+    expect(to).toHaveBeenCalledWith([
+      "admin",
+      "encargado",
+      "supervisor",
+      "mapa",
+    ]);
+    expect(emit).toHaveBeenCalledTimes(1);
+    expect(emit).toHaveBeenCalledWith("evento_atp:actualizado", payload);
+    expect(emitGlobal).not.toHaveBeenCalled();
   });
 });
