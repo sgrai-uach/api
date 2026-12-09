@@ -1,5 +1,11 @@
 import { z } from "zod";
 import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
+import {
+  BboxParamSchema,
+  DelegacionResumenMapaSchema,
+  MapaCapaMetaSchema,
+  MisionActivaMapaSchema,
+} from "./mapa.schema";
 
 extendZodWithOpenApi(z);
 
@@ -155,6 +161,28 @@ export const ListarPosicionesQuerySchema = z.object({
       description: "Filtrar posición activa por UUID específico de unidad",
       example: "f1000000-0000-4000-8000-000000000001",
     }),
+  incluirUltimaPersistida: z
+    .preprocess((val) => {
+      if (val === undefined || val === "") return undefined;
+      if (val === "true" || val === true) return true;
+      if (val === "false" || val === false) return false;
+      return val;
+    }, z.boolean({ message: "El parámetro incluirUltimaPersistida debe ser booleano (true o false)." }).optional())
+    .openapi({
+      type: "boolean",
+      description:
+        "Cuando es true, entrega unidades activas en terreno con su señal Redis en vivo (senalActiva: true) o su última posición persistida en PostgreSQL (senalActiva: false).",
+      example: true,
+    }),
+  bbox: BboxParamSchema.optional(),
+  delegacionId: z
+    .string()
+    .uuid("El parámetro delegacionId debe ser un UUID válido.")
+    .optional()
+    .openapi({
+      description: "Filtrar unidades en terreno por UUID de delegación territorial",
+      example: "30000000-0000-4000-8000-000000000001",
+    }),
 });
 
 export type ListarPosicionesQuery = z.infer<typeof ListarPosicionesQuerySchema>;
@@ -174,6 +202,25 @@ export const PosicionUnidadActivaSchema = z.object({
   recibidoEn: z.string().openapi({
     description: "Fecha y hora en que la API persistió la telemetría",
   }),
+  senalActiva: z.boolean().optional().openapi({
+    description:
+      "true si proviene de telemetría activa en Redis; false si es la última posición persistida en BD",
+    example: true,
+  }),
+  codigo: z.string().nullable().optional().openapi({
+    description: "Código institucional de la unidad (ej. PV-SUR-01)",
+    example: "PV-SUR-01",
+  }),
+  nombre: z.string().optional().openapi({
+    description: "Nombre operativo de la patrulla o cuadrilla",
+    example: "Patrulla Rápida Centro-Sur",
+  }),
+  estado: z.string().optional().openapi({
+    description: "Estado operativo actual de la unidad en terreno",
+    example: "EN_VERIFICACION",
+  }),
+  delegacion: DelegacionResumenMapaSchema.nullable().optional(),
+  misionActiva: MisionActivaMapaSchema.nullable().optional(),
 });
 
 export type PosicionUnidadActivaDTO = z.infer<typeof PosicionUnidadActivaSchema>;
@@ -181,4 +228,5 @@ export type PosicionUnidadActivaDTO = z.infer<typeof PosicionUnidadActivaSchema>
 export const PosicionesActivasResponseSchema = z.object({
   message: z.string().openapi({ example: "Posiciones activas obtenidas exitosamente." }),
   data: z.array(PosicionUnidadActivaSchema),
+  meta: MapaCapaMetaSchema.optional(),
 });

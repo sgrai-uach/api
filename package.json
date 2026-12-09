@@ -1,6 +1,6 @@
 {
   "name": "api",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "private": true,
   "scripts": {
     "dev": "tsx watch src/server.ts",
@@ -11,7 +11,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "db:migrate": "tsx src/lib/db/migrator.ts",
+    "db:limites": "tsx scripts/cargar-limites-delegaciones.ts",
     "db:seed": "tsx scripts/seed/index.ts",
+    "seed:limites-dev": "tsx scripts/seed/limites-delegaciones-dev.ts",
     "seed": "tsx scripts/seed/index.ts",
     "seed:legacy": "tsx scripts/seed.ts",
     "seed:estados": "tsx scripts/seed/index.ts --only=estados",

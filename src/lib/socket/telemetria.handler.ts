@@ -1,6 +1,9 @@
 import { randomUUID } from "crypto";
 import type { Server as SocketIOServer } from "socket.io";
 import { verificarTokenJwt } from "@/modules/seguridad/jwt";
+import { verificarPermiso } from "@/modules/seguridad/auth.service";
+import { PERMISO_VER_MAPA } from "@/modules/seguridad/permisos.constants";
+import { ForbiddenError, UnauthorizedError } from "@/modules/seguridad/errors";
 import {
   procesarTelemetriaPosicionService,
   procesarDetencionTelemetriaClienteService,
@@ -113,7 +116,7 @@ export function procesarMensajeRedisSocket(
  */
 export function registrarHandlersBaseYTelemetria(io: TypedSocketIOServer): void {
   io.on("connection", (socket) => {
-    const manejarIngresoSala = (
+    const manejarIngresoSala = async (
       room: string,
       callback?: (response: { ok: boolean; error?: string }) => void
     ) => {
@@ -133,6 +136,38 @@ export function registrarHandlersBaseYTelemetria(io: TypedSocketIOServer): void 
         return;
       }
 
+      const salaNormalizada = room.trim().toLowerCase();
+      if (salaNormalizada === "mapa") {
+        let autorizado = false;
+        try {
+          await verificarPermiso(socket.data.userId, PERMISO_VER_MAPA);
+          autorizado = true;
+        } catch (err) {
+          if (!(err instanceof ForbiddenError || err instanceof UnauthorizedError)) {
+            console.warn(
+              `[Socket.io Security]: Error al validar permiso de mapa para usuario ${socket.data.userId}:`,
+              err
+            );
+            callback?.({
+              ok: false,
+              error: "No fue posible validar permisos para suscribirse a la sala 'mapa'.",
+            });
+            return;
+          }
+        }
+
+        if (!autorizado) {
+          console.warn(
+            `[Socket.io Security]: Usuario ${socket.data.userId} sin permiso '${PERMISO_VER_MAPA}' bloqueado en sala 'mapa'.`
+          );
+          callback?.({
+            ok: false,
+            error: `Acceso denegado a la sala 'mapa': se requiere el permiso '${PERMISO_VER_MAPA}'.`,
+          });
+          return;
+        }
+      }
+
       socket.join(room);
       callback?.({ ok: true });
     };
@@ -140,17 +175,25 @@ export function registrarHandlersBaseYTelemetria(io: TypedSocketIOServer): void 
     socket.on("join", manejarIngresoSala);
     socket.on("unirse", manejarIngresoSala);
 
-    socket.on("leave", (room: string) => {
-      if (typeof room === "string") {
-        socket.leave(room);
+    const manejarSalidaSala = (
+      room: string,
+      callback?: (response: { ok: boolean; error?: string }) => void
+    ) => {
+      if (typeof room !== "string" || room.trim() === "") {
+        if (typeof callback === "function") {
+          callback({ ok: false, error: "Nombre de sala inválido." });
+        }
+        return;
       }
-    });
 
-    socket.on("salir", (room: string) => {
-      if (typeof room === "string") {
-        socket.leave(room);
+      socket.leave(room);
+      if (typeof callback === "function") {
+        callback({ ok: true });
       }
-    });
+    };
+
+    socket.on("leave", manejarSalidaSala);
+    socket.on("salir", manejarSalidaSala);
 
     socket.on("telemetria:posicion", async (data, callback) => {
       try {
