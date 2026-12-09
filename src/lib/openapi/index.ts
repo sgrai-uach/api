@@ -232,6 +232,8 @@ import {
 import {
   AsignarRecursosPrevencionInputSchema,
   AsignarRecursosPrevencionResponseSchema,
+  CerrarEventoPrevencionInputSchema,
+  CerrarEventoPrevencionResponseSchema,
   CrearEventoPrevencionInputSchema,
   CrearEventoPrevencionResponseSchema,
   EditarEventoPrevencionInputSchema,
@@ -2781,6 +2783,62 @@ registry.registerPath({
     },
     500: {
       description: "Error interno del servidor",
+    },
+  },
+});
+
+// 27f. POST /api/eventos-atp/prevencion/{id}/cerrar (H78)
+registry.register("CerrarEventoPrevencionInput", CerrarEventoPrevencionInputSchema);
+registry.register("CerrarEventoPrevencionResponse", CerrarEventoPrevencionResponseSchema);
+
+registry.registerPath({
+  method: "post",
+  path: "/api/eventos-atp/prevencion/{id}/cerrar",
+  summary: "Finalizar la mitigación y declarar concluido un evento de prevención (H78)",
+  description:
+    "Declara concluido un evento de prevención en estado EN_EJECUCION. Transiciona atómicamente el evento a COMPLETADA registrando el resumen de obras concluidas, restituye las herramientas e insumos al inventario (activos individuales íntegros; recursos a granel descuentan solo lo consumido), cierra las misiones tácticas preventivas con el hito MITIGACION_CONCLUIDA, libera cuadrillas y patrullas a DISPONIBLE si no tienen otras misiones activas y emite 'prevencion:actualizada' (accion CERRADA), 'punto_critico:actualizado', 'recurso:actualizado', 'patrulla:actualizada', 'cuadrilla:actualizada' y 'mision:actualizada'.",
+  tags: ["Eventos ATP"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: EventoPrevencionIdParamSchema,
+    body: {
+      description:
+        "Resumen formal de obras concluidas y detalle opcional de unidades consumidas por recurso",
+      content: {
+        "application/json": {
+          schema: CerrarEventoPrevencionInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Evento de prevención finalizado exitosamente",
+      content: {
+        "application/json": {
+          schema: CerrarEventoPrevencionResponseSchema,
+        },
+      },
+    },
+    400: {
+      description:
+        "Datos de entrada inválidos, UUID inválido o consumo reportado inválido (negativo, duplicado o superior a lo asignado)",
+    },
+    401: {
+      description: "No autenticado / sesión ausente o expirada",
+    },
+    403: {
+      description: "Acceso denegado. Se requiere permiso 'prevencion:eventos:cerrar'",
+    },
+    404: {
+      description: "Evento de prevención no encontrado",
+    },
+    409: {
+      description:
+        "Conflicto: el evento no se encuentra en estado EN_EJECUCION o está desactivado",
+    },
+    500: {
+      description: "Error interno del servidor al cerrar el evento de prevención",
     },
   },
 });

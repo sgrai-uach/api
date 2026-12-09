@@ -306,6 +306,15 @@ export const EventoPrevencionListadoItemSchema = z.object({
   cuadrilla: CuadrillaAsignadaPrevencionResumenSchema.nullable(),
   recursos: z.array(RecursoAsignadoPrevencionResponseSchema),
   fechaEstimadaFin: z.string().nullable().optional(),
+  fechaCierre: z.string().nullable().optional().openapi({
+    description: "Fecha de cierre formal del evento preventivo (H78)",
+  }),
+  observacionesCierre: z.string().nullable().optional().openapi({
+    description: "Resumen formal de obras concluidas al cierre (H78)",
+  }),
+  cerradoPorId: z.string().uuid().nullable().optional().openapi({
+    description: "Usuario que declaró el cierre del evento (H78)",
+  }),
   eventoAtpId: z.string().uuid().nullable().optional().openapi({ description: "Evento ATP vinculado" }),
   creadoPorId: z.string().uuid(),
   actualizadoPorId: z.string().uuid().nullable().optional(),
@@ -548,6 +557,15 @@ export const EventoPrevencionDetalleResponseDataSchema = z.object({
     )
     .openapi({ description: "Historial de insumos y activos asignados al evento" }),
   fechaEstimadaFin: z.string().nullable().optional(),
+  fechaCierre: z.string().nullable().optional().openapi({
+    description: "Fecha de cierre formal del evento preventivo (H78)",
+  }),
+  observacionesCierre: z.string().nullable().optional().openapi({
+    description: "Resumen formal de obras concluidas al cierre (H78)",
+  }),
+  cerradoPorId: z.string().uuid().nullable().optional().openapi({
+    description: "Usuario que declaró el cierre del evento (H78)",
+  }),
   creadoPorId: z.string().uuid(),
   actualizadoPorId: z.string().uuid().nullable().optional(),
   creadoEn: z.string(),
@@ -567,4 +585,166 @@ export const EventoPrevencionDetalleResponseSchema = z.object({
 
 export type EventoPrevencionDetalleResponse = z.infer<
   typeof EventoPrevencionDetalleResponseSchema
+>;
+
+// ==========================================
+// ESQUEMAS PARA CIERRE DE EVENTO DE PREVENCIÓN (H78)
+// ==========================================
+
+/**
+ * Consumo reportado para un recurso asignado al momento de cerrar el evento preventivo (H78).
+ * Los activos individuales (herramientas, vehículos) no son consumibles y se reintegran íntegros.
+ */
+export const ConsumoRecursoCierrePrevencionSchema = z.object({
+  recursoId: z.string().uuid("El identificador del recurso debe ser un UUID válido").openapi({
+    description: "UUID del recurso asignado al evento de prevención",
+    example: "00000000-0000-4000-8000-000000000001",
+  }),
+  cantidadConsumida: z
+    .number()
+    .int("La cantidad consumida debe ser un número entero")
+    .min(0, "La cantidad consumida no puede ser negativa")
+    .openapi({
+      description:
+        "Unidades consumidas o entregadas en terreno. El remanente se restituye al inventario disponible.",
+      example: 7,
+    }),
+});
+
+export type ConsumoRecursoCierrePrevencion = z.infer<
+  typeof ConsumoRecursoCierrePrevencionSchema
+>;
+
+/**
+ * Cuerpo de solicitud para declarar concluido un evento de prevención en ejecución (H78).
+ */
+export const CerrarEventoPrevencionInputSchema = z
+  .object({
+    resumenCierre: z
+      .string()
+      .trim()
+      .min(10, "El resumen de cierre debe tener al menos 10 caracteres")
+      .max(2000, "El resumen de cierre no puede superar los 2000 caracteres")
+      .openapi({
+        description: "Resumen formal de las obras y tareas de mitigación concluidas",
+        example:
+          "Se completó la limpieza de sumideros y el dragado del canal; cuadrilla y herramientas liberadas.",
+      }),
+    consumos: z
+      .array(ConsumoRecursoCierrePrevencionSchema)
+      .optional()
+      .default([])
+      .openapi({
+        description:
+          "Detalle opcional de unidades consumidas por recurso. Los recursos no incluidos se asumen consumidos por completo (remanente 0).",
+      }),
+  })
+  .superRefine((val, ctx) => {
+    const vistos = new Set<string>();
+    val.consumos.forEach((item, index) => {
+      if (vistos.has(item.recursoId)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["consumos", index, "recursoId"],
+          message: `El recurso '${item.recursoId}' está duplicado en la lista de consumos.`,
+        });
+      }
+      vistos.add(item.recursoId);
+    });
+  });
+
+export type CerrarEventoPrevencionInput = z.infer<
+  typeof CerrarEventoPrevencionInputSchema
+>;
+
+/**
+ * Recurso restituido o consumido al cierre del evento preventivo (H78).
+ */
+export const RecursoRestituidoPrevencionSchema = z.object({
+  recursoId: z.string().uuid(),
+  nombre: z.string(),
+  esIndividual: z.boolean(),
+  cantidadAsignada: z.number().int(),
+  cantidadConsumida: z.number().int(),
+  cantidadDevuelta: z.number().int(),
+  cantidadInventario: z.number().int(),
+  cantidadEnUso: z.number().int(),
+  estadoRecurso: z.string(),
+});
+
+export type RecursoRestituidoPrevencion = z.infer<
+  typeof RecursoRestituidoPrevencionSchema
+>;
+
+/**
+ * Misión táctica cerrada durante el cierre del evento preventivo (H78).
+ */
+export const MisionCerradaPrevencionSchema = z.object({
+  id: z.string().uuid(),
+  codigo: z.string(),
+  estado: z.string(),
+});
+
+export type MisionCerradaPrevencion = z.infer<typeof MisionCerradaPrevencionSchema>;
+
+/**
+ * Unidad operativa (patrulla o cuadrilla) liberada a DISPONIBLE (H78).
+ */
+export const UnidadLiberadaPrevencionSchema = z.object({
+  id: z.string().uuid(),
+  nombre: z.string(),
+  estado: z.string(),
+});
+
+export type UnidadLiberadaPrevencion = z.infer<typeof UnidadLiberadaPrevencionSchema>;
+
+/**
+ * Evento de prevención cerrado formalmente con su auditoría de conclusión (H78).
+ */
+export const EventoPrevencionCerradoSchema = EventoPrevencionResponseSchema.extend({
+  fechaCierre: z.string().nullable().openapi({
+    description: "Fecha y hora de cierre formal (ISO 8601)",
+  }),
+  observacionesCierre: z.string().nullable().openapi({
+    description: "Resumen formal de obras concluidas registrado al cierre",
+  }),
+  cerradoPorId: z.string().uuid().nullable().openapi({
+    description: "Usuario que declaró el cierre del evento",
+  }),
+});
+
+export type EventoPrevencionCerrado = z.infer<typeof EventoPrevencionCerradoSchema>;
+
+/**
+ * Datos de respuesta para POST /api/eventos-atp/prevencion/{id}/cerrar (H78).
+ */
+export const CerrarEventoPrevencionResponseDataSchema = z.object({
+  evento: EventoPrevencionCerradoSchema,
+  recursosRestituidos: z.array(RecursoRestituidoPrevencionSchema).openapi({
+    description: "Balance de asignación, consumo y restitución por recurso",
+  }),
+  misionesCerradas: z.array(MisionCerradaPrevencionSchema).openapi({
+    description: "Misiones tácticas preventivas cerradas en la transacción",
+  }),
+  patrullaLiberada: UnidadLiberadaPrevencionSchema.nullable().openapi({
+    description: "Patrulla verificadora liberada a DISPONIBLE (si aplica)",
+  }),
+  cuadrillasLiberadas: z.array(UnidadLiberadaPrevencionSchema).openapi({
+    description: "Cuadrillas operativas liberadas a DISPONIBLE (si aplica)",
+  }),
+});
+
+export type CerrarEventoPrevencionResponseData = z.infer<
+  typeof CerrarEventoPrevencionResponseDataSchema
+>;
+
+export const CerrarEventoPrevencionResponseSchema = z.object({
+  message: z.string().openapi({
+    example: "Evento de prevención finalizado exitosamente.",
+  }),
+  data: CerrarEventoPrevencionResponseDataSchema,
+});
+
+export type CerrarEventoPrevencionResponse = z.infer<
+  typeof CerrarEventoPrevencionResponseSchema
 >;

@@ -78,6 +78,7 @@ El módulo **Eventos ATP** gestiona los puntos críticos, sectores de alta vulne
 | `GET` | `/api/eventos-atp/prevencion/{id}` | Obtener el detalle integral de un evento de prevención, sus misiones y recursos asignados (HU-33). |
 | `PATCH` | `/api/eventos-atp/prevencion/{id}` | Modificar tareas planificadas, nombre, prioridad, fecha estimada de finalización y recursos materiales de un evento de prevención activo (H77). |
 | `POST` | `/api/eventos-atp/prevencion/{id}/recursos` | Asignar una patrulla verificadora disponible y recursos logísticos del inventario a un evento de prevención comunal con bloqueo `FOR UPDATE` (HU-33). |
+| `POST` | `/api/eventos-atp/prevencion/{id}/cerrar` | Finalizar la mitigación y declarar concluido un evento de prevención en estado `EN_EJECUCION`, restituyendo herramientas al inventario y liberando cuadrillas/patrullas (H78). |
 | `GET` | `/api/eventos-atp/recuperacion` | Listar operativos de recuperación post-desastre con paginación H34, filtros territoriales/temporales y desglose de insumos asignados (HU-73). |
 | `POST` | `/api/eventos-atp/recuperacion` | Registrar un nuevo evento de recuperación, reservar/descontar stock de bodega y despachar una patrulla verificadora a terreno sin incidente previo (HU-29). |
 | `GET` | `/api/eventos-atp/recuperacion/{id}` | Obtener detalle consolidado de un operativo de recuperación para drawer lateral y seguimiento táctico con recursos e historial unificado (HU-32 / HU-73 / HU-74 / HU-75). |
@@ -104,6 +105,7 @@ El módulo **Eventos ATP** gestiona los puntos críticos, sectores de alta vulne
 - `GET /api/eventos-atp/{id}` acepta `eventos_atp:leer` o `eventos_atp:vincular` para mantener compatibilidad con H60.
 - La migración `089_evento_atp_lectura.ts` crea `eventos_atp:leer` y lo asigna a **Administrador**, **Encargado del Centro de Mando** y **Supervisor**.
 - `GET /api/eventos-atp/prevencion` requiere `prevencion:eventos:leer` o `eventos_atp:vincular`.
+- `POST /api/eventos-atp/prevencion/{id}/cerrar` requiere exclusivamente `prevencion:eventos:cerrar` (creado por la migración `101_evento_prevencion_cierre.ts` y asignado a **Administrador** y **Encargado**).
 - `GET /api/eventos-atp/recuperacion` y `GET /api/eventos-atp/recuperacion/{id}` aceptan `recuperacion:leer`, `misiones:leer`, `recuperacion:crear`, `misiones:asignar` o `eventos_atp:vincular`.
 - Cuando falta autorización en `/vinculos`, el mensaje cita explícitamente el permiso requerido (`eventos_atp:vincular`).
 - Cuando falta autorización de lectura, el mensaje cita `eventos_atp:leer`.
@@ -2203,3 +2205,76 @@ Asigna formalmente un profesional con rol `ASISTENTE_SOCIAL` en estado operativo
 - **Coherencia demográfica estricta por familia:** `nucleoFamiliarTotal >= 1`, `cantidadNinos + cantidadAdultosMayores <= nucleoFamiliarTotal`, `personasDiscapacitadas <= nucleoFamiliarTotal`, `personasElectrodependientes <= nucleoFamiliarTotal`, `mascotasAfectadas >= 0`, y `contactoRut` validado con Módulo 11 si se informa.
 - **Separación de contacto por familia:** cuando `detallesEvaluacion.familias[]` contiene elementos, cada familia almacena su propio contacto preliminar (`contactoNombre`, `contactoTelefono`, `contactoRut`), se descarta cualquier contacto global aproximado y las columnas raíz `contacto_nombre`, `contacto_telefono` y `contacto_rut` se sincronizan desde la primera familia que registre contacto.
 - **Búsqueda en JSONB:** el filtro `busqueda` en `GET /api/eventos-atp/asistencia-social` busca también sobre el texto serializado de `detalles_evaluacion` (`CAST(detalles_evaluacion AS TEXT) ILIKE`).
+
+---
+
+## Detalle de Endpoint: `POST /api/eventos-atp/prevencion/{id}/cerrar` (H78)
+
+Declara concluido un evento de prevención en estado **`EN_EJECUCION`** una vez terminadas las faenas de mitigación en el punto crítico, cerrando el ciclo operativo de la misión preventiva.
+
+### Reglas de Negocio Aplicadas
+
+1. **Control de Acceso RBAC:** Requiere el permiso `prevencion:eventos:cerrar` (`Encargado` o `Administrador`). La migración `101_evento_prevencion_cierre.ts` crea el permiso y lo asigna a ambos roles.
+2. **Transición Atómica (transacción única):**
+   - `evento_prevencion.estado = 'COMPLETADA'` con auditoría `cerrado_por_id`, `observaciones_cierre`, `fecha_cierre` y `actualizado_por_id`.
+   - Restitución de recursos asignados (`evento_prevencion_recurso`): los **activos individuales** (vehículos, herramientas) se reintegran íntegros (`cantidad_consumida = 0`); los **recursos a granel** descuentan del inventario solo lo declarado como consumido y devuelven el remanente.
+   - Cierre de todas las misiones tácticas preventivas asociadas (`PLANIFICADA`, `DESPACHADA`, `EN_CURSO`) con hito `MITIGACION_CONCLUIDA` en `mision_hito`.
+   - Liberación de **patrullas verificadoras** (`EN_PREVENCION → DISPONIBLE`) y **cuadrillas operativas** (`EN_MISION → DISPONIBLE`) solo si no mantienen otras misiones activas; los integrantes vuelven a `usuario.estado_operativo = 'disponible'`.
+3. **Balance de consumo opcional:** `consumos[]` permite declarar unidades consumidas o entregadas por recurso. Los recursos a granel omitidos se asumen consumidos por completo (remanente 0), igual que en el cierre de recuperación (H75). Los activos individuales no admiten consumo mayor a 0.
+4. **Idempotencia operativa:** un segundo cierre del mismo evento responde `409 Conflict` porque el estado ya no es `EN_EJECUCION`. La migración es idempotente (`IF NOT EXISTS` y `DO $$` para constraints/permiso).
+5. **Tiempo real post-commit:** emite `prevencion:actualizada` (`accion: "CERRADA"`), `punto_critico:actualizado` (al Centro de Mando / mapa operativo si el evento tiene punto crítico), `recurso:actualizado`, `patrulla:actualizada`, `cuadrilla:actualizada` y `mision:actualizada`.
+
+### Cuerpo de la Petición
+
+```json
+{
+  "resumenCierre": "Se completó la limpieza de sumideros y el dragado del canal; herramientas y cuadrilla liberadas.",
+  "consumos": [
+    { "recursoId": "00000000-0000-4000-8000-000000000001", "cantidadConsumida": 7 }
+  ]
+}
+```
+
+- `resumenCierre`: obligatorio, 10–2000 caracteres.
+- `consumos`: opcional, sin recursos duplicados; `cantidadConsumida` entero ≥ 0 y ≤ cantidad asignada.
+
+### Respuesta `200 OK`
+
+```json
+{
+  "message": "Evento de prevención finalizado exitosamente.",
+  "data": {
+    "evento": { "id": "...", "codigo": "PREV-2026-0001", "estado": "COMPLETADA", "fechaCierre": "...", "observacionesCierre": "...", "cerradoPorId": "..." },
+    "recursosRestituidos": [
+      {
+        "recursoId": "...",
+        "nombre": "Sacos de Arena",
+        "esIndividual": false,
+        "cantidadAsignada": 10,
+        "cantidadConsumida": 7,
+        "cantidadDevuelta": 3,
+        "cantidadInventario": 43,
+        "cantidadEnUso": 0,
+        "estadoRecurso": "DISPONIBLE"
+      }
+    ],
+    "misionesCerradas": [{ "id": "...", "codigo": "MIS-2026-0100", "estado": "COMPLETADA" }],
+    "patrullaLiberada": { "id": "...", "nombre": "Patrulla Alfa", "estado": "DISPONIBLE" },
+    "cuadrillasLiberadas": [{ "id": "...", "nombre": "Cuadrilla Mitigación Sur", "estado": "DISPONIBLE" }]
+  }
+}
+```
+
+### Errores Esperables
+
+- `400 Bad Request`: UUID inválido, body ausente/ inválido, resumen fuera de rango, consumo negativo/duplicado o superior a lo asignado, consumo en activo individual.
+- `401 Unauthorized`: sesión ausente o expirada.
+- `403 Forbidden`: falta el permiso `prevencion:eventos:cerrar`.
+- `404 Not Found`: el evento de prevención no existe.
+- `409 Conflict`: el evento está `PLANIFICADA`, `COMPLETADA`, `CANCELADA` o desactivado.
+- `500 Internal Server Error`: fallo inesperado de base de datos o infraestructura.
+
+### Relación con el Frontend
+
+El manual de usuario del flujo "Finalizar Mitigación" vive en `sgrai-web`:
+[`docs/manuals/H78-cerrar-evento-prevencion.md`](https://github.com/sgrai-uach/sgrai-web/blob/develop/docs/manuals/H78-cerrar-evento-prevencion.md).

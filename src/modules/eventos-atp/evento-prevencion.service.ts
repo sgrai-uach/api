@@ -8,27 +8,43 @@ import { buildPaginationMeta } from "@/lib/shared/pagination.schema";
 import type {
   AsignarRecursosPrevencionInput,
   AsignarRecursosPrevencionResponseData,
+  CerrarEventoPrevencionInput,
+  CerrarEventoPrevencionResponseData,
+  ConsumoRecursoCierrePrevencion,
   CrearEventoPrevencionInput,
   EditarEventoPrevencionInput,
   EstadoEventoPrevencion,
+  EventoPrevencionCerrado,
   EventoPrevencionDetalleResponseData,
   EventoPrevencionEditado,
   EventoPrevencionListadoItem,
   EventoPrevencionResponse,
   ListarEventosPrevencionQuery,
   ListarEventosPrevencionResponse,
+  MisionCerradaPrevencion,
   PrioridadEventoPrevencion,
   RecursoAsignadoPrevencionDetalle,
+  RecursoRestituidoPrevencion,
+  UnidadLiberadaPrevencion,
 } from "./evento-prevencion.schema";
 import * as repo from "./evento-prevencion.repository";
+import {
+  contarOtrasAsignacionesActivasUsuario,
+  contarOtrasMisionesActivasPatrulla,
+} from "./recuperacion.repository";
+import { liberarDotacionCuadrillaDeMision } from "@/modules/misiones/mision.repository";
+import { ConsumoInvalidoError } from "./recuperacion.service";
 import {
   crearNotificacionMisionRepo,
   marcarNotificacionEnviadaRepo,
 } from "@/modules/misiones/notificacion-mision.repository";
 import {
+  emitirCuadrillaActualizada,
   emitirEventoPrevencionActualizado,
   emitirEventoPrevencionCreado,
+  emitirPuntoCriticoActualizado,
   emitirRecursoActualizado,
+  notificarMisionActualizada,
   notificarMisionAsignada,
   notificarPatrullaActualizada,
   notificarTrazabilidadActualizada,
@@ -81,6 +97,13 @@ export class EventoPrevencionNoEditableError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "EventoPrevencionNoEditableError";
+  }
+}
+
+export class EventoPrevencionNoCerrableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "EventoPrevencionNoCerrableError";
   }
 }
 
@@ -582,6 +605,9 @@ export async function listarEventosPrevencionService(
         : null,
       recursos,
       fechaEstimadaFin: toIsoString(row.ep_fecha_estimada_fin),
+      fechaCierre: toIsoString(row.ep_fecha_cierre),
+      observacionesCierre: row.ep_observaciones_cierre ?? null,
+      cerradoPorId: row.ep_cerrado_por_id ?? null,
       eventoAtpId: row.ep_evento_atp_id ?? null,
       creadoPorId: row.ep_creado_por_id,
       actualizadoPorId: row.ep_actualizado_por_id ?? null,
@@ -1045,9 +1071,578 @@ export async function obtenerDetalleEventoPrevencionService(
       creadoEn: toIsoString(r.creado_en)!,
     })),
     fechaEstimadaFin: toIsoString(evento.ep_fecha_estimada_fin),
+    fechaCierre: toIsoString(evento.ep_fecha_cierre),
+    observacionesCierre: evento.ep_observaciones_cierre ?? null,
+    cerradoPorId: evento.ep_cerrado_por_id ?? null,
     creadoPorId: evento.ep_creado_por_id,
     actualizadoPorId: evento.ep_actualizado_por_id ?? null,
     creadoEn: toIsoString(evento.ep_creado_en)!,
     actualizadoEn: toIsoString(evento.ep_actualizado_en)!,
   };
+}
+
+// ==========================================
+// CIERRE DE EVENTO DE PREVENCIÓN (H78)
+// ==========================================
+
+interface AsignacionPendienteCierrePrevencion {
+  id: string;
+  recursoId: string;
+  nombre: string;
+  esIndividual: boolean;
+  cantidadAsignada: number;
+}
+
+interface RestitucionCalculadaPrevencion {
+  recursoId: string;
+  nombre: string;
+  esIndividual: boolean;
+  cantidadAsignada: number;
+  cantidadConsumida: number;
+  remanente: number;
+  filas: Array<{
+    id: string;
+    cantidadAsignada: number;
+    cantidadConsumida: number;
+    cantidadDevuelta: number;
+  }>;
+}
+
+/**
+ * Calcula la restitución de recursos al cierre de un evento preventivo (H78).
+ *
+ * Reglas de negocio:
+ * - Los activos individuales (vehículos, herramientas) no son consumibles:
+ *   `cantidadConsumida` debe ser 0 y se restituyen íntegros (`cantidadDevuelta = asignada`).
+ * - Los recursos a granel (bolsas, kits, insumos) permiten declarar consumo parcial;
+ *   el remanente vuelve a bodega. Si el recurso se omite en `consumos`, se asume
+ *   consumido por completo (remanente 0), igual que en H75.
+ */
+export function calcularRestitucionPrevencion(
+  asignaciones: AsignacionPendienteCierrePrevencion[],
+  consumos: ConsumoRecursoCierrePrevencion[]
+): RestitucionCalculadaPrevencion[] {
+  const mapaAgrupado = new Map<
+    string,
+    {
+      nombre: string;
+      esIndividual: boolean;
+      totalAsignada: number;
+      filas: Array<{ id: string; cantidadAsignada: number }>;
+    }
+  >();
+
+  for (const fila of asignaciones) {
+    const cant = Number(fila.cantidadAsignada);
+    const actual = mapaAgrupado.get(fila.recursoId);
+    if (actual) {
+      actual.totalAsignada += cant;
+      actual.filas.push({ id: fila.id, cantidadAsignada: cant });
+    } else {
+      mapaAgrupado.set(fila.recursoId, {
+        nombre: fila.nombre,
+        esIndividual: Boolean(fila.esIndividual),
+        totalAsignada: cant,
+        filas: [{ id: fila.id, cantidadAsignada: cant }],
+      });
+    }
+  }
+
+  const mapaConsumos = new Map<string, number>();
+  for (const c of consumos) {
+    if (!mapaAgrupado.has(c.recursoId)) {
+      throw new ConsumoInvalidoError(
+        `El recurso '${c.recursoId}' no está asignado a este evento de prevención.`
+      );
+    }
+    mapaConsumos.set(c.recursoId, c.cantidadConsumida);
+  }
+
+  const resultados: RestitucionCalculadaPrevencion[] = [];
+
+  for (const [recursoId, info] of mapaAgrupado.entries()) {
+    let consumida: number;
+
+    if (info.esIndividual) {
+      const reportada = mapaConsumos.get(recursoId) ?? 0;
+      if (reportada > 0) {
+        throw new ConsumoInvalidoError(
+          `El activo individual "${info.nombre}" no es consumible y debe restituirse completo (cantidadConsumida debe ser 0).`
+        );
+      }
+      consumida = 0;
+    } else if (mapaConsumos.has(recursoId)) {
+      consumida = mapaConsumos.get(recursoId)!;
+      if (consumida > info.totalAsignada) {
+        throw new ConsumoInvalidoError(
+          `La cantidad consumida (${consumida}) para "${info.nombre}" supera la cantidad asignada (${info.totalAsignada}).`
+        );
+      }
+    } else {
+      // Recurso omitido en `consumos`: se asume consumido por completo (remanente = 0).
+      consumida = info.totalAsignada;
+    }
+
+    const remanente = info.totalAsignada - consumida;
+
+    let consumoRestante = consumida;
+    const filasDistribuidas = info.filas.map((f) => {
+      const cFila = Math.min(f.cantidadAsignada, consumoRestante);
+      consumoRestante -= cFila;
+      return {
+        id: f.id,
+        cantidadAsignada: f.cantidadAsignada,
+        cantidadConsumida: cFila,
+        cantidadDevuelta: f.cantidadAsignada - cFila,
+      };
+    });
+
+    resultados.push({
+      recursoId,
+      nombre: info.nombre,
+      esIndividual: info.esIndividual,
+      cantidadAsignada: info.totalAsignada,
+      cantidadConsumida: consumida,
+      remanente,
+      filas: filasDistribuidas,
+    });
+  }
+
+  return resultados;
+}
+
+/**
+ * Declara concluido un evento de prevención en estado EN_EJECUCION (H78).
+ *
+ * Transacciona atómicamente:
+ * 1. Bloqueo FOR UPDATE del evento y de sus asignaciones de recursos.
+ * 2. Restitución de herramientas e insumos al inventario (activos individuales
+ *    íntegros; granel descuenta solo lo consumido).
+ * 3. Cierre de las misiones tácticas preventivas con hito MITIGACION_CONCLUIDA.
+ * 4. Liberación de patrullas y cuadrillas a DISPONIBLE si no tienen otras misiones activas.
+ * 5. Transición `evento_prevencion.estado = 'COMPLETADA'` con auditoría de cierre.
+ *
+ * Post-commit emite `prevencion:actualizada` (accion CERRADA), `punto_critico:actualizado`
+ * al Centro de Mando, `recurso:actualizado`, `patrulla:actualizada`, `cuadrilla:actualizada`
+ * y `mision:actualizada`.
+ */
+export async function cerrarEventoPrevencionService(
+  eventoId: string,
+  input: CerrarEventoPrevencionInput,
+  usuarioId: string
+): Promise<CerrarEventoPrevencionResponseData> {
+  const {
+    resultado,
+    recursosParaSocket,
+    patrullasParaSocket,
+    misionesParaSocket,
+    cuadrillasParaSocket,
+    puntoCriticoParaSocket,
+  } = await db.transaction().execute(async (trx) => {
+    // 1. Bloquear el evento para serializar cierres y ediciones concurrentes
+    const evento = await repo.buscarEventoPrevencionParaCierre(trx, eventoId);
+    if (!evento) {
+      throw new NotFoundError("El evento de prevención indicado no fue encontrado.");
+    }
+
+    if (!evento.activo) {
+      throw new EventoPrevencionNoCerrableError(
+        `No es posible finalizar el evento de prevención "${evento.nombre}" porque se encuentra desactivado del sistema.`
+      );
+    }
+
+    if (evento.estado !== "EN_EJECUCION") {
+      throw new EventoPrevencionNoCerrableError(
+        `Solo es posible finalizar un evento de prevención en estado EN_EJECUCION (estado actual: ${evento.estado}).`
+      );
+    }
+
+    // 2. Obtener asignaciones pendientes de restitución y calcular consumos
+    const asignaciones = await repo.listarAsignacionesPendientesDevolucionPrevencion(
+      trx,
+      eventoId
+    );
+    const restituciones = calcularRestitucionPrevencion(asignaciones, input.consumos ?? []);
+
+    // 3. Bloquear recursos en orden determinista por ID para evitar deadlocks
+    const recursoIdsOrdenados = restituciones.map((r) => r.recursoId).sort();
+    // Bloquear las filas de recursos en orden determinista (evita deadlocks con otros cierres)
+    await repo.obtenerRecursosParaBloqueo(trx, recursoIdsOrdenados);
+
+    const fechaCierre = new Date();
+    const recursosRestituidos: RecursoRestituidoPrevencion[] = [];
+    const recursosParaSocket: Record<string, unknown>[] = [];
+
+    // 4. Restituir recursos al inventario y registrar trazabilidad
+    for (const item of restituciones) {
+      const recursoActualizado = item.esIndividual
+        ? await repo.liberarRecursoIndividualPrevencion(
+            trx,
+            item.recursoId,
+            item.cantidadAsignada
+          )
+        : await repo.liberarReservaGranelPrevencion(
+            trx,
+            item.recursoId,
+            item.cantidadAsignada,
+            item.cantidadConsumida
+          );
+
+      for (const fila of item.filas) {
+        await repo.marcarDevolucionAsignacionPrevencion(
+          trx,
+          fila.id,
+          fila.cantidadConsumida,
+          fila.cantidadDevuelta,
+          fechaCierre
+        );
+      }
+
+      if (recursoActualizado) {
+        recursosRestituidos.push({
+          recursoId: item.recursoId,
+          nombre: item.nombre,
+          esIndividual: item.esIndividual,
+          cantidadAsignada: item.cantidadAsignada,
+          cantidadConsumida: item.cantidadConsumida,
+          cantidadDevuelta: item.remanente,
+          cantidadInventario: Number(recursoActualizado.cantidad_inventario),
+          cantidadEnUso: Number(recursoActualizado.cantidad_en_uso ?? 0),
+          estadoRecurso: recursoActualizado.estado,
+        });
+        recursosParaSocket.push(recursoActualizado as unknown as Record<string, unknown>);
+      }
+    }
+
+    // 5. Cerrar todas las misiones tácticas activas y registrar hito de cierre
+    const misionesAsociadas = await repo.listarMisionesParaCierrePorEventoPrevencionId(
+      trx,
+      eventoId
+    );
+    const estadosCerrables = ["PLANIFICADA", "DESPACHADA", "EN_CURSO"];
+    const misionesParaSocket: Parameters<typeof notificarMisionActualizada>[0][] = [];
+    const misionesCerradas: MisionCerradaPrevencion[] = [];
+    const misionesCerradasIds: string[] = [];
+    const patrullasCandidatasIds = new Set<string>();
+    const cuadrillasCandidatasIds = new Set<string>();
+    let misionResumen: { id: string; codigo: string; estado: string } | null = null;
+
+    for (const misionActual of misionesAsociadas) {
+      let estadoFinalMision: string = misionActual.estado;
+
+      if (estadosCerrables.includes(misionActual.estado)) {
+        const misionCerrada = await repo.completarMisionPrevencion(
+          trx,
+          misionActual.id,
+          fechaCierre
+        );
+        estadoFinalMision = misionCerrada.estado;
+        misionesCerradasIds.push(misionActual.id);
+        misionesCerradas.push({
+          id: misionCerrada.id,
+          codigo: misionCerrada.codigo,
+          estado: misionCerrada.estado,
+        });
+
+        if (misionActual.patrulla_id) {
+          patrullasCandidatasIds.add(misionActual.patrulla_id);
+        }
+        if (misionActual.cuadrilla_id) {
+          cuadrillasCandidatasIds.add(misionActual.cuadrilla_id);
+        }
+
+        const hito = await repo.registrarHitoCierrePrevencion(trx, {
+          misionId: misionActual.id,
+          descripcion: `Mitigación concluida por Encargado: ${input.resumenCierre}`,
+          registradoPorId: usuarioId,
+          latitud: Number(evento.latitud),
+          longitud: Number(evento.longitud),
+        });
+
+        const fechaInicioIso = misionActual.fecha_inicio
+          ? misionActual.fecha_inicio instanceof Date
+            ? misionActual.fecha_inicio.toISOString()
+            : String(misionActual.fecha_inicio)
+          : null;
+
+        misionesParaSocket.push({
+          misionId: misionCerrada.id,
+          codigo: misionCerrada.codigo,
+          estado: misionCerrada.estado,
+          tipoMision: misionCerrada.tipo_mision,
+          patrullaId: misionCerrada.patrulla_id,
+          cuadrillaId: misionCerrada.cuadrilla_id,
+          fechaInicio: fechaInicioIso,
+          fechaCierre: fechaCierre.toISOString(),
+          hito: {
+            id: hito.id,
+            hito: hito.hito,
+            descripcion: hito.descripcion,
+            registradoPorId: hito.registrado_por_id,
+            creadoEn:
+              hito.creado_en instanceof Date
+                ? hito.creado_en.toISOString()
+                : String(hito.creado_en),
+          },
+          actualizadoEn: fechaCierre.toISOString(),
+        });
+      }
+
+      if (!misionResumen || estadosCerrables.includes(misionActual.estado)) {
+        misionResumen = {
+          id: misionActual.id,
+          codigo: misionActual.codigo,
+          estado: estadoFinalMision,
+        };
+      }
+    }
+
+    // 6. Liberar patrullas verificadoras si no poseen otras misiones activas
+    const patrullasParaSocket: Parameters<typeof notificarPatrullaActualizada>[0][] = [];
+    let patrullaLiberada: UnidadLiberadaPrevencion | null = null;
+
+    for (const patrullaId of patrullasCandidatasIds) {
+      const otrasMisiones = await contarOtrasMisionesActivasPatrulla(
+        trx,
+        patrullaId,
+        misionesCerradasIds
+      );
+      if (otrasMisiones > 0) continue;
+
+      const patrulla = await repo.buscarPatrullaPorId(trx, patrullaId);
+      if (!patrulla || patrulla.estado === "NO_DISPONIBLE") continue;
+
+      const patrullaActualizada = await repo.actualizarEstadoPatrulla(
+        trx,
+        patrullaId,
+        "DISPONIBLE",
+        null
+      );
+      if (!patrullaActualizada) continue;
+
+      const integrantesIds = await repo.listarIntegrantesPatrullaIds(trx, patrullaId);
+      const candidatos = new Set<string>(integrantesIds);
+      if (patrulla.usuario_lider_id) {
+        candidatos.add(patrulla.usuario_lider_id);
+      }
+      for (const uid of candidatos) {
+        const otrasAsignaciones = await contarOtrasAsignacionesActivasUsuario(
+          trx,
+          uid,
+          patrullaId
+        );
+        if (otrasAsignaciones === 0) {
+          await repo.actualizarEstadoPersonalLider(trx, uid, "disponible");
+        }
+      }
+
+      if (!patrullaLiberada) {
+        patrullaLiberada = {
+          id: patrullaActualizada.id,
+          nombre: patrullaActualizada.nombre,
+          estado: patrullaActualizada.estado,
+        };
+      }
+
+      patrullasParaSocket.push({
+        patrullaId: patrullaActualizada.id,
+        nombre: patrullaActualizada.nombre,
+        estado: patrullaActualizada.estado,
+        delegacionId: patrullaActualizada.delegacion_id,
+        usuarioLiderId: patrullaActualizada.usuario_lider_id,
+        misionActivaId: null,
+        incidenteId: null,
+        actualizadoEn: fechaCierre.toISOString(),
+      });
+    }
+
+    // 7. Liberar cuadrillas operativas si no poseen otras misiones activas
+    const cuadrillasLiberadas: UnidadLiberadaPrevencion[] = [];
+    const cuadrillasParaSocket: Record<string, unknown>[] = [];
+
+    for (const cuadrillaId of cuadrillasCandidatasIds) {
+      const cuadrilla = await repo.buscarCuadrillaParaBloqueo(trx, cuadrillaId);
+      if (
+        !cuadrilla ||
+        cuadrilla.activo === false ||
+        cuadrilla.eliminado_en ||
+        cuadrilla.estado === "NO_DISPONIBLE"
+      ) {
+        continue;
+      }
+
+      const otrasMisiones = await repo.contarOtrasMisionesActivasCuadrilla(
+        trx,
+        cuadrillaId,
+        misionesCerradasIds
+      );
+      if (otrasMisiones > 0) continue;
+
+      const cuadrillaActualizada = await repo.actualizarEstadoCuadrillaDisponible(
+        trx,
+        cuadrillaId,
+        usuarioId
+      );
+      if (!cuadrillaActualizada) continue;
+
+      await liberarDotacionCuadrillaDeMision(
+        trx,
+        cuadrillaId,
+        cuadrilla.usuario_delegado_id ?? null
+      );
+
+      cuadrillasLiberadas.push({
+        id: cuadrillaActualizada.id,
+        nombre: cuadrillaActualizada.nombre,
+        estado: cuadrillaActualizada.estado,
+      });
+      cuadrillasParaSocket.push({
+        id: cuadrillaActualizada.id,
+        nombre: cuadrillaActualizada.nombre,
+        estado: cuadrillaActualizada.estado,
+        delegacionId: cuadrillaActualizada.delegacion_id,
+        actualizadoEn: fechaCierre.toISOString(),
+      });
+    }
+
+    // 8. Declarar concluido el evento de prevención con auditoría
+    const eventoCerrado = await repo.cerrarEventoPrevencion(trx, eventoId, {
+      observacionesCierre: input.resumenCierre,
+      cerradoPorId: usuarioId,
+      fechaCierre,
+    });
+
+    // 9. Construir respuesta consolidada del evento cerrado
+    const delegacion = await repo.buscarDelegacionPorId(trx, eventoCerrado.delegacion_id);
+    const puntoCritico = eventoCerrado.punto_critico_id
+      ? await repo.buscarPuntoCriticoPorId(trx, eventoCerrado.punto_critico_id)
+      : null;
+    const misionPatrulla = await repo.obtenerMisionYPatrullaDeEventoPrevencion(trx, eventoId);
+    const recursosEvento = await repo.listarRecursosAsignadosPrevencion(trx, eventoId);
+
+    const eventoRespuesta: EventoPrevencionCerrado = {
+      id: eventoCerrado.id,
+      codigo: eventoCerrado.codigo,
+      nombre: eventoCerrado.nombre,
+      descripcion: eventoCerrado.descripcion,
+      sector: eventoCerrado.sector,
+      direccionTexto: eventoCerrado.direccion_texto,
+      prioridad: eventoCerrado.prioridad as PrioridadEventoPrevencion,
+      estado: eventoCerrado.estado as EstadoEventoPrevencion,
+      latitud: Number(eventoCerrado.latitud),
+      longitud: Number(eventoCerrado.longitud),
+      puntoCritico: puntoCritico
+        ? {
+            id: puntoCritico.id,
+            codigo: puntoCritico.codigo,
+            nombre: puntoCritico.nombre,
+          }
+        : null,
+      delegacion: delegacion
+        ? {
+            id: delegacion.id,
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            codigo: (delegacion as any).codigo || (delegacion as any).codigo_delegacion || "",
+            // eslint-disable-next-line @typescript-eslint/no-explicit-any
+            nombre: (delegacion as any).nombre || (delegacion as any).nombre_delegacion || "",
+          }
+        : null,
+      mision: misionPatrulla
+        ? {
+            id: misionPatrulla.m_id,
+            codigo: misionPatrulla.m_codigo,
+            titulo: misionPatrulla.m_titulo,
+            estado: misionPatrulla.m_estado,
+            tipoMision: misionPatrulla.m_tipo_mision,
+          }
+        : null,
+      patrulla: misionPatrulla?.pv_id
+        ? {
+            id: misionPatrulla.pv_id,
+            nombre: misionPatrulla.pv_nombre!,
+            estado: misionPatrulla.pv_estado!,
+          }
+        : null,
+      recursos: recursosEvento.map((r) => ({
+        recursoId: r.recursoId,
+        nombre: r.nombre,
+        cantidadAsignada: Number(r.cantidadAsignada),
+      })),
+      fechaEstimadaFin: toIsoString(eventoCerrado.fecha_estimada_fin),
+      fechaCierre: toIsoString(eventoCerrado.fecha_cierre),
+      observacionesCierre: eventoCerrado.observaciones_cierre ?? null,
+      cerradoPorId: eventoCerrado.cerrado_por_id ?? null,
+      eventoAtpId: eventoCerrado.evento_atp_id ?? null,
+      creadoPorId: eventoCerrado.creado_por_id,
+      actualizadoPorId: eventoCerrado.actualizado_por_id ?? null,
+      creadoEn: toIsoString(eventoCerrado.creado_en)!,
+      actualizadoEn: toIsoString(eventoCerrado.actualizado_en)!,
+    };
+
+    const resultado: CerrarEventoPrevencionResponseData = {
+      evento: eventoRespuesta,
+      recursosRestituidos,
+      misionesCerradas,
+      patrullaLiberada,
+      cuadrillasLiberadas,
+    };
+
+    const puntoCriticoParaSocket = puntoCritico
+      ? {
+          id: puntoCritico.id,
+          codigo: puntoCritico.codigo,
+          nombre: puntoCritico.nombre,
+          latitud: Number(eventoCerrado.latitud),
+          longitud: Number(eventoCerrado.longitud),
+          eventoPrevencionId: eventoCerrado.id,
+          eventoPrevencionCodigo: eventoCerrado.codigo,
+          estadoEvento: "COMPLETADA",
+          accion: "EVENTO_PREVENCION_CERRADO",
+        }
+      : null;
+
+    return {
+      resultado,
+      recursosParaSocket,
+      patrullasParaSocket,
+      misionesParaSocket,
+      cuadrillasParaSocket,
+      puntoCriticoParaSocket,
+    };
+  });
+
+  // 10. Emitir notificaciones en tiempo real post-commit
+  try {
+    emitirEventoPrevencionActualizado({
+      ...resultado.evento,
+      accion: "CERRADA",
+    });
+
+    for (const recurso of recursosParaSocket) {
+      emitirRecursoActualizado(recurso);
+    }
+
+    for (const patrullaEvt of patrullasParaSocket) {
+      notificarPatrullaActualizada(patrullaEvt);
+    }
+
+    for (const misionEvt of misionesParaSocket) {
+      notificarMisionActualizada(misionEvt);
+    }
+
+    for (const cuadrillaEvt of cuadrillasParaSocket) {
+      emitirCuadrillaActualizada(cuadrillaEvt);
+    }
+
+    if (puntoCriticoParaSocket) {
+      emitirPuntoCriticoActualizado(puntoCriticoParaSocket);
+    }
+  } catch (err) {
+    console.error(
+      "Error al emitir notificaciones Socket.io tras cierre de evento de prevención:",
+      err
+    );
+  }
+
+  return resultado;
 }

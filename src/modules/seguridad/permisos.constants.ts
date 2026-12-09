@@ -20,6 +20,7 @@ export const PERMISO_CERRAR_RECUPERACION = "recuperacion:cerrar";
 export const PERMISO_CREAR_ASISTENCIA_SOCIAL = "asistencia_social:crear";
 export const PERMISO_LEER_ASISTENCIA_SOCIAL = "asistencia_social:leer";
 export const PERMISO_CREAR_EVENTO_PREVENCION = "prevencion:eventos:crear";
+export const PERMISO_CERRAR_EVENTO_PREVENCION = "prevencion:eventos:cerrar";
 export const PERMISO_CREAR_EVENTO_ATP = "eventos_atp:crear";
 export const PERMISO_LEER_EVENTO_ATP = "eventos_atp:leer";
 export const PERMISO_VINCULAR_EVENTO_ATP = "eventos_atp:vincular";
