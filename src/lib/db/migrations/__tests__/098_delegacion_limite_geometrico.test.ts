@@ -8,7 +8,7 @@ import {
   type CompiledQuery,
   type DatabaseConnection,
 } from "kysely";
-import { up, down } from "../076_delegacion_limite_geometrico";
+import { up, down } from "../098_delegacion_limite_geometrico";
 
 function crearDbDePruebas() {
   const queries: CompiledQuery[] = [];
@@ -34,7 +34,7 @@ function crearDbDePruebas() {
   return { db, sql: () => queries.map((q) => q.sql).join("\n") };
 }
 
-describe("Migración 076 - Columna geométrica límite en delegación (HU-49)", () => {
+describe("Migración 098 - Columna geométrica límite en delegación (HU-49)", () => {
   it("debe agregar limite geometry(MultiPolygon, 4326), índice GIST y restricción ST_IsValid", async () => {
     const { db, sql } = crearDbDePruebas();
 

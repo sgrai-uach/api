@@ -71,7 +71,7 @@ La arquitectura de datos de SGRAI se fundamenta en un **Modelo Entidad-Relación
 
 ### Estado actual de persistencia en Kysely (Migraciones 001 a 077):
 
-Las tablas del modelo se encuentran implementadas físicamente en la base de datos relacional a través de las migraciones Kysely (`001_seguridad_y_organizacion_base.ts` a `077_cuadrilla_ultima_ubicacion.ts`):
+Las tablas del modelo se encuentran implementadas físicamente en la base de datos relacional a través de las migraciones Kysely (`001_seguridad_y_organizacion_base.ts` a `099_cuadrilla_ultima_ubicacion.ts`):
 - **Seguridad y Organización:** `rol`, `permiso`, `rol_permiso`, `delegacion` (con columna geométrica `limite` en 076), `usuario`, `personal`, `log_cambios_usuarios`, `token_recuperacion_contrasena`.
 - **Incidentes y Evidencia:** `informante`, `fuente_incidente`, `tipo_incidente`, `aviso_incidente`, `incidente`, `adjunto`.
 - **Operaciones, Terreno y Logística:** `recurso`, `patrulla_verificadora`, `patrulla_personal`, `cuadrilla` (con última ubicación persistida en 077), `cuadrilla_recurso`, `cuadrilla_personal`, `mision`, `mision_hito`, `notificaciones_mision`, `reporte_terreno`, `prevencion`, `evento_prevencion`, `evento_prevencion_recurso`, `recuperacion`, `recuperacion_recurso`.

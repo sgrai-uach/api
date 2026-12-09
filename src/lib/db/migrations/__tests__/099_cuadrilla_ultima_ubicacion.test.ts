@@ -8,7 +8,7 @@ import {
   type CompiledQuery,
   type DatabaseConnection,
 } from "kysely";
-import { up, down } from "../077_cuadrilla_ultima_ubicacion";
+import { up, down } from "../099_cuadrilla_ultima_ubicacion";
 
 function crearDbDePruebas() {
   const queries: CompiledQuery[] = [];
@@ -34,7 +34,7 @@ function crearDbDePruebas() {
   return { db, sql: () => queries.map((q) => q.sql).join("\n") };
 }
 
-describe("Migración 077 - Última ubicación persistida en cuadrilla (HU-49)", () => {
+describe("Migración 099 - Última ubicación persistida en cuadrilla (HU-49)", () => {
   it("debe agregar columnas latitud, longitud, ubicacion (Point 4326), ultima_actualizacion_ubicacion e índice GIST", async () => {
     const { db, sql } = crearDbDePruebas();
 

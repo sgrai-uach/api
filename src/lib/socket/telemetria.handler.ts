@@ -28,6 +28,8 @@ const SALAS_OPERATIVAS_EXACTAS = new Set([
   "mapa",
   "encargado",
   "sala:encargados",
+  "centro_mando",
+  "asistente_social",
   "supervisor",
   "operaciones",
   "call-center",

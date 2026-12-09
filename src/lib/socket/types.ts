@@ -40,11 +40,14 @@ export interface ServerToClientEvents {
     eliminadoEn: string;
   }) => void;
   "prevencion:creada": (payload: unknown) => void;
+  "prevencion:actualizada": (payload: unknown) => void;
   "recuperacion:creada": (payload: unknown) => void;
   "recuperacion:actualizada": (payload: unknown) => void;
   "asistencia_social:creada": (payload: unknown) => void;
+  "asistencia_social:actualizada": (payload: unknown) => void;
   "punto_critico:creado": (payload: unknown) => void;
   "evento_atp:creado": (payload: unknown) => void;
+  "evento_atp:vinculado": (payload: unknown) => void;
   "punto_critico:eliminado": (payload: {
     id: string;
     codigo: string;
@@ -109,9 +112,12 @@ export interface ServerToClientEvents {
     estado: string;
     tipoMision: string;
     patrullaId?: string | null;
+    patrullaNombre?: string | null;
     cuadrillaId?: string | null;
     cuadrillaNombre?: string | null;
     incidenteId?: string | null;
+    incidenteCodigo?: string | null;
+    prioridad?: string | null;
     fechaInicio: string | null;
     fechaCierre?: string | null;
     hito: {
@@ -161,7 +167,6 @@ export interface MisionRechazadaPayload {
   rechazadoPorId?: string | null;
   rechazadoEn: string;
 }
-
 export interface ClientToServerEvents {
   join: (room: string, callback?: (response: RoomJoinAckResponse) => void) => void;
   leave: (room: string, callback?: (response: RoomJoinAckResponse) => void) => void;
@@ -191,7 +196,7 @@ export interface SocketData {
 }
 
 export interface RedisSocketMessage {
-  room: string;
+  room: string | string[];
   event: keyof ServerToClientEvents;
   payload: unknown;
   originInstanceId?: string;

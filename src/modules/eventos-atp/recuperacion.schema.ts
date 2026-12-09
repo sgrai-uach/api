@@ -110,6 +110,10 @@ export const CrearEventoRecuperacionInputSchema = z.object({
   recursos: z.array(ItemRecursoSolicitadoSchema).min(1, "Debe asignar al menos un recurso al evento de recuperación").openapi({
     description: "Listado de insumos y recursos logísticos a entregar",
   }),
+  eventoAtpId: z.string().uuid("El UUID de Evento ATP debe ser válido").optional().nullable().openapi({
+    description: "Evento ATP al que se vincula el operativo de recuperación (H60)",
+    example: "50000000-0000-4000-8000-000000000001",
+  }),
 });
 
 export type CrearEventoRecuperacionInput = z.infer<typeof CrearEventoRecuperacionInputSchema>;
@@ -178,7 +182,11 @@ export type EditarEventoRecuperacionInput = z.infer<typeof EditarEventoRecuperac
 export const RecursoAsignadoItemResponseSchema = z.object({
   recursoId: z.string().uuid().openapi({ example: "00000000-0000-4000-8000-000000000001" }),
   nombre: z.string().openapi({ example: "Sacos de Arena 25kg" }),
+  esIndividual: z.boolean().optional().openapi({ example: false }),
   cantidadAsignada: z.number().openapi({ example: 10 }),
+  cantidadConsumida: z.number().int().nullable().optional().openapi({ example: 7 }),
+  cantidadDevuelta: z.number().int().nullable().optional().openapi({ example: 3 }),
+  devueltoEn: z.string().nullable().optional().openapi({ description: "Fecha ISO 8601 de reintegro al inventario" }),
 });
 
 export type RecursoAsignadoItemResponse = z.infer<typeof RecursoAsignadoItemResponseSchema>;
@@ -214,6 +222,25 @@ export const PatrullaAsignadaResumenSchema = z.object({
   estado: z.string().openapi({ example: "EN_RECUPERACION" }),
 });
 
+export const ReportePatrullaRecuperacionSchema = z.object({
+  resumen: z.string(),
+  consumos: z.array(
+    z.object({
+      recursoId: z.string().uuid(),
+      cantidadConsumida: z.number().int().min(0),
+    })
+  ),
+  reportadoEn: z.string(),
+  reportadoPor: z
+    .object({
+      id: z.string().uuid(),
+      nombre: z.string(),
+    })
+    .nullable(),
+});
+
+export type ReportePatrullaRecuperacion = z.infer<typeof ReportePatrullaRecuperacionSchema>;
+
 /**
  * Esquema representativo del evento de recuperación registrado.
  */
@@ -239,9 +266,16 @@ export const EventoRecuperacionResponseSchema = z.object({
   mision: MisionRecuperacionResumenSchema.nullable().openapi({ description: "Misión táctica despachada a terreno" }),
   patrulla: PatrullaAsignadaResumenSchema.nullable().openapi({ description: "Patrulla asignada a la operación" }),
   recursos: z.array(RecursoAsignadoItemResponseSchema).openapi({ description: "Recursos reservados o descontados para la entrega" }),
+  eventoAtpId: z.string().uuid().nullable().optional().openapi({ description: "Evento ATP vinculado (H60)" }),
   creadoPorId: z.string().uuid().openapi({ description: "Identificador del Encargado que creó el evento" }),
   fechaEstimadaFin: z.string().nullable().optional().openapi({ description: "Fecha estimada de término ISO 8601" }),
   actualizadoPorId: z.string().uuid().nullable().optional().openapi({ description: "Identificador del usuario que realizó la última edición" }),
+  fechaCierre: z.string().nullable().optional().openapi({ description: "Fecha de conclusión formal ISO 8601" }),
+  observacionesCierre: z.string().nullable().optional().openapi({ description: "Resumen de cierre del operativo" }),
+  cerradoPorId: z.string().uuid().nullable().optional().openapi({ description: "Identificador del usuario que cerró el operativo" }),
+  reportePatrulla: ReportePatrullaRecuperacionSchema.nullable().optional().openapi({
+    description: "Reporte de cierre enviado desde terreno por la patrulla (pendiente de confirmación en Centro de Mando)",
+  }),
   creadoEn: z.string().openapi({ description: "Fecha de registro ISO 8601" }),
   actualizadoEn: z.string().openapi({ description: "Fecha de actualización ISO 8601" }),
 });
@@ -365,6 +399,10 @@ export const ListarRecuperacionesQuerySchema = z
       description: "Búsqueda textual insensible a mayúsculas por código (REC-XXXX), título o sector",
       example: "Collico",
     }),
+    eventoAtpId: z.string().uuid("El UUID de Evento ATP es inválido").optional().openapi({
+      description: "Filtrar operativos de recuperación vinculados a un Evento ATP",
+      example: "50000000-0000-4000-8000-000000000001",
+    }),
     fechaDesde: FechaFiltroSchema.optional().openapi({
       description: "Fecha mínima de registro (filtro temporal ISO 8601)",
       example: "2026-11-01T00:00:00.000Z",
@@ -415,6 +453,7 @@ export const OperativoRecuperacionItemSchema = z.object({
   direccionTexto: z.string().nullable().openapi({ example: "Calle Balmaceda 1245 con Las Palmeras" }),
   prioridad: PrioridadRecuperacionSchema.openapi({ example: "ALTA" }),
   estado: EstadoRecuperacionSchema.openapi({ example: "PLANIFICADA" }),
+  eventoAtpId: z.string().uuid().nullable().optional().openapi({ description: "Evento ATP vinculado" }),
   familiasAfectadas: z.number().int().openapi({ example: 4 }),
   delegacion: z.object({
     id: z.string().uuid(),
@@ -501,6 +540,7 @@ export const RecuperacionDetalleResponseDataSchema = z.object({
   latitud: z.number().openapi({ example: -39.8142 }),
   longitud: z.number().openapi({ example: -73.2459 }),
   estado: EstadoRecuperacionSchema.openapi({ example: "PLANIFICADA" }),
+  eventoAtpId: z.string().uuid().nullable().optional().openapi({ description: "Evento ATP vinculado" }),
   familiasAfectadas: z.number().openapi({ example: 4 }),
   delegacion: z.object({
     id: z.string().uuid(),
@@ -559,8 +599,12 @@ export const RecuperacionDetalleResponseDataSchema = z.object({
   }),
   creadoEn: z.string().openapi({ description: "Fecha de registro ISO 8601" }),
   actualizadoEn: z.string().openapi({ description: "Fecha de última actualización ISO 8601" }),
-  fechaCierre: z.string().nullable().optional(),
-  observacionesCierre: z.string().nullable().optional(),
+  fechaCierre: z.string().nullable().optional().openapi({ description: "Fecha de finalización de entrega" }),
+  observacionesCierre: z.string().nullable().optional().openapi({ description: "Observaciones finales de cierre" }),
+  cerradoPorId: z.string().uuid().nullable().optional().openapi({ description: "Identificador del usuario que concluyó el operativo" }),
+  reportePatrulla: ReportePatrullaRecuperacionSchema.nullable().optional().openapi({
+    description: "Reporte de cierre enviado desde terreno por la patrulla",
+  }),
 });
 
 export type RecuperacionDetalleResponseData = z.infer<typeof RecuperacionDetalleResponseDataSchema>;
@@ -571,3 +615,108 @@ export const RecuperacionDetalleResponseSchema = z.object({
 });
 
 export type RecuperacionDetalleResponse = z.infer<typeof RecuperacionDetalleResponseSchema>;
+
+// ==========================================
+// ESQUEMAS PARA CIERRE DE OPERATIVO (HU-75)
+// ==========================================
+
+/**
+ * Consumo reportado para un recurso asignado al momento de cerrar el operativo (HU-75).
+ */
+export const ConsumoRecursoCierreSchema = z.object({
+  recursoId: z.string().uuid("El identificador del recurso debe ser un UUID válido").openapi({
+    description: "UUID del recurso asignado al operativo",
+    example: "00000000-0000-4000-8000-000000000001",
+  }),
+  cantidadConsumida: z
+    .number()
+    .int("La cantidad consumida debe ser un número entero")
+    .min(0, "La cantidad consumida no puede ser negativa")
+    .openapi({
+      description: "Unidades consumidas en terreno (el remanente se reintegra al inventario)",
+      example: 7,
+    }),
+});
+
+export type ConsumoRecursoCierre = z.infer<typeof ConsumoRecursoCierreSchema>;
+
+/**
+ * Cuerpo de solicitud para concluir formalmente un operativo de recuperación (HU-75).
+ */
+export const CerrarRecuperacionInputSchema = z
+  .object({
+    resumenCierre: z
+      .string()
+      .trim()
+      .min(10, "El resumen de cierre debe tener al menos 10 caracteres")
+      .max(2000, "El resumen de cierre no puede superar los 2000 caracteres")
+      .openapi({
+        description: "Resumen formal de las ayudas entregadas o rehabilitación del sector",
+        example: "Se entregaron 7 kits de emergencia y 3 quedaron sin uso; sector habilitado y despejado.",
+      }),
+    consumos: z
+      .array(ConsumoRecursoCierreSchema)
+      .optional()
+      .default([])
+      .openapi({
+        description:
+          "Detalle opcional de unidades consumidas por recurso. Los recursos no incluidos se asumen consumidos por completo (remanente 0).",
+      }),
+  })
+  .superRefine((val, ctx) => {
+    const vistos = new Set<string>();
+    val.consumos.forEach((item, index) => {
+      if (vistos.has(item.recursoId)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["consumos", index, "recursoId"],
+          message: `El recurso '${item.recursoId}' está duplicado en la lista de consumos.`,
+        });
+      }
+      vistos.add(item.recursoId);
+    });
+  });
+
+export type CerrarRecuperacionInput = z.infer<typeof CerrarRecuperacionInputSchema>;
+
+export const RecursoReintegradoCierreSchema = z.object({
+  recursoId: z.string().uuid(),
+  nombre: z.string(),
+  esIndividual: z.boolean(),
+  cantidadAsignada: z.number().int(),
+  cantidadConsumida: z.number().int(),
+  cantidadDevuelta: z.number().int(),
+  cantidadInventario: z.number().int(),
+  cantidadEnUso: z.number().int(),
+  estadoRecurso: z.string(),
+});
+
+export type RecursoReintegradoCierre = z.infer<typeof RecursoReintegradoCierreSchema>;
+
+export const CerrarRecuperacionResponseDataSchema = z.object({
+  evento: EventoRecuperacionResponseSchema,
+  recursosReintegrados: z.array(RecursoReintegradoCierreSchema),
+  mision: z
+    .object({
+      id: z.string().uuid(),
+      codigo: z.string(),
+      estado: z.string(),
+    })
+    .nullable(),
+  patrullaLiberada: z
+    .object({
+      id: z.string().uuid(),
+      nombre: z.string(),
+      estado: z.string(),
+    })
+    .nullable(),
+});
+
+export type CerrarRecuperacionResponseData = z.infer<typeof CerrarRecuperacionResponseDataSchema>;
+
+export const CerrarRecuperacionResponseSchema = z.object({
+  message: z.string().openapi({ example: "Operativo de recuperación concluido exitosamente." }),
+  data: CerrarRecuperacionResponseDataSchema,
+});
+
+export type CerrarRecuperacionResponse = z.infer<typeof CerrarRecuperacionResponseSchema>;

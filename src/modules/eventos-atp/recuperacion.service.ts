@@ -5,6 +5,10 @@ import type {
   EventoRecuperacionResponse,
   ListarRecuperacionesInput,
   ListarRecuperacionesResponse,
+  CerrarRecuperacionInput,
+  CerrarRecuperacionResponseData,
+  ConsumoRecursoCierre,
+  RecursoReintegradoCierre,
   AsignarRecursosRecuperacionInput,
   AsignarRecursosRecuperacionResponseData,
   RecuperacionDetalleResponseData,
@@ -18,8 +22,11 @@ import {
   emitirRecuperacionCreada,
   emitirRecuperacionActualizada,
   emitirPatrullaLiberadaDeOperativo,
-  notificarMisionAsignada,
   emitirRecursoActualizado,
+  notificarMisionAsignada,
+  notificarMisionActualizada,
+  notificarPatrullaActualizada,
+  type MisionActualizadaPayload,
   emitirPatrullaActualizada,
 } from "@/lib/socket";
 import { buildPaginationMeta } from "@/lib/shared/pagination.schema";
@@ -29,6 +36,7 @@ import {
   PERMISO_LEER_MISION,
   PERMISO_CREAR_RECUPERACION,
   PERMISO_ASIGNAR_MISION,
+  PERMISO_VINCULAR_EVENTO_ATP,
 } from "@/modules/seguridad/permisos.constants";
 import { ForbiddenError } from "@/modules/seguridad/auth.errors";
 
@@ -88,6 +96,27 @@ export class FechaEstimadaInvalidaError extends Error {
   }
 }
 
+export class ConsumoInvalidoError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "ConsumoInvalidoError";
+  }
+}
+
+export class RecuperacionNoCerrableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "RecuperacionNoCerrableError";
+  }
+}
+
+export class EventoAtpNoActivoError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "EventoAtpNoActivoError";
+  }
+}
+
 /**
  * Servicio para registrar un evento de recuperación en terreno y despachar patrulla (HU-29).
  */
@@ -96,6 +125,26 @@ export async function crearEventoRecuperacionService(
   usuarioId: string
 ): Promise<EventoRecuperacionResponse> {
   const { resultado, socketPayloads } = await db.transaction().execute(async (trx) => {
+    // 0. Validar Evento ATP dentro de la transacción y compartir su bloqueo (H60)
+    if (input.eventoAtpId) {
+      const eventoAtp = await trx
+        .selectFrom("evento_atp")
+        .select(["id", "codigo", "estado"])
+        .where("id", "=", input.eventoAtpId)
+        .forShare()
+        .executeTakeFirst();
+
+      if (!eventoAtp) {
+        throw new NotFoundError("El Evento ATP indicado no fue encontrado.");
+      }
+
+      if (eventoAtp.estado !== "ACTIVO") {
+        throw new EventoAtpNoActivoError(
+          `El Evento ATP '${eventoAtp.codigo}' no está ACTIVO y no admite vinculaciones.`
+        );
+      }
+    }
+
     // 1. Validar existencia y disponibilidad de la patrulla verificadora
     const patrulla = await repo.buscarPatrullaPorId(trx, input.patrullaId, true);
     if (!patrulla) {
@@ -215,6 +264,7 @@ export async function crearEventoRecuperacionService(
       longitud: input.longitud,
       familiasAfectadas: input.familiasAfectadas,
       delegacionId: delegacionIdEfectiva,
+      eventoAtpId: input.eventoAtpId ?? null,
       creadoPorId: usuarioId,
     });
 
@@ -295,6 +345,7 @@ export async function crearEventoRecuperacionService(
         estado: (patrullaActualizada?.estado ?? "EN_RECUPERACION") as string,
       },
       recursos: recursosDescontadosParaRespuesta,
+      eventoAtpId: recuperacionCreada.evento_atp_id ?? null,
       creadoPorId: recuperacionCreada.creado_por_id,
       creadoEn: recuperacionCreada.creado_en instanceof Date ? recuperacionCreada.creado_en.toISOString() : String(recuperacionCreada.creado_en),
       actualizadoEn: recuperacionCreada.actualizado_en instanceof Date ? recuperacionCreada.actualizado_en.toISOString() : String(recuperacionCreada.actualizado_en),
@@ -570,34 +621,33 @@ export async function asignarRecursosRecuperacionService(
   return resultado;
 }
 
+const PERMISOS_LECTURA_RECUPERACION = [
+  PERMISO_LEER_RECUPERACION,
+  PERMISO_LEER_MISION,
+  PERMISO_CREAR_RECUPERACION,
+  PERMISO_ASIGNAR_MISION,
+  PERMISO_VINCULAR_EVENTO_ATP,
+];
+
 /**
- * Helper para verificar autorización en lectura de recuperación.
- * Acepta 'recuperacion:leer', 'misiones:leer', 'recuperacion:crear' o 'misiones:asignar'.
+ * Helper para verificar autorización en lectura y listado de recuperación.
+ * Acepta 'recuperacion:leer', 'misiones:leer', 'recuperacion:crear', 'misiones:asignar' o 'eventos_atp:vincular'.
  */
 export async function verificarAutorizacionLecturaRecuperacion(usuarioId?: string | null) {
-  try {
-    await verificarPermiso(usuarioId, PERMISO_LEER_RECUPERACION);
-  } catch (err) {
-    if (err instanceof ForbiddenError) {
-      try {
-        await verificarPermiso(usuarioId, PERMISO_LEER_MISION);
-      } catch {
-        try {
-          await verificarPermiso(usuarioId, PERMISO_CREAR_RECUPERACION);
-        } catch {
-          try {
-            await verificarPermiso(usuarioId, PERMISO_ASIGNAR_MISION);
-          } catch {
-            throw new ForbiddenError(
-              "No cuenta con el permiso requerido: recuperacion:leer"
-            );
-          }
-        }
+  for (const permiso of PERMISOS_LECTURA_RECUPERACION) {
+    try {
+      await verificarPermiso(usuarioId, permiso);
+      return;
+    } catch (err) {
+      if (!(err instanceof ForbiddenError)) {
+        throw err;
       }
-    } else {
-      throw err;
     }
   }
+
+  throw new ForbiddenError(
+    "Acceso denegado. Se requiere el permiso 'recuperacion:leer', 'misiones:leer', 'recuperacion:crear', 'misiones:asignar' o 'eventos_atp:vincular'."
+  );
 }
 
 /**
@@ -608,8 +658,8 @@ export async function listarRecuperacionesService(
   filtros?: ListarRecuperacionesInput,
   usuarioId?: string | null
 ): Promise<ListarRecuperacionesResponse> {
-  // 1. Control de Acceso RBAC estricto (recuperacion:leer)
-  await verificarPermiso(usuarioId, PERMISO_LEER_RECUPERACION);
+  // 1. Control de Acceso RBAC alineado con listado/detalle y módulo Eventos ATP
+  await verificarAutorizacionLecturaRecuperacion(usuarioId);
 
   // 2. Validar y normalizar parámetros
   const queryValidada = ListarRecuperacionesQuerySchema.parse(filtros ?? {});
@@ -695,6 +745,7 @@ export async function obtenerDetalleRecuperacionService(
     latitud: Number(eventoExistente.latitud),
     longitud: Number(eventoExistente.longitud),
     estado: eventoExistente.estado,
+    eventoAtpId: eventoExistente.evento_atp_id ?? null,
     familiasAfectadas: Number(eventoExistente.familias_afectadas),
     delegacion: delegacionData,
     misiones: misionesDb.map((m) => ({
@@ -705,10 +756,10 @@ export async function obtenerDetalleRecuperacionService(
       tipoMision: m.tipo_mision,
       patrulla: m.patrulla_id
         ? {
-            id: m.patrulla_id,
-            nombre: m.patrulla_nombre ?? "",
-            estado: m.patrulla_estado ?? "EN_RECUPERACION",
-          }
+          id: m.patrulla_id,
+          nombre: m.patrulla_nombre ?? "",
+          estado: m.patrulla_estado ?? "EN_RECUPERACION",
+        }
         : null,
       creadoEn: m.creado_en instanceof Date ? m.creado_en.toISOString() : String(m.creado_en),
     })),
@@ -740,8 +791,8 @@ export async function obtenerDetalleRecuperacionService(
     actualizadoEn: eventoExistente.actualizado_en instanceof Date ? eventoExistente.actualizado_en.toISOString() : String(eventoExistente.actualizado_en),
     fechaCierre: eventoExistente.fecha_cierre
       ? (eventoExistente.fecha_cierre instanceof Date
-          ? eventoExistente.fecha_cierre.toISOString()
-          : String(eventoExistente.fecha_cierre))
+        ? eventoExistente.fecha_cierre.toISOString()
+        : String(eventoExistente.fecha_cierre))
       : null,
     observacionesCierre: eventoExistente.observaciones_cierre ?? null,
   };
@@ -786,21 +837,22 @@ async function construirRespuestaRecuperacion(
     delegacion: delegacionData,
     mision: mision
       ? {
-          id: mision.id,
-          codigo: mision.codigo,
-          titulo: mision.titulo,
-          estado: mision.estado,
-          tipoMision: mision.tipo_mision,
-        }
+        id: mision.id,
+        codigo: mision.codigo,
+        titulo: mision.titulo,
+        estado: mision.estado,
+        tipoMision: mision.tipo_mision,
+      }
       : null,
     patrulla: patrulla
       ? {
-          id: patrulla.id,
-          nombre: patrulla.nombre,
-          estado: patrulla.estado,
-        }
+        id: patrulla.id,
+        nombre: patrulla.nombre,
+        estado: patrulla.estado,
+      }
       : null,
     recursos: recursosRespuesta,
+    eventoAtpId: registro.evento_atp_id ?? null,
     creadoPorId: registro.creado_por_id,
     fechaEstimadaFin: registro.fecha_estimada_fin
       ? registro.fecha_estimada_fin instanceof Date
@@ -808,6 +860,13 @@ async function construirRespuestaRecuperacion(
         : String(registro.fecha_estimada_fin)
       : null,
     actualizadoPorId: registro.actualizado_por_id ?? null,
+    fechaCierre: registro.fecha_cierre
+      ? registro.fecha_cierre instanceof Date
+        ? registro.fecha_cierre.toISOString()
+        : String(registro.fecha_cierre)
+      : null,
+    observacionesCierre: registro.observaciones_cierre ?? null,
+    cerradoPorId: (registro as { cerrado_por_id?: string | null }).cerrado_por_id ?? null,
     creadoEn:
       registro.creado_en instanceof Date
         ? registro.creado_en.toISOString()
@@ -835,6 +894,7 @@ export async function obtenerEventoRecuperacionPorIdService(
     const recursosRespuesta = asignaciones.map((r) => ({
       recursoId: r.recursoId,
       nombre: r.nombre,
+      esIndividual: Boolean(r.esIndividual),
       cantidadAsignada: Number(r.cantidadAsignada),
     }));
 
@@ -937,14 +997,39 @@ export async function editarEventoRecuperacionService(
 
       const mapaActuales = new Map<
         string,
-        { cantidad: number; nombre: string; misionId: string | null }
+        {
+          cantidad: number;
+          cantidadEnUso: number;
+          cantidadDirecta: number;
+          esIndividual: boolean;
+          nombre: string;
+          misionId: string | null;
+        }
       >();
       for (const item of asignacionesActuales) {
-        mapaActuales.set(item.recursoId, {
-          cantidad: Number(item.cantidadAsignada),
-          nombre: item.nombre,
-          misionId: item.misionId ?? null,
-        });
+        const cant = Number(item.cantidadAsignada);
+        const esUso = Boolean(item.descontadoDeUso);
+        const previo = mapaActuales.get(item.recursoId);
+        if (previo) {
+          previo.cantidad += cant;
+          if (esUso) {
+            previo.cantidadEnUso += cant;
+          } else {
+            previo.cantidadDirecta += cant;
+          }
+          if (!previo.misionId && item.misionId) {
+            previo.misionId = item.misionId;
+          }
+        } else {
+          mapaActuales.set(item.recursoId, {
+            cantidad: cant,
+            cantidadEnUso: esUso ? cant : 0,
+            cantidadDirecta: esUso ? 0 : cant,
+            esIndividual: Boolean(item.esIndividual),
+            nombre: item.nombre,
+            misionId: item.misionId ?? null,
+          });
+        }
       }
 
       const todosIds = Array.from(
@@ -1006,25 +1091,80 @@ export async function editarEventoRecuperacionService(
       // Devolver stock de recursos removidos completamente
       for (const [recursoId, infoActual] of mapaActuales.entries()) {
         if (!mapaNuevos.has(recursoId)) {
-          const rAct = await repo.devolverStockRecurso(trx, recursoId, infoActual.cantidad);
-          registrarSocketRecurso(rAct);
+          if (infoActual.esIndividual) {
+            const rAct = await repo.devolverStockRecurso(trx, recursoId, infoActual.cantidad);
+            registrarSocketRecurso(rAct);
+          } else {
+            if (infoActual.cantidadEnUso > 0) {
+              const rAct = await repo.ajustarReservaGranelUso(trx, recursoId, -infoActual.cantidadEnUso);
+              registrarSocketRecurso(rAct);
+            }
+            if (infoActual.cantidadDirecta > 0) {
+              const rAct = await repo.devolverStockRecurso(trx, recursoId, infoActual.cantidadDirecta);
+              registrarSocketRecurso(rAct);
+            }
+          }
         }
       }
 
-      // Ajustar stock según delta para recursos presentes en la nueva lista
+      // Ajustar stock según delta para recursos presentes en la nueva lista,
+      // operando siempre sobre el contador correspondiente (cantidad_en_uso vs cantidad_inventario)
+      const mapaDescontadoDeUso = new Map<string, boolean>();
       for (const [recursoId, cantidadNueva] of mapaNuevos.entries()) {
-        const cantidadAnterior = mapaActuales.get(recursoId)?.cantidad ?? 0;
+        const infoActual = mapaActuales.get(recursoId);
+        const cantidadAnterior = infoActual?.cantidad ?? 0;
         const delta = cantidadNueva - cantidadAnterior;
-        if (delta > 0) {
-          const rAct = await repo.descontarStockRecurso(trx, recursoId, delta);
-          registrarSocketRecurso(rAct);
-        } else if (delta < 0) {
-          const rAct = await repo.devolverStockRecurso(trx, recursoId, -delta);
-          registrarSocketRecurso(rAct);
+        const esIndividual = Boolean(
+          mapaRecursosBd.get(recursoId)?.es_individual ?? infoActual?.esIndividual
+        );
+
+        if (esIndividual) {
+          if (delta > 0) {
+            const rAct = await repo.descontarStockRecurso(trx, recursoId, delta);
+            registrarSocketRecurso(rAct);
+          } else if (delta < 0) {
+            const rAct = await repo.devolverStockRecurso(trx, recursoId, -delta);
+            registrarSocketRecurso(rAct);
+          }
+          mapaDescontadoDeUso.set(
+            recursoId,
+            Boolean(infoActual && infoActual.cantidadEnUso > 0 && infoActual.cantidadDirecta === 0)
+          );
+        } else if (infoActual && infoActual.cantidadEnUso > 0 && infoActual.cantidadDirecta === 0) {
+          if (delta !== 0) {
+            const rAct = await repo.ajustarReservaGranelUso(trx, recursoId, delta);
+            registrarSocketRecurso(rAct);
+          }
+          mapaDescontadoDeUso.set(recursoId, true);
+        } else if (infoActual && infoActual.cantidadEnUso > 0 && infoActual.cantidadDirecta > 0) {
+          const rLiberado = await repo.ajustarReservaGranelUso(
+            trx,
+            recursoId,
+            -infoActual.cantidadEnUso
+          );
+          registrarSocketRecurso(rLiberado);
+          const netDelta = cantidadNueva - infoActual.cantidadDirecta;
+          if (netDelta > 0) {
+            const rAct = await repo.descontarStockRecurso(trx, recursoId, netDelta);
+            registrarSocketRecurso(rAct);
+          } else if (netDelta < 0) {
+            const rAct = await repo.devolverStockRecurso(trx, recursoId, -netDelta);
+            registrarSocketRecurso(rAct);
+          }
+          mapaDescontadoDeUso.set(recursoId, false);
+        } else {
+          if (delta > 0) {
+            const rAct = await repo.descontarStockRecurso(trx, recursoId, delta);
+            registrarSocketRecurso(rAct);
+          } else if (delta < 0) {
+            const rAct = await repo.devolverStockRecurso(trx, recursoId, -delta);
+            registrarSocketRecurso(rAct);
+          }
+          mapaDescontadoDeUso.set(recursoId, false);
         }
       }
 
-      // Reemplazar asignaciones en recuperacion_recurso preservando mision_id (BUG-H74-API-06)
+      // Reemplazar asignaciones en recuperacion_recurso preservando mision_id y descontado_de_uso (BUG-H75-API-01)
       await repo.eliminarRecursosRecuperacion(trx, recuperacionId);
       const nuevasAsignaciones = Array.from(mapaNuevos.entries()).map(
         ([recursoId, cantidad]) => ({
@@ -1032,6 +1172,7 @@ export async function editarEventoRecuperacionService(
           recursoId,
           cantidad,
           misionId: mapaActuales.get(recursoId)?.misionId ?? misionActual?.id ?? null,
+          descontadoDeUso: mapaDescontadoDeUso.get(recursoId) ?? false,
         })
       );
       await repo.insertarRecursosRecuperacion(trx, nuevasAsignaciones);
@@ -1268,4 +1409,430 @@ export async function editarEventoRecuperacionService(
   }
 
   return eventoActualizado;
+}
+
+export interface AsignacionPendienteCierre {
+  id: string;
+  recursoId: string;
+  misionId?: string | null;
+  descontadoDeUso?: boolean | null;
+  nombre: string;
+  esIndividual: boolean;
+  cantidadAsignada: number;
+}
+
+export interface ReintegroCalculado {
+  recursoId: string;
+  nombre: string;
+  esIndividual: boolean;
+  cantidadAsignada: number;
+  cantidadReservadaEnUso: number;
+  cantidadDescontadaDirecta: number;
+  cantidadConsumida: number;
+  remanente: number;
+  filas: Array<{
+    id: string;
+    cantidadAsignada: number;
+    cantidadConsumida: number;
+    cantidadDevuelta: number;
+  }>;
+}
+
+/**
+ * Calcula de forma pura los montos consumidos y remanentes a reintegrar por cada recurso
+ * asignado al operativo de recuperación (HU-75).
+ *
+ * Reglas:
+ * - Todo recursoId reportado en `consumos` debe pertenecer al operativo.
+ * - Los activos individuales (`esIndividual = true`) no se consumen (consumo máximo 0, remanente = asignada).
+ * - Los recursos a granel omitidos en `consumos` se asumen consumidos por completo (remanente = 0).
+ */
+export function calcularReintegroInventario(
+  asignaciones: AsignacionPendienteCierre[],
+  consumos: ConsumoRecursoCierre[]
+): ReintegroCalculado[] {
+  const mapaAgrupado = new Map<
+    string,
+    {
+      nombre: string;
+      esIndividual: boolean;
+      totalAsignada: number;
+      cantidadReservadaEnUso: number;
+      cantidadDescontadaDirecta: number;
+      filas: Array<{ id: string; cantidadAsignada: number }>;
+    }
+  >();
+
+  for (const fila of asignaciones) {
+    const cant = Number(fila.cantidadAsignada);
+    const esReservaEnUso = Boolean(fila.descontadoDeUso);
+    const actual = mapaAgrupado.get(fila.recursoId);
+    if (actual) {
+      actual.totalAsignada += cant;
+      if (esReservaEnUso) {
+        actual.cantidadReservadaEnUso += cant;
+      } else {
+        actual.cantidadDescontadaDirecta += cant;
+      }
+      actual.filas.push({ id: fila.id, cantidadAsignada: cant });
+    } else {
+      mapaAgrupado.set(fila.recursoId, {
+        nombre: fila.nombre,
+        esIndividual: Boolean(fila.esIndividual),
+        totalAsignada: cant,
+        cantidadReservadaEnUso: esReservaEnUso ? cant : 0,
+        cantidadDescontadaDirecta: esReservaEnUso ? 0 : cant,
+        filas: [{ id: fila.id, cantidadAsignada: cant }],
+      });
+    }
+  }
+
+  const mapaConsumos = new Map<string, number>();
+  for (const c of consumos) {
+    if (!mapaAgrupado.has(c.recursoId)) {
+      throw new ConsumoInvalidoError(
+        `El recurso '${c.recursoId}' no está asignado a este operativo de recuperación.`
+      );
+    }
+    mapaConsumos.set(c.recursoId, c.cantidadConsumida);
+  }
+
+  const resultados: ReintegroCalculado[] = [];
+
+  for (const [recursoId, info] of mapaAgrupado.entries()) {
+    let consumida: number;
+
+    if (info.esIndividual) {
+      const reportada = mapaConsumos.get(recursoId) ?? 0;
+      if (reportada > 0) {
+        throw new ConsumoInvalidoError(
+          `El activo individual "${info.nombre}" no es consumible y debe reintegrarse completo (cantidadConsumida debe ser 0).`
+        );
+      }
+      consumida = 0;
+    } else if (mapaConsumos.has(recursoId)) {
+      consumida = mapaConsumos.get(recursoId)!;
+      if (consumida > info.totalAsignada) {
+        throw new ConsumoInvalidoError(
+          `La cantidad consumida (${consumida}) para "${info.nombre}" supera la cantidad asignada (${info.totalAsignada}).`
+        );
+      }
+    } else {
+      // Recurso omitido en `consumos`: se asume consumido por completo (remanente = 0).
+      consumida = info.totalAsignada;
+    }
+
+    const remanente = info.totalAsignada - consumida;
+
+    // Distribuir consumo y devolución entre las filas originales manteniendo invariantes por fila
+    let consumoRestante = consumida;
+    const filasDistribuidas = info.filas.map((f) => {
+      const cFila = Math.min(f.cantidadAsignada, consumoRestante);
+      consumoRestante -= cFila;
+      return {
+        id: f.id,
+        cantidadAsignada: f.cantidadAsignada,
+        cantidadConsumida: cFila,
+        cantidadDevuelta: f.cantidadAsignada - cFila,
+      };
+    });
+
+    resultados.push({
+      recursoId,
+      nombre: info.nombre,
+      esIndividual: info.esIndividual,
+      cantidadAsignada: info.totalAsignada,
+      cantidadReservadaEnUso: info.cantidadReservadaEnUso,
+      cantidadDescontadaDirecta: info.cantidadDescontadaDirecta,
+      cantidadConsumida: consumida,
+      remanente,
+      filas: filasDistribuidas,
+    });
+  }
+
+  return resultados;
+}
+
+/**
+ * Concluye formalmente un operativo de recuperación en estado EN_EJECUCION (HU-75).
+ * Transacciona atómicamente: bloqueo FOR UPDATE, reintegro de remanentes al inventario
+ * (soportando tanto descuento directo HU-29/74 como reserva en uso HU-32), cierre de todas
+ * las misiones tácticas activas, liberación de patrullas verificadoras e integrantes sin otras
+ * misiones activas y transición de `recuperacion.estado` a `COMPLETADA`, emitiendo eventos WebSocket post-commit.
+ */
+export async function cerrarRecuperacionService(
+  recuperacionId: string,
+  input: CerrarRecuperacionInput,
+  usuarioId: string
+): Promise<CerrarRecuperacionResponseData> {
+  const {
+    resultado,
+    recursosParaSocket,
+    patrullasParaSocket,
+    misionesParaSocket,
+  } = await db.transaction().execute(async (trx) => {
+    // 1. Bloquear el operativo para serializar cierres y ediciones concurrentes
+    const actual = await repo.bloquearRecuperacionPorId(trx, recuperacionId);
+    if (!actual) {
+      throw new NotFoundError("El operativo de recuperación indicado no fue encontrado.");
+    }
+
+    if (actual.estado !== "EN_EJECUCION") {
+      throw new RecuperacionNoCerrableError(
+        `Solo es posible declarar concluido un operativo en estado EN_EJECUCION (estado actual: ${actual.estado}).`
+      );
+    }
+
+    // 2. Obtener asignaciones pendientes de devolución y calcular remanentes
+    const asignacionesPendientes = await repo.listarAsignacionesPendientesDevolucion(
+      trx,
+      recuperacionId
+    );
+    const reintegros = calcularReintegroInventario(asignacionesPendientes, input.consumos ?? []);
+
+    // 3. Bloquear filas de recursos en orden determinista por ID para evitar deadlocks
+    const recursoIdsOrdenados = reintegros.map((r) => r.recursoId).sort();
+    const recursosEnBd = await repo.obtenerRecursosParaBloqueo(trx, recursoIdsOrdenados);
+    const mapaRecursosBd = new Map(recursosEnBd.map((r) => [r.id, r]));
+
+    const fechaCierre = new Date();
+    const recursosReintegrados: RecursoReintegradoCierre[] = [];
+    const recursosParaSocket: Record<string, unknown>[] = [];
+
+    // 4. Reintegrar remanentes al inventario y registrar trazabilidad
+    for (const item of reintegros) {
+      let recursoActualizado = mapaRecursosBd.get(item.recursoId);
+
+      if (item.esIndividual) {
+        recursoActualizado = await repo.liberarRecursoIndividual(
+          trx,
+          item.recursoId,
+          item.cantidadAsignada
+        );
+      } else if (item.cantidadReservadaEnUso > 0) {
+        recursoActualizado = await repo.liberarReservaGranelEnCierre(
+          trx,
+          item.recursoId,
+          item.cantidadReservadaEnUso,
+          item.cantidadConsumida,
+          item.cantidadDescontadaDirecta
+        );
+      } else if (item.remanente > 0) {
+        recursoActualizado = await repo.devolverStockRecursoConDetalle(
+          trx,
+          item.recursoId,
+          item.remanente
+        );
+      }
+
+      for (const fila of item.filas) {
+        await repo.marcarDevolucionAsignacion(
+          trx,
+          fila.id,
+          fila.cantidadConsumida,
+          fila.cantidadDevuelta,
+          fechaCierre
+        );
+      }
+
+      if (recursoActualizado) {
+        recursosReintegrados.push({
+          recursoId: item.recursoId,
+          nombre: item.nombre,
+          esIndividual: item.esIndividual,
+          cantidadAsignada: item.cantidadAsignada,
+          cantidadConsumida: item.cantidadConsumida,
+          cantidadDevuelta: item.remanente,
+          cantidadInventario: Number(recursoActualizado.cantidad_inventario),
+          cantidadEnUso: Number(recursoActualizado.cantidad_en_uso ?? 0),
+          estadoRecurso: recursoActualizado.estado,
+        });
+        recursosParaSocket.push(recursoActualizado as unknown as Record<string, unknown>);
+      }
+    }
+
+    // 5. Cerrar todas las misiones tácticas activas asociadas y registrar hito de cierre
+    const misionesAsociadas = await repo.listarMisionesParaCierrePorRecuperacionId(
+      trx,
+      recuperacionId
+    );
+    const estadosCerrables = ["PLANIFICADA", "DESPACHADA", "EN_CURSO"];
+    const misionesParaSocket: MisionActualizadaPayload[] = [];
+    const misionesCerradasIds: string[] = [];
+    const patrullasCandidatasIds = new Set<string>();
+    let misionResumen: { id: string; codigo: string; estado: string } | null = null;
+
+    for (const misionActual of misionesAsociadas) {
+      let estadoFinalMision: string = misionActual.estado;
+
+      if (estadosCerrables.includes(misionActual.estado)) {
+        const misionCerrada = await repo.completarMisionRecuperacion(
+          trx,
+          misionActual.id,
+          fechaCierre
+        );
+        estadoFinalMision = misionCerrada.estado;
+        misionesCerradasIds.push(misionActual.id);
+
+        if (misionActual.patrulla_id) {
+          patrullasCandidatasIds.add(misionActual.patrulla_id);
+        }
+
+        const hito = await repo.registrarHitoMision(trx, {
+          misionId: misionActual.id,
+          hito: "OPERATIVO_CONCLUIDO",
+          descripcion: `Operativo concluido por Encargado: ${input.resumenCierre}`,
+          registradoPorId: usuarioId,
+          latitud: Number(actual.latitud),
+          longitud: Number(actual.longitud),
+        });
+
+        const fechaInicioIso = misionActual.fecha_inicio
+          ? misionActual.fecha_inicio instanceof Date
+            ? misionActual.fecha_inicio.toISOString()
+            : String(misionActual.fecha_inicio)
+          : null;
+
+        misionesParaSocket.push({
+          misionId: misionCerrada.id,
+          codigo: misionCerrada.codigo,
+          estado: misionCerrada.estado,
+          tipoMision: misionCerrada.tipo_mision,
+          patrullaId: misionCerrada.patrulla_id,
+          cuadrillaId: misionCerrada.cuadrilla_id,
+          incidenteId: misionCerrada.incidente_id,
+          fechaInicio: fechaInicioIso,
+          hito: {
+            id: hito.id,
+            hito: hito.hito,
+            descripcion: hito.descripcion,
+            registradoPorId: hito.registrado_por_id,
+            creadoEn:
+              hito.creado_en instanceof Date
+                ? hito.creado_en.toISOString()
+                : String(hito.creado_en),
+          },
+          actualizadoEn: fechaCierre.toISOString(),
+        });
+      }
+
+      if (!misionResumen || estadosCerrables.includes(misionActual.estado)) {
+        misionResumen = {
+          id: misionActual.id,
+          codigo: misionActual.codigo,
+          estado: estadoFinalMision,
+        };
+      }
+    }
+
+    // 6. Liberar cada patrulla verificadora única si no posee otras misiones activas
+    const patrullasParaSocket: Parameters<typeof notificarPatrullaActualizada>[0][] = [];
+    let patrullaLiberada: { id: string; nombre: string; estado: string } | null = null;
+
+    for (const patrullaId of patrullasCandidatasIds) {
+      const otrasMisiones = await repo.contarOtrasMisionesActivasPatrulla(
+        trx,
+        patrullaId,
+        misionesCerradasIds
+      );
+      if (otrasMisiones === 0) {
+        const patrulla = await repo.buscarPatrullaPorId(trx, patrullaId, true);
+        if (patrulla && patrulla.estado !== "NO_DISPONIBLE") {
+          const patrullaActualizada = await repo.actualizarEstadoPatrulla(
+            trx,
+            patrullaId,
+            "DISPONIBLE"
+          );
+          if (patrullaActualizada) {
+            const integrantesIds = await repo.listarIntegrantesPatrullaIds(trx, patrullaId);
+            const candidatos = new Set<string>(integrantesIds);
+            if (patrulla.usuario_lider_id) {
+              candidatos.add(patrulla.usuario_lider_id);
+            }
+            for (const uid of candidatos) {
+              const otras = await repo.contarOtrasAsignacionesActivasUsuario(trx, uid, patrullaId);
+              if (otras === 0) {
+                await repo.actualizarEstadoPersonalLider(trx, uid, "disponible");
+              }
+            }
+
+            if (!patrullaLiberada) {
+              patrullaLiberada = {
+                id: patrulla.id,
+                nombre: patrulla.nombre,
+                estado: "DISPONIBLE",
+              };
+            }
+            patrullasParaSocket.push({
+              patrullaId: patrulla.id,
+              nombre: patrulla.nombre,
+              estado: "DISPONIBLE",
+              delegacionId: patrulla.delegacion_id,
+              usuarioLiderId: patrulla.usuario_lider_id,
+              misionActivaId: null,
+              incidenteId: null,
+              actualizadoEn: fechaCierre.toISOString(),
+            });
+          }
+        }
+      }
+    }
+
+    // 7. Actualizar estado del operativo de recuperación a COMPLETADA
+    const recuperacionCerrada = await repo.cerrarRecuperacion(trx, recuperacionId, {
+      observacionesCierre: input.resumenCierre,
+      cerradoPorId: usuarioId,
+      fechaCierre,
+    });
+
+    const recursosEvento = reintegros.map((r) => ({
+      recursoId: r.recursoId,
+      nombre: r.nombre,
+      esIndividual: r.esIndividual,
+      cantidadAsignada: r.cantidadAsignada,
+      cantidadConsumida: r.cantidadConsumida,
+      cantidadDevuelta: r.remanente,
+      devueltoEn: fechaCierre.toISOString(),
+    }));
+
+    const evento = await construirRespuestaRecuperacion(trx, recuperacionCerrada, recursosEvento);
+
+    const resultado: CerrarRecuperacionResponseData = {
+      evento,
+      recursosReintegrados,
+      mision: misionResumen,
+      patrullaLiberada,
+    };
+
+    return {
+      resultado,
+      recursosParaSocket,
+      patrullasParaSocket,
+      misionesParaSocket,
+    };
+  });
+
+  // 8. Emitir notificaciones en tiempo real post-commit
+  try {
+    emitirRecuperacionActualizada({
+      ...resultado.evento,
+      accion: "CERRADA",
+    });
+
+    for (const recurso of recursosParaSocket) {
+      emitirRecursoActualizado(recurso);
+    }
+
+    for (const patrullaEvt of patrullasParaSocket) {
+      notificarPatrullaActualizada(patrullaEvt);
+    }
+
+    for (const misionEvt of misionesParaSocket) {
+      notificarMisionActualizada(misionEvt);
+    }
+  } catch (err) {
+    console.error("Error al emitir notificaciones Socket.io tras cierre de recuperación:", err);
+  }
+
+  return resultado;
 }

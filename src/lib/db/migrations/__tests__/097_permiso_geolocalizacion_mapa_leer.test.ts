@@ -9,7 +9,7 @@ import {
   type DatabaseConnection,
   type QueryResult,
 } from "kysely";
-import { up, down } from "../075_permiso_geolocalizacion_mapa_leer";
+import { up, down } from "../097_permiso_geolocalizacion_mapa_leer";
 import { PERMISO_VER_MAPA } from "@/modules/seguridad/permisos.constants";
 
 function crearDbDePruebas() {
@@ -40,7 +40,7 @@ function crearDbDePruebas() {
   return { db, sql: () => queries.map((q) => q.sql).join("\n") };
 }
 
-describe("Migración 075 - Permiso RBAC geolocalizacion:mapa:leer (HU-49)", () => {
+describe("Migración 097 - Permiso RBAC geolocalizacion:mapa:leer (HU-49)", () => {
   it("debe registrar el permiso geolocalizacion:mapa:leer y asignarlo a ADMIN, ENCARGADO y SUPERVISOR", async () => {
     expect(PERMISO_VER_MAPA).toBe("geolocalizacion:mapa:leer");
     const { db, sql } = crearDbDePruebas();
