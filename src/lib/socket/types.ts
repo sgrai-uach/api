@@ -72,6 +72,12 @@ export interface ServerToClientEvents {
   "incidente:creado": (payload: unknown) => void;
   "incidente:actualizado": (payload: unknown) => void;
   "recurso:actualizado": (payload: unknown) => void;
+  "recurso:eliminado": (payload: {
+    id: string;
+    nombre: string;
+    eliminadoPorId: string;
+    eliminadoEn: string;
+  }) => void;
   "prevencion:creada": (payload: unknown) => void;
   "prevencion:actualizada": (payload: unknown) => void;
   "recuperacion:creada": (payload: unknown) => void;
@@ -166,7 +172,7 @@ export interface ServerToClientEvents {
     incidenteId?: string | null;
     incidenteCodigo?: string | null;
     prioridad?: string | null;
-    fechaInicio?: string | null;
+    fechaInicio: string | null;
     fechaCierre?: string | null;
     hito: {
       id: string;
@@ -203,9 +209,9 @@ export interface ServerToClientEvents {
 
 export interface ClientToServerEvents {
   join: (room: string, callback?: (response: RoomJoinAckResponse) => void) => void;
-  leave: (room: string) => void;
+  leave: (room: string, callback?: (response: RoomJoinAckResponse) => void) => void;
   unirse: (room: string, callback?: (response: RoomJoinAckResponse) => void) => void;
-  salir: (room: string) => void;
+  salir: (room: string, callback?: (response: RoomJoinAckResponse) => void) => void;
   "telemetria:posicion": (
     payload: TelemetriaPosicionDTO,
     callback?: (response: TelemetriaAckResponse) => void

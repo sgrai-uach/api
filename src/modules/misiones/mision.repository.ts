@@ -2622,9 +2622,9 @@ function obtenerEstadoEsperadoPatrulla(tipoMision?: string | null): string {
  *    - Actualiza `cuadrilla.estado = 'EN_MISION'` y sincroniza dotación humana (`usuario.estado_operativo = 'en_mision'`).
  *    - Actualiza `incidente.estado = 'EN_ATENCION'`.
  *    - Registra el hito `'MISION_ACEPTADA'` (`'Asignación Aceptada por Cuadrilla'`) en `mision_hito`.
- * 3. Para Patrulla Verificadora (`VERIFICACION` / `patrulla_id !== null`):
- *    - Mantiene las invariantes ICS de HU-36 (`patrulla = EN_VERIFICACION`, `incidente = VERIFICANDO`,
- *      hito `'Misión Aceptada por Patrulla'`).
+ * 3. Para Patrulla Verificadora (`VERIFICACION` / `PREVENCION` / `RECUPERACION`):
+ *    - Mantiene las invariantes operativas según tipo de misión (EN_VERIFICACION / EN_PREVENCION / EN_RECUPERACION),
+ *      transiciona el evento de prevención si aplica y registra el hito `'Misión Aceptada por Patrulla'`.
  */
 export async function aceptarMisionPatrullaRepo(
   misionId: string,
@@ -2645,19 +2645,18 @@ export async function aceptarMisionPatrullaRepo(
         "mision.codigo",
         "mision.tipo_mision",
         "mision.estado",
-        "mision.tipo_mision",
         "mision.prioridad",
         "mision.cuadrilla_id",
         "mision.patrulla_id",
         "mision.incidente_id",
+        "mision.recuperacion_id",
+        "mision.evento_prevencion_id",
         "cuadrilla.nombre as cuadrilla_nombre",
         "cuadrilla.estado as cuadrilla_estado",
         "cuadrilla.activo as cuadrilla_activo",
         "cuadrilla.eliminado_en as cuadrilla_eliminado_en",
         "cuadrilla.delegacion_id as cuadrilla_delegacion_id",
         "cuadrilla.usuario_delegado_id as cuadrilla_delegado_id",
-        "mision.recuperacion_id",
-        "mision.evento_prevencion_id",
         "patrulla_verificadora.nombre as patrulla_nombre",
         "patrulla_verificadora.estado as patrulla_estado",
         "patrulla_verificadora.eliminado_en as patrulla_eliminado_en",
@@ -2682,14 +2681,14 @@ export async function aceptarMisionPatrullaRepo(
       // =====================================================
       // FLUJO HU-40: Aceptación de Asignación por Cuadrilla
       // =====================================================
+      if (!esAdmin && opcionesPermiso && opcionesPermiso.puedeEjecutarCuadrilla === false) {
+        throw new ForbiddenError("No cuenta con el permiso requerido: misiones:terreno:ejecutar");
+      }
+
       if (!misionExistente.cuadrilla_id) {
         throw new ConflictError(
           "La misión indicada no tiene una cuadrilla operativa asignada."
         );
-      }
-
-      if (!esAdmin && opcionesPermiso && opcionesPermiso.puedeEjecutarCuadrilla === false) {
-        throw new ForbiddenError("No cuenta con el permiso requerido: misiones:terreno:ejecutar");
       }
 
       // Validar pertenencia del usuario a la cuadrilla asignada, salvo Administrador (patrón HU-41)
@@ -2779,6 +2778,7 @@ export async function aceptarMisionPatrullaRepo(
         .where("id", "=", misionExistente.cuadrilla_id)
         .where("activo", "=", true)
         .where("eliminado_en", "is", null)
+        .where("estado", "!=", "NO_DISPONIBLE")
         .returning([
           "id",
           "nombre",
@@ -2788,12 +2788,18 @@ export async function aceptarMisionPatrullaRepo(
         ])
         .executeTakeFirst();
 
+      if (!cuadrillaActualizada) {
+        throw new ConflictError(
+          "La cuadrilla operativa asignada fue desactivada o modificada concurrentemente."
+        );
+      }
+
       const cuadrillaNombreFinal =
-        cuadrillaActualizada?.nombre ?? misionExistente.cuadrilla_nombre ?? "Cuadrilla Operativa";
+        cuadrillaActualizada.nombre ?? misionExistente.cuadrilla_nombre ?? "Cuadrilla Operativa";
       const cuadrillaDelegacionFinal =
-        cuadrillaActualizada?.delegacion_id ?? misionExistente.cuadrilla_delegacion_id ?? null;
+        cuadrillaActualizada.delegacion_id ?? misionExistente.cuadrilla_delegacion_id ?? null;
       const cuadrillaDelegadoFinal =
-        cuadrillaActualizada?.usuario_delegado_id ?? misionExistente.cuadrilla_delegado_id ?? null;
+        cuadrillaActualizada.usuario_delegado_id ?? misionExistente.cuadrilla_delegado_id ?? null;
 
       await marcarDotacionCuadrillaEnMision(
         trx,

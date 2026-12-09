@@ -221,6 +221,7 @@ Representa las cuatro delegaciones territoriales de la Municipalidad de Valdivia
 | `nombre` | `VARCHAR(100)` | NO | — | Nombre institucional oficial. Unique. |
 | `direccion` | `TEXT` | SÍ | `NULL` | Dirección física de la sede. |
 | `descripcion` | `TEXT` | SÍ | `NULL` | Sectores o cuadrantes que abarca. |
+| `limite` | `GEOMETRY(MultiPolygon, 4326)` | SÍ | `NULL` | Polígono límite territorial de la delegación con índice GIST `idx_delegacion_limite` y `CHECK (limite IS NULL OR ST_IsValid(limite))` (Migración 098 / HU-49). |
 | `activo` | `BOOLEAN` | NO | `true` | Estado operativo de la delegación. |
 | `creado_en` | `TIMESTAMPTZ` | NO | `CURRENT_TIMESTAMP` | Fecha de creación. |
 | `actualizado_en`| `TIMESTAMPTZ` | NO | `CURRENT_TIMESTAMP` | Fecha de última modificación. |
@@ -466,6 +467,10 @@ Cuadrillas operativas municipales pesadas de intervención en terreno.
 | `estado` | `VARCHAR(50)` | NO | `'DISPONIBLE'` | Estado operativo (`DISPONIBLE`, `EN_MISION`, `NO_DISPONIBLE`). |
 | `delegacion_id` | `UUID` | SÍ | `NULL` | FK a `delegacion.id` de adscripción. |
 | `usuario_delegado_id`| `UUID` | SÍ | `NULL` | FK a `usuario.id` Delegado de Cuadrilla. |
+| `latitud` | `DECIMAL(10, 7)` | SÍ | `NULL` | Última latitud persistida de la cuadrilla en terreno (Migración 099 / HU-49). |
+| `longitud` | `DECIMAL(10, 7)` | SÍ | `NULL` | Última longitud persistida de la cuadrilla en terreno (Migración 099 / HU-49). |
+| `ubicacion` | `GEOMETRY(Point, 4326)` | SÍ | `NULL` | Punto PostGIS de última posición con índice GIST `idx_cuadrilla_ubicacion` (Migración 099). |
+| `ultima_actualizacion_ubicacion`| `TIMESTAMPTZ` | SÍ | `NULL` | Marca temporal de la última trama GPS persistida (throttle 60s). |
 | `creado_en` | `TIMESTAMPTZ` | NO | `CURRENT_TIMESTAMP` | Fecha de registro. |
 
 #### Tabla: `cuadrilla_recurso`
@@ -819,7 +824,15 @@ Para mantener la integridad referencial y permitir pruebas end-to-end homogénea
 ```bash
 npm run db:migrate
 ```
-El runner Kysely (`src/lib/db/migrator.ts`) detecta los archivos en `src/lib/db/migrations/` y los aplica en estricto orden correlativo (`001_...` a `075_evento_atp_vinculacion.ts`; los correlativos intermedios pueden estar reservados por otras historias del equipo).
+El runner Kysely (`src/lib/db/migrator.ts`) detecta los archivos en `src/lib/db/migrations/` y los aplica en estricto orden correlativo (`001_...` a `099_cuadrilla_ultima_ubicacion.ts`; los correlativos intermedios pueden estar reservados por otras historias del equipo).
+
+La migración `089_evento_atp_lectura.ts` incorpora el permiso `eventos_atp:leer` para Administrador, Encargado y Supervisor (H62). Las migraciones `097` a `099` registran el permiso `geolocalizacion:mapa:leer`, `delegacion.limite` y la última ubicación persistida en `cuadrilla` (HU-49).
+
+Para cargar límites territoriales oficiales desde un GeoJSON `FeatureCollection` (EPSG:4326):
+```bash
+npm run db:limites -- <ruta-al-archivo.geojson>
+```
+Para desarrollo local exclusivamente (`NODE_ENV !== 'production'`), existen polígonos aproximados no oficiales en `scripts/seed/limites-delegaciones-dev.ts` ejecutables con `npm run seed:limites-dev` (o `--only=limites-dev`).
 
 ### 7.2 Sembrar Datos de Desarrollo y QA
 ```bash

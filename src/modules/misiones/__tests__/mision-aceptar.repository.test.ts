@@ -731,5 +731,100 @@ describe("Mision Repository - aceptarMisionCuadrilla (HU-40)", () => {
       ConflictError
     );
   });
+
+  it("BUG-H40-API-01: debe rechazar con ForbiddenError (misiones:terreno:verificar) a un Delegado de Cuadrilla sobre misión VERIFICACION aunque figure en la patrulla", async () => {
+    crearMockTrxCuadrilla({
+      misionExistente: {
+        id: misionId,
+        codigo: "MIS-2026-0001",
+        estado: "DESPACHADA",
+        tipo_mision: "VERIFICACION",
+        cuadrilla_id: null,
+        patrulla_id: "f1000000-0000-4000-8000-000000000001",
+        incidente_id: incidenteId,
+        patrulla_lider_id: delegadoId,
+        patrulla_estado: "EN_VERIFICACION",
+        incidente_estado: "VERIFICANDO",
+      },
+    });
+
+    await expect(
+      aceptarMisionPatrullaRepo(misionId, delegadoId, false, undefined, {
+        puedeEjecutarCuadrilla: true,
+        puedeVerificarPatrulla: false,
+      })
+    ).rejects.toThrow(/misiones:terreno:verificar/);
+  });
+
+  it("BUG-H40-API-01: debe rechazar con ForbiddenError (antes de 409) a una Patrulla sin misiones:terreno:ejecutar sobre misión ATENCION_CUADRILLA sin cuadrilla_id", async () => {
+    crearMockTrxCuadrilla({
+      misionExistente: {
+        id: misionId,
+        codigo: "MIS-2026-0005",
+        estado: "DESPACHADA",
+        tipo_mision: "ATENCION_CUADRILLA",
+        cuadrilla_id: null,
+        patrulla_id: null,
+        incidente_id: incidenteId,
+      },
+    });
+
+    await expect(
+      aceptarMisionPatrullaRepo(misionId, "00000000-0000-4000-8000-000000000004", false, undefined, {
+        puedeEjecutarCuadrilla: false,
+        puedeVerificarPatrulla: true,
+      })
+    ).rejects.toThrow(/misiones:terreno:ejecutar/);
+  });
+
+  it("BUG-H40-API-04: debe lanzar ConflictError y abortar la transacción si UPDATE cuadrilla no afecta filas por baja concurrente", async () => {
+    const now = new Date("2026-11-22T14:00:00.000Z");
+    const { trx } = crearMockTrxCuadrilla({
+      misionExistente: {
+        id: misionId,
+        codigo: "MIS-2026-0005",
+        estado: "DESPACHADA",
+        tipo_mision: "ATENCION_CUADRILLA",
+        prioridad: "ALTA",
+        cuadrilla_id: cuadrillaId,
+        patrulla_id: null,
+        incidente_id: incidenteId,
+        cuadrilla_nombre: "Cuadrilla Vías y Canales 1",
+        cuadrilla_estado: "EN_MISION",
+        cuadrilla_activo: true,
+        cuadrilla_eliminado_en: null,
+        cuadrilla_delegacion_id: delegacionId,
+        cuadrilla_delegado_id: delegadoId,
+        incidente_codigo: "INC-2026-0001",
+        incidente_estado: "EN_ATENCION",
+        incidente_prioridad: "ALTA",
+      },
+      misionActualizada: {
+        id: misionId,
+        codigo: "MIS-2026-0005",
+        titulo: "Atención táctica",
+        descripcion: null,
+        tipo_mision: "ATENCION_CUADRILLA",
+        estado: "EN_CURSO",
+        prioridad: "ALTA",
+        incidente_id: incidenteId,
+        patrulla_id: null,
+        cuadrilla_id: cuadrillaId,
+        fecha_inicio: now,
+        actualizado_en: now,
+      },
+      cuadrillaActualizada: undefined,
+    });
+
+    await expect(
+      aceptarMisionPatrullaRepo(misionId, delegadoId, false, undefined, {
+        puedeEjecutarCuadrilla: true,
+        puedeVerificarPatrulla: false,
+      })
+    ).rejects.toThrow(ConflictError);
+
+    expect(trx.updateTable).not.toHaveBeenCalledWith("incidente");
+    expect(trx.insertInto).not.toHaveBeenCalledWith("mision_hito");
+  });
 });
 

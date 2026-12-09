@@ -249,6 +249,7 @@ import {
   ListarEventosAtpQuerySchema,
   ListarEventosAtpResponseSchema,
   ObtenerEventoAtpResponseSchema,
+  ObtenerResumenEventoAtpResponseSchema,
   VincularEntidadesResponseSchema,
 } from "@/modules/eventos-atp/evento-atp.schema";
 
@@ -260,6 +261,36 @@ import {
   ListarPosicionesQuerySchema,
   TelemetriaInactivaPayloadSchema,
 } from "@/modules/geolocalizacion/telemetria.schema";
+
+import {
+  MapaCapaMetaSchema,
+  DelegacionResumenMapaSchema,
+  MisionActivaMapaSchema,
+} from "@/modules/geolocalizacion/mapa.schema";
+
+import {
+  ListarIncidentesMapaQuerySchema,
+  IncidenteMapaItemSchema,
+  ListarIncidentesMapaResponseSchema,
+} from "@/modules/incidentes/incidente-mapa.schema";
+
+import {
+  ListarPuntosCriticosMapaQuerySchema,
+  PuntoCriticoMapaItemSchema,
+  ListarPuntosCriticosMapaResponseSchema,
+} from "@/modules/eventos-atp/punto-critico-mapa.schema";
+
+import {
+  ListarRecursosMapaQuerySchema,
+  RecursoMapaItemSchema,
+  ListarRecursosMapaResponseSchema,
+} from "@/modules/recursos-y-personal/recurso-mapa.schema";
+
+import {
+  ListarLimitesDelegacionesQuerySchema,
+  DelegacionLimiteItemSchema,
+  ListarLimitesDelegacionesResponseSchema,
+} from "@/modules/geolocalizacion/delegacion.schema";
 
 extendZodWithOpenApi(z);
 
@@ -388,6 +419,17 @@ registry.register("TelemetriaInactivaPayload", TelemetriaInactivaPayloadSchema);
 registry.register("ListarPosicionesQuery", ListarPosicionesQuerySchema);
 registry.register("PosicionUnidadActiva", PosicionUnidadActivaSchema);
 registry.register("PosicionesActivasResponse", PosicionesActivasResponseSchema);
+registry.register("MapaCapaMeta", MapaCapaMetaSchema);
+registry.register("DelegacionResumenMapa", DelegacionResumenMapaSchema);
+registry.register("MisionActivaMapa", MisionActivaMapaSchema);
+registry.register("IncidenteMapaItem", IncidenteMapaItemSchema);
+registry.register("ListarIncidentesMapaResponse", ListarIncidentesMapaResponseSchema);
+registry.register("PuntoCriticoMapaItem", PuntoCriticoMapaItemSchema);
+registry.register("ListarPuntosCriticosMapaResponse", ListarPuntosCriticosMapaResponseSchema);
+registry.register("RecursoMapaItem", RecursoMapaItemSchema);
+registry.register("ListarRecursosMapaResponse", ListarRecursosMapaResponseSchema);
+registry.register("DelegacionLimiteItem", DelegacionLimiteItemSchema);
+registry.register("ListarLimitesDelegacionesResponse", ListarLimitesDelegacionesResponseSchema);
 
 // ==========================================
 // RUTAS SISTEMA / SALUD
@@ -1592,11 +1634,6 @@ registry.registerPath({
   request: {
     headers: z.object({
       authorization: z.string().optional().describe("Token Bearer JWT de sesión de terreno (Delegado de Cuadrilla o Patrulla)"),
-      "x-user-id": z
-        .string()
-        .uuid()
-        .optional()
-        .openapi({ description: "UUID del usuario autenticado con permiso misiones:terreno:ejecutar o misiones:terreno:verificar" }),
     }),
     params: z.object({
       id: MisionIdParamSchema,
@@ -3603,6 +3640,10 @@ registry.registerPath({
 
 registry.register("ListarEventosAtpResponse", ListarEventosAtpResponseSchema);
 registry.register("ObtenerEventoAtpResponse", ObtenerEventoAtpResponseSchema);
+registry.register(
+  "ObtenerResumenEventoAtpResponse",
+  ObtenerResumenEventoAtpResponseSchema
+);
 registry.register("VincularEntidadesInput", VincularEntidadesInputSchema);
 registry.register("VincularEntidadesResponse", VincularEntidadesResponseSchema);
 registry.register("ListarEventosPrevencionResponse", ListarEventosPrevencionResponseSchema);
@@ -3613,7 +3654,7 @@ registry.registerPath({
   path: "/api/eventos-atp",
   summary: "Listar Eventos ATP",
   description:
-    "Lista los Eventos ATP con filtros por estado, delegación y búsqueda textual. Alimenta los selectores de vinculación y el listado administrativo. Requiere el permiso eventos_atp:vincular o un permiso de consulta del módulo.",
+    "Lista los Eventos ATP con paginación, filtros por estado, tipo de amenaza, rango de vigencia, delegación y búsqueda textual. El filtro de fechas se aplica por superposición de vigencia. Devuelve 200 con data vacío y total 0 cuando no hay coincidencias. Requiere el permiso eventos_atp:leer o el rol Administrador.",
   tags: ["Eventos ATP"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -3621,7 +3662,8 @@ registry.registerPath({
   },
   responses: {
     200: {
-      description: "Listado paginado de Eventos ATP",
+      description:
+        "Listado paginado de Eventos ATP. Arreglo vacío y total 0 si no hay coincidencias",
       content: {
         "application/json": { schema: ListarEventosAtpResponseSchema },
       },
@@ -3630,7 +3672,7 @@ registry.registerPath({
     401: { description: "No autenticado" },
     403: {
       description:
-        "Acceso denegado. Requiere permiso eventos_atp:vincular o un permiso de consulta del módulo",
+        "Acceso denegado. Requiere permiso eventos_atp:leer o rol Administrador",
     },
     500: { description: "Error interno del servidor" },
   },
@@ -3642,7 +3684,7 @@ registry.registerPath({
   path: "/api/eventos-atp/{id}",
   summary: "Detalle de Evento ATP",
   description:
-    "Obtiene el detalle de un Evento ATP junto con las entidades vinculadas agrupadas por tipo (incidentes, prevención, recuperación y asistencia social). Requiere el permiso eventos_atp:vincular o un permiso de consulta del módulo.",
+    "Obtiene el detalle de un Evento ATP junto con las entidades vinculadas agrupadas por tipo (incidentes, prevención, recuperación y asistencia social). Requiere el permiso eventos_atp:leer o el rol Administrador.",
   tags: ["Eventos ATP"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -3661,7 +3703,41 @@ registry.registerPath({
     401: { description: "No autenticado" },
     403: {
       description:
-        "Acceso denegado. Requiere permiso eventos_atp:vincular o un permiso de consulta del módulo",
+        "Acceso denegado. Requiere permiso eventos_atp:leer o rol Administrador",
+    },
+    404: { description: "Evento ATP no encontrado" },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// GET /api/eventos-atp/{id}/resumen (H62)
+registry.registerPath({
+  method: "get",
+  path: "/api/eventos-atp/{id}/resumen",
+  summary: "Resumen de Evento ATP",
+  description:
+    "Obtiene los datos del Evento ATP y los contadores agregados de incidentes, eventos de prevención, operativos de recuperación y eventos de asistencia social. Diseñado para el drawer lateral del listado administrativo. Requiere el permiso eventos_atp:leer o el rol Administrador.",
+  tags: ["Eventos ATP"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: z.string().uuid().openapi({ description: "UUID del Evento ATP" }),
+    }),
+  },
+  responses: {
+    200: {
+      description: "Resumen del Evento ATP con contadores por tipo de entidad",
+      content: {
+        "application/json": {
+          schema: ObtenerResumenEventoAtpResponseSchema,
+        },
+      },
+    },
+    400: { description: "Identificador inválido" },
+    401: { description: "No autenticado" },
+    403: {
+      description:
+        "Acceso denegado. Requiere permiso eventos_atp:leer o rol Administrador",
     },
     404: { description: "Evento ATP no encontrado" },
     500: { description: "Error interno del servidor" },
@@ -3930,13 +4006,13 @@ registry.registerPath({
   },
 });
 
-// GET /api/geolocalizacion/posiciones (HU-70: Consulta de posiciones activas de telemetría)
+// GET /api/geolocalizacion/posiciones (HU-70 / HU-49: Consulta de posiciones activas y última persistida en terreno)
 registry.registerPath({
   method: "get",
   path: "/api/geolocalizacion/posiciones",
-  summary: "Obtener posiciones GPS activas de unidades en terreno (HU-70)",
+  summary: "Obtener posiciones GPS de unidades en terreno (HU-70 / HU-49)",
   description:
-    "Retorna la lista de últimas posiciones GPS conocidas de todas las unidades operativas (patrullas y cuadrillas) vigentes en la caché de telemetría de Redis (TTL 300s). Requiere permiso 'misiones:leer' o perfil Administrador. Permite hidratar de forma instantánea el mapa interactivo del Centro de Mando en sgrai-web.",
+    "Retorna las últimas posiciones GPS conocidas de patrullas y cuadrillas vigentes en Redis (TTL 300s). Cuando `incluirUltimaPersistida=true`, entrega las unidades activas desplegadas en terreno usando telemetría activa (`senalActiva: true`) o su última posición persistida en PostgreSQL (`senalActiva: false`). Requiere permiso 'geolocalizacion:mapa:leer' o 'misiones:leer' (o perfil Administrador).",
   tags: ["Geolocalizacion"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -3952,13 +4028,15 @@ registry.registerPath({
       },
     },
     400: {
-      description: "Parámetros de consulta inválidos (tipoUnidad o unidadId)",
+      description:
+        "Parámetros de consulta inválidos (tipoUnidad, unidadId, incluirUltimaPersistida, bbox o delegacionId)",
     },
     401: {
       description: "No autenticado, token inválido/expirado o usuario inactivo",
     },
     403: {
-      description: "Acceso denegado. Se requiere permiso 'misiones:leer' o perfil Administrador.",
+      description:
+        "Acceso denegado. Se requiere permiso 'geolocalizacion:mapa:leer' o 'misiones:leer' (o perfil Administrador).",
     },
     500: {
       description: "Error interno del servidor al consultar posiciones activas",
@@ -4018,13 +4096,125 @@ registry.registerPath({
   },
 });
 
+// GET /api/incidentes/mapa (HU-49: Capa cartográfica de incidentes activos sin PII)
+registry.registerPath({
+  method: "get",
+  path: "/api/incidentes/mapa",
+  summary: "Obtener capa cartográfica de incidentes activos (HU-49)",
+  description:
+    "Retorna los incidentes activos georreferenciados (REPORTADO, VERIFICANDO, EN_ATENCION) en solo lectura y sin datos personales del informante. Soporta filtros por bbox (GIST), delegacionId, prioridad y estado (tope 2000). Requiere permiso 'geolocalizacion:mapa:leer' o 'incidentes:kanban'.",
+  tags: ["Incidentes", "Geolocalizacion"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    query: ListarIncidentesMapaQuerySchema,
+  },
+  responses: {
+    200: {
+      description: "Capa de incidentes activos obtenida exitosamente",
+      content: {
+        "application/json": {
+          schema: ListarIncidentesMapaResponseSchema,
+        },
+      },
+    },
+    400: { description: "Parámetros de consulta inválidos (bbox, delegacionId, estado o prioridad)" },
+    401: { description: "No autenticado o token inválido" },
+    403: { description: "Acceso denegado. Requiere permiso 'geolocalizacion:mapa:leer' o 'incidentes:kanban'." },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// GET /api/puntos-criticos/mapa (HU-49: Capa cartográfica de puntos críticos activos)
+registry.registerPath({
+  method: "get",
+  path: "/api/puntos-criticos/mapa",
+  summary: "Obtener capa cartográfica de puntos críticos activos (HU-49)",
+  description:
+    "Retorna los puntos críticos comunales catastrados y activos (prevencion.activo = true) con nivel de prioridad de riesgo y conteo de misiones preventivas activas. Soporta filtros por bbox, delegacionId y prioridad (tope 2000). Requiere permiso 'geolocalizacion:mapa:leer' o 'puntos_criticos:leer'.",
+  tags: ["Eventos ATP", "Geolocalizacion"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    query: ListarPuntosCriticosMapaQuerySchema,
+  },
+  responses: {
+    200: {
+      description: "Capa de puntos críticos activos obtenida exitosamente",
+      content: {
+        "application/json": {
+          schema: ListarPuntosCriticosMapaResponseSchema,
+        },
+      },
+    },
+    400: { description: "Parámetros de consulta inválidos (bbox, delegacionId o prioridad)" },
+    401: { description: "No autenticado o token inválido" },
+    403: { description: "Acceso denegado. Requiere permiso 'geolocalizacion:mapa:leer' o 'puntos_criticos:leer'." },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// GET /api/recursos/mapa (HU-49: Capa cartográfica de recursos individuales disponibles)
+registry.registerPath({
+  method: "get",
+  path: "/api/recursos/mapa",
+  summary: "Obtener capa cartográfica de recursos individuales (HU-49)",
+  description:
+    "Retorna los recursos logísticos individuales (es_individual = true) georreferenciados, excluyendo NO_DISPONIBLE, ASIGNADO y recursos vinculados activamente a una cuadrilla. Requiere permiso 'geolocalizacion:mapa:leer' o 'recursos:leer'.",
+  tags: ["Recursos y Personal", "Geolocalizacion"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    query: ListarRecursosMapaQuerySchema,
+  },
+  responses: {
+    200: {
+      description: "Capa de recursos individuales obtenida exitosamente",
+      content: {
+        "application/json": {
+          schema: ListarRecursosMapaResponseSchema,
+        },
+      },
+    },
+    400: { description: "Parámetros de consulta inválidos (bbox, delegacionId o estado)" },
+    401: { description: "No autenticado o token inválido" },
+    403: { description: "Acceso denegado. Requiere permiso 'geolocalizacion:mapa:leer' o 'recursos:leer'." },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// GET /api/delegaciones/limites (HU-49: Límites territoriales de las cuatro Delegaciones Municipales)
+registry.registerPath({
+  method: "get",
+  path: "/api/delegaciones/limites",
+  summary: "Obtener límites geográficos de delegaciones municipales (HU-49)",
+  description:
+    "Retorna las cuatro Delegaciones Municipales activas con su polígono GeoJSON en EPSG:4326 (o geometry: null cuando aún no se ha cargado cartografía oficial). Requiere permiso 'geolocalizacion:mapa:leer'.",
+  tags: ["Geolocalizacion"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    query: ListarLimitesDelegacionesQuerySchema,
+  },
+  responses: {
+    200: {
+      description: "Límites de delegaciones municipales obtenidos exitosamente",
+      content: {
+        "application/json": {
+          schema: ListarLimitesDelegacionesResponseSchema,
+        },
+      },
+    },
+    400: { description: "Parámetro delegacionId inválido" },
+    401: { description: "No autenticado o token inválido" },
+    403: { description: "Acceso denegado. Requiere permiso 'geolocalizacion:mapa:leer'." },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
 export function generarOpenAPISpec() {
   const generator = new OpenApiGeneratorV3(registry.definitions);
 
   return generator.generateDocument({
     openapi: "3.0.0",
     info: {
-      version: "0.13.0",
+      version: "0.14.0",
       title: "SGRAI API",
       description:
         "Documentación técnica de la API del Sistema de Gestión de Recursos para Atención de Incidentes (SGRAI).",

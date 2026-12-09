@@ -6,7 +6,6 @@ import {
   ForbiddenError,
   NotFoundError,
   ConflictError,
-  BadRequestError,
 } from "@/modules/seguridad/errors";
 import * as authGuard from "@/modules/seguridad/auth.guard";
 import * as authService from "@/modules/seguridad/auth.service";
