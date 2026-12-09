@@ -70,6 +70,7 @@ El módulo **Eventos ATP** gestiona los puntos críticos, sectores de alta vulne
 | Método | Endpoint | Propósito |
 |---|---|---|
 | `GET` | `/api/puntos-criticos` | Listar los puntos críticos y sectores vulnerables monitoreados con paginación, filtros territoriales/prioridad y datos de delegación asociada (HU-57). |
+| `GET` | `/api/puntos-criticos/mapa` | Capa cartográfica de solo lectura con puntos críticos activos, prioridad de riesgo y conteo de misiones preventivas activas (HU-49). Ver detalle en [geolocalizacion.md](./geolocalizacion.md). |
 | `POST` | `/api/puntos-criticos` | Registrar un nuevo punto crítico con coordenadas PostGIS, código autogenerado y emisión en tiempo real vía Socket.io (HU-58). |
 | `GET` | `/api/puntos-criticos/{id}` | Obtener detalle de un punto crítico con delegación para precargar formulario de edición (HU-55). |
 | `PUT` | `/api/puntos-criticos/{id}` | Editar características, factores de riesgo y ubicación geográfica de un punto crítico con PostGIS y Socket.io (HU-55). |

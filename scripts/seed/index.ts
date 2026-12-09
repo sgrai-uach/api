@@ -11,6 +11,7 @@ import { sembrarFixtureH38 } from "./h38";
 import { sembrarFixtureH41 } from "./h41";
 import { sembrarFixtureH73 } from "../seed-h73";
 import { sembrarFixtureH74 } from "../seed-h74";
+import { sembrarLimitesDelegacionesAproximados } from "./limites-delegaciones-dev";
 
 interface SeedModule {
   id: string;
@@ -92,6 +93,13 @@ const MODULES: SeedModule[] = [
     id: "h74",
     descripcion: "Fixture QA HU-74: planificación y reasignación de operativos",
     run: () => sembrarFixtureH74(),
+  },
+  {
+    id: "limites-dev",
+    descripcion: "Límites aproximados de delegaciones (NO OFICIAL - solo desarrollo local)",
+    run: async () => {
+      await sembrarLimitesDelegacionesAproximados();
+    },
   },
 ];
 
