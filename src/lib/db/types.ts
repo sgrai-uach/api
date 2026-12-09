@@ -56,6 +56,7 @@ export interface DelegacionTable {
   nombre_delegacion?: string;
   direccion?: string | null;
   descripcion?: string | null;
+  limite?: ColumnType<unknown, unknown, unknown> | null;
   activo?: ColumnType<boolean, boolean | undefined, boolean>;
   creado_en?: Generated<Date>;
   actualizado_en?: Generated<Date>;
@@ -413,6 +414,10 @@ export interface CuadrillaTable {
   estado: ColumnType<EstadoCuadrilla, EstadoCuadrilla | undefined, EstadoCuadrilla>;
   delegacion_id: string | null;
   usuario_delegado_id: string | null;
+  latitud?: ColumnType<number | null, number | string | null | undefined, number | string | null>;
+  longitud?: ColumnType<number | null, number | string | null | undefined, number | string | null>;
+  ubicacion?: ColumnType<unknown, unknown, unknown> | null;
+  ultima_actualizacion_ubicacion?: Date | null;
   activo: ColumnType<boolean, boolean | undefined, boolean>;
   creado_por_id?: string | null;
   actualizado_por_id?: string | null;

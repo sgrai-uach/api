@@ -64,6 +64,7 @@ El módulo **Recursos y Personal** es responsable de administrar el inventario l
 | Método | Endpoint | Propósito |
 |---|---|---|
 | `GET` | `/api/recursos` | Listar los recursos del inventario logístico con paginación, filtros territoriales/disponibilidad y delegación. |
+| `GET` | `/api/recursos/mapa` | Capa cartográfica de solo lectura con recursos individuales georreferenciados no asignados a cuadrillas ni no disponibles (HU-49). Ver detalle en [geolocalizacion.md](./geolocalizacion.md). |
 | `POST` | `/api/recursos` | Registrar un nuevo recurso en el inventario logístico con validación de stock, geolocalización y atributos técnicos. |
 | `GET` | `/api/recursos/{id}` | Obtener detalle completo de un recurso para precargar el formulario de edición. |
 | `PUT` | `/api/recursos/{id}` | Modificar características, inventario físico, especificaciones técnicas y estado de un recurso. |
