@@ -203,7 +203,14 @@ import {
   CerrarMisionCuadrillaBodySchema,
   RecursoConsumidoActualizadoSchema,
   CerrarMisionCuadrillaResponseSchema,
+  SolicitarApoyoMisionBodySchema,
+  SolicitarApoyoMisionResponseSchema,
 } from "@/modules/misiones/mision.schema";
+
+import {
+  ReportarLlegadaBodySchema,
+  ReportarLlegadaResponseSchema,
+} from "@/modules/misiones/mision-llegada.schema";
 
 import {
   CrearEventoAsistenciaSocialInputSchema,
@@ -314,6 +321,8 @@ registry.register("ListarPersonalResponse", ListarPersonalResponseSchema);
 registry.register("PersonalItem", PersonalItemSchema);
 registry.register("ListarMisionesResponse", ListarMisionesResponseSchema);
 registry.register("MisionItem", MisionItemSchema);
+registry.register("ReportarLlegadaBody", ReportarLlegadaBodySchema);
+registry.register("ReportarLlegadaResponse", ReportarLlegadaResponseSchema);
 registry.register("DetalleEmpleadoResponse", DetalleEmpleadoResponseSchema);
 registry.register("EliminarEmpleadoResponse", EliminarEmpleadoResponseSchema);
 
@@ -1507,7 +1516,7 @@ registry.registerPath({
   path: "/api/misiones",
   summary: "Despachar misión operativa a patrulla verificadora (HU-20) o cuadrilla operativa (HU-21)",
   description:
-    "Crea y despacha una misión en estado DESPACHADA. Si recibe `patrullaId` (HU-20), despacha una patrulla verificadora disponible sobre un incidente REPORTADO (cambiando el incidente a VERIFICANDO y la patrulla a EN_VERIFICACION). Si recibe `cuadrillaId` o `tipoMision: 'ATENCION_CUADRILLA'` (HU-21), despacha una cuadrilla disponible cambiando el incidente a EN_ATENCION y aplicando la Regla §3.2 ICS para concluir la verificación previa y liberar la patrulla a DISPONIBLE.",
+    "Crea y despacha una misión en estado DESPACHADA. Si recibe `patrullaId` (HU-20), despacha una patrulla verificadora disponible sobre un incidente REPORTADO (cambiando el incidente a VERIFICANDO y la patrulla a EN_VERIFICACION). Si recibe `cuadrillaId` o `tipoMision: 'ATENCION_CUADRILLA'` (HU-21 / HU-44), despacha una cuadrilla disponible sobre un incidente en REPORTADO, VERIFICANDO o EN_ATENCION (apoyo adicional con misión distinta), opcionalmente incorpora `recursosAdicionales` permanentes a la dotación activa de la cuadrilla en `cuadrilla_recurso`, desactiva alertas previas de apoyo satisfechas (regla A3) y aplica la Regla §3.2 ICS para relevar la patrulla verificadora previa si aún no estaba liberada.",
   tags: ["Misiones"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -1741,6 +1750,61 @@ registry.registerPath({
     500: { description: "Error interno del servidor" },
   },
 });
+
+// 22.b. POST /api/misiones/{id}/llegada (HU-42: Reporte de llegada a terreno por delegado de cuadrilla)
+registry.registerPath({
+  method: "post",
+  path: "/api/misiones/{id}/llegada",
+  summary: "Reportar llegada a terreno de la cuadrilla (HU-42)",
+  description:
+    "Permite al Delegado de cuadrilla reportar el arribo del equipo a terreno capturando coordenadas GPS y hora actual mediante Geolocation API. Registra el hito LLEGADA_TERRENO en mision_hito, transiciona la misión a EN_CURSO, fija fecha_inicio para el cálculo de tiempos de respuesta, actualiza la última ubicación del personal de la cuadrilla y emite el evento en tiempo real mision:hito_registrado hacia la línea de tiempo del Centro de Mando.",
+  tags: ["Misiones"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    headers: z.object({
+      authorization: z.string().describe("Token Bearer JWT de sesión"),
+      "x-user-id": z
+        .string()
+        .uuid()
+        .optional()
+        .describe("ID del usuario delegado en sesión (opcional para desarrollo)"),
+    }),
+    params: z.object({
+      id: MisionIdParamSchema,
+    }),
+    body: {
+      description: "Coordenadas geográficas GPS actuales y observaciones de terreno",
+      content: {
+        "application/json": {
+          schema: ReportarLlegadaBodySchema,
+        },
+      },
+    },
+  },
+  responses: {
+    201: {
+      description: "Llegada a terreno reportada exitosamente e hito registrado",
+      content: {
+        "application/json": {
+          schema: ReportarLlegadaResponseSchema,
+        },
+      },
+    },
+    400: { description: "Coordenadas inválidas, datos mal formados o misión sin cuadrilla" },
+    401: { description: "No autenticado o token ausente/inválido" },
+    403: {
+      description:
+        "Acceso denegado: se requiere permiso misiones:terreno:ejecutar y ser el delegado asignado",
+    },
+    404: { description: "Misión no encontrada" },
+    409: {
+      description:
+        "Conflicto: la llegada ya fue reportada previamente o la misión se encuentra en estado inválido (COMPLETADA/CANCELADA/RECHAZADA)",
+    },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
 
 // 22. GET /api/incidentes/kpis (HU-18)
 registry.registerPath({
@@ -3286,7 +3350,7 @@ registry.registerPath({
   path: "/api/terreno/notificaciones/{id}/estado",
   summary: "Confirmar acuse de recibo o lectura de notificación de misión (HU-35)",
   description:
-    "Registra de forma idempotente la confirmación técnica automática ('RECIBIDA') o la interacción operativa ('LEIDA') emitida por sgrai-pwa. Emite el evento WebSocket 'notificacion:trazabilidad_actualizada' hacia la Central de Operaciones. Requiere permiso 'misiones:terreno:verificar' y pertenencia a la patrulla destinataria (salvo rol Administrador).",
+    "Registra de forma idempotente la confirmación técnica automática ('RECIBIDA') o la interacción operativa ('LEIDA') emitida por sgrai-pwa (patrullas verificadoras y cuadrillas operativas). Emite el evento WebSocket 'notificacion:trazabilidad_actualizada' hacia la Central de Operaciones. Requiere permiso 'misiones:terreno:verificar' o 'misiones:terreno:ejecutar' y pertenencia a la patrulla o cuadrilla destinataria (salvo rol Administrador).",
   tags: ["Misiones"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -3317,7 +3381,7 @@ registry.registerPath({
       description: "No autenticado o token ausente",
     },
     403: {
-      description: "Acceso denegado. Se requiere permiso 'misiones:terreno:verificar' y pertenecer a la patrulla asignada",
+      description: "Acceso denegado. Se requiere permiso 'misiones:terreno:verificar' o 'misiones:terreno:ejecutar' y pertenecer a la patrulla o cuadrilla asignada",
     },
     404: {
       description: "Notificación no encontrada",
@@ -3334,12 +3398,13 @@ registry.registerPath({
   path: "/api/terreno/misiones/pendientes",
   summary: "Consultar órdenes de misión pendientes de acuse para terreno (HU-35)",
   description:
-    "Consulta las misiones asignadas a la patrulla del usuario autenticado cuyas notificaciones se encuentran en 'PENDIENTE_ENVIO' o 'ENVIADA'. Utilizado por sgrai-pwa al recuperar conectividad tras operar fuera de cobertura (Arquitectura Offline-First). Requiere permiso 'misiones:terreno:verificar'.",
+    "Consulta las misiones asignadas a la patrulla o cuadrilla del usuario autenticado cuyas notificaciones se encuentran en 'PENDIENTE_ENVIO' o 'ENVIADA'. Utilizado por sgrai-pwa al recuperar conectividad tras operar fuera de cobertura (Arquitectura Offline-First). Requiere permiso 'misiones:terreno:verificar' o 'misiones:terreno:ejecutar'.",
   tags: ["Misiones"],
   security: [{ BearerAuth: [] }],
   request: {
     query: z.object({
       patrullaId: z.string().uuid().optional(),
+      cuadrillaId: z.string().uuid().optional(),
     }),
   },
   responses: {
@@ -3355,7 +3420,7 @@ registry.registerPath({
       description: "No autenticado o token ausente",
     },
     403: {
-      description: "Acceso denegado. Se requiere permiso 'misiones:terreno:verificar' y pertenecer a una patrulla activa",
+      description: "Acceso denegado. Se requiere permiso 'misiones:terreno:verificar' o 'misiones:terreno:ejecutar' y pertenecer a una patrulla o cuadrilla activa",
     },
     500: {
       description: "Error interno del servidor al consultar misiones pendientes",
@@ -3976,6 +4041,58 @@ registry.registerPath({
     500: {
       description: "Error interno del servidor al consultar posiciones activas",
     },
+  },
+});
+
+// POST /api/misiones/{id}/apoyo (HU-44: Solicitar apoyo adicional en terreno)
+registry.registerPath({
+  method: "post",
+  path: "/api/misiones/{id}/apoyo",
+  summary: "Solicitar apoyo adicional en terreno (HU-44)",
+  description:
+    "Registra una solicitud estructurada de apoyo adicional en terreno sobre una misión EN_CURSO con cuadrilla operativa activa asignada (nunca misiones VERIFICACION ni incidentes terminales) y emite una alerta prioritaria en tiempo real hacia el Centro de Mando.",
+  tags: ["Misiones"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: z.string().uuid().openapi({
+        description: "Identificador UUID de la misión en terreno",
+      }),
+    }),
+    body: {
+      description: "Datos de solicitud de apoyo adicional en terreno",
+      required: true,
+      content: {
+        "application/json": {
+          schema: SolicitarApoyoMisionBodySchema,
+        },
+      },
+    },
+  },
+  responses: {
+    201: {
+      description: "Solicitud de apoyo adicional registrada y alertada al Centro de Mando exitosamente",
+      content: {
+        "application/json": {
+          schema: SolicitarApoyoMisionResponseSchema,
+        },
+      },
+    },
+    400: {
+      description:
+        "Datos inválidos (ej. UUID inválido, JSON mal formado, o requiereApoyoAdicional = true sin detalleApoyoRequerido >= 5 caracteres)",
+    },
+    401: { description: "No autenticado. Se requiere token Bearer válido." },
+    403: {
+      description:
+        "Acceso denegado. Se requiere el permiso 'reportes:crear' y ser el Delegado de la Cuadrilla asignada a la misión (o rol Administrador).",
+    },
+    404: { description: "Misión no encontrada." },
+    409: {
+      description:
+        "Conflicto: la misión no está en estado EN_CURSO, corresponde a una misión VERIFICACION o sin cuadrilla operativa asignada, la cuadrilla está inactiva/eliminada, o el incidente asociado se encuentra en estado terminal (RESUELTO / NO_ABORDABLE).",
+    },
+    500: { description: "Error interno del servidor" },
   },
 });
 

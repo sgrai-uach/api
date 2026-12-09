@@ -97,7 +97,8 @@ A diferencia de un sistema administrativo tradicional, el SGRAI fue modelado des
 | *(Dotación de Integrantes)* | `cuadrilla_personal` (vista `cuadrilla_integrante`) | Migración 031 / 032 / 042 | Operaciones | Asignación N:M de funcionarios a cuadrillas con índice de unicidad activa y auditoría. |
 | **Prevención (Puntos Críticos)**| `prevencion` | Migración 006 / 012 / 015 / 016 | Eventos ATP | Puntos críticos, factores de riesgo, edición (HU-55) y borrado lógico (HU-56). |
 | **Misión** | `mision` | Migración 006 | Operaciones | Despacho y seguimiento táctico en terreno. |
-| **Reporte Terreno** | `reporte_terreno` | Migración 011 / 053 / 056 / 059 | Evidencia / Misiones | Informe técnico estructurado y evolución tras intervención de patrulla/cuadrilla. |
+| **Reporte Terreno** | `reporte_terreno` | Migración 011 / 053 / 056 / 074 / 089 / 090 | Evidencia / Misiones | Informe técnico estructurado y evolución tras intervención de patrulla/cuadrilla. |
+| **Notificaciones de Misión** | `notificaciones_mision` | Migración 061 / 091 | Misiones / Terreno | Trazabilidad de entrega y lectura en tiempo real para patrullas y cuadrillas. |
 | **Recuperación** | `recuperacion` | Migración 017 / 043 / 045 / 082 / 085 / 086 | Eventos ATP / Recuperación | Eventos e intervenciones territoriales de recuperación (HU-29), listado/drawer (HU-73), edición/auditoría (HU-74) y cierre formal con reintegro de remanentes (`cerrado_por_id`, `recuperacion_recurso.cantidad_consumida`, `cantidad_devuelta`, `devuelto_en`, `descontado_de_uso` y permiso `recuperacion:cerrar`) (HU-75). |
 | **Asistencia Social** | `evento_asistencia_social` | Migración 022 / 083 / 084 / 087 / 088 | Eventos ATP / Asistencia Social | Eventos excepcionales de vulnerabilidad social, derivaciones post-incidente resuelto (HU-25) y requerimientos para levantamiento de ficha FIBE (HU-28 / DGRD). |
 | **Disponibilidad (enum)** | `estado_operativo` | Migración 002 / 025 | Operaciones | Enum de disponibilidad del funcionario (`disponible`, `en_mision`, `en_patrulla`, `descanso`, `licencia`, `inactivo`), normalizado a `usuario.estado_operativo` (H11). |
@@ -569,11 +570,13 @@ Informes técnicos y diagnósticos estructurados levantados por patrullas verifi
 | `resumen_tecnico` | `TEXT` | NO | — | Diagnóstico y detalle técnico consolidado de la intervención. |
 | `acciones_realizadas` | `TEXT` | SÍ | `NULL` | Maniobras operativas ejecutadas en terreno. |
 | `requiere_apoyo_adicional` | `BOOLEAN` | NO | `false` | Indicador de necesidad de escalamiento de recursos. |
+| `requiere_cuadrilla_adicional` | `BOOLEAN` | NO | `false` | Indica si el apoyo solicitado desde terreno requiere despachar una cuadrilla adicional con misión distinta (HU-44 / Migración 086). |
+| `detalle_apoyo_requerido` | `TEXT` | SÍ | `NULL` | Detalle específico de recursos materiales o humanos adicionales solicitados desde terreno (HU-44 / Migración 085). |
 | `danos_estimados` | `TEXT` | SÍ | `NULL` | Estimación descriptiva o cuantitativa de daños. |
 | `observaciones` | `TEXT` | SÍ | `NULL` | Condiciones climáticas o notas de seguridad. |
 | `personas_afectadas` | `INTEGER` | NO | `0` | Cantidad estimada de damnificados en el punto. |
 | `estado_terreno` | `VARCHAR(50)` | NO | `'FINALIZADO'` | Estado operativo del reporte (`PRELIMINAR`, `EN_VERIFICACION`, `EN_PROCESO`, `FINALIZADO`, `CRITICO`, `ESTABLE`, `INACCESIBLE`, `CONTROLADO`). |
-| `tipo_reporte` | `VARCHAR(40)` | NO | `'EVALUACION_PRIORIDAD'` | Clasificación del informe (`EVALUACION_PRIORIDAD` en HU-38, `VERIFICACION_CIERRE` en HU-39, `REPORTE_CUADRILLA`). Migración 056. |
+| `tipo_reporte` | `VARCHAR(40)` | NO | `'EVALUACION_PRIORIDAD'` | Clasificación del informe (`EVALUACION_PRIORIDAD` en HU-38, `VERIFICACION_CIERRE` en HU-39, `REPORTE_CUADRILLA` en HU-68, `SOLICITUD_APOYO` en HU-44). Migración 056 / 085. |
 | `dictamen` | `VARCHAR(30)` | SÍ | `NULL` | Dictamen operativo de verificación (`REQUIERE_CUADRILLA` o `NO_ABORDABLE` - HU-39 / Migración 056). |
 | `motivo_no_abordable` | `TEXT` | SÍ | `NULL` | Motivo técnico fundado cuando `dictamen = 'NO_ABORDABLE'` (mín. 15 caracteres - HU-39 / HU-86 / Migración 056). |
 | `requiere_asistencia_social` | `BOOLEAN` | NO | `false` | Indicador de derivación a Asistente Social / Ficha FIBE capturado en el informe de verificación (HU-39 / Migración 056). |
@@ -588,23 +591,27 @@ Informes técnicos y diagnósticos estructurados levantados por patrullas verifi
 | `creado_en` | `TIMESTAMPTZ` | NO | `CURRENT_TIMESTAMP` | Fecha y hora de emisión del informe. |
 | `actualizado_en` | `TIMESTAMPTZ` | NO | `CURRENT_TIMESTAMP` | Última modificación del informe. |
 
-#### Tabla: `notificaciones_mision` (Trazabilidad y ACKs de Terreno - HU-35 / Migración 061)
-Almacena el ciclo de vida auditable de las notificaciones de despacho táctico emitidas a patrullas verificadoras, gestionando los acuses de recibo técnicos automáticos y los acuses de lectura operativa para garantizar la trazabilidad ante situaciones de pérdida de cobertura (Offline-First).
+#### Tabla: `notificaciones_mision` (Trazabilidad y ACKs de Terreno - HU-35 / Migraciones 061 y 087)
+Almacena el ciclo de vida auditable de las notificaciones de despacho táctico emitidas tanto a patrullas verificadoras (`patrulla_id`) como a cuadrillas operativas (`cuadrilla_id`), gestionando los acuses de recibo técnicos automáticos (`RECIBIDA`) y los acuses de lectura operativa (`LEIDA`) para garantizar la trazabilidad ante situaciones de pérdida de cobertura (Offline-First).
 
 | Columna | Tipo | Nulo | Por Defecto | Descripción / Restricciones |
 |---|---|---|---|---|
 | `id` | `UUID` | NO | `gen_random_uuid()` | Clave primaria única de la notificación. |
 | `mision_id` | `UUID` | NO | — | FK a `mision.id` (ON DELETE CASCADE). Misión despachada. |
-| `patrulla_id` | `UUID` | NO | — | FK a `patrulla_verificadora.id` (ON DELETE CASCADE). Patrulla destinataria. |
+| `patrulla_id` | `UUID` | SÍ | `NULL` | FK a `patrulla_verificadora.id` (ON DELETE CASCADE). Patrulla destinataria (excluyente con `cuadrilla_id`). |
+| `cuadrilla_id` | `UUID` | SÍ | `NULL` | FK a `cuadrilla.id` (ON DELETE CASCADE). Cuadrilla destinataria (Migración 087; excluyente con `patrulla_id`). |
 | `estado` | `VARCHAR(30)` | NO | `'PENDIENTE_ENVIO'` | Estado del ciclo de vida (`PENDIENTE_ENVIO`, `ENVIADA`, `RECIBIDA`, `LEIDA`). |
-| `intentos_envio` | `INTEGER` | NO | `0` | Contador acumulado de emisiones hacia la patrulla. |
+| `intentos_envio` | `INTEGER` | NO | `0` | Contador acumulado de emisiones hacia la unidad en terreno. |
 | `creada_at` | `TIMESTAMPTZ` | NO | `CURRENT_TIMESTAMP` | Marca temporal UTC de registro en base de datos. |
-| `enviada_at` | `TIMESTAMPTZ` | SÍ | `NULL` | Marca temporal UTC de emisión hacia la sala Socket de la patrulla. |
+| `enviada_at` | `TIMESTAMPTZ` | SÍ | `NULL` | Marca temporal UTC de emisión hacia la sala Socket de la unidad. |
 | `recibida_at` | `TIMESTAMPTZ` | SÍ | `NULL` | Marca temporal UTC del acuse de recibo técnico automático (ACK). |
 | `leida_at` | `TIMESTAMPTZ` | SÍ | `NULL` | Marca temporal UTC de apertura o interacción con la notificación. |
 
+*Restricción `CHECK`:* `chk_notificaciones_mision_destinatario` exige `(patrulla_id IS NOT NULL AND cuadrilla_id IS NULL) OR (patrulla_id IS NULL AND cuadrilla_id IS NOT NULL)`.
+
 *Índices:*
-- `idx_notificaciones_mision_patrulla_estado`: `(patrulla_id, estado)` para acelerar consultas de reconciliación offline.
+- `idx_notificaciones_mision_patrulla_estado`: `(patrulla_id, estado)` para acelerar consultas de reconciliación offline de patrullas.
+- `idx_notificaciones_mision_cuadrilla_estado`: `(cuadrilla_id, estado)` parcial (`WHERE cuadrilla_id IS NOT NULL`) para acelerar consultas de reconciliación offline de cuadrillas (Migración 087).
 - `idx_notificaciones_mision_mision_id`: `(mision_id)` para trazabilidad directa desde el detalle de la misión.
 
 ---
