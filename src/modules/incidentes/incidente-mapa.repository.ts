@@ -4,6 +4,7 @@ import {
   LIMITE_MAXIMO_MAPA,
   parsearBbox,
 } from "@/modules/geolocalizacion/mapa.schema";
+import { sanitizarPatronBusquedaIlike } from "@/lib/shared/supervisor-filters.schema";
 import { construirExpresionBboxSql } from "@/modules/geolocalizacion/mapa.utils";
 import type { ListarIncidentesMapaQuery } from "./incidente-mapa.schema";
 
@@ -74,6 +75,36 @@ export async function listarIncidentesMapaRepo(
     }
     if (bbox) {
       query = query.where(construirExpresionBboxSql("incidente.ubicacion", bbox));
+    }
+    if (filtros.eventoAtpId) {
+      query = query.where("incidente.evento_atp_id", "=", filtros.eventoAtpId);
+    }
+    if (filtros.fechaDesde) {
+      query = query.where(
+        "incidente.creado_en",
+        ">=",
+        sql<Date>`(${sql.val(filtros.fechaDesde)}::timestamp AT TIME ZONE 'America/Santiago')`
+      );
+    }
+    if (filtros.fechaHasta) {
+      query = query.where(
+        "incidente.creado_en",
+        "<",
+        sql<Date>`((${sql.val(filtros.fechaHasta)}::date + INTERVAL '1 day') AT TIME ZONE 'America/Santiago')`
+      );
+    }
+    if (filtros.busqueda && filtros.busqueda.trim() !== "") {
+      const patron = `%${sanitizarPatronBusquedaIlike(filtros.busqueda)}%`;
+      query = query.where((eb) =>
+        eb.or([
+          eb("incidente.codigo", "ilike", patron),
+          eb("incidente.folio", "ilike", patron),
+          eb("incidente.codigo_seguimiento", "ilike", patron),
+          eb("incidente.tipo_afectacion", "ilike", patron),
+          eb("incidente.direccion_texto", "ilike", patron),
+          eb("incidente.descripcion", "ilike", patron),
+        ])
+      );
     }
     return query;
   };

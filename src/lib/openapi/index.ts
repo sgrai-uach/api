@@ -3942,7 +3942,7 @@ registry.registerPath({
   path: "/api/incidentes/mapa",
   summary: "Obtener capa cartográfica de incidentes activos (HU-49)",
   description:
-    "Retorna los incidentes activos georreferenciados (REPORTADO, VERIFICANDO, EN_ATENCION) en solo lectura y sin datos personales del informante. Soporta filtros por bbox (GIST), delegacionId, prioridad y estado (tope 2000). Requiere permiso 'geolocalizacion:mapa:leer' o 'incidentes:kanban'.",
+    "Retorna los incidentes activos georreferenciados (REPORTADO, VERIFICANDO, EN_ATENCION) en solo lectura y sin datos personales del informante. Soporta filtros por bbox (GIST), prioridad y los 6 criterios homogéneos H51 (delegacionId, estado, fechaDesde, fechaHasta, eventoAtpId, busqueda; tope 2000). Requiere permiso 'geolocalizacion:mapa:leer' o 'incidentes:kanban'.",
   tags: ["Incidentes", "Geolocalizacion"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -3957,7 +3957,7 @@ registry.registerPath({
         },
       },
     },
-    400: { description: "Parámetros de consulta inválidos (bbox, delegacionId, estado o prioridad)" },
+    400: { description: "Parámetros de consulta inválidos (bbox, delegacionId, estado, prioridad, rango de fechas o eventoAtpId)" },
     401: { description: "No autenticado o token inválido" },
     403: { description: "Acceso denegado. Requiere permiso 'geolocalizacion:mapa:leer' o 'incidentes:kanban'." },
     500: { description: "Error interno del servidor" },
