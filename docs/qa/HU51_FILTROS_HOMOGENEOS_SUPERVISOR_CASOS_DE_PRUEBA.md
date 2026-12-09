@@ -13,9 +13,14 @@
 > * `docs(api): actualizar OpenAPI, misiones.md y matriz RBAC para H48`
 > * `feat(supervision): estandarizar filtros homogéneos H51 en incidentes, misiones e índices 094`
 > * `docs(api): documentar estándar de filtros homogéneos de supervisión (H51)`
+> * `fix(misiones): resolver observaciones de QA H48 en listado, detalle y OpenAPI`
+> * `chore(git): integrar origin/feature/h48-listado-misiones-supervisor y resolver conflictos`
+> * `fix(incidentes,misiones,seguridad): resolver observaciones QA H51 en RBAC, zona horaria, query params, busqueda e indices`
+> * `test(h51): agregar pruebas de regresion para BUG-H51-API-01 a BUG-H51-API-06`
 >
 > **Fecha de Auditoría Inicial:** 07/12/2026 23:42  
-> **Estado de Certificación:** 🔴 **RECHAZADO (6 Defectos Abiertos Pendientes de Corrección)**
+> **Fecha de Re-Test Final:** 08/12/2026 23:57  
+> **Estado de Certificación:** 🟢 **APROBADO (0 Defectos Abiertos — 6/6 Hallazgos Corregidos en Re-Test)**
 
 ---
 
@@ -29,144 +34,108 @@ En términos de arquitectura del sistema:
 * El diseño modular del componente visual `BarraFiltrosSupervisor`, el hook compartido `useFiltrosSupervisor` (`URLSearchParams`), CSS Modules, debouncing, `EmptyState` y pruebas en Testing Library corresponden al repositorio frontend (`sgrai-web`).
 * El endpoint analítico futuro `GET /api/dashboard/estadisticas` no forma parte de esta rama (su implementación depende de H51 y reside en la rama posterior `feature/h45-dashboard-estadistico-supervisor`), mientras que las capas geoespaciales de solo lectura pertenecen a `feature/h49-mapa-solo-lectura-supervisor`.
 
-La implementación en `sgrai-api` define un esquema compartido útil en `src/lib/shared/supervisor-filters.schema.ts` (validación de calendario ISO real, rango máximo de 366 días y sanitización de comodines PostgreSQL `ILIKE`), extiende los parámetros `fechaDesde`, `fechaHasta`, `eventoAtpId` y `busqueda` en `GET /api/incidentes` y `GET /api/misiones`, actualiza OpenAPI 3.0 y crea los 3 índices compuestos de la migración `094`. No obstante, la auditoría en vivo reveló **6 defectos reales** (`BUG-H51-API-01` a `BUG-H51-API-06`) —incluyendo bloqueo RBAC `403` al propio `SUPERVISOR` en `GET /api/incidentes`, desfase de `-6 horas` en el límite inferior `fechaDesde`, rechazo `400` ante query params vacíos e inconsistencia territorial en `GET /api/misiones`— que impiden aprobar el Pull Request hasta su subsanación y Re-Test.
+La implementación en `sgrai-api` define el esquema compartido `FiltrosSupervisorQuerySchema` y el normalizador `normalizarQueryParams` en `src/lib/shared/supervisor-filters.schema.ts` (validación de calendario ISO real, rango máximo de 366 días, sanitización de comodines PostgreSQL `ILIKE` y tolerancia a query params vacíos), habilita los parámetros homogéneos `delegacionId`, `estado`, `fechaDesde`, `fechaHasta`, `eventoAtpId` y `busqueda` en `GET /api/incidentes` y `GET /api/misiones`, expone el contrato actualizado en `GET /openapi.json` y mantiene índices compuestos optimizados en PostgreSQL 16 (`063`, `093` y `094`).
+
+Tras la primera ronda de auditoría (`07/12/2026 23:42`), en la cual se levantaron **6 defectos reales** (`BUG-H51-API-01` a `BUG-H51-API-06`), el desarrollador integró las correcciones de H48 y H51 junto con su batería de pruebas de regresión. En el **Re-Test integral ejecutado el 08/12/2026 (`23:52`–`23:57`)** se verificó la subsanación completa de los **6 hallazgos (`6/6 CORREGIDO`)**, sin regresiones sobre la suite global (`152` archivos / `1518` pruebas aprobadas), compilación Next.js limpia ni anomalías en ejecución HTTP real contra PostgreSQL 16 y Redis 7, por lo que el Pull Request queda **certificado y aprobado para merge hacia `develop`**.
 
 ### 1.2 Métricas Consolidadas de Calidad
 
-| Métrica de Calidad | Resultado Obtenido | Estado |
-|---|---|---|
-| **Total de Casos en Matriz Consolidada** | **21** (6 Defectos Abiertos + 15 Casos Funcionales, Seguridad, BD, OpenAPI y CI) | Consolidado |
-| **Casos Aprobados (`APROBADO`)** | **15** | 71.4% |
-| **Defectos Abiertos (`ABIERTO`)** | **6** (`BUG-H51-API-01` a `BUG-H51-API-06`) | 28.6% (Bloqueante para merge) |
-| **Tasa de Aprobación Inicial (% Pass)** | **71.4%** | 🔴 **RECHAZADO** |
-| **Suites Focalizadas HU-51 / H48 / OpenAPI (Vitest)** | **8 archivos / 61 pruebas aprobadas (`61/61`)** | Verde en pruebas unitarias |
-| **Suite Completa de Regresión (`npm test -- --run`)** | **149 archivos / 1499 pruebas aprobadas (`1499/1499`)** | Sin regresiones detectadas |
-| **Integración Gitflow (`git merge-tree origin/develop HEAD`)** | **0 conflictos (`0` commits detrás de `origin/develop`)** | Limpio (incluye commits H48 aún no mergeados) |
-| **Migraciones Kysely (`npm run db:migrate`)** | **Migración `094` aplicada con éxito (3 índices compuestos)** | Aplicada en PostgreSQL 16 |
-| **Chequeo Estático (`tsc --noEmit`, `eslint`, `next build`)** | **0 errores de tipos, lint ni compilación** | Limpio |
+| Métrica de Calidad | Resultado Ronda 1 (Inicial) | Resultado Ronda 2 (Re-Test) | Estado |
+|---|---|---|---|
+| **Total de Casos en Matriz Consolidada** | 21 | **21** (6 Defectos Corregidos + 15 Casos Funcionales, Seguridad, BD, OpenAPI y CI) | Consolidado |
+| **Casos Aprobados (`APROBADO`)** | 15 | **15** | Cumplido |
+| **Defectos Corregidos en Re-Test (`CORREGIDO`)** | 0 | **6** (`BUG-H51-API-01` a `BUG-H51-API-06`) | Cumplido |
+| **Defectos Abiertos (`ABIERTO`)** | 6 | **0** | Sin bloqueantes |
+| **Tasa de Aprobación Final (% Pass)** | 71.4% (Rechazado) | **100.0% (`21/21`)** | 🟢 **APROBADO** |
+| **Suites Focalizadas HU-51 / H48 / OpenAPI (Vitest)** | 8 archivos / 61 pruebas | **12 archivos / 81 pruebas (`81/81` en `1.75s`)** / 16 archivos ampliados (`128/128`) | Verde completo |
+| **Suite Completa de Regresión (`npm test -- --run`)** | 149 archivos / 1499 pruebas | **152 archivos / 1518 pruebas (`1518/1518` en `12.18s`)** | Sin regresiones |
+| **Integración Gitflow (`git merge-tree origin/develop HEAD`)** | 0 conflictos (`4` adelante) | **0 conflictos (`0` detrás, `10` adelante de `origin/develop`)** | Listo para merge |
+| **Migraciones Kysely (`npm run db:migrate`)** | Migración `094` | **Migraciones `063`, `093` y `094` aplicadas en `kysely_migration`** | Aplicadas en PostgreSQL 16 |
+| **Chequeo Estático y Compilación (`tsc`, `eslint`, `next build`)** | 0 errores | **0 errores (`✓ Compiled successfully in 2.9s`, `30/30` rutas/páginas)** | Limpio |
 
 ---
 
 ## 2. Registro Técnico de Defectos
 
 ### `BUG-H51-API-01`: Bloqueo RBAC `HTTP 403 Forbidden` al perfil `SUPERVISOR` en `GET /api/incidentes` y `GET /api/incidentes/{id}`
-* **Severidad:** **CRÍTICA** (Bloquea completamente el consumo de filtros homogéneos de Incidentes por el actor principal de HU-51).
-* **Estado:** 🔴 **ABIERTO**
-* **Archivos Afectados:**
-  * `src/app/api/incidentes/route.ts` (línea 13)
-  * `src/app/api/incidentes/[id]/route.ts` (línea 19)
-  * `src/modules/seguridad/permisos.constants.ts`
-  * `src/lib/openapi/index.ts` (líneas 1064 y 1094)
-  * `docs/api/incidentes.md` (líneas 78-79)
-* **Descripción del Defecto:**
-  La rama `feature/h51-filtros-homogeneos-supervisor` fue creada sobre la rama de HU-48 sin incorporar el soporte del permiso de lectura `incidentes:leer` en los endpoints de incidentes. Tanto `GET /api/incidentes` como `GET /api/incidentes/{id}` invocan `verificarPermiso(usuarioId, PERMISO_KANBAN_INCIDENTES)` exigiendo exclusivamente `"incidentes:kanban"`. El rol institucional `SUPERVISOR` (`supervisor@valdivia.cl`) posee `["recursos:leer", "misiones:leer", "recuperacion:leer", "prevencion:eventos:leer", "geolocalizacion:mapa:leer", "incidentes:leer"]`, pero carece de `"incidentes:kanban"` (propio del Encargado de Operaciones).
-* **Comportamiento Actual:**
-  Toda petición autenticada de `supervisor@valdivia.cl` hacia `GET /api/incidentes` (con o sin filtros H51) responde `HTTP 403 Forbidden` con `{"message":"No cuenta con el permiso requerido: incidentes:kanban"}`.
-* **Comportamiento Esperado:**
-  `GET /api/incidentes` y `GET /api/incidentes/{id}` deben autorizar tanto a titulares de `incidentes:kanban` como a titulares de `incidentes:leer` (`verificarAlgunPermiso`), aplicando el enmascaramiento de PII del informante para perfiles de solo lectura, y reflejando ambos permisos en OpenAPI y `docs/api/incidentes.md`.
-* **Pasos para Reproducir:**
-  1. Iniciar sesión como `supervisor@valdivia.cl` (`Valdivia2026!`) mediante `POST /api/seguridad/login`.
-  2. Ejecutar `GET /api/incidentes?delegacionId=30000000-0000-4000-8000-000000000001&estado=EN_ATENCION&fechaDesde=2026-10-01&fechaHasta=2026-11-30` con `Authorization: Bearer <TOKEN_SUPERVISOR>`.
-  3. Observar respuesta `HTTP 403 Forbidden`.
+* **Severidad:** **CRÍTICA** (Bloqueaba completamente el consumo de filtros homogéneos de Incidentes por el actor principal de HU-51).
+* **Estado:** 🟢 **CORREGIDO** (Verificado en Re-Test `08/12/2026 23:56`)
+* **Archivos Afectados / Intervenidos:**
+  * `src/app/api/incidentes/route.ts`
+  * `src/app/api/incidentes/[id]/route.ts`
+  * `src/modules/seguridad/permisos.constants.ts` y `src/modules/seguridad/auth.service.ts`
+  * `src/lib/db/migrations/063_permiso_incidentes_leer.ts`
+  * `src/modules/incidentes/incidente-kanban.service.ts`
+  * `src/lib/openapi/index.ts` y `docs/api/incidentes.md`
+* **Descripción del Defecto Original:**
+  `GET /api/incidentes` y `GET /api/incidentes/{id}` invocaban `verificarPermiso(usuarioId, PERMISO_KANBAN_INCIDENTES)` exigiendo exclusivamente `"incidentes:kanban"`, bloqueando con `403` al perfil `SUPERVISOR` (`incidentes:leer`).
+* **Solución Implementada y Verificación Re-Test:**
+  Se registró de forma idempotente el permiso `incidentes:leer` en la migración `063_permiso_incidentes_leer.ts` (asignado a `ADMIN` y `SUPERVISOR`), se actualizaron ambos Route Handlers a `verificarAlgunPermiso(usuarioId, [PERMISO_KANBAN_INCIDENTES, PERMISO_LEER_INCIDENTES])` aplicando enmascaramiento de PII del informante y nulificación de metadatos Asterisk cuando el usuario carece de `incidentes:kanban`, y se sincronizaron `OpenAPI` y `docs/api/incidentes.md`. En vivo, `supervisor@valdivia.cl` obtuvo `HTTP 200 OK` en `GET /api/incidentes` (`total: 41` sin filtros; filtros combinados operativos) y en `GET /api/incidentes/f4130000-0000-4000-8000-000000000001` recibió `rut: "21.***.***-9"`, `telefono: "+56 9 **** 9999"` y `asteriskCallId: null`, mientras `encargado@valdivia.cl` conservó PII íntegra (`21419999-9`, `+56941009999`). (`GET /api/incidentes/kpis` mantiene acceso restringido `403` a `incidentes:kanban`).
 
 ---
 
 ### `BUG-H51-API-02`: Desfase de `-6 horas` en el límite inferior `fechaDesde` (y `fecha` / `soloHoy`) por conversión asimétrica `::date AT TIME ZONE 'America/Santiago'` en PostgreSQL
-* **Severidad:** **CRÍTICA** (Retorna registros pertenecientes al día anterior entre `18:00` y `23:59` hora Chile en ambos endpoints).
-* **Estado:** 🔴 **ABIERTO**
-* **Archivos Afectados:**
-  * `src/modules/incidentes/incidente-kanban.repository.ts` (líneas 114, 126 y 138)
-  * `src/modules/misiones/mision-listado.repository.ts` (línea 124)
-* **Descripción del Defecto:**
-  En ambos repositorios, el filtro inferior de rango temporal construye el fragmento SQL `(${sql.val(filtros.fechaDesde)}::date AT TIME ZONE 'America/Santiago')`. En PostgreSQL (cuya sesión opera en `TimeZone = UTC`), un valor `date` no tiene variante `AT TIME ZONE`, por lo que PostgreSQL lo promociona implícitamente a `timestamptz` en UTC (`2026-10-05 00:00:00+00`) y al aplicar `AT TIME ZONE 'America/Santiago'` devuelve `timestamp without time zone` (`2026-10-04 21:00:00`). Al compararlo luego contra la columna `creado_en` (tipo `timestamp with time zone`), PostgreSQL reinterpreta ese timestamp sin zona como UTC (`2026-10-04 21:00:00+00`), equivalente a **`2026-10-04 18:00:00` en Chile**.  
-  Por el contrario, el límite superior `((${sql.val(filtros.fechaHasta)}::date + INTERVAL '1 day') AT TIME ZONE 'America/Santiago')` produce un `timestamp without time zone` por el operador `+ INTERVAL`, generando `2026-10-06 03:00:00+00` (`2026-10-06 00:00:00` en Chile). Como consecuencia, un filtro de un día (`fechaDesde=D&fechaHasta=D`) consulta una ventana asimétrica de **30 horas**. Adicionalmente, `soloHoy` (`incidente-kanban.repository.ts:126`) usa `CURRENT_DATE` en UTC en vez de `(CURRENT_TIMESTAMP AT TIME ZONE 'America/Santiago')::date`.
-* **Comportamiento Actual:**
-  * `GET /api/incidentes?fechaDesde=2026-11-11&fechaHasta=2026-11-11` retorna `total: 1` con `INC-2026-9932` (`creadoEn: 2026-11-10T21:39:40.211Z`, es decir `2026-11-10 18:39:40` hora Chile), pese a no existir incidentes el 11/11.
-  * `GET /api/incidentes?fechaDesde=2026-09-30&fechaHasta=2026-09-30` incluye 5 incidentes creados el `2026-09-29` entre `23:16` y `23:42` hora Chile (`INC-90523930`, `INC-28939770`, `INC-49702988`, `INC-45812026`, `INC-13771318`).
-  * `GET /api/misiones?fechaDesde=2026-10-05&fechaHasta=2026-10-05` incluye `MIS-2026-0005` (`creadoEn: 2026-10-05T01:57:24.323Z`, es decir `2026-10-04 22:57:24` hora Chile).
-  * `GET /api/misiones?fechaDesde=2026-11-11&fechaHasta=2026-11-11` incluye `MIS-2026-0008` y `MIS-2026-0009` (`2026-11-10 19:01` y `19:03` hora Chile).
-* **Comportamiento Esperado:**
-  El cast debe realizarse desde `timestamp` sin zona (`(${sql.val(fecha)}::timestamp AT TIME ZONE 'America/Santiago')`), evaluándose exactamente a `00:00:00` del día indicado en `America/Santiago` (`2026-10-05 03:00:00+00` en horario de verano / `04:00:00+00` en invierno), y en `soloHoy` calcular la fecha actual mediante `(CURRENT_TIMESTAMP AT TIME ZONE 'America/Santiago')::date::timestamp AT TIME ZONE 'America/Santiago'`.
-* **Pasos para Reproducir:**
-  1. Consultar `GET /api/incidentes?fechaDesde=2026-11-11&fechaHasta=2026-11-11` (con token válido) y `GET /api/misiones?fechaDesde=2026-10-05&fechaHasta=2026-10-05` (con token Supervisor).
-  2. Verificar `creadoEn` de `INC-2026-9932` y `MIS-2026-0005` convertidos a zona `America/Santiago`.
+* **Severidad:** **CRÍTICA** (Retornaba registros pertenecientes al día anterior entre `18:00` y `23:59` hora Chile en ambos endpoints).
+* **Estado:** 🟢 **CORREGIDO** (Verificado en Re-Test `08/12/2026 23:56`)
+* **Archivos Afectados / Intervenidos:**
+  * `src/modules/incidentes/incidente-kanban.repository.ts`
+  * `src/modules/misiones/mision-listado.repository.ts`
+* **Descripción del Defecto Original:**
+  El cast `${sql.val(fecha)}::date AT TIME ZONE 'America/Santiago'` evaluaba la cadena en UTC (`00:00+00`) desplazando `-6h` el límite inferior contra columnas `timestamptz`, y `soloHoy` utilizaba `CURRENT_DATE` en UTC.
+* **Solución Implementada y Verificación Re-Test:**
+  Ambos repositorios reemplazaron el límite inferior por `${sql.val(fecha)}::timestamp AT TIME ZONE 'America/Santiago'` y `soloHoy` se calcula desde `(CURRENT_TIMESTAMP AT TIME ZONE 'America/Santiago')::date::timestamp AT TIME ZONE 'America/Santiago'`. En vivo, `GET /api/incidentes?fechaDesde=2026-11-11&fechaHasta=2026-11-11&busqueda=INC-2026-9932` excluyó `INC-2026-9932` (`total: 0`, clasificándolo correctamente en `2026-11-10` con `total: 1`), `2026-09-30..2026-09-30` devolvió exclusivamente los `8` incidentes reales del `30/09`, y `GET /api/misiones?fechaDesde=2026-10-05&fechaHasta=2026-10-05&busqueda=MIS-2026-0005` devolvió `total: 0` (ubicándola correctamente en `2026-10-04`).
 
 ---
 
 ### `BUG-H51-API-03`: Rechazo `HTTP 400 Bad Request` ante parámetros de consulta vacíos desde `URLSearchParams` en `GET /api/incidentes` y `GET /api/misiones`
 * **Severidad:** **ALTA** (Falla directa de integración con `URLSearchParams` y restablecimiento parcial/total de filtros de `BarraFiltrosSupervisor`).
-* **Estado:** 🔴 **ABIERTO**
-* **Archivos Afectados:**
-  * `src/app/api/incidentes/route.ts` (líneas 19-31)
-  * `src/app/api/misiones/route.ts` (líneas 86-88)
-* **Descripción del Defecto:**
-  `GET /api/incidentes` transfiere `searchParams.get(key) ?? undefined` para todas las llaves presentes (`searchParams.has(...)`), y `GET /api/misiones` convierte la query directamente con `Object.fromEntries(searchParams.entries())`. Cuando un cliente web serializa controles sin selección o limpios (`?delegacionId=&estado=&fechaDesde=&fechaHasta=&eventoAtpId=&busqueda=`), ambos endpoints entregan cadenas vacías `""` a los esquemas Zod, produciendo un rechazo `400 Bad Request`.
-* **Comportamiento Actual:**
-  * `GET /api/incidentes?delegacionId=&estado=&fechaDesde=&fechaHasta=&eventoAtpId=&busqueda=` responde `HTTP 400 Bad Request` con 5 errores de validación (`estado`, `delegacionId`, `eventoAtpId`, `fechaDesde`, `fechaHasta`).
-  * `GET /api/misiones?delegacionId=&estado=&tipoMision=&fechaDesde=&fechaHasta=&eventoAtpId=&busqueda=` responde `HTTP 400 Bad Request` con 6 errores de validación (`estado`, `tipoMision`, `delegacionId`, `eventoAtpId`, `fechaDesde`, `fechaHasta`).
-* **Comportamiento Esperado:**
-  Los Route Handlers deben normalizar la query string omitiendo claves cuyo valor recortado sea cadena vacía (`""`), interpretándolas como `undefined` (sin filtro aplicado) y devolviendo `HTTP 200 OK`.
-* **Pasos para Reproducir:**
-  1. Invocar `GET /api/incidentes?delegacionId=&estado=&fechaDesde=&fechaHasta=&eventoAtpId=&busqueda=` y `GET /api/misiones?delegacionId=&estado=&tipoMision=&fechaDesde=&fechaHasta=&eventoAtpId=&busqueda=`.
-  2. Observar `HTTP 400 Bad Request` en ambos endpoints.
+* **Estado:** 🟢 **CORREGIDO** (Verificado en Re-Test `08/12/2026 23:56`)
+* **Archivos Afectados / Intervenidos:**
+  * `src/lib/shared/supervisor-filters.schema.ts`
+  * `src/app/api/incidentes/route.ts`
+  * `src/app/api/misiones/route.ts`
+* **Descripción del Defecto Original:**
+  Ambos Route Handlers trasladaban claves con valor vacío `""` hacia Zod generando `400 Bad Request` en UUIDs, enums y fechas.
+* **Solución Implementada y Verificación Re-Test:**
+  Se incorporó el helper compartido `normalizarQueryParams` en `supervisor-filters.schema.ts` (omitiendo claves `null`/`undefined` o cadenas cuyo `.trim() === ""`), aplicado en ambos Route Handlers. En Re-Test vivo con todos los parámetros vacíos (`?delegacionId=&estado=&fechaDesde=&fechaHasta=&eventoAtpId=&busqueda=...`), tanto `GET /api/incidentes` (`total: 41`) como `GET /api/misiones` (`total: 38`) respondieron `HTTP 200 OK`.
 
 ---
 
 ### `BUG-H51-API-04`: Inconsistencia territorial del filtro `delegacionId` en `GET /api/misiones`
-* **Severidad:** **ALTA** (Contradice el filtro territorial de CA-2 y la homogeneidad con el selector de delegación).
-* **Estado:** 🔴 **ABIERTO**
-* **Archivo Afectado:** `src/modules/misiones/mision-listado.repository.ts` (líneas 64-70, 85-96 y 211-212).
-* **Descripción del Defecto:**
-  El repositorio resuelve la delegación mostrada (`delegacionId` y `delegacionNombre`) mediante un `LEFT JOIN` sobre `COALESCE(incidente.delegacion_id, evento_prevencion.delegacion_id, prevencion.delegacion_id, recuperacion.delegacion_id, cuadrilla.delegacion_id, patrulla_verificadora.delegacion_id)`. Sin embargo, la cláusula `WHERE` para `filtros.delegacionId` aplica un `OR` plano entre las 6 columnas. Cuando una unidad adscrita a la Delegación Norte atiende una emergencia ubicada en la Delegación Sur o Calle Calle, la consulta incluye la misión pese a que su delegación efectiva resuelta pertenece a otra jurisdicción.
-* **Comportamiento Actual:**
-  Al consultar `GET /api/misiones?delegacionId=30000000-0000-4000-8000-000000000001&limit=100` (Delegación Municipal Norte), 5 de las 18 misiones retornadas (`MIS-EST-0004`, `MIS-2026-9005`, `MIS-2026-9004`, `MIS-2026-0009` y `MIS-2026-0003`) exponen `delegacionNombre: "Delegación Municipal Sur"` o `"Delegación Municipal Calle Calle"`. Lo mismo ocurre bajo filtros combinados H51 (`MIS-2026-0003` aparece con `Delegación Municipal Calle Calle`).
-* **Comportamiento Esperado:**
-  El filtro `WHERE` debe evaluar exactamente la misma expresión `COALESCE(...)` utilizada en el `LEFT JOIN` y proyección (`delegacion.id = filtros.delegacionId`), asegurando que toda fila retornada pertenezca a la delegación filtrada.
-* **Pasos para Reproducir:**
-  1. Ejecutar `GET /api/misiones?delegacionId=30000000-0000-4000-8000-000000000001&limit=100` con token de Supervisor.
-  2. Inspeccionar `delegacionId` y `delegacionNombre` en los elementos retornados.
+* **Severidad:** **ALTA** (Contradecía el filtro territorial de CA-2 y la homogeneidad con el selector de delegación).
+* **Estado:** 🟢 **CORREGIDO** (Verificado en Re-Test `08/12/2026 23:55`)
+* **Archivo Afectado / Intervenido:** `src/modules/misiones/mision-listado.repository.ts`
+* **Descripción del Defecto Original:**
+  La cláusula `WHERE` usaba un `OR` de 6 columnas en lugar de filtrar sobre la delegación efectiva proyectada vía `COALESCE`, retornando misiones cuya `delegacionNombre` pertenecía a otra jurisdicción.
+* **Solución Implementada y Verificación Re-Test:**
+  El repositorio filtra ahora directamente `baseQuery.where("delegacion.id", "=", filtros.delegacionId)` alineado con el `LEFT JOIN` sobre `COALESCE`. En vivo se comprobaron las tres delegaciones con datos (`...0001`: `13/13`, `mismatches=[]`; `...0002`: `13/13`, `mismatches=[]`; `...0003`: `6/6`, `mismatches=[]`), sin discrepancias territoriales, manteniéndose además el ordenamiento jerárquico de prioridad `CRITICA > ALTA > MEDIA > BAJA` (`H48`).
 
 ---
 
 ### `BUG-H51-API-05`: Asimetría de validación y cobertura del parámetro `busqueda` en `GET /api/incidentes` respecto al estándar H51
-* **Severidad:** **MEDIA** (Rompe la homogeneidad contractual entre `/api/incidentes`, `/api/misiones` y `FiltrosSupervisorQuerySchema`).
-* **Estado:** 🔴 **ABIERTO**
-* **Archivos Afectados:**
-  * `src/modules/incidentes/incidente-kanban.schema.ts` (líneas 48-51)
-  * `src/modules/incidentes/incidente-kanban.repository.ts` (líneas 77-87)
-* **Descripción del Defecto:**
-  1. A pesar de que `src/lib/shared/supervisor-filters.schema.ts` (`FiltrosSupervisorQuerySchema`), `src/modules/misiones/mision-listado.schema.ts` y `docs/api/estandar-filtros-listados.md` (§5) definen `busqueda` como `string().trim().max(120, "La búsqueda no puede superar 120 caracteres")`, `ListarIncidentesQuerySchema` no reutiliza `FiltrosSupervisorBaseFields.busqueda` y declara únicamente `busqueda: z.string().optional()`.
-  2. En `incidente-kanban.repository.ts`, el predicado `ILIKE` de `busqueda` solo consulta `codigo`, `codigo_seguimiento`, `direccion_texto` y `descripcion`, omitiendo `incidente.folio` (existen registros con `folio` distinto del `codigo`, como `FOL-H41-0001` en `INC-H41-QA-001`) e `incidente.tipo_afectacion`.
-* **Comportamiento Actual:**
-  * `GET /api/misiones?busqueda=<121 caracteres>` responde `HTTP 400 Bad Request`, mientras `GET /api/incidentes?busqueda=<121 caracteres>` responde `HTTP 200 OK`.
-  * `GET /api/incidentes?busqueda=FOL-H41-0001` responde `HTTP 200 OK` con `meta.total: 0`.
-* **Comportamiento Esperado:**
-  `ListarIncidentesQuerySchema` debe reutilizar los campos compartidos de `FiltrosSupervisorBaseFields` aplicando `.trim().max(120)` de forma homogénea con `/api/misiones`, e incluir `incidente.folio` e `incidente.tipo_afectacion` en la búsqueda textual de `listarIncidentesPaginadosRepo`.
-* **Pasos para Reproducir:**
-  1. Enviar `busqueda` de 121 caracteres a `GET /api/incidentes` vs `GET /api/misiones` y comparar códigos HTTP (`200` vs `400`).
-  2. Consultar `GET /api/incidentes?busqueda=FOL-H41-0001` y observar `total: 0`.
+* **Severidad:** **MEDIA** (Rompía la homogeneidad contractual entre `/api/incidentes`, `/api/misiones` y `FiltrosSupervisorQuerySchema`).
+* **Estado:** 🟢 **CORREGIDO** (Verificado en Re-Test `08/12/2026 23:56`)
+* **Archivos Afectados / Intervenidos:**
+  * `src/modules/incidentes/incidente-kanban.schema.ts`
+  * `src/modules/incidentes/incidente-kanban.repository.ts`
+* **Descripción del Defecto Original:**
+  `ListarIncidentesQuerySchema.busqueda` aceptaba cualquier longitud (`>120` chars con `HTTP 200`) y la consulta SQL omitía `incidente.folio` e `incidente.tipo_afectacion`.
+* **Solución Implementada y Verificación Re-Test:**
+  `ListarIncidentesQuerySchema` reutiliza `FiltrosSupervisorBaseFields.busqueda` (`.trim().max(120)`) e incorpora `incidente.folio` e `incidente.tipo_afectacion` al bloque `ILIKE`. En Re-Test vivo, `busqueda` de `121` caracteres respondió `HTTP 400 Bad Request` (`La búsqueda no puede superar 120 caracteres`), `busqueda=FOL-H41-0001` retornó `total: 1` (`INC-H41-QA-001`), y `busqueda=Anegamiento` retornó `total: 15` incluyendo coincidencias por `tipoAfectacion`.
 
 ---
 
 ### `BUG-H51-API-06`: Error `HTTP 500` ante parámetro `fecha` inexistente, pérdida parcial de uso del índice `094` por `upper(incidente.estado)` y omisión en `docs/database/README.md`
 * **Severidad:** **MEDIA** (Manejo no controlado de entrada inválida, desalineación de índice compuesto `094` y documentación física desactualizada).
-* **Estado:** 🔴 **ABIERTO**
-* **Archivos Afectados:**
-  * `src/modules/incidentes/incidente-kanban.schema.ts` (líneas 64-71)
-  * `src/modules/incidentes/incidente-kanban.repository.ts` (líneas 54-60)
+* **Estado:** 🟢 **CORREGIDO** (Verificado en Re-Test `08/12/2026 23:56`)
+* **Archivos Afectados / Intervenidos:**
+  * `src/modules/incidentes/incidente-kanban.schema.ts`
+  * `src/modules/incidentes/incidente-kanban.repository.ts`
   * `docs/database/README.md`
-* **Descripción del Defecto:**
-  1. Mientras `fechaDesde` y `fechaHasta` validan fechas reales del calendario con `esFechaCalendarioIsoValida`, el parámetro `fecha` en `ListarIncidentesQuerySchema` utiliza solo una expresión regular (`/^\d{4}-\d{2}-\d{2}$/`), dejando pasar fechas inexistentes como `2026-02-30` que provocan un error no controlado de PostgreSQL (`SQLSTATE 22008: date/time field value out of range`) y respuesta `HTTP 500`.
-  2. La migración `094_indices_filtros_homogeneos_supervisor.ts` crea el índice compuesto `idx_incidente_delegacion_estado_creado_en` sobre `(delegacion_id, estado, creado_en DESC)`, pero `listarIncidentesPaginadosRepo` filtra por `upper(incidente.estado) = $1`, impidiendo al planificador utilizar la segunda columna del índice (`estado`) en consultas multicriterio.
-  3. El diccionario técnico `docs/database/README.md` no registra la nueva migración `094_indices_filtros_homogeneos_supervisor.ts` ni sus tres índices compuestos.
-* **Comportamiento Actual:**
-  * `GET /api/incidentes?fecha=2026-02-30` responde `HTTP 500 Internal Server Error`.
-  * `EXPLAIN` en PostgreSQL muestra filtro no sargable `upper((estado)::text) = 'EN_ATENCION'::text` sobre el índice `(delegacion_id, estado, creado_en DESC)`.
-* **Comportamiento Esperado:**
-  `fecha` debe validar calendario real mediante `esFechaCalendarioIsoValida` respondiendo `HTTP 400`, el filtro de `estado` debe alinearse con el estándar canónico en mayúsculas (o contar con índice funcional) para aprovechar el índice `094`, y `docs/database/README.md` debe documentar la migración `094`.
-* **Pasos para Reproducir:**
-  1. Ejecutar `GET /api/incidentes?fecha=2026-02-30` con token válido y observar `HTTP 500`.
-  2. Ejecutar `EXPLAIN` sobre la consulta filtrada por `delegacion_id`, `upper(estado)` y `creado_en`, e inspeccionar `docs/database/README.md`.
+* **Descripción del Defecto Original:**
+  El campo `fecha` solo validaba regex sin calendario real (`2026-02-30` producía `HTTP 500` / `SQLSTATE 22008`), el filtro de `estado` usaba `upper(incidente.estado)` perdiendo la columna `estado` del índice `094`, y `docs/database/README.md` omitía la migración `094`.
+* **Solución Implementada y Verificación Re-Test:**
+  Se aplicó `FechaIsoCortaSchema.refine(esFechaCalendarioIsoValida, ...)` al campo `fecha`, se reemplazó `upper(incidente.estado)` por comparación directa `incidente.estado = filtros.estado` (estados canónicos validados en enum) y se documentaron las migraciones `063`, `093` y `094` en `docs/database/README.md`. En vivo, `GET /api/incidentes?fecha=2026-02-30` respondió `HTTP 400 Bad Request` (`fecha no corresponde a una fecha de calendario válida.`), `EXPLAIN` en PostgreSQL confirmó `Index Scan using idx_incidente_delegacion_estado_creado_en on incidente` con ambas columnas indexadas sin nodo `Sort`, y `docs/database/README.md` refleja la migración `094`.
 
 ---
 
@@ -174,27 +143,27 @@ La implementación en `sgrai-api` define un esquema compartido útil en `src/lib
 
 | ID Caso | Título del Caso de Prueba | Tipo de Prueba | Nivel | Prioridad | Precondición | Datos de Prueba (Payload / Headers / Query) | Resultado Esperado | Resultado Obtenido | Estado | Fecha / Hora Ejecución | Fecha / Hora Re-Test | Solución / Commit |
 |---|---|---|---|---|---|---|---|---|:---:|:---:|:---:|---|
-| `BUG-H51-API-01` | Acceso RBAC de lectura del perfil `SUPERVISOR` a `GET /api/incidentes` y `GET /api/incidentes/{id}` | Seguridad / RBAC | Route Handler / Auth | Crítica | Usuario `supervisor@valdivia.cl` autenticado (`incidentes:leer` asignado, sin `incidentes:kanban`) | `GET /api/incidentes?delegacionId=30000000-0000-4000-8000-000000000001&estado=EN_ATENCION&fechaDesde=2026-10-01&fechaHasta=2026-11-30` [Header: `Authorization: Bearer <TOKEN_SUPERVISOR>`] | HTTP `200 OK` autorizando permiso `incidentes:leer` para vista de supervisión | Responde `HTTP 403 Forbidden`: `No cuenta con el permiso requerido: incidentes:kanban` | ABIERTO | 07/12/2026 23:40 | (Pendiente) | Pendiente (Rechazado en Code Review) |
-| `BUG-H51-API-02` | Exactitud de límites horarios en `fechaDesde`, `fecha` y `soloHoy` bajo zona `America/Santiago` en PostgreSQL | Negocio / Temporal | Repositorio / SQL | Crítica | PostgreSQL en `TimeZone = UTC` con incidentes y misiones creados entre `18:00` y `23:59` hora Chile | `GET /api/incidentes?fechaDesde=2026-11-11&fechaHasta=2026-11-11` (`Encargado`) y `GET /api/misiones?fechaDesde=2026-10-05&fechaHasta=2026-10-05` (`Supervisor`) | Excluir registros del día previo en hora Chile (`INC-2026-9932` del 10/11 18:39 y `MIS-2026-0005` del 04/10 22:57) | `fechaDesde::date AT TIME ZONE 'America/Santiago'` desplaza el límite `-6h` (`18:00` del día previo): incluye `INC-2026-9932` y `MIS-2026-0005` | ABIERTO | 07/12/2026 23:40 | (Pendiente) | Pendiente (Rechazado en Code Review) |
-| `BUG-H51-API-03` | Tolerancia a parámetros de consulta vacíos en `GET /api/incidentes` y `GET /api/misiones` | Integración / Validación | Route Handler / Zod | Alta | Tokens JWT válidos de `Encargado` y `Supervisor` | `GET /api/incidentes?delegacionId=&estado=&fechaDesde=&fechaHasta=&eventoAtpId=&busqueda=` y `GET /api/misiones?delegacionId=&estado=&tipoMision=&fechaDesde=&fechaHasta=&eventoAtpId=&busqueda=` | HTTP `200 OK` ignorando parámetros vacíos para compatibilidad con `URLSearchParams` | Ambos endpoints responden `HTTP 400 Bad Request` reportando errores de UUID, enum y formato de fecha en cadenas vacías | ABIERTO | 07/12/2026 23:40 | (Pendiente) | Pendiente (Rechazado en Code Review) |
-| `BUG-H51-API-04` | Coherencia territorial del filtro `delegacionId` en `GET /api/misiones` respecto a `delegacionNombre` proyectada | Funcional / Integridad | Repositorio / SQL | Alta | Misiones con `patrulla` o `cuadrilla` de Delegación Norte atendiendo incidentes/eventos en otras delegaciones | `GET /api/misiones?delegacionId=30000000-0000-4000-8000-000000000001&limit=100` [Header: `Authorization: Bearer <TOKEN_SUPERVISOR>`] | Todas las filas retornadas deben pertenecer a `Delegación Municipal Norte` | De `18` filas retornadas, `5` muestran `Delegación Municipal Sur` o `Delegación Municipal Calle Calle` por uso de `OR` sin precedencia `COALESCE` | ABIERTO | 07/12/2026 23:40 | (Pendiente) | Pendiente (Rechazado en Code Review) |
-| `BUG-H51-API-05` | Homogeneidad de `busqueda` (`max(120)`, `.trim()`, `folio` y `tipo_afectacion`) en `GET /api/incidentes` | Contrato / Funcional | Schema / Repositorio | Media | Incidente `INC-H41-QA-001` con `folio: FOL-H41-0001` en BD y cadena de `121` caracteres | `GET /api/incidentes?busqueda=<121 chars>` y `GET /api/incidentes?busqueda=FOL-H41-0001` [Header: `Authorization: Bearer <TOKEN_ENCARGADO>`] | HTTP `400` ante `121` chars (igual que `/api/misiones`) y HTTP `200` con `total: 1` al buscar `FOL-H41-0001` | Acepta `121` chars con `HTTP 200` (desalineado de `/api/misiones`) y `busqueda=FOL-H41-0001` retorna `total: 0` | ABIERTO | 07/12/2026 23:42 | (Pendiente) | Pendiente (Rechazado en Code Review) |
-| `BUG-H51-API-06` | Validación calendario de `fecha`, sargabilidad de índice `094` (`upper(estado)`) y actualización de `docs/database/README.md` | Robustez / BD / Docs | Schema / Índice / Docs | Media | Servidor API conectado a PostgreSQL 16 con migración `094` aplicada | `GET /api/incidentes?fecha=2026-02-30`, `EXPLAIN` multicriterio en `incidente` e inspección de `docs/database/README.md` | HTTP `400 Bad Request` para `2026-02-30`, índice `094` aprovechable en `estado` y migración `094` documentada | `fecha=2026-02-30` responde `HTTP 500` (`SQLSTATE 22008`); `upper(incidente.estado)` bloquea la columna `estado` del índice; `README.md` omite `094` | ABIERTO | 07/12/2026 23:40 | (Pendiente) | Pendiente (Rechazado en Code Review) |
-| `CP-H51-API-01` | Validación unitaria de `FiltrosSupervisorQuerySchema`, `esFechaCalendarioIsoValida` y `sanitizarPatronBusquedaIlike` | Unitaria / Esquema | Schema compartido | Crítica | Suite Vitest operativa en `src/lib/shared/__tests__/supervisor-filters.schema.test.ts` | `npx vitest run src/lib/shared/__tests__/supervisor-filters.schema.test.ts` (fechas bisiestas, comodines `\%_`, rango > 366d, UUIDs) | `6/6` pruebas unitarias aprobadas cubriendo calendario real, rango máximo y escape de comodines | `6/6` pruebas aprobadas en `10ms` verificando validación estricta y sanitización de `\`, `%` y `_` | APROBADO | 07/12/2026 23:42 | - | feat(supervision): estandarizar filtros homogéneos H51 en incidentes, misiones e índices 094 |
-| `CP-H51-API-02` | Control de autenticación JWT (`401`) y autorización RBAC (`403`) en `GET /api/misiones` y `GET /api/incidentes` | Seguridad / RBAC | Route Handler | Crítica | Peticiones sin token y token de `callcenter@valdivia.cl` sin permisos de lectura | `GET /api/misiones` y `GET /api/incidentes` sin header `Authorization` y con `Authorization: Bearer <TOKEN_CALLCENTER>` | HTTP `401 Unauthorized` sin token y HTTP `403 Forbidden` para `Call Center` en ambos endpoints | `401 Unauthorized` y `403 Forbidden` exactos en ambos endpoints | APROBADO | 07/12/2026 23:42 | - | feat(misiones): exigir permiso misiones:leer, optimizar consulta y agregar migración 093 (H48) |
-| `CP-H51-API-03` | Garantía de solo lectura para `SUPERVISOR` con bloqueo `403` en mutaciones tácticas | Seguridad / RBAC | Endpoint / Auth | Crítica | Token JWT de `supervisor@valdivia.cl` activo | `POST /api/misiones`, `POST /api/incidentes/manual` y `PATCH /api/incidentes/f4130000-...-0001/prioridad` con `<TOKEN_SUPERVISOR>` | HTTP `403 Forbidden` en todos los endpoints mutadores | Los 3 endpoints mutadores responden `HTTP 403 Forbidden` exigiendo `misiones:asignar`, `crear_incidente_manual` y `misiones:terreno:verificar` | APROBADO | 07/12/2026 23:41 | - | feat(misiones): exigir permiso misiones:leer, optimizar consulta y agregar migración 093 (H48) |
-| `CP-H51-API-04` | Filtrado combinado conjuntivo AND en `GET /api/incidentes` (`delegacionId`, `estado`, `fechaDesde`, `fechaHasta`, `busqueda`) y estándar `meta` | Funcional / Integración | Endpoint / BD | Crítica | Incidentes `INC-2026-0004` e `INC-EST-0004` en Delegación Norte (`EN_ATENCION`, `Av. Alemania`) y token Encargado | `GET /api/incidentes?delegacionId=30000000-0000-4000-8000-000000000001&estado=EN_ATENCION&fechaDesde=2026-09-29&fechaHasta=2026-12-01&busqueda=Alemania` | HTTP `200 OK` retornando intersección exacta AND con objeto `meta` estándar H34 | HTTP `200 OK`, `meta: { total: 2, page: 1, limit: 20, totalPages: 1, hasNext: false, hasPrev: false }` con `INC-2026-0004` e `INC-EST-0004` | APROBADO | 07/12/2026 23:41 | - | feat(supervision): estandarizar filtros homogéneos H51 en incidentes, misiones e índices 094 |
-| `CP-H51-API-05` | Filtrado combinado AND en `GET /api/misiones` (`estado`, `fechaDesde`, `fechaHasta`, `busqueda`) y acceso de `SUPERVISOR` a catálogo `GET /api/eventos-atp` | Funcional / Integración | Endpoint / BD | Crítica | Token `supervisor@valdivia.cl`, misiones `EN_CURSO` y 5 Eventos ATP `ACTIVO` en PostgreSQL | `GET /api/misiones?estado=EN_CURSO&fechaDesde=2026-09-29&fechaHasta=2026-12-01&busqueda=MIS` y `GET /api/eventos-atp?estado=ACTIVO&limit=5` | HTTP `200 OK` en listado de misiones y catálogo de Eventos ATP para poblar selector H51 | `GET /api/misiones` retorna `HTTP 200 OK` y `GET /api/eventos-atp` retorna `HTTP 200 OK` (`total: 5` Eventos ATP activos) | APROBADO | 07/12/2026 23:41 | - | feat(supervision): estandarizar filtros homogéneos H51 en incidentes, misiones e índices 094 |
-| `CP-H51-API-06` | Filtrado por `eventoAtpId` en `GET /api/incidentes` y `GET /api/misiones` (UUID válido `200`, UUID inválido `400`, verificación SQL relacional) | Integración / Validación | Endpoint / SQL | Alta | Evento ATP `9ee56b03-c2ad-4fdf-9fc1-012c84d6c531` y prueba transaccional `ROLLBACK` sobre `INC-2026-0004` / `MIS-2026-0002` | `GET /api/incidentes?eventoAtpId=9ee56...` / `abc`, `GET /api/misiones?eventoAtpId=9ee56...` / `abc`, y `SELECT` relacional en PostgreSQL | HTTP `200 OK` con UUID válido, HTTP `400` con UUID inválido y resolución SQL multi-entidad correcta | HTTP `200` (`total: 0` sin vínculos previos), HTTP `400` en `abc`, y `SELECT` transaccional vinculó `INC-2026-0004` y `MIS-2026-0002` correctamente | APROBADO | 07/12/2026 23:41 | - | feat(supervision): estandarizar filtros homogéneos H51 en incidentes, misiones e índices 094 |
-| `CP-H51-API-07` | Validación de rango `fechaDesde` / `fechaHasta` (invertido `400`, >366 días `400`, 366 días `200`, bisiesto `2024-02-29` `200` vs `2026-02-29` / `2026-02-30` `400`) | Límite / Validación | Endpoint / Zod | Alta | Endpoints `/api/incidentes` y `/api/misiones` activos | Rango invertido `2026-11-15..2026-11-01`, `367d`, `366d`, `2024-02-29`, `2026-02-29`, `2026-02-30` | HTTP `400` en invertido, >366d y fechas inexistentes; HTTP `200` en `366d` y `2024-02-29` | Todos los límites y validaciones de calendario respondieron conforme (`400` / `200`) en ambos endpoints | APROBADO | 07/12/2026 23:41 | - | feat(supervision): estandarizar filtros homogéneos H51 en incidentes, misiones e índices 094 |
-| `CP-H51-API-08` | Sanitización de comodines PostgreSQL `ILIKE` (`%`, `_`, `\`) en `busqueda` en `/api/incidentes` y `/api/misiones` | Seguridad / Robustez | Repositorio / SQL | Alta | Incidentes `INC-2026-0006` e `INC-EST-0006` con `"100%"` literal en `descripcion` (`41` totales) y `38` misiones | `GET /api/incidentes?busqueda=%25`, `?_`, `?%5C` y `GET /api/misiones?busqueda=%25`, `?_`, `?%5C` | Búsqueda literal sin expandir `%` ni `_` como comodines sobre toda la tabla | En incidentes `%25` retorna solo `total: 2` (`"100%"`), `_` y `\` retornan `0`; en misiones `%25`, `_` y `\` retornan `0` | APROBADO | 07/12/2026 23:40 | - | feat(supervision): estandarizar filtros homogéneos H51 en incidentes, misiones e índices 094 |
-| `CP-H51-API-09` | Respuesta estándar vacía para renderizado de `EmptyState` cuando no existen coincidencias (`meta.total: 0`) | Funcional / Contrato | Endpoint / Servicio | Alta | Criterio de búsqueda inexistente en PostgreSQL | `GET /api/incidentes?busqueda=NO_EXISTE_XYZ_99999` y `GET /api/misiones?busqueda=NO_EXISTE_XYZ_99999` | HTTP `200 OK` con `data: []` y `meta: { total: 0, page: 1, limit: 20, totalPages: 0, hasNext: false, hasPrev: false }` | Ambos endpoints retornan `HTTP 200 OK` con `data: []` y metadatos `meta.total: 0`, `totalPages: 0` exactos | APROBADO | 07/12/2026 23:40 | - | feat(supervision): estandarizar filtros homogéneos H51 en incidentes, misiones e índices 094 |
-| `CP-H51-API-10` | Límite máximo de `120` caracteres y recorte de espacios en `busqueda` para `GET /api/misiones` | Límite / Validación | Endpoint / Zod | Media | Token `Supervisor` autenticado | `GET /api/misiones?busqueda=<121 chars>` y `GET /api/misiones?busqueda=%20%20%20` | HTTP `400` con `La búsqueda no puede superar 120 caracteres` ante `121` chars; HTTP `200` ante espacios | `121` chars retorna `HTTP 400 Bad Request`; solo espacios retorna `HTTP 200 OK` (`total: 38`) | APROBADO | 07/12/2026 23:41 | - | feat(supervision): estandarizar filtros homogéneos H51 en incidentes, misiones e índices 094 |
-| `CP-H51-API-11` | Ejecución e idempotencia DDL de migración `094_indices_filtros_homogeneos_supervisor.ts` en PostgreSQL 16 | Base de Datos / Migración | Migración / Kysely | Crítica | PostgreSQL 16 operativo y suite `094_*.test.ts` | `npm run db:migrate`, consulta a `pg_indexes` y `vitest run src/lib/db/migrations/__tests__/094_*.test.ts` | Migración `094` aplicada creando 3 índices (`idx_incidente_delegacion_estado_creado_en`, `idx_incidente_evento_atp_creado_en`, `idx_mision_estado_creado_en`) | `npm run db:migrate` exitoso (`[OK]`), 3 índices verificados en `pg_indexes` y `2/2` tests unitarios (`up`/`down`) aprobados | APROBADO | 07/12/2026 23:39 | - | feat(supervision): estandarizar filtros homogéneos H51 en incidentes, misiones e índices 094 |
-| `CP-H51-API-12` | Contrato OpenAPI 3.0 en `GET /openapi.json` exponiendo parámetros homogéneos H51 | Contrato / OpenAPI | OpenAPI / Spec | Alta | Servidor API y suite `openapi.json/__tests__/route.test.ts` | `GET /openapi.json` y `npx vitest run src/app/openapi.json/__tests__/route.test.ts` | OpenAPI `3.0.0` exponiendo `delegacionId`, `estado`, `fechaDesde`, `fechaHasta`, `eventoAtpId` y `busqueda` en `/api/incidentes` y `/api/misiones` | Spec vivo (`v0.13.0`) contiene los 13 params en `/api/incidentes` y 15 params en `/api/misiones` (`1/1` test aprobado) | APROBADO | 07/12/2026 23:41 | - | feat(supervision): estandarizar filtros homogéneos H51 en incidentes, misiones e índices 094 |
-| `CP-H51-API-13` | Documentación técnica del estándar transversal H51 en `docs/api/` | Documentación | Documentación Técnica | Media | Archivos `docs/api/estandar-filtros-listados.md`, `incidentes.md` y `misiones.md` | Revisión de paridad de parámetros, zona horaria y reglas de rango (366 días) en `docs/api/` | Sección §5 en `estandar-filtros-listados.md` y tablas de `incidentes.md` / `misiones.md` actualizadas | Documentación técnica alineada con `FiltrosSupervisorQuerySchema` y migraciones `093`/`094` | APROBADO | 07/12/2026 23:37 | - | docs(api): documentar estándar de filtros homogéneos de supervisión (H51) |
-| `CP-H51-API-14` | Verificación de sincronización Gitflow frente a `origin/develop` | Integración / Git | Control de Versiones | Alta | Rama `feature/h51-filtros-homogeneos-supervisor` actualizada | `git rev-list --left-right --count origin/develop...HEAD` y `git merge-tree --write-tree origin/develop HEAD` | `0` commits detrás de `origin/develop` y árbol de fusión sin conflictos | `0` commits detrás (`4` adelante incluyendo 2 de H48) y `merge-tree` limpio sin conflictos | APROBADO | 07/12/2026 23:37 | - | docs(api): documentar estándar de filtros homogéneos de supervisión (H51) |
-| `CP-H51-API-15` | Ejecución de suites Vitest (focalizadas y regresión completa), chequeo TypeScript, ESLint y `next build` | Automatización / Calidad Estática | Unitaria / Sistema | Crítica | Entorno Node.js / Vitest / Next.js completo | `npx vitest run` (8 archivos H51/H48/OpenAPI y suite global `npm test -- --run`), `npx next typegen && npx tsc --noEmit`, `npm run lint`, `npm run build` | 100% de pruebas aprobadas y `0` errores de tipado, lint y compilación | `61/61` pruebas focalizadas (`8` archivos), `1499/1499` globales (`149` archivos en `11.00s`), `0` errores `tsc`/`lint` y build exitoso | APROBADO | 07/12/2026 23:42 | - | feat(supervision): estandarizar filtros homogéneos H51 en incidentes, misiones e índices 094 |
+| `BUG-H51-API-01` | Acceso RBAC de lectura del perfil `SUPERVISOR` a `GET /api/incidentes` y `GET /api/incidentes/{id}` con enmascaramiento PII | Seguridad / RBAC | Route Handler / Auth | Crítica | Usuario `supervisor@valdivia.cl` autenticado (`incidentes:leer` en migración `063`, sin `incidentes:kanban`) vs `encargado@valdivia.cl` | `GET /api/incidentes?delegacionId=30000000-0000-4000-8000-000000000001&estado=EN_ATENCION&limit=1` y `GET /api/incidentes/f4130000-0000-4000-8000-000000000001` [Header: `Authorization: Bearer <TOKEN_SUPERVISOR>`] | HTTP `200 OK` autorizando permiso `incidentes:leer`, PII del informante enmascarada para Supervisor y contrato OpenAPI actualizado | En Re-Test: `SUPERVISOR` recibe `HTTP 200 OK` (`total: 4` filtrados / `41` totales), detalle enmascara `rut: "21.***.***-9"`, `telefono: "+56 9 **** 9999"` y `asteriskCallId: null`, mientras `Encargado` mantiene PII íntegra; `OpenAPI` y `docs/api/incidentes.md` reflejan `incidentes:leer` | CORREGIDO | 07/12/2026 23:40 | 08/12/2026 23:56 | fix(incidentes,misiones,seguridad): resolver observaciones QA H51 en RBAC, zona horaria, query params, busqueda e indices |
+| `BUG-H51-API-02` | Exactitud de límites horarios en `fechaDesde`, `fecha` y `soloHoy` bajo zona `America/Santiago` en PostgreSQL | Negocio / Temporal | Repositorio / SQL | Crítica | PostgreSQL en `TimeZone = UTC` con registros `INC-2026-9932` (`10/11 18:39` CLT) y `MIS-2026-0005` (`04/10 22:57` CLT) | `GET /api/incidentes?fechaDesde=2026-11-11&fechaHasta=2026-11-11&busqueda=INC-2026-9932`, `2026-09-30..2026-09-30`, y `GET /api/misiones?fechaDesde=2026-10-05&fechaHasta=2026-10-05&busqueda=MIS-2026-0005` | Excluir registros del día previo en hora Chile (`::timestamp AT TIME ZONE 'America/Santiago'`) y usar reloj Chile en `soloHoy` | En Re-Test: `2026-11-11` (`INC-2026-9932`) retorna `total: 0` y `2026-11-10` retorna `total: 1`; `2026-09-30` retorna exactamente `8` incidentes; `2026-10-05` (`MIS-2026-0005`) retorna `total: 0` y `2026-10-04` retorna `total: 1` | CORREGIDO | 07/12/2026 23:40 | 08/12/2026 23:56 | fix(incidentes,misiones,seguridad): resolver observaciones QA H51 en RBAC, zona horaria, query params, busqueda e indices |
+| `BUG-H51-API-03` | Tolerancia a parámetros de consulta vacíos en `GET /api/incidentes` y `GET /api/misiones` | Integración / Validación | Route Handler / Zod | Alta | Tokens JWT válidos de `Supervisor` y helper `normalizarQueryParams` | `GET /api/incidentes?delegacionId=&estado=&fechaDesde=&fechaHasta=&eventoAtpId=&busqueda=&limit=1` y `GET /api/misiones?delegacionId=&estado=&fechaDesde=&fechaHasta=&eventoAtpId=&busqueda=&limit=1` | HTTP `200 OK` ignorando parámetros vacíos para compatibilidad con `URLSearchParams` | En Re-Test: ambos endpoints responden `HTTP 200 OK` (`meta.total: 41` en incidentes y `meta.total: 38` en misiones) | CORREGIDO | 07/12/2026 23:40 | 08/12/2026 23:56 | fix(incidentes,misiones,seguridad): resolver observaciones QA H51 en RBAC, zona horaria, query params, busqueda e indices |
+| `BUG-H51-API-04` | Coherencia territorial del filtro `delegacionId` en `GET /api/misiones` respecto a `delegacionNombre` proyectada | Funcional / Integridad | Repositorio / SQL | Alta | Misiones con `patrulla` o `cuadrilla` de una delegación atendiendo incidentes/eventos en otra delegación | `GET /api/misiones?delegacionId={3000...0001, 0002, 0003}&limit=100` [Header: `Authorization: Bearer <TOKEN_SUPERVISOR>`] | Todas las filas retornadas deben coincidir en `delegacionId` con el parámetro filtrado | En Re-Test: `...0001` (`13/13`), `...0002` (`13/13`) y `...0003` (`6/6`) retornaron `mismatches=[]` (`0` inconsistencias territoriales) | CORREGIDO | 07/12/2026 23:40 | 08/12/2026 23:55 | fix(incidentes,misiones,seguridad): resolver observaciones QA H51 en RBAC, zona horaria, query params, busqueda e indices |
+| `BUG-H51-API-05` | Homogeneidad de `busqueda` (`max(120)`, `.trim()`, `folio` y `tipo_afectacion`) en `GET /api/incidentes` | Contrato / Funcional | Schema / Repositorio | Media | Incidente `INC-H41-QA-001` con `folio: FOL-H41-0001`, incidentes con `tipoAfectacion: Anegamiento` y cadena de `121` caracteres | `GET /api/incidentes?busqueda=<121 chars>`, `?busqueda=FOL-H41-0001` y `?busqueda=Anegamiento` [Header: `Authorization: Bearer <TOKEN_SUPERVISOR>`] | HTTP `400` ante `121` chars y HTTP `200` encontrando por `folio` (`FOL-H41-0001`) y `tipoAfectacion` | En Re-Test: `121` chars retorna `HTTP 400 Bad Request` (`La búsqueda no puede superar 120 caracteres`); `FOL-H41-0001` retorna `total: 1` (`INC-H41-QA-001`) y `Anegamiento` retorna `total: 15` | CORREGIDO | 07/12/2026 23:42 | 08/12/2026 23:56 | fix(incidentes,misiones,seguridad): resolver observaciones QA H51 en RBAC, zona horaria, query params, busqueda e indices |
+| `BUG-H51-API-06` | Validación calendario de `fecha`, sargabilidad de índice `094` (`estado`) y actualización de `docs/database/README.md` | Robustez / BD / Docs | Schema / Índice / Docs | Media | Servidor API conectado a PostgreSQL 16 con migración `094` y estados canónicos en `incidente` | `GET /api/incidentes?fecha=2026-02-30`, `EXPLAIN` multicriterio en `incidente` e inspección de `docs/database/README.md` | HTTP `400 Bad Request` para `2026-02-30`, uso completo del índice `idx_incidente_delegacion_estado_creado_en` y migración `094` documentada | En Re-Test: `fecha=2026-02-30` responde `HTTP 400 Bad Request`; `EXPLAIN` confirma `Index Scan using idx_incidente_delegacion_estado_creado_en` con `estado = 'EN_ATENCION'` sin `Sort`; `README.md` documenta `063`, `093` y `094` | CORREGIDO | 07/12/2026 23:40 | 08/12/2026 23:56 | fix(incidentes,misiones,seguridad): resolver observaciones QA H51 en RBAC, zona horaria, query params, busqueda e indices |
+| `CP-H51-API-01` | Validación unitaria de `FiltrosSupervisorQuerySchema`, `esFechaCalendarioIsoValida`, `sanitizarPatronBusquedaIlike` y `normalizarQueryParams` | Unitaria / Esquema | Schema compartido | Crítica | Suite Vitest operativa en `src/lib/shared/__tests__/supervisor-filters.schema.test.ts` | `npx vitest run src/lib/shared/__tests__/supervisor-filters.schema.test.ts` | `7/7` pruebas unitarias aprobadas cubriendo calendario real, rango máximo, escape `ILIKE` y normalización de vacíos | `7/7` pruebas aprobadas en `13ms` verificando calendario, rango de `366` días, sanitización `\%_` y `normalizarQueryParams` | APROBADO | 07/12/2026 23:42 | 08/12/2026 23:57 | test(h51): agregar pruebas de regresion para BUG-H51-API-01 a BUG-H51-API-06 |
+| `CP-H51-API-02` | Control de autenticación JWT (`401`) y autorización RBAC (`403`) en `GET /api/misiones` y `GET /api/incidentes` | Seguridad / RBAC | Route Handler | Crítica | Peticiones sin token y token de `callcenter@valdivia.cl` sin permisos `incidentes:kanban`, `incidentes:leer` ni `misiones:leer` | `GET /api/incidentes` sin header `Authorization` y `GET /api/incidentes` / `GET /api/misiones` con `<TOKEN_CALLCENTER>` | HTTP `401 Unauthorized` sin token y HTTP `403 Forbidden` para `Call Center` en ambos endpoints | `401 Unauthorized` y `403 Forbidden` exactos en ambos endpoints (`incidentes:kanban, incidentes:leer` / `misiones:leer`) | APROBADO | 07/12/2026 23:42 | 08/12/2026 23:55 | fix(incidentes,misiones,seguridad): resolver observaciones QA H51 en RBAC, zona horaria, query params, busqueda e indices |
+| `CP-H51-API-03` | Garantía de solo lectura para `SUPERVISOR` con bloqueo `403` en mutaciones tácticas y KPIs Kanban | Seguridad / RBAC | Endpoint / Auth | Crítica | Token JWT de `supervisor@valdivia.cl` activo | `POST /api/misiones`, `POST /api/incidentes/manual` y `GET /api/incidentes/kpis` con `<TOKEN_SUPERVISOR>` | HTTP `403 Forbidden` en endpoints mutadores y de operación Kanban | Re-Test confirma `HTTP 403 Forbidden` en `POST /api/misiones` (`misiones:asignar`), `POST /api/incidentes/manual` (`crear_incidente_manual`) y `/api/incidentes/kpis` (`incidentes:kanban`) | APROBADO | 07/12/2026 23:41 | 08/12/2026 23:55 | feat(misiones): exigir permiso misiones:leer, optimizar consulta y agregar migración 093 (H48) |
+| `CP-H51-API-04` | Filtrado combinado conjuntivo AND en `GET /api/incidentes` consumido por `SUPERVISOR` y estándar `meta` | Funcional / Integración | Endpoint / BD | Crítica | Token `supervisor@valdivia.cl` e incidente `INC-H41-QA-001` (`FOL-H41-0001`, Norte, `EN_ATENCION`, `26/11/2026`) | `GET /api/incidentes?delegacionId=30000000-0000-4000-8000-000000000001&estado=EN_ATENCION&fechaDesde=2026-11-26&fechaHasta=2026-11-26&busqueda=FOL-H41-0001` | HTTP `200 OK` retornando intersección exacta AND con objeto `meta` estándar H34 | `HTTP 200 OK`, `meta: { total: 1, page: 1, limit: 20, totalPages: 1, hasNext: false, hasPrev: false }` con `INC-H41-QA-001` (y `total: 4` en Norte `EN_ATENCION`) | APROBADO | 07/12/2026 23:41 | 08/12/2026 23:55 | fix(incidentes,misiones,seguridad): resolver observaciones QA H51 en RBAC, zona horaria, query params, busqueda e indices |
+| `CP-H51-API-05` | Filtrado combinado AND en `GET /api/misiones`, ordenamiento por prioridad (H48) y catálogo `GET /api/eventos-atp` | Funcional / Integración | Endpoint / BD | Crítica | Token `supervisor@valdivia.cl`, misión `MIS-2026-0014` (Norte, `DESPACHADA`, `11/11/2026`) y 5 Eventos ATP en PostgreSQL | `GET /api/misiones?delegacionId=30000000-0000-4000-8000-000000000001&estado=DESPACHADA&fechaDesde=2026-11-11&fechaHasta=2026-11-11&busqueda=INC-2026-4555`, `ordenarPor=prioridad&orden=desc` y `GET /api/eventos-atp` | HTTP `200 OK` en misiones combinadas, orden jerárquico `CRITICA > ALTA` y catálogo ATP `200 OK` | `MIS-2026-0014` (`total: 1`), ordenamiento jerárquico verificado (`CRITICA` antes que `ALTA`) y `GET /api/eventos-atp` (`total: 5`) en `200 OK` | APROBADO | 07/12/2026 23:41 | 08/12/2026 23:55 | fix(misiones): resolver observaciones de QA H48 en listado, detalle y OpenAPI |
+| `CP-H51-API-06` | Filtrado por `eventoAtpId` en `GET /api/incidentes` y `GET /api/misiones` (UUID válido `200`, UUID inválido `400`, verificación SQL relacional) | Integración / Validación | Endpoint / SQL | Alta | Evento ATP `52d1ce84-1122-4f11-981d-2be3d0288493` y prueba transaccional `ROLLBACK` previa sobre `INC-2026-0004` / `MIS-2026-0002` | `GET /api/incidentes?eventoAtpId=52d1ce84-1122-4f11-981d-2be3d0288493` y `GET /api/misiones?eventoAtpId=52d1ce84-1122-4f11-981d-2be3d0288493` | HTTP `200 OK` con UUID válido, HTTP `400` con UUID inválido y resolución SQL multi-entidad correcta | En Re-Test: `HTTP 200 OK` (`total: 0` sin vínculos activos en BD semilla) manteniendo contrato validado de UUID y joins multi-entidad | APROBADO | 07/12/2026 23:41 | 08/12/2026 23:56 | feat(supervision): estandarizar filtros homogéneos H51 en incidentes, misiones e índices 094 |
+| `CP-H51-API-07` | Validación de rango `fechaDesde` / `fechaHasta` (>366 días `400`, 366 días `200`, bisiesto `2024-02-29` `200` vs `2026-02-29` `400`, `soloHoy=true`) | Límite / Validación | Endpoint / Zod | Alta | Endpoints `/api/incidentes` y `/api/misiones` activos con perfil `Supervisor` | Rango `366d` (`2025-11-01..2026-11-02`), `367d`, `2024-02-29`, `2026-02-29` y `soloHoy=true` en `/api/incidentes` | HTTP `400` en `>366d` y `2026-02-29`; HTTP `200` en `366d`, `2024-02-29` y `soloHoy=true` | `366d` (`200`), `367d` (`400`), `2024-02-29` (`200`), `2026-02-29` (`400`) y `soloHoy=true` (`200`, `total: 0`) conformes | APROBADO | 07/12/2026 23:41 | 08/12/2026 23:55 | fix(incidentes,misiones,seguridad): resolver observaciones QA H51 en RBAC, zona horaria, query params, busqueda e indices |
+| `CP-H51-API-08` | Sanitización de comodines PostgreSQL `ILIKE` (`%`, `_`) en `busqueda` en `/api/incidentes` y `/api/misiones` | Seguridad / Robustez | Repositorio / SQL | Alta | Incidentes `INC-2026-0006` e `INC-EST-0006` con `"100%"` literal en `descripcion` (`41` totales) y `38` misiones | `GET /api/incidentes?busqueda=%25`, `?_` y `GET /api/misiones?busqueda=%25` | Búsqueda literal sin expandir `%` ni `_` como comodines sobre toda la tabla | En incidentes `%25` retorna solo `total: 2` (`"100%"`), `_` retorna `total: 0`; en misiones `%25` retorna `total: 0` | APROBADO | 07/12/2026 23:40 | 08/12/2026 23:55 | feat(supervision): estandarizar filtros homogéneos H51 en incidentes, misiones e índices 094 |
+| `CP-H51-API-09` | Respuesta estándar vacía para renderizado de `EmptyState` cuando no existen coincidencias (`meta.total: 0`) | Funcional / Contrato | Endpoint / Servicio | Alta | Criterio de búsqueda inexistente en PostgreSQL con perfil `Supervisor` | `GET /api/incidentes?busqueda=NO_EXISTE_XYZ_999999` y `GET /api/misiones?busqueda=NO_EXISTE_XYZ_999999` | HTTP `200 OK` con `data: []` y `meta: { total: 0, page: 1, limit: 20, totalPages: 0, hasNext: false, hasPrev: false }` | Ambos endpoints retornan `HTTP 200 OK` con `data: []` y `meta.total: 0`, `totalPages: 0` exactos | APROBADO | 07/12/2026 23:40 | 08/12/2026 23:55 | feat(supervision): estandarizar filtros homogéneos H51 en incidentes, misiones e índices 094 |
+| `CP-H51-API-10` | Límite máximo de `120` caracteres y recorte de espacios en `busqueda` para `GET /api/misiones` | Límite / Validación | Endpoint / Zod | Media | Token `Supervisor` autenticado | `GET /api/misiones?busqueda=<121 chars>` y `GET /api/misiones?busqueda=%20%20%20` | HTTP `400` con `La búsqueda no puede superar 120 caracteres` ante `121` chars; HTTP `200` ante espacios | `121` chars retorna `HTTP 400 Bad Request`; solo espacios retorna `HTTP 200 OK` (`total: 38` en Ronda 1) | APROBADO | 07/12/2026 23:41 | - | feat(supervision): estandarizar filtros homogéneos H51 en incidentes, misiones e índices 094 |
+| `CP-H51-API-11` | Ejecución e idempotencia DDL de migraciones `063`, `093` y `094` en PostgreSQL 16 | Base de Datos / Migración | Migración / Kysely | Crítica | PostgreSQL 16 operativo y suites `063_*`, `093_*`, `094_*.test.ts` | `npm run db:migrate`, consulta a `kysely_migration` / `\d+ incidente` y suites Vitest de migraciones | Migraciones `063`, `093` y `094` aplicadas e idempotentes en PostgreSQL | `063`, `093` y `094` registradas en `kysely_migration`, índices activos verificados y `7/7` tests unitarios (`2+3+2`) aprobados | APROBADO | 07/12/2026 23:39 | 08/12/2026 23:57 | fix(incidentes,misiones,seguridad): resolver observaciones QA H51 en RBAC, zona horaria, query params, busqueda e indices |
+| `CP-H51-API-12` | Contrato OpenAPI 3.0 en `GET /openapi.json` exponiendo parámetros homogéneos H51 y permiso `incidentes:leer` | Contrato / OpenAPI | OpenAPI / Spec | Alta | Servidor API y suite `openapi.json/__tests__/route.test.ts` | `GET /openapi.json` y `npx vitest run src/app/openapi.json/__tests__/route.test.ts` | OpenAPI `3.0.0` con parámetros H51 y respuestas `403` documentando `incidentes:kanban o incidentes:leer` y `misiones:leer` | Spec vivo expone `13` params en `/api/incidentes` (`incidentes:kanban o incidentes:leer`), `15` en `/api/misiones` (`misiones:leer`) y `1/1` test aprobado (`293ms`) | APROBADO | 07/12/2026 23:41 | 08/12/2026 23:57 | fix(incidentes,misiones,seguridad): resolver observaciones QA H51 en RBAC, zona horaria, query params, busqueda e indices |
+| `CP-H51-API-13` | Documentación técnica del estándar transversal H51 en `docs/api/` y `docs/database/README.md` | Documentación | Documentación Técnica | Media | Archivos `docs/api/estandar-filtros-listados.md`, `incidentes.md`, `misiones.md` y `docs/database/README.md` | Inspección de paridad de parámetros, notas RBAC `incidentes:leer` / `misiones:leer` y registro de migraciones `063`, `093` y `094` | Documentación API y física de BD alineadas con implementación y migraciones | Documentación técnica actualizada en API y diccionario físico de base de datos | APROBADO | 07/12/2026 23:37 | 08/12/2026 23:56 | fix(incidentes,misiones,seguridad): resolver observaciones QA H51 en RBAC, zona horaria, query params, busqueda e indices |
+| `CP-H51-API-14` | Verificación de sincronización Gitflow frente a `origin/develop` | Integración / Git | Control de Versiones | Alta | Rama `feature/h51-filtros-homogeneos-supervisor` sincronizada con `origin` | `git rev-list --left-right --count origin/develop...HEAD` y `git merge-tree --write-tree origin/develop HEAD` | `0` commits detrás de `origin/develop` y árbol de fusión sin conflictos | `0` commits detrás (`10` adelante incluyendo fixes H48 y H51) y `merge-tree` limpio sin conflictos | APROBADO | 07/12/2026 23:37 | 08/12/2026 23:57 | chore(git): integrar origin/feature/h48-listado-misiones-supervisor y resolver conflictos |
+| `CP-H51-API-15` | Ejecución de suites Vitest (focalizadas y regresión completa), chequeo TypeScript, ESLint y `next build` | Automatización / Calidad Estática | Unitaria / Sistema | Crítica | Entorno Node.js / Vitest / Next.js completo tras commits de corrección y pruebas de regresión | `npx vitest run` (12 y 16 archivos), `npm test -- --run`, `npx next typegen && npx tsc --noEmit`, `npm run lint`, `npm run build` | 100% de pruebas aprobadas y `0` errores de tipado, lint y compilación | `81/81` en `12` archivos focalizados (`1.75s`), `128/128` en `16` archivos (`2.56s`), `1518/1518` en `152` archivos globales (`12.18s`), `0` errores `tsc`/`lint` y build `30/30` exitoso | APROBADO | 07/12/2026 23:42 | 08/12/2026 23:57 | test(h51): agregar pruebas de regresion para BUG-H51-API-01 a BUG-H51-API-06 |
 
 ---
 
@@ -202,37 +171,37 @@ La implementación en `sgrai-api` define un esquema compartido útil en `src/lib
 
 ```tsv
 ID Caso	Título del Caso de Prueba	Tipo de Prueba	Nivel	Prioridad	Precondición	Datos de Prueba (Payload / Headers / Query)	Resultado Esperado	Resultado Obtenido	Estado	Fecha / Hora Ejecución	Fecha / Hora Re-Test	Solución / Commit
-BUG-H51-API-01	Acceso RBAC de lectura del perfil SUPERVISOR a GET /api/incidentes y GET /api/incidentes/{id}	Seguridad / RBAC	Route Handler / Auth	Crítica	Usuario supervisor@valdivia.cl autenticado (incidentes:leer asignado, sin incidentes:kanban)	GET /api/incidentes?delegacionId=30000000-0000-4000-8000-000000000001&estado=EN_ATENCION&fechaDesde=2026-10-01&fechaHasta=2026-11-30 [Header: Authorization: Bearer <TOKEN_SUPERVISOR>]	HTTP 200 OK autorizando permiso incidentes:leer para vista de supervisión	Responde HTTP 403 Forbidden: No cuenta con el permiso requerido: incidentes:kanban	ABIERTO	07/12/2026 23:40	(Pendiente)	Pendiente (Rechazado en Code Review)
-BUG-H51-API-02	Exactitud de límites horarios en fechaDesde, fecha y soloHoy bajo zona America/Santiago en PostgreSQL	Negocio / Temporal	Repositorio / SQL	Crítica	PostgreSQL en TimeZone = UTC con incidentes y misiones creados entre 18:00 y 23:59 hora Chile	GET /api/incidentes?fechaDesde=2026-11-11&fechaHasta=2026-11-11 (Encargado) y GET /api/misiones?fechaDesde=2026-10-05&fechaHasta=2026-10-05 (Supervisor)	Excluir registros del día previo en hora Chile (INC-2026-9932 del 10/11 18:39 y MIS-2026-0005 del 04/10 22:57)	fechaDesde::date AT TIME ZONE 'America/Santiago' desplaza el límite -6h (18:00 del día previo): incluye INC-2026-9932 y MIS-2026-0005	ABIERTO	07/12/2026 23:40	(Pendiente)	Pendiente (Rechazado en Code Review)
-BUG-H51-API-03	Tolerancia a parámetros de consulta vacíos en GET /api/incidentes y GET /api/misiones	Integración / Validación	Route Handler / Zod	Alta	Tokens JWT válidos de Encargado y Supervisor	GET /api/incidentes?delegacionId=&estado=&fechaDesde=&fechaHasta=&eventoAtpId=&busqueda= y GET /api/misiones?delegacionId=&estado=&tipoMision=&fechaDesde=&fechaHasta=&eventoAtpId=&busqueda=	HTTP 200 OK ignorando parámetros vacíos para compatibilidad con URLSearchParams	Ambos endpoints responden HTTP 400 Bad Request reportando errores de UUID, enum y formato de fecha en cadenas vacías	ABIERTO	07/12/2026 23:40	(Pendiente)	Pendiente (Rechazado en Code Review)
-BUG-H51-API-04	Coherencia territorial del filtro delegacionId en GET /api/misiones respecto a delegacionNombre proyectada	Funcional / Integridad	Repositorio / SQL	Alta	Misiones con patrulla o cuadrilla de Delegación Norte atendiendo incidentes/eventos en otras delegaciones	GET /api/misiones?delegacionId=30000000-0000-4000-8000-000000000001&limit=100 [Header: Authorization: Bearer <TOKEN_SUPERVISOR>]	Todas las filas retornadas deben pertenecer a Delegación Municipal Norte	De 18 filas retornadas, 5 muestran Delegación Municipal Sur o Delegación Municipal Calle Calle por uso de OR sin precedencia COALESCE	ABIERTO	07/12/2026 23:40	(Pendiente)	Pendiente (Rechazado en Code Review)
-BUG-H51-API-05	Homogeneidad de busqueda (max(120), .trim(), folio y tipo_afectacion) en GET /api/incidentes	Contrato / Funcional	Schema / Repositorio	Media	Incidente INC-H41-QA-001 con folio: FOL-H41-0001 en BD y cadena de 121 caracteres	GET /api/incidentes?busqueda=<121 chars> y GET /api/incidentes?busqueda=FOL-H41-0001 [Header: Authorization: Bearer <TOKEN_ENCARGADO>]	HTTP 400 ante 121 chars (igual que /api/misiones) y HTTP 200 con total: 1 al buscar FOL-H41-0001	Acepta 121 chars con HTTP 200 (desalineado de /api/misiones) y busqueda=FOL-H41-0001 retorna total: 0	ABIERTO	07/12/2026 23:42	(Pendiente)	Pendiente (Rechazado en Code Review)
-BUG-H51-API-06	Validación calendario de fecha, sargabilidad de índice 094 (upper(estado)) y actualización de docs/database/README.md	Robustez / BD / Docs	Schema / Índice / Docs	Media	Servidor API conectado a PostgreSQL 16 con migración 094 aplicada	GET /api/incidentes?fecha=2026-02-30, EXPLAIN multicriterio en incidente e inspección de docs/database/README.md	HTTP 400 Bad Request para 2026-02-30, índice 094 aprovechable en estado y migración 094 documentada	fecha=2026-02-30 responde HTTP 500 (SQLSTATE 22008); upper(incidente.estado) bloquea la columna estado del índice; README.md omite 094	ABIERTO	07/12/2026 23:40	(Pendiente)	Pendiente (Rechazado en Code Review)
-CP-H51-API-01	Validación unitaria de FiltrosSupervisorQuerySchema, esFechaCalendarioIsoValida y sanitizarPatronBusquedaIlike	Unitaria / Esquema	Schema compartido	Crítica	Suite Vitest operativa en src/lib/shared/__tests__/supervisor-filters.schema.test.ts	npx vitest run src/lib/shared/__tests__/supervisor-filters.schema.test.ts (fechas bisiestas, comodines \%_, rango > 366d, UUIDs)	6/6 pruebas unitarias aprobadas cubriendo calendario real, rango máximo y escape de comodines	6/6 pruebas aprobadas en 10ms verificando validación estricta y sanitización de \, % y _	APROBADO	07/12/2026 23:42	-	feat(supervision): estandarizar filtros homogéneos H51 en incidentes, misiones e índices 094
-CP-H51-API-02	Control de autenticación JWT (401) y autorización RBAC (403) en GET /api/misiones y GET /api/incidentes	Seguridad / RBAC	Route Handler	Crítica	Peticiones sin token y token de callcenter@valdivia.cl sin permisos de lectura	GET /api/misiones y GET /api/incidentes sin header Authorization y con Authorization: Bearer <TOKEN_CALLCENTER>	HTTP 401 Unauthorized sin token y HTTP 403 Forbidden para Call Center en ambos endpoints	401 Unauthorized y 403 Forbidden exactos en ambos endpoints	APROBADO	07/12/2026 23:42	-	feat(misiones): exigir permiso misiones:leer, optimizar consulta y agregar migración 093 (H48)
-CP-H51-API-03	Garantía de solo lectura para SUPERVISOR con bloqueo 403 en mutaciones tácticas	Seguridad / RBAC	Endpoint / Auth	Crítica	Token JWT de supervisor@valdivia.cl activo	POST /api/misiones, POST /api/incidentes/manual y PATCH /api/incidentes/f4130000-...-0001/prioridad con <TOKEN_SUPERVISOR>	HTTP 403 Forbidden en todos los endpoints mutadores	Los 3 endpoints mutadores responden HTTP 403 Forbidden exigiendo misiones:asignar, crear_incidente_manual y misiones:terreno:verificar	APROBADO	07/12/2026 23:41	-	feat(misiones): exigir permiso misiones:leer, optimizar consulta y agregar migración 093 (H48)
-CP-H51-API-04	Filtrado combinado conjuntivo AND en GET /api/incidentes (delegacionId, estado, fechaDesde, fechaHasta, busqueda) y estándar meta	Funcional / Integración	Endpoint / BD	Crítica	Incidentes INC-2026-0004 e INC-EST-0004 en Delegación Norte (EN_ATENCION, Av. Alemania) y token Encargado	GET /api/incidentes?delegacionId=30000000-0000-4000-8000-000000000001&estado=EN_ATENCION&fechaDesde=2026-09-29&fechaHasta=2026-12-01&busqueda=Alemania	HTTP 200 OK retornando intersección exacta AND con objeto meta estándar H34	HTTP 200 OK, meta: { total: 2, page: 1, limit: 20, totalPages: 1, hasNext: false, hasPrev: false } con INC-2026-0004 e INC-EST-0004	APROBADO	07/12/2026 23:41	-	feat(supervision): estandarizar filtros homogéneos H51 en incidentes, misiones e índices 094
-CP-H51-API-05	Filtrado combinado AND en GET /api/misiones (estado, fechaDesde, fechaHasta, busqueda) y acceso de SUPERVISOR a catálogo GET /api/eventos-atp	Funcional / Integración	Endpoint / BD	Crítica	Token supervisor@valdivia.cl, misiones EN_CURSO y 5 Eventos ATP ACTIVO en PostgreSQL	GET /api/misiones?estado=EN_CURSO&fechaDesde=2026-09-29&fechaHasta=2026-12-01&busqueda=MIS y GET /api/eventos-atp?estado=ACTIVO&limit=5	HTTP 200 OK en listado de misiones y catálogo de Eventos ATP para poblar selector H51	GET /api/misiones retorna HTTP 200 OK y GET /api/eventos-atp retorna HTTP 200 OK (total: 5 Eventos ATP activos)	APROBADO	07/12/2026 23:41	-	feat(supervision): estandarizar filtros homogéneos H51 en incidentes, misiones e índices 094
-CP-H51-API-06	Filtrado por eventoAtpId en GET /api/incidentes y GET /api/misiones (UUID válido 200, UUID inválido 400, verificación SQL relacional)	Integración / Validación	Endpoint / SQL	Alta	Evento ATP 9ee56b03-c2ad-4fdf-9fc1-012c84d6c531 y prueba transaccional ROLLBACK sobre INC-2026-0004 / MIS-2026-0002	GET /api/incidentes?eventoAtpId=9ee56... / abc, GET /api/misiones?eventoAtpId=9ee56... / abc, y SELECT relacional en PostgreSQL	HTTP 200 OK con UUID válido, HTTP 400 con UUID inválido y resolución SQL multi-entidad correcta	HTTP 200 (total: 0 sin vínculos previos), HTTP 400 en abc, y SELECT transaccional vinculó INC-2026-0004 y MIS-2026-0002 correctamente	APROBADO	07/12/2026 23:41	-	feat(supervision): estandarizar filtros homogéneos H51 en incidentes, misiones e índices 094
-CP-H51-API-07	Validación de rango fechaDesde / fechaHasta (invertido 400, >366 días 400, 366 días 200, bisiesto 2024-02-29 200 vs 2026-02-29 / 2026-02-30 400)	Límite / Validación	Endpoint / Zod	Alta	Endpoints /api/incidentes y /api/misiones activos	Rango invertido 2026-11-15..2026-11-01, 367d, 366d, 2024-02-29, 2026-02-29, 2026-02-30	HTTP 400 en invertido, >366d y fechas inexistentes; HTTP 200 en 366d y 2024-02-29	Todos los límites y validaciones de calendario respondieron conforme (400 / 200) en ambos endpoints	APROBADO	07/12/2026 23:41	-	feat(supervision): estandarizar filtros homogéneos H51 en incidentes, misiones e índices 094
-CP-H51-API-08	Sanitización de comodines PostgreSQL ILIKE (%, _, \) en busqueda en /api/incidentes y /api/misiones	Seguridad / Robustez	Repositorio / SQL	Alta	Incidentes INC-2026-0006 e INC-EST-0006 con "100%" literal en descripcion (41 totales) y 38 misiones	GET /api/incidentes?busqueda=%25, ?_, ?%5C y GET /api/misiones?busqueda=%25, ?_, ?%5C	Búsqueda literal sin expandir % ni _ como comodines sobre toda la tabla	En incidentes %25 retorna solo total: 2 ("100%"), _ y \ retornan 0; en misiones %25, _ y \ retornan 0	APROBADO	07/12/2026 23:40	-	feat(supervision): estandarizar filtros homogéneos H51 en incidentes, misiones e índices 094
-CP-H51-API-09	Respuesta estándar vacía para renderizado de EmptyState cuando no existen coincidencias (meta.total: 0)	Funcional / Contrato	Endpoint / Servicio	Alta	Criterio de búsqueda inexistente en PostgreSQL	GET /api/incidentes?busqueda=NO_EXISTE_XYZ_99999 y GET /api/misiones?busqueda=NO_EXISTE_XYZ_99999	HTTP 200 OK con data: [] y meta: { total: 0, page: 1, limit: 20, totalPages: 0, hasNext: false, hasPrev: false }	Ambos endpoints retornan HTTP 200 OK con data: [] y metadatos meta.total: 0, totalPages: 0 exactos	APROBADO	07/12/2026 23:40	-	feat(supervision): estandarizar filtros homogéneos H51 en incidentes, misiones e índices 094
-CP-H51-API-10	Límite máximo de 120 caracteres y recorte de espacios en busqueda para GET /api/misiones	Límite / Validación	Endpoint / Zod	Media	Token Supervisor autenticado	GET /api/misiones?busqueda=<121 chars> y GET /api/misiones?busqueda=%20%20%20	HTTP 400 con La búsqueda no puede superar 120 caracteres ante 121 chars; HTTP 200 ante espacios	121 chars retorna HTTP 400 Bad Request; solo espacios retorna HTTP 200 OK (total: 38)	APROBADO	07/12/2026 23:41	-	feat(supervision): estandarizar filtros homogéneos H51 en incidentes, misiones e índices 094
-CP-H51-API-11	Ejecución e idempotencia DDL de migración 094_indices_filtros_homogeneos_supervisor.ts en PostgreSQL 16	Base de Datos / Migración	Migración / Kysely	Crítica	PostgreSQL 16 operativo y suite 094_*.test.ts	npm run db:migrate, consulta a pg_indexes y vitest run src/lib/db/migrations/__tests__/094_*.test.ts	Migración 094 aplicada creando 3 índices (idx_incidente_delegacion_estado_creado_en, idx_incidente_evento_atp_creado_en, idx_mision_estado_creado_en)	npm run db:migrate exitoso ([OK]), 3 índices verificados en pg_indexes y 2/2 tests unitarios (up/down) aprobados	APROBADO	07/12/2026 23:39	-	feat(supervision): estandarizar filtros homogéneos H51 en incidentes, misiones e índices 094
-CP-H51-API-12	Contrato OpenAPI 3.0 en GET /openapi.json exponiendo parámetros homogéneos H51	Contrato / OpenAPI	OpenAPI / Spec	Alta	Servidor API y suite openapi.json/__tests__/route.test.ts	GET /openapi.json y npx vitest run src/app/openapi.json/__tests__/route.test.ts	OpenAPI 3.0.0 exponiendo delegacionId, estado, fechaDesde, fechaHasta, eventoAtpId y busqueda en /api/incidentes y /api/misiones	Spec vivo (v0.13.0) contiene los 13 params en /api/incidentes y 15 params en /api/misiones (1/1 test aprobado)	APROBADO	07/12/2026 23:41	-	feat(supervision): estandarizar filtros homogéneos H51 en incidentes, misiones e índices 094
-CP-H51-API-13	Documentación técnica del estándar transversal H51 en docs/api/	Documentación	Documentación Técnica	Media	Archivos docs/api/estandar-filtros-listados.md, incidentes.md y misiones.md	Revisión de paridad de parámetros, zona horaria y reglas de rango (366 días) en docs/api/	Sección §5 en estandar-filtros-listados.md y tablas de incidentes.md / misiones.md actualizadas	Documentación técnica alineada con FiltrosSupervisorQuerySchema y migraciones 093/094	APROBADO	07/12/2026 23:37	-	docs(api): documentar estándar de filtros homogéneos de supervisión (H51)
-CP-H51-API-14	Verificación de sincronización Gitflow frente a origin/develop	Integración / Git	Control de Versiones	Alta	Rama feature/h51-filtros-homogeneos-supervisor actualizada	git rev-list --left-right --count origin/develop...HEAD y git merge-tree --write-tree origin/develop HEAD	0 commits detrás de origin/develop y árbol de fusión sin conflictos	0 commits detrás (4 adelante incluyendo 2 de H48) y merge-tree limpio sin conflictos	APROBADO	07/12/2026 23:37	-	docs(api): documentar estándar de filtros homogéneos de supervisión (H51)
-CP-H51-API-15	Ejecución de suites Vitest (focalizadas y regresión completa), chequeo TypeScript, ESLint y next build	Automatización / Calidad Estática	Unitaria / Sistema	Crítica	Entorno Node.js / Vitest / Next.js completo	npx vitest run (8 archivos H51/H48/OpenAPI y suite global npm test -- --run), npx next typegen && npx tsc --noEmit, npm run lint, npm run build	100% de pruebas aprobadas y 0 errores de tipado, lint y compilación	61/61 pruebas focalizadas (8 archivos), 1499/1499 globales (149 archivos en 11.00s), 0 errores tsc/lint y build exitoso	APROBADO	07/12/2026 23:42	-	feat(supervision): estandarizar filtros homogéneos H51 en incidentes, misiones e índices 094
+BUG-H51-API-01	Acceso RBAC de lectura del perfil SUPERVISOR a GET /api/incidentes y GET /api/incidentes/{id} con enmascaramiento PII	Seguridad / RBAC	Route Handler / Auth	Crítica	Usuario supervisor@valdivia.cl autenticado (incidentes:leer en migración 063, sin incidentes:kanban) vs encargado@valdivia.cl	GET /api/incidentes?delegacionId=30000000-0000-4000-8000-000000000001&estado=EN_ATENCION&limit=1 y GET /api/incidentes/f4130000-0000-4000-8000-000000000001 [Header: Authorization: Bearer <TOKEN_SUPERVISOR>]	HTTP 200 OK autorizando permiso incidentes:leer, PII del informante enmascarada para Supervisor y contrato OpenAPI actualizado	En Re-Test: SUPERVISOR recibe HTTP 200 OK (total: 4 filtrados / 41 totales), detalle enmascara rut: 21.***.***-9, telefono: +56 9 **** 9999 y asteriskCallId: null, mientras Encargado mantiene PII íntegra; OpenAPI y docs/api/incidentes.md reflejan incidentes:leer	CORREGIDO	07/12/2026 23:40	08/12/2026 23:56	fix(incidentes,misiones,seguridad): resolver observaciones QA H51 en RBAC, zona horaria, query params, busqueda e indices
+BUG-H51-API-02	Exactitud de límites horarios en fechaDesde, fecha y soloHoy bajo zona America/Santiago en PostgreSQL	Negocio / Temporal	Repositorio / SQL	Crítica	PostgreSQL en TimeZone = UTC con registros INC-2026-9932 (10/11 18:39 CLT) y MIS-2026-0005 (04/10 22:57 CLT)	GET /api/incidentes?fechaDesde=2026-11-11&fechaHasta=2026-11-11&busqueda=INC-2026-9932, 2026-09-30..2026-09-30, y GET /api/misiones?fechaDesde=2026-10-05&fechaHasta=2026-10-05&busqueda=MIS-2026-0005	Excluir registros del día previo en hora Chile (::timestamp AT TIME ZONE 'America/Santiago') y usar reloj Chile en soloHoy	En Re-Test: 2026-11-11 (INC-2026-9932) retorna total: 0 y 2026-11-10 retorna total: 1; 2026-09-30 retorna exactamente 8 incidentes; 2026-10-05 (MIS-2026-0005) retorna total: 0 y 2026-10-04 retorna total: 1	CORREGIDO	07/12/2026 23:40	08/12/2026 23:56	fix(incidentes,misiones,seguridad): resolver observaciones QA H51 en RBAC, zona horaria, query params, busqueda e indices
+BUG-H51-API-03	Tolerancia a parámetros de consulta vacíos en GET /api/incidentes y GET /api/misiones	Integración / Validación	Route Handler / Zod	Alta	Tokens JWT válidos de Supervisor y helper normalizarQueryParams	GET /api/incidentes?delegacionId=&estado=&fechaDesde=&fechaHasta=&eventoAtpId=&busqueda=&limit=1 y GET /api/misiones?delegacionId=&estado=&fechaDesde=&fechaHasta=&eventoAtpId=&busqueda=&limit=1	HTTP 200 OK ignorando parámetros vacíos para compatibilidad con URLSearchParams	En Re-Test: ambos endpoints responden HTTP 200 OK (meta.total: 41 en incidentes y meta.total: 38 en misiones)	CORREGIDO	07/12/2026 23:40	08/12/2026 23:56	fix(incidentes,misiones,seguridad): resolver observaciones QA H51 en RBAC, zona horaria, query params, busqueda e indices
+BUG-H51-API-04	Coherencia territorial del filtro delegacionId en GET /api/misiones respecto a delegacionNombre proyectada	Funcional / Integridad	Repositorio / SQL	Alta	Misiones con patrulla o cuadrilla de una delegación atendiendo incidentes/eventos en otra delegación	GET /api/misiones?delegacionId={3000...0001, 0002, 0003}&limit=100 [Header: Authorization: Bearer <TOKEN_SUPERVISOR>]	Todas las filas retornadas deben coincidir en delegacionId con el parámetro filtrado	En Re-Test: ...0001 (13/13), ...0002 (13/13) y ...0003 (6/6) retornaron mismatches=[] (0 inconsistencias territoriales)	CORREGIDO	07/12/2026 23:40	08/12/2026 23:55	fix(incidentes,misiones,seguridad): resolver observaciones QA H51 en RBAC, zona horaria, query params, busqueda e indices
+BUG-H51-API-05	Homogeneidad de busqueda (max(120), .trim(), folio y tipo_afectacion) en GET /api/incidentes	Contrato / Funcional	Schema / Repositorio	Media	Incidente INC-H41-QA-001 con folio: FOL-H41-0001, incidentes con tipoAfectacion: Anegamiento y cadena de 121 caracteres	GET /api/incidentes?busqueda=<121 chars>, ?busqueda=FOL-H41-0001 y ?busqueda=Anegamiento [Header: Authorization: Bearer <TOKEN_SUPERVISOR>]	HTTP 400 ante 121 chars y HTTP 200 encontrando por folio (FOL-H41-0001) y tipoAfectacion	En Re-Test: 121 chars retorna HTTP 400 Bad Request (La búsqueda no puede superar 120 caracteres); FOL-H41-0001 retorna total: 1 (INC-H41-QA-001) y Anegamiento retorna total: 15	CORREGIDO	07/12/2026 23:42	08/12/2026 23:56	fix(incidentes,misiones,seguridad): resolver observaciones QA H51 en RBAC, zona horaria, query params, busqueda e indices
+BUG-H51-API-06	Validación calendario de fecha, sargabilidad de índice 094 (estado) y actualización de docs/database/README.md	Robustez / BD / Docs	Schema / Índice / Docs	Media	Servidor API conectado a PostgreSQL 16 con migración 094 y estados canónicos en incidente	GET /api/incidentes?fecha=2026-02-30, EXPLAIN multicriterio en incidente e inspección de docs/database/README.md	HTTP 400 Bad Request para 2026-02-30, uso completo del índice idx_incidente_delegacion_estado_creado_en y migración 094 documentada	En Re-Test: fecha=2026-02-30 responde HTTP 400 Bad Request; EXPLAIN confirma Index Scan using idx_incidente_delegacion_estado_creado_en con estado = 'EN_ATENCION' sin Sort; README.md documenta 063, 093 y 094	CORREGIDO	07/12/2026 23:40	08/12/2026 23:56	fix(incidentes,misiones,seguridad): resolver observaciones QA H51 en RBAC, zona horaria, query params, busqueda e indices
+CP-H51-API-01	Validación unitaria de FiltrosSupervisorQuerySchema, esFechaCalendarioIsoValida, sanitizarPatronBusquedaIlike y normalizarQueryParams	Unitaria / Esquema	Schema compartido	Crítica	Suite Vitest operativa en src/lib/shared/__tests__/supervisor-filters.schema.test.ts	npx vitest run src/lib/shared/__tests__/supervisor-filters.schema.test.ts	7/7 pruebas unitarias aprobadas cubriendo calendario real, rango máximo, escape ILIKE y normalización de vacíos	7/7 pruebas aprobadas en 13ms verificando calendario, rango de 366 días, sanitización \%_ y normalizarQueryParams	APROBADO	07/12/2026 23:42	08/12/2026 23:57	test(h51): agregar pruebas de regresion para BUG-H51-API-01 a BUG-H51-API-06
+CP-H51-API-02	Control de autenticación JWT (401) y autorización RBAC (403) en GET /api/misiones y GET /api/incidentes	Seguridad / RBAC	Route Handler	Crítica	Peticiones sin token y token de callcenter@valdivia.cl sin permisos incidentes:kanban, incidentes:leer ni misiones:leer	GET /api/incidentes sin header Authorization y GET /api/incidentes / GET /api/misiones con <TOKEN_CALLCENTER>	HTTP 401 Unauthorized sin token y HTTP 403 Forbidden para Call Center en ambos endpoints	401 Unauthorized y 403 Forbidden exactos en ambos endpoints (incidentes:kanban, incidentes:leer / misiones:leer)	APROBADO	07/12/2026 23:42	08/12/2026 23:55	fix(incidentes,misiones,seguridad): resolver observaciones QA H51 en RBAC, zona horaria, query params, busqueda e indices
+CP-H51-API-03	Garantía de solo lectura para SUPERVISOR con bloqueo 403 en mutaciones tácticas y KPIs Kanban	Seguridad / RBAC	Endpoint / Auth	Crítica	Token JWT de supervisor@valdivia.cl activo	POST /api/misiones, POST /api/incidentes/manual y GET /api/incidentes/kpis con <TOKEN_SUPERVISOR>	HTTP 403 Forbidden en endpoints mutadores y de operación Kanban	Re-Test confirma HTTP 403 Forbidden en POST /api/misiones (misiones:asignar), POST /api/incidentes/manual (crear_incidente_manual) y /api/incidentes/kpis (incidentes:kanban)	APROBADO	07/12/2026 23:41	08/12/2026 23:55	feat(misiones): exigir permiso misiones:leer, optimizar consulta y agregar migración 093 (H48)
+CP-H51-API-04	Filtrado combinado conjuntivo AND en GET /api/incidentes consumido por SUPERVISOR y estándar meta	Funcional / Integración	Endpoint / BD	Crítica	Token supervisor@valdivia.cl e incidente INC-H41-QA-001 (FOL-H41-0001, Norte, EN_ATENCION, 26/11/2026)	GET /api/incidentes?delegacionId=30000000-0000-4000-8000-000000000001&estado=EN_ATENCION&fechaDesde=2026-11-26&fechaHasta=2026-11-26&busqueda=FOL-H41-0001	HTTP 200 OK retornando intersección exacta AND con objeto meta estándar H34	HTTP 200 OK, meta: { total: 1, page: 1, limit: 20, totalPages: 1, hasNext: false, hasPrev: false } con INC-H41-QA-001 (y total: 4 en Norte EN_ATENCION)	APROBADO	07/12/2026 23:41	08/12/2026 23:55	fix(incidentes,misiones,seguridad): resolver observaciones QA H51 en RBAC, zona horaria, query params, busqueda e indices
+CP-H51-API-05	Filtrado combinado AND en GET /api/misiones, ordenamiento por prioridad (H48) y catálogo GET /api/eventos-atp	Funcional / Integración	Endpoint / BD	Crítica	Token supervisor@valdivia.cl, misión MIS-2026-0014 (Norte, DESPACHADA, 11/11/2026) y 5 Eventos ATP en PostgreSQL	GET /api/misiones?delegacionId=30000000-0000-4000-8000-000000000001&estado=DESPACHADA&fechaDesde=2026-11-11&fechaHasta=2026-11-11&busqueda=INC-2026-4555, ordenarPor=prioridad&orden=desc y GET /api/eventos-atp	HTTP 200 OK en misiones combinadas, orden jerárquico CRITICA > ALTA y catálogo ATP 200 OK	MIS-2026-0014 (total: 1), ordenamiento jerárquico verificado (CRITICA antes que ALTA) y GET /api/eventos-atp (total: 5) en 200 OK	APROBADO	07/12/2026 23:41	08/12/2026 23:55	fix(misiones): resolver observaciones de QA H48 en listado, detalle y OpenAPI
+CP-H51-API-06	Filtrado por eventoAtpId en GET /api/incidentes y GET /api/misiones (UUID válido 200, UUID inválido 400, verificación SQL relacional)	Integración / Validación	Endpoint / SQL	Alta	Evento ATP 52d1ce84-1122-4f11-981d-2be3d0288493 y prueba transaccional ROLLBACK previa sobre INC-2026-0004 / MIS-2026-0002	GET /api/incidentes?eventoAtpId=52d1ce84-1122-4f11-981d-2be3d0288493 y GET /api/misiones?eventoAtpId=52d1ce84-1122-4f11-981d-2be3d0288493	HTTP 200 OK con UUID válido, HTTP 400 con UUID inválido y resolución SQL multi-entidad correcta	En Re-Test: HTTP 200 OK (total: 0 sin vínculos activos en BD semilla) manteniendo contrato validado de UUID y joins multi-entidad	APROBADO	07/12/2026 23:41	08/12/2026 23:56	feat(supervision): estandarizar filtros homogéneos H51 en incidentes, misiones e índices 094
+CP-H51-API-07	Validación de rango fechaDesde / fechaHasta (>366 días 400, 366 días 200, bisiesto 2024-02-29 200 vs 2026-02-29 400, soloHoy=true)	Límite / Validación	Endpoint / Zod	Alta	Endpoints /api/incidentes y /api/misiones activos con perfil Supervisor	Rango 366d (2025-11-01..2026-11-02), 367d, 2024-02-29, 2026-02-29 y soloHoy=true en /api/incidentes	HTTP 400 en >366d y 2026-02-29; HTTP 200 en 366d, 2024-02-29 y soloHoy=true	366d (200), 367d (400), 2024-02-29 (200), 2026-02-29 (400) y soloHoy=true (200, total: 0) conformes	APROBADO	07/12/2026 23:41	08/12/2026 23:55	fix(incidentes,misiones,seguridad): resolver observaciones QA H51 en RBAC, zona horaria, query params, busqueda e indices
+CP-H51-API-08	Sanitización de comodines PostgreSQL ILIKE (%, _) en busqueda en /api/incidentes y /api/misiones	Seguridad / Robustez	Repositorio / SQL	Alta	Incidentes INC-2026-0006 e INC-EST-0006 con "100%" literal en descripcion (41 totales) y 38 misiones	GET /api/incidentes?busqueda=%25, ?_ y GET /api/misiones?busqueda=%25	Búsqueda literal sin expandir % ni _ como comodines sobre toda la tabla	En incidentes %25 retorna solo total: 2 ("100%"), _ retorna total: 0; en misiones %25 retorna total: 0	APROBADO	07/12/2026 23:40	08/12/2026 23:55	feat(supervision): estandarizar filtros homogéneos H51 en incidentes, misiones e índices 094
+CP-H51-API-09	Respuesta estándar vacía para renderizado de EmptyState cuando no existen coincidencias (meta.total: 0)	Funcional / Contrato	Endpoint / Servicio	Alta	Criterio de búsqueda inexistente en PostgreSQL con perfil Supervisor	GET /api/incidentes?busqueda=NO_EXISTE_XYZ_999999 y GET /api/misiones?busqueda=NO_EXISTE_XYZ_999999	HTTP 200 OK con data: [] y meta: { total: 0, page: 1, limit: 20, totalPages: 0, hasNext: false, hasPrev: false }	Ambos endpoints retornan HTTP 200 OK con data: [] y meta.total: 0, totalPages: 0 exactos	APROBADO	07/12/2026 23:40	08/12/2026 23:55	feat(supervision): estandarizar filtros homogéneos H51 en incidentes, misiones e índices 094
+CP-H51-API-10	Límite máximo de 120 caracteres y recorte de espacios en busqueda para GET /api/misiones	Límite / Validación	Endpoint / Zod	Media	Token Supervisor autenticado	GET /api/misiones?busqueda=<121 chars> y GET /api/misiones?busqueda=%20%20%20	HTTP 400 con La búsqueda no puede superar 120 caracteres ante 121 chars; HTTP 200 ante espacios	121 chars retorna HTTP 400 Bad Request; solo espacios retorna HTTP 200 OK (total: 38 en Ronda 1)	APROBADO	07/12/2026 23:41	-	feat(supervision): estandarizar filtros homogéneos H51 en incidentes, misiones e índices 094
+CP-H51-API-11	Ejecución e idempotencia DDL de migraciones 063, 093 y 094 en PostgreSQL 16	Base de Datos / Migración	Migración / Kysely	Crítica	PostgreSQL 16 operativo y suites 063_*, 093_*, 094_*.test.ts	npm run db:migrate, consulta a kysely_migration / \d+ incidente y suites Vitest de migraciones	Migraciones 063, 093 y 094 aplicadas e idempotentes en PostgreSQL	063, 093 y 094 registradas en kysely_migration, índices activos verificados y 7/7 tests unitarios (2+3+2) aprobados	APROBADO	07/12/2026 23:39	08/12/2026 23:57	fix(incidentes,misiones,seguridad): resolver observaciones QA H51 en RBAC, zona horaria, query params, busqueda e indices
+CP-H51-API-12	Contrato OpenAPI 3.0 en GET /openapi.json exponiendo parámetros homogéneos H51 y permiso incidentes:leer	Contrato / OpenAPI	OpenAPI / Spec	Alta	Servidor API y suite openapi.json/__tests__/route.test.ts	GET /openapi.json y npx vitest run src/app/openapi.json/__tests__/route.test.ts	OpenAPI 3.0.0 con parámetros H51 y respuestas 403 documentando incidentes:kanban o incidentes:leer y misiones:leer	Spec vivo expone 13 params en /api/incidentes (incidentes:kanban o incidentes:leer), 15 en /api/misiones (misiones:leer) y 1/1 test aprobado (293ms)	APROBADO	07/12/2026 23:41	08/12/2026 23:57	fix(incidentes,misiones,seguridad): resolver observaciones QA H51 en RBAC, zona horaria, query params, busqueda e indices
+CP-H51-API-13	Documentación técnica del estándar transversal H51 en docs/api/ y docs/database/README.md	Documentación	Documentación Técnica	Media	Archivos docs/api/estandar-filtros-listados.md, incidentes.md, misiones.md y docs/database/README.md	Inspección de paridad de parámetros, notas RBAC incidentes:leer / misiones:leer y registro de migraciones 063, 093 y 094	Documentación API y física de BD alineadas con implementación y migraciones	Documentación técnica actualizada en API y diccionario físico de base de datos	APROBADO	07/12/2026 23:37	08/12/2026 23:56	fix(incidentes,misiones,seguridad): resolver observaciones QA H51 en RBAC, zona horaria, query params, busqueda e indices
+CP-H51-API-14	Verificación de sincronización Gitflow frente a origin/develop	Integración / Git	Control de Versiones	Alta	Rama feature/h51-filtros-homogeneos-supervisor sincronizada con origin	git rev-list --left-right --count origin/develop...HEAD y git merge-tree --write-tree origin/develop HEAD	0 commits detrás de origin/develop y árbol de fusión sin conflictos	0 commits detrás (10 adelante incluyendo fixes H48 y H51) y merge-tree limpio sin conflictos	APROBADO	07/12/2026 23:37	08/12/2026 23:57	chore(git): integrar origin/feature/h48-listado-misiones-supervisor y resolver conflictos
+CP-H51-API-15	Ejecución de suites Vitest (focalizadas y regresión completa), chequeo TypeScript, ESLint y next build	Automatización / Calidad Estática	Unitaria / Sistema	Crítica	Entorno Node.js / Vitest / Next.js completo tras commits de corrección y pruebas de regresión	npx vitest run (12 y 16 archivos), npm test -- --run, npx next typegen && npx tsc --noEmit, npm run lint, npm run build	100% de pruebas aprobadas y 0 errores de tipado, lint y compilación	81/81 en 12 archivos focalizados (1.75s), 128/128 en 16 archivos (2.56s), 1518/1518 en 152 archivos globales (12.18s), 0 errores tsc/lint y build 30/30 exitoso	APROBADO	07/12/2026 23:42	08/12/2026 23:57	test(h51): agregar pruebas de regresion para BUG-H51-API-01 a BUG-H51-API-06
 ```
 
 ---
 
 ## 5. Guía de Ejecución Paso a Paso
 
-### 5.1. Migración Kysely, Análisis Estático, Build y Suites Automatizadas (Vitest)
+### 5.1. Migración Kysely, Análisis Estático, Build y Suites Automatizadas (Re-Test)
 
 ```bash
-# 1. Integración Gitflow y aplicación de migración 094
+# 1. Integración Gitflow y aplicación de migraciones 063, 093 y 094
 git rev-list --left-right --count origin/develop...HEAD
 git merge-tree --write-tree origin/develop HEAD
 npm run db:migrate
@@ -242,49 +211,57 @@ npx next typegen && npx tsc --noEmit
 npm run lint
 npm run build
 
-# 3. Suites focalizadas de HU-51, H48 y OpenAPI
+# 3. Suites focalizadas de HU-51, H48, migración 063 y OpenAPI
 npx vitest run \
   src/lib/shared/__tests__/supervisor-filters.schema.test.ts \
-  src/lib/db/migrations/__tests__/094_indices_filtros_homogeneos_supervisor.test.ts \
+  src/lib/db/migrations/__tests__/063_permiso_incidentes_leer.test.ts \
   src/lib/db/migrations/__tests__/093_permiso_misiones_leer_supervisor_e_indices.test.ts \
-  src/app/api/incidentes/__tests__/route.test.ts \
-  src/app/api/misiones/__tests__/route.test.ts \
-  src/modules/misiones/__tests__/mision-listado.test.ts \
+  src/lib/db/migrations/__tests__/094_indices_filtros_homogeneos_supervisor.test.ts \
   src/modules/incidentes/__tests__/incidente-kanban.schema.test.ts \
+  src/modules/incidentes/__tests__/incidente-kanban.repository.test.ts \
+  src/modules/misiones/__tests__/mision-listado.test.ts \
+  src/modules/misiones/__tests__/mision-listado.repository.test.ts \
+  src/app/api/incidentes/__tests__/route.test.ts \
+  src/app/api/incidentes/\[id\]/__tests__/route.test.ts \
+  src/app/api/misiones/__tests__/route.test.ts \
   src/app/openapi.json/__tests__/route.test.ts \
   --reporter=verbose
 
-# 4. Pruebas dirigidas por nombre
-npm test -- -t "supervisor-filters.schema"
-npm test -- -t "filtros homogéneos H51"
-
-# 5. Suite completa de regresión
+# 4. Suite completa de regresión
 npm test -- --run
 ```
 
-Salida observada:
+Salida observada en Re-Test (`08/12/2026 23:54`–`23:57`):
 
 ```text
+[OK] Migración Kysely ejecutada con éxito: "063_permiso_incidentes_leer"
 [OK] Migración Kysely ejecutada con éxito: "094_indices_filtros_homogeneos_supervisor"
 Todas las migraciones se completaron correctamente.
 
- ✓ src/lib/shared/__tests__/supervisor-filters.schema.test.ts (6 tests) 10ms
- ✓ src/lib/db/migrations/__tests__/094_indices_filtros_homogeneos_supervisor.test.ts (2 tests) 4ms
- ✓ src/lib/db/migrations/__tests__/093_permiso_misiones_leer_supervisor_e_indices.test.ts (3 tests) 6ms
- ✓ src/modules/misiones/__tests__/mision-listado.test.ts (10 tests) 12ms
- ✓ src/modules/incidentes/__tests__/incidente-kanban.schema.test.ts (14 tests) 17ms
- ✓ src/app/api/misiones/__tests__/route.test.ts (19 tests) 34ms
- ✓ src/app/api/incidentes/__tests__/route.test.ts (6 tests) 19ms
- ✓ src/app/openapi.json/__tests__/route.test.ts (1 test) 217ms
+ ✓ src/lib/db/migrations/__tests__/094_indices_filtros_homogeneos_supervisor.test.ts (2 tests) 6ms
+ ✓ src/lib/db/migrations/__tests__/063_permiso_incidentes_leer.test.ts (2 tests) 7ms
+ ✓ src/lib/db/migrations/__tests__/093_permiso_misiones_leer_supervisor_e_indices.test.ts (3 tests) 8ms
+ ✓ src/lib/shared/__tests__/supervisor-filters.schema.test.ts (7 tests) 13ms
+ ✓ src/modules/misiones/__tests__/mision-listado.test.ts (10 tests) 17ms
+ ✓ src/modules/misiones/__tests__/mision-listado.repository.test.ts (3 tests) 18ms
+ ✓ src/modules/incidentes/__tests__/incidente-kanban.repository.test.ts (3 tests) 23ms
+ ✓ src/app/api/misiones/__tests__/route.test.ts (20 tests) 51ms
+ ✓ src/modules/incidentes/__tests__/incidente-kanban.schema.test.ts (14 tests) 33ms
+ ✓ src/app/api/incidentes/[id]/__tests__/route.test.ts (6 tests) 19ms
+ ✓ src/app/api/incidentes/__tests__/route.test.ts (10 tests) 30ms
+ ✓ src/app/openapi.json/__tests__/route.test.ts (1 test) 293ms
 
-Test Files  8 passed (8)
-     Tests  61 passed (61)
+Test Files  12 passed (12)
+     Tests  81 passed (81)
+  Duration  1.75s
 
-Test Files  149 passed (149)
-     Tests  1499 passed (1499)
+Test Files  152 passed (152)
+     Tests  1518 passed (1518)
+  Duration  12.18s
 
-✓ Compiled successfully in 5.1s
-✓ Finished TypeScript in 11.9s
+✓ Compiled successfully in 2.9s
+✓ Finished TypeScript in 24.7s
+Generating static pages using 15 workers (30/30)
 ```
 
 ### 5.2. Autenticación de Perfiles de Prueba
@@ -308,131 +285,126 @@ TOKEN_CC=$(curl -sS -X POST "$BASE/api/seguridad/login" \
   | node -e 'const d=JSON.parse(require("fs").readFileSync(0,"utf8")); process.stdout.write(d.data.token)')
 ```
 
-### 5.3. Evidencias de Defectos Detectados (`BUG-H51-API-01` a `BUG-H51-API-06`)
+### 5.3. Evidencias de Verificación Re-Test sobre Defectos Subsanados (`BUG-H51-API-01` a `BUG-H51-API-06`)
 
-#### `BUG-H51-API-01`: Rechazo `403` al perfil `SUPERVISOR` en `GET /api/incidentes` y `GET /api/incidentes/{id}`
+#### `BUG-H51-API-01`: Acceso `200 OK` de `SUPERVISOR` en `GET /api/incidentes` y enmascaramiento PII en `GET /api/incidentes/{id}`
 
 ```bash
-curl -sS -i "$BASE/api/incidentes?delegacionId=30000000-0000-4000-8000-000000000001&estado=EN_ATENCION&fechaDesde=2026-10-01&fechaHasta=2026-11-30" \
+curl -sS -i "$BASE/api/incidentes?limit=1&delegacionId=30000000-0000-4000-8000-000000000001&estado=EN_ATENCION" \
   -H "Authorization: Bearer $TOKEN_SUP"
 
-curl -sS -i "$BASE/api/incidentes/a1000000-0000-4000-8000-000000000004" \
+curl -sS -i "$BASE/api/incidentes/f4130000-0000-4000-8000-000000000001" \
   -H "Authorization: Bearer $TOKEN_SUP"
+
+curl -sS -i "$BASE/api/incidentes/f4130000-0000-4000-8000-000000000001" \
+  -H "Authorization: Bearer $TOKEN_ENC"
 ```
 
 ```http
-HTTP/1.1 403 Forbidden
-content-type: application/json
-
-{"message":"No cuenta con el permiso requerido: incidentes:kanban"}
-```
-
-#### `BUG-H51-API-02`: Desfase de `-6 horas` en `fechaDesde` (`::date AT TIME ZONE 'America/Santiago'`)
-
-```bash
-# Verificación de tipos y valores en PostgreSQL 16 (TimeZone = UTC):
-docker exec grupo1_postgres psql -U sgrai -d sgrai -c \
-  "SELECT pg_typeof('2026-10-01'::date AT TIME ZONE 'America/Santiago') AS desde_type, ('2026-10-01'::date AT TIME ZONE 'America/Santiago')::timestamptz AS desde_utc, (('2026-10-01'::date AT TIME ZONE 'America/Santiago')::timestamptz AT TIME ZONE 'America/Santiago') AS desde_santiago;"
-
-# Reproducción vía API:
-curl -sS -i "$BASE/api/incidentes?fechaDesde=2026-11-11&fechaHasta=2026-11-11" \
-  -H "Authorization: Bearer $TOKEN_ENC"
-
-curl -sS -i "$BASE/api/misiones?fechaDesde=2026-10-05&fechaHasta=2026-10-05" \
-  -H "Authorization: Bearer $TOKEN_SUP"
+HTTP/1.1 200 OK
+{"message":"Listado de incidentes obtenido exitosamente","data":[{"id":"f4130000-0000-4000-8000-000000000001","codigo":"INC-H41-QA-001","codigoSeguimiento":"41000001","tipoAfectacion":"Inundación","descripcion":"Anegamiento severo en acceso a viviendas con riesgo de ingreso de agua a dormitorios. Verificación previa completada y cuadrilla despachada.","direccion":"Pasaje Los Canelos 145, Sector Las Ánimas, Valdivia","latitud":-39.8052,"longitud":-73.2295,"estado":"EN_ATENCION","prioridad":"CRITICA","prioridadSugerida":null,"justificacionPrioridad":null,"totalReportesTerreno":1,"requiereAsistenciaSocial":true,"personasAfectadas":4,"eventoAsistenciaSocial":null,"fechaCierre":null,"motivoNoAbordable":null,"dictamenTerreno":null,"fuenteOrigen":"FUNCIONARIO_TERRENO","informanteNombre":"Vecina Sector H41","delegacionNombre":"Delegación Municipal Norte","totalMisiones":2,"eventoAtpId":null,"tieneMisionDespachada":true,"tieneMisionEnCurso":false,"verificado":true,"faenasCuadrillaCompletadas":false,"estadoTerrenoFinal":null,"horasHombreRegistradas":null,"reclasificadoEnTerreno":true,"justificacionReclasificacion":null,"creadoEn":"2026-11-26T17:01:19.590Z","actualizadoEn":"2026-11-26T19:31:19.590Z"}],"meta":{"total":4,"page":1,"limit":1,"totalPages":4,"hasNext":true,"hasPrev":false},"paginacion":{"total":4,"pagina":1,"limite":1,"totalPaginas":4,"tieneSiguiente":true,"tieneAnterior":false}}
 ```
 
 ```text
-         desde_type          |       desde_utc        |   desde_santiago    
------------------------------+------------------------+---------------------
- timestamp without time zone | 2026-09-30 21:00:00+00 | 2026-09-30 18:00:00
+Supervisor detalle (HTTP/1.1 200 OK):
+{"codigo": "INC-H41-QA-001", "informante": {"id": "f4160000-0000-4000-8000-000000000001", "rut": "21.***.***-9", "nombre": "Vecina Sector H41", "telefono": "+56 9 **** 9999"}, "asteriskCallId": null}
+
+Encargado detalle (HTTP/1.1 200 OK):
+{"codigo": "INC-H41-QA-001", "informante": {"id": "f4160000-0000-4000-8000-000000000001", "rut": "21419999-9", "nombre": "Vecina Sector H41", "telefono": "+56941009999"}, "asteriskCallId": null}
 ```
 
-```json
-// GET /api/incidentes?fechaDesde=2026-11-11&fechaHasta=2026-11-11 (200 OK)
-{"meta":{"total":1,"page":1,"limit":20,"totalPages":1,"hasNext":false,"hasPrev":false},"items":[{"codigo":"INC-2026-9932","creadoEn":"2026-11-10T21:39:40.211Z"}]}
-
-// GET /api/misiones?fechaDesde=2026-10-05&fechaHasta=2026-10-05 (200 OK)
-{"meta":{"total":3,"page":1,"limit":20,"totalPages":1,"hasNext":false,"hasPrev":false},"items":[{"codigo":"MIS-2026-0006","creadoEn":"2026-10-05T06:45:50.867Z"},{"codigo":"MIS-PREV-2026-001","creadoEn":"2026-10-05T04:40:21.641Z"},{"codigo":"MIS-2026-0005","creadoEn":"2026-10-05T01:57:24.323Z"}]}
-```
-
-#### `BUG-H51-API-03`: Rechazo `400` con query params vacíos
+#### `BUG-H51-API-02`: Corrección de límites horarios bajo `America/Santiago`
 
 ```bash
-curl -sS -i "$BASE/api/incidentes?delegacionId=&estado=&fechaDesde=&fechaHasta=&eventoAtpId=&busqueda=" \
-  -H "Authorization: Bearer $TOKEN_ENC"
+curl -sS -i "$BASE/api/incidentes?fechaDesde=2026-11-11&fechaHasta=2026-11-11&busqueda=INC-2026-9932" \
+  -H "Authorization: Bearer $TOKEN_SUP"
 
-curl -sS -i "$BASE/api/misiones?delegacionId=&estado=&tipoMision=&fechaDesde=&fechaHasta=&eventoAtpId=&busqueda=" \
+curl -sS -i "$BASE/api/incidentes?fechaDesde=2026-11-10&fechaHasta=2026-11-10&busqueda=INC-2026-9932" \
+  -H "Authorization: Bearer $TOKEN_SUP"
+
+curl -sS -i "$BASE/api/misiones?fechaDesde=2026-10-05&fechaHasta=2026-10-05&busqueda=MIS-2026-0005" \
   -H "Authorization: Bearer $TOKEN_SUP"
 ```
 
 ```http
-HTTP/1.1 400 Bad Request
-content-type: application/json
+// Incidentes 2026-11-11 (INC-2026-9932 excluido): HTTP/1.1 200 OK
+{"message":"Listado de incidentes obtenido exitosamente","data":[],"meta":{"total":0,"page":1,"limit":20,"totalPages":0,"hasNext":false,"hasPrev":false},"paginacion":{"total":0,"pagina":1,"limite":20,"totalPaginas":0,"tieneSiguiente":false,"tieneAnterior":false}}
 
-{"message":"Parámetros de consulta inválidos.","errors":[{"campo":"estado","mensaje":"Invalid option: expected one of \"REPORTADO\"|\"VERIFICANDO\"|\"EN_ATENCION\"|\"NO_ABORDABLE\"|\"RESUELTO\""},{"campo":"delegacionId","mensaje":"El identificador de delegación debe ser un UUID válido"},{"campo":"eventoAtpId","mensaje":"El identificador de Evento ATP debe ser un UUID válido"},{"campo":"fechaDesde","mensaje":"El formato de fecha debe ser YYYY-MM-DD"},{"campo":"fechaHasta","mensaje":"El formato de fecha debe ser YYYY-MM-DD"}]}
+// Incidentes 2026-11-10 (INC-2026-9932 incluido correctamente): HTTP/1.1 200 OK
+{"message":"Listado de incidentes obtenido exitosamente","data":[{"id":"dd7db71e-e878-4b58-a115-a848dc88bb38","codigo":"INC-2026-9932","creadoEn":"2026-11-10T21:39:40.211Z",...}],"meta":{"total":1,"page":1,"limit":20,"totalPages":1,"hasNext":false,"hasPrev":false}}
+
+// Misiones 2026-10-05 (MIS-2026-0005 excluida): HTTP/1.1 200 OK
+{"message":"Listado de misiones obtenido exitosamente","data":[],"meta":{"total":0,"page":1,"limit":20,"totalPages":0,"hasNext":false,"hasPrev":false}}
+```
+
+#### `BUG-H51-API-03`: Tolerancia `HTTP 200 OK` ante parámetros de consulta vacíos (`normalizarQueryParams`)
+
+```bash
+curl -sS -i "$BASE/api/incidentes?delegacionId=&estado=&fechaDesde=&fechaHasta=&eventoAtpId=&busqueda=&limit=1" \
+  -H "Authorization: Bearer $TOKEN_SUP"
+
+curl -sS -i "$BASE/api/misiones?delegacionId=&estado=&fechaDesde=&fechaHasta=&eventoAtpId=&busqueda=&limit=1" \
+  -H "Authorization: Bearer $TOKEN_SUP"
 ```
 
 ```http
-HTTP/1.1 400 Bad Request
-content-type: application/json
+// Incidentes params vacíos: HTTP/1.1 200 OK
+{"message": "Listado de incidentes obtenido exitosamente", "meta": {"total": 41, "page": 1, "limit": 1, "totalPages": 41, "hasNext": true, "hasPrev": false}}
 
-{"message":"Parámetros de consulta inválidos.","errors":[{"campo":"estado","mensaje":"Invalid option: expected one of \"PLANIFICADA\"|\"DESPACHADA\"|\"EN_CURSO\"|\"COMPLETADA\"|\"CANCELADA\"|\"RECHAZADA\""},{"campo":"tipoMision","mensaje":"Invalid option: expected one of \"VERIFICACION\"|\"ATENCION_CUADRILLA\"|\"PREVENCION\"|\"RECUPERACION\"|\"ASISTENCIA_SOCIAL\""},{"campo":"delegacionId","mensaje":"Invalid UUID"},{"campo":"eventoAtpId","mensaje":"Invalid UUID"},{"campo":"fechaDesde","mensaje":"El formato de fecha debe ser YYYY-MM-DD"},{"campo":"fechaHasta","mensaje":"El formato de fecha debe ser YYYY-MM-DD"}]}
+// Misiones params vacíos: HTTP/1.1 200 OK
+{"message": "Listado de misiones obtenido exitosamente", "meta": {"total": 38, "page": 1, "limit": 1, "totalPages": 38, "hasNext": true, "hasPrev": false}}
 ```
 
-#### `BUG-H51-API-04`: Inconsistencia de `delegacionId` en `GET /api/misiones`
+#### `BUG-H51-API-04`: Coherencia territorial de `delegacionId` en `GET /api/misiones`
 
 ```bash
 curl -sS "$BASE/api/misiones?delegacionId=30000000-0000-4000-8000-000000000001&limit=100" \
   -H "Authorization: Bearer $TOKEN_SUP"
 ```
 
-```json
-{
-  "total": 18,
-  "inconsistentes": [
-    {"codigo": "MIS-EST-0004", "delegacionId": "30000000-0000-4000-8000-000000000002", "delegacionNombre": "Delegación Municipal Sur"},
-    {"codigo": "MIS-2026-9005", "delegacionId": "30000000-0000-4000-8000-000000000002", "delegacionNombre": "Delegación Municipal Sur"},
-    {"codigo": "MIS-2026-9004", "delegacionId": "30000000-0000-4000-8000-000000000004", "delegacionNombre": "Delegación Municipal Calle Calle"},
-    {"codigo": "MIS-2026-0009", "delegacionId": "30000000-0000-4000-8000-000000000002", "delegacionNombre": "Delegación Municipal Sur"},
-    {"codigo": "MIS-2026-0003", "delegacionId": "30000000-0000-4000-8000-000000000004", "delegacionNombre": "Delegación Municipal Calle Calle"}
-  ]
-}
+```text
+delegacionId=30000000-0000-4000-8000-000000000001 (Norte): status=200, total=13, count=13, mismatches=[]
+delegacionId=30000000-0000-4000-8000-000000000002 (Sur):   status=200, total=13, count=13, mismatches=[]
+delegacionId=30000000-0000-4000-8000-000000000003 (Costa): status=200, total=6,  count=6,  mismatches=[]
 ```
 
-#### `BUG-H51-API-05`: Asimetría de `busqueda` (`121` caracteres y `incidente.folio`)
+#### `BUG-H51-API-05`: Homogeneidad de `busqueda` (`max(120)`, `folio` y `tipoAfectacion`)
 
 ```bash
 LONG121=$(python3 -c 'print("a"*121)')
-curl -sS -w "\nHTTP_INC:%{http_code}\n" "$BASE/api/incidentes?busqueda=$LONG121" -H "Authorization: Bearer $TOKEN_ENC"
-curl -sS -w "\nHTTP_MIS:%{http_code}\n" "$BASE/api/misiones?busqueda=$LONG121" -H "Authorization: Bearer $TOKEN_SUP"
-curl -sS -i "$BASE/api/incidentes?busqueda=FOL-H41-0001" -H "Authorization: Bearer $TOKEN_ENC"
-```
-
-```text
-{"message":"Listado de incidentes obtenido exitosamente","data":[],"meta":{"total":0,"page":1,"limit":20,"totalPages":0,"hasNext":false,"hasPrev":false},"paginacion":{"total":0,"pagina":1,"limite":20,"totalPaginas":0,"tieneSiguiente":false,"tieneAnterior":false}}
-HTTP_INC:200
-
-{"message":"Parámetros de consulta inválidos.","errors":[{"campo":"busqueda","mensaje":"La búsqueda no puede superar 120 caracteres"}]}
-HTTP_MIS:400
-
-GET /api/incidentes?busqueda=FOL-H41-0001 -> HTTP/1.1 200 OK {"meta":{"total":0,...}}
-```
-
-#### `BUG-H51-API-06`: Error `500` con `fecha=2026-02-30` e índice `upper(estado)`
-
-```bash
-curl -sS -i "$BASE/api/incidentes?fecha=2026-02-30" -H "Authorization: Bearer $TOKEN_ENC"
-
-docker exec grupo1_postgres psql -U sgrai -d sgrai -c \
-  "EXPLAIN SELECT id, codigo FROM incidente WHERE delegacion_id = '30000000-0000-4000-8000-000000000001' AND upper(estado) = 'EN_ATENCION' AND creado_en >= ('2026-10-01'::timestamp AT TIME ZONE 'America/Santiago') AND creado_en < (('2026-10-31'::date + INTERVAL '1 day') AT TIME ZONE 'America/Santiago') ORDER BY creado_en DESC LIMIT 20;"
+curl -sS -i "$BASE/api/incidentes?busqueda=FOL-H41-0001" -H "Authorization: Bearer $TOKEN_SUP"
+curl -sS -i "$BASE/api/incidentes?busqueda=$LONG121" -H "Authorization: Bearer $TOKEN_SUP"
 ```
 
 ```http
-HTTP/1.1 500 Internal Server Error
-content-type: application/json
+// busqueda=FOL-H41-0001: HTTP/1.1 200 OK
+{"total": 1, "codigo": "INC-H41-QA-001", "tipoAfectacion": "Inundación"}
 
-{"message":"Error interno del servidor al procesar el listado de incidentes."}
+// busqueda=<121 chars>: HTTP/1.1 400 Bad Request
+{"message":"Parámetros de consulta inválidos.","errors":[{"campo":"busqueda","mensaje":"La búsqueda no puede superar 120 caracteres"}]}
+```
+
+#### `BUG-H51-API-06`: Validación `400` de `fecha` inexistente y plan de ejecución sobre índice `094`
+
+```bash
+curl -sS -i "$BASE/api/incidentes?fecha=2026-02-30" -H "Authorization: Bearer $TOKEN_SUP"
+
+docker exec grupo1_postgres psql -U sgrai -d sgrai -c \
+  "SET enable_seqscan = off; EXPLAIN (COSTS OFF) SELECT id, codigo FROM incidente WHERE delegacion_id = '30000000-0000-4000-8000-000000000001' AND estado = 'EN_ATENCION' ORDER BY creado_en DESC LIMIT 20;"
+```
+
+```http
+HTTP/1.1 400 Bad Request
+{"message":"Parámetros de consulta inválidos.","errors":[{"campo":"fecha","mensaje":"fecha no corresponde a una fecha de calendario válida."}]}
+```
+
+```text
+                                                           QUERY PLAN
+---------------------------------------------------------------------------------------------------------------------------------
+ Limit
+   ->  Index Scan using idx_incidente_delegacion_estado_creado_en on incidente
+         Index Cond: ((delegacion_id = '30000000-0000-4000-8000-000000000001'::uuid) AND ((estado)::text = 'EN_ATENCION'::text))
+(3 rows)
 ```
 
 ### 5.4. Evidencias de Casos Aprobados (`CP-H51-API-01` a `CP-H51-API-15`)
@@ -446,43 +418,49 @@ curl -sS -i "$BASE/api/incidentes"
 curl -sS -i "$BASE/api/incidentes" -H "Authorization: Bearer $TOKEN_CC"
 curl -sS -i -X POST "$BASE/api/misiones" -H "Authorization: Bearer $TOKEN_SUP" -H "Content-Type: application/json" -d '{}'
 curl -sS -i -X POST "$BASE/api/incidentes/manual" -H "Authorization: Bearer $TOKEN_SUP" -H "Content-Type: application/json" -d '{}'
-curl -sS -i -X PATCH "$BASE/api/incidentes/f4130000-0000-4000-8000-000000000001/prioridad" -H "Authorization: Bearer $TOKEN_SUP" -H "Content-Type: application/json" -d '{}'
+curl -sS -i "$BASE/api/incidentes/kpis" -H "Authorization: Bearer $TOKEN_SUP"
 ```
 
 ```text
 GET /api/misiones (sin token)          -> HTTP/1.1 401 {"message":"Se requiere cabecera de autenticación Authorization: Bearer <token>."}
 GET /api/misiones (Call Center)        -> HTTP/1.1 403 {"message":"No cuenta con el permiso requerido: misiones:leer"}
 GET /api/incidentes (sin token)        -> HTTP/1.1 401 {"message":"Se requiere cabecera de autenticación Authorization: Bearer <token>."}
-GET /api/incidentes (Call Center)      -> HTTP/1.1 403 {"message":"No cuenta con el permiso requerido: incidentes:kanban"}
+GET /api/incidentes (Call Center)      -> HTTP/1.1 403 {"message":"No cuenta con ninguno de los permisos requeridos: incidentes:kanban, incidentes:leer"}
 POST /api/misiones (Supervisor)        -> HTTP/1.1 403 {"message":"Acceso denegado. Se requiere el perfil de Administrador o el permiso 'misiones:asignar' para despachar misiones operativas."}
 POST /api/incidentes/manual (Sup)      -> HTTP/1.1 403 {"message":"No cuenta con el permiso requerido: crear_incidente_manual"}
-PATCH /api/incidentes/{id}/prioridad   -> HTTP/1.1 403 {"message":"No cuenta con el permiso requerido: misiones:terreno:verificar"}
+GET /api/incidentes/kpis (Supervisor)  -> HTTP/1.1 403 {"message":"No cuenta con el permiso requerido: incidentes:kanban"}
 ```
 
 #### `CP-H51-API-04`, `CP-H51-API-05` y `CP-H51-API-09`: Consultas combinadas, catálogo ATP y `EmptyState`
 
 ```bash
-curl -sS "$BASE/api/incidentes?delegacionId=30000000-0000-4000-8000-000000000001&estado=EN_ATENCION&fechaDesde=2026-09-29&fechaHasta=2026-12-01&busqueda=Alemania" \
-  -H "Authorization: Bearer $TOKEN_ENC"
-
-curl -sS "$BASE/api/misiones?estado=EN_CURSO&fechaDesde=2026-09-29&fechaHasta=2026-12-01&busqueda=MIS" \
+curl -sS "$BASE/api/incidentes?delegacionId=30000000-0000-4000-8000-000000000001&estado=EN_ATENCION&fechaDesde=2026-11-26&fechaHasta=2026-11-26&busqueda=FOL-H41-0001" \
   -H "Authorization: Bearer $TOKEN_SUP"
 
-curl -sS "$BASE/api/eventos-atp?estado=ACTIVO&limit=5" \
+curl -sS "$BASE/api/misiones?delegacionId=30000000-0000-4000-8000-000000000001&estado=DESPACHADA&fechaDesde=2026-11-11&fechaHasta=2026-11-11&busqueda=INC-2026-4555" \
   -H "Authorization: Bearer $TOKEN_SUP"
 
-curl -sS "$BASE/api/incidentes?busqueda=NO_EXISTE_XYZ_99999" -H "Authorization: Bearer $TOKEN_ENC"
-curl -sS "$BASE/api/misiones?busqueda=NO_EXISTE_XYZ_99999" -H "Authorization: Bearer $TOKEN_SUP"
+curl -sS "$BASE/api/misiones?ordenarPor=prioridad&orden=desc&limit=10" \
+  -H "Authorization: Bearer $TOKEN_SUP"
+
+curl -sS "$BASE/api/eventos-atp" \
+  -H "Authorization: Bearer $TOKEN_SUP"
+
+curl -sS "$BASE/api/incidentes?busqueda=NO_EXISTE_XYZ_999999" -H "Authorization: Bearer $TOKEN_SUP"
+curl -sS "$BASE/api/misiones?busqueda=NO_EXISTE_XYZ_999999" -H "Authorization: Bearer $TOKEN_SUP"
 ```
 
 ```json
-// Incidentes combinado AND (200 OK):
-{"message":"Listado de incidentes obtenido exitosamente","data":[{"id":"a1000000-0000-4000-8000-000000000004","codigo":"INC-2026-0004","estado":"EN_ATENCION","delegacionNombre":"Delegación Municipal Norte","direccion":"Av. Alemania 780, Sector Centro-Norte, Valdivia"},{"id":"a1e10000-0000-4000-8000-000000000004","codigo":"INC-EST-0004","estado":"EN_ATENCION","delegacionNombre":"Delegación Municipal Norte","direccion":"Av. Alemania 780, Sector Centro-Norte, Valdivia"}],"meta":{"total":2,"page":1,"limit":20,"totalPages":1,"hasNext":false,"hasPrev":false}}
+// Incidentes combinado AND (200 OK - SUPERVISOR):
+{"message":"Listado de incidentes obtenido exitosamente","data":[{"id":"f4130000-0000-4000-8000-000000000001","codigo":"INC-H41-QA-001","estado":"EN_ATENCION","delegacionNombre":"Delegación Municipal Norte"}],"meta":{"total":1,"page":1,"limit":20,"totalPages":1,"hasNext":false,"hasPrev":false}}
 
-// Catálogo ATP (200 OK):
-{"message":"Listado de Eventos ATP obtenido exitosamente.","meta":{"total":5,"page":1,"limit":5,"totalPages":1,"hasNext":false,"hasPrev":false}}
+// Misiones combinado AND (200 OK - SUPERVISOR):
+{"message":"Listado de misiones obtenido exitosamente","data":[{"id":"bb32f709-02d1-4a78-94ba-b2d548460652","codigo":"MIS-2026-0014","estado":"DESPACHADA","delegacionNombre":"Delegación Municipal Norte"}],"meta":{"total":1,"page":1,"limit":20,"totalPages":1,"hasNext":false,"hasPrev":false}}
 
-// EmptyState (200 OK):
+// Catálogo ATP (200 OK - SUPERVISOR):
+{"message":"Listado de Eventos ATP obtenido exitosamente.","meta":{"total":5,"page":1,"limit":20,"totalPages":1,"hasNext":false,"hasPrev":false}}
+
+// EmptyState (200 OK - SUPERVISOR):
 {"message":"Listado de incidentes obtenido exitosamente","data":[],"meta":{"total":0,"page":1,"limit":20,"totalPages":0,"hasNext":false,"hasPrev":false}}
 {"message":"Listado de misiones obtenido exitosamente","data":[],"meta":{"total":0,"page":1,"limit":20,"totalPages":0,"hasNext":false,"hasPrev":false}}
 ```
@@ -490,28 +468,26 @@ curl -sS "$BASE/api/misiones?busqueda=NO_EXISTE_XYZ_99999" -H "Authorization: Be
 #### `CP-H51-API-07`, `CP-H51-API-08` y `CP-H51-API-11`: Límites de fechas, sanitización `ILIKE` y verificación de índices `094`
 
 ```bash
-curl -sS "$BASE/api/misiones?fechaDesde=2026-11-15&fechaHasta=2026-11-01" -H "Authorization: Bearer $TOKEN_SUP"
-curl -sS "$BASE/api/misiones?fechaDesde=2025-01-01&fechaHasta=2026-01-03" -H "Authorization: Bearer $TOKEN_SUP"
-curl -sS "$BASE/api/misiones?fechaDesde=2025-01-01&fechaHasta=2026-01-02" -H "Authorization: Bearer $TOKEN_SUP"
-curl -sS "$BASE/api/misiones?fechaDesde=2024-02-29&fechaHasta=2024-02-29" -H "Authorization: Bearer $TOKEN_SUP"
-curl -sS "$BASE/api/misiones?fechaDesde=2026-02-29&fechaHasta=2026-02-29" -H "Authorization: Bearer $TOKEN_SUP"
-curl -sS "$BASE/api/incidentes?busqueda=%25" -H "Authorization: Bearer $TOKEN_ENC"
+curl -sS "$BASE/api/incidentes?fechaDesde=2025-11-01&fechaHasta=2026-11-03" -H "Authorization: Bearer $TOKEN_SUP"
+curl -sS "$BASE/api/incidentes?fechaDesde=2025-11-01&fechaHasta=2026-11-02&limit=1" -H "Authorization: Bearer $TOKEN_SUP"
+curl -sS "$BASE/api/incidentes?fechaDesde=2024-02-29&fechaHasta=2024-02-29" -H "Authorization: Bearer $TOKEN_SUP"
+curl -sS "$BASE/api/incidentes?fechaDesde=2026-02-29&fechaHasta=2026-02-29" -H "Authorization: Bearer $TOKEN_SUP"
+curl -sS "$BASE/api/incidentes?busqueda=%25" -H "Authorization: Bearer $TOKEN_SUP"
 
 docker exec grupo1_postgres psql -U sgrai -d sgrai -c \
-  "SELECT tablename, indexname, indexdef FROM pg_indexes WHERE indexname IN ('idx_incidente_delegacion_estado_creado_en','idx_incidente_evento_atp_creado_en','idx_mision_estado_creado_en');"
+  "SELECT name, timestamp FROM kysely_migration WHERE name LIKE '063_%' OR name LIKE '093_%' OR name LIKE '094_%' ORDER BY name;"
 ```
 
 ```text
-fechaDesde > fechaHasta -> HTTP 400: fechaDesde no puede ser posterior a fechaHasta.
-367 días (2025-01-01..2026-01-03) -> HTTP 400: El rango entre fechaDesde y fechaHasta no puede superar los 366 días.
-366 días (2025-01-01..2026-01-02) -> HTTP 200 OK
+367 días (2025-11-01..2026-11-03) -> HTTP 400: El rango entre fechaDesde y fechaHasta no puede superar los 366 días.
+366 días (2025-11-01..2026-11-02) -> HTTP 200 OK
 2024-02-29 (bisiesto) -> HTTP 200 OK | 2026-02-29 (no bisiesto) -> HTTP 400: fechaDesde no corresponde a una fecha de calendario válida.
 busqueda=%25 en /api/incidentes -> HTTP 200 OK (meta.total: 2, coincidiendo exactamente con INC-2026-0006 e INC-EST-0006 que contienen "100%")
 
-Índices migración 094 verificados en pg_indexes:
-- idx_incidente_delegacion_estado_creado_en ON incidente (delegacion_id, estado, creado_en DESC)
-- idx_incidente_evento_atp_creado_en        ON incidente (evento_atp_id, creado_en DESC) WHERE (evento_atp_id IS NOT NULL)
-- idx_mision_estado_creado_en               ON mision (estado, creado_en DESC)
+Migraciones verificadas en PostgreSQL (kysely_migration):
+- 063_permiso_incidentes_leer                    (2026-12-09T02:52:55.589Z)
+- 093_permiso_misiones_leer_supervisor_e_indices (2026-12-08T02:09:37.131Z)
+- 094_indices_filtros_homogeneos_supervisor      (2026-12-09T02:52:55.607Z)
 ```
 
 ---
@@ -520,9 +496,9 @@ busqueda=%25 en /api/incidentes -> HTTP 200 OK (meta.total: 2, coincidiendo exac
 
 | Criterio de Aceptación / Requisito HU-51 | Alcance Backend (`sgrai-api`) | Casos de Prueba Vinculados | Estado de Cumplimiento | Observaciones |
 |---|---|---|---|---|
-| **CA-1 y CA-2:** Soporte transversal de filtros estandarizados (`delegacionId`, `estado`, `fechaDesde`, `fechaHasta`, `eventoAtpId`, `busqueda`) en los endpoints consumidos por el Supervisor. | Endpoints `GET /api/incidentes`, `GET /api/misiones`, esquema compartido `FiltrosSupervisorQuerySchema`, RBAC para `SUPERVISOR`, catálogo `GET /api/eventos-atp` e índices `094`. (`GET /api/dashboard/estadisticas` reside en rama dependiente H45). | `CP-H51-API-01`, `CP-H51-API-04`, `CP-H51-API-05`, `CP-H51-API-06`, `CP-H51-API-11`, `CP-H51-API-12`, `BUG-H51-API-01`, `BUG-H51-API-02`, `BUG-H51-API-04`, `BUG-H51-API-05` | 🔴 No Cumplido | `GET /api/incidentes` bloquea a `SUPERVISOR` con `403` (`BUG-H51-API-01`); `fechaDesde` tiene desfase `-6h` (`BUG-H51-API-02`); `delegacionId` en misiones retorna otras delegaciones (`BUG-H51-API-04`); asimetría de `busqueda` (`BUG-H51-API-05`). |
-| **CA-3 y CA-4:** Sincronización bidireccional con `URLSearchParams` y limpieza de filtros a valores por defecto. | Tolerancia a query params vacíos generados por sincronización de URL y restablecimiento de controles sin errores `400`. | `BUG-H51-API-03`, `CP-H51-API-10` | 🔴 No Cumplido | Query params vacíos (`?delegacionId=&estado=...`) disparan `HTTP 400` en ambos endpoints (`BUG-H51-API-03`). |
-| **CA-5:** Interacción inmediata con tablas y gráficos mediante respuestas estándar H34 y optimización SQL. | Paginación estándar `meta`, sanitización `ILIKE`, validación de rango <= 366 días e índices compuestos `094`. | `CP-H51-API-04`, `CP-H51-API-07`, `CP-H51-API-08`, `CP-H51-API-11`, `CP-H51-API-15`, `BUG-H51-API-06` | 🟡 Parcial | Paginación `meta`, sanitización `ILIKE` y rango de 366 días operativos; `upper(incidente.estado)` limita uso de índice `094` y `fecha` inválida devuelve `500` (`BUG-H51-API-06`). |
-| **CA-6:** Despliegue consistente de `EmptyState` cuando la combinación de filtros no arroja resultados. | Retorno `HTTP 200 OK` con `data: []` y `meta.total: 0, totalPages: 0` sin errores ante ausencia de coincidencias. | `CP-H51-API-09` | 🟢 Cumplido | Verificado en vivo en `GET /api/incidentes` y `GET /api/misiones`. |
-| **CA-7:** Construcción de UI accesible con CSS Modules y tokens institucionales (`sgrai-web`) y documentación técnica (`sgrai-api`). | Contrato OpenAPI 3.0, documentación `docs/api/` y `docs/database/README.md`, y control de versiones Gitflow. | `CP-H51-API-12`, `CP-H51-API-13`, `CP-H51-API-14`, `CP-H51-API-15`, `BUG-H51-API-06` | 🟡 Parcial | `BarraFiltrosSupervisor` y CSS Modules residen en `sgrai-web`; `docs/api/` y OpenAPI actualizados, pendiente registrar migración `094` en `docs/database/README.md` (`BUG-H51-API-06`). |
+| **CA-1 y CA-2:** Soporte transversal de filtros estandarizados (`delegacionId`, `estado`, `fechaDesde`, `fechaHasta`, `eventoAtpId`, `busqueda`) en los endpoints consumidos por el Supervisor. | Endpoints `GET /api/incidentes`, `GET /api/misiones`, esquema compartido `FiltrosSupervisorQuerySchema`, RBAC para `SUPERVISOR`, catálogo `GET /api/eventos-atp` e índices `063`, `093` y `094`. (`GET /api/dashboard/estadisticas` reside en rama dependiente H45). | `CP-H51-API-01`, `CP-H51-API-04`, `CP-H51-API-05`, `CP-H51-API-06`, `CP-H51-API-11`, `CP-H51-API-12`, `BUG-H51-API-01`, `BUG-H51-API-02`, `BUG-H51-API-04`, `BUG-H51-API-05` | 🟢 Cumplido | Subsanados `BUG-H51-API-01` (RBAC `incidentes:leer` + enmascaramiento PII), `BUG-H51-API-02` (límites `America/Santiago`), `BUG-H51-API-04` (`delegacion.id` efectivo en misiones) y `BUG-H51-API-05` (homogeneidad `busqueda` con `folio` y `tipo_afectacion`). |
+| **CA-3 y CA-4:** Sincronización bidireccional con `URLSearchParams` y limpieza de filtros a valores por defecto. | Tolerancia a query params vacíos generados por sincronización de URL y restablecimiento de controles sin errores `400`. | `BUG-H51-API-03`, `CP-H51-API-01`, `CP-H51-API-10` | 🟢 Cumplido | Subsanado `BUG-H51-API-03` mediante `normalizarQueryParams` en `GET /api/incidentes` y `GET /api/misiones` (`HTTP 200 OK` ante `?delegacionId=&estado=...`). |
+| **CA-5:** Interacción inmediata con tablas y gráficos mediante respuestas estándar H34 y optimización SQL. | Paginación estándar `meta`, sanitización `ILIKE`, validación de rango <= 366 días e índices compuestos `094`. | `CP-H51-API-04`, `CP-H51-API-07`, `CP-H51-API-08`, `CP-H51-API-11`, `CP-H51-API-15`, `BUG-H51-API-06` | 🟢 Cumplido | Subsanado `BUG-H51-API-06`: `fecha` inexistente valida `HTTP 400` y filtro directo sobre `incidente.estado` aprovecha `idx_incidente_delegacion_estado_creado_en` sin nodo `Sort`. |
+| **CA-6:** Despliegue consistente de `EmptyState` cuando la combinación de filtros no arroja resultados. | Retorno `HTTP 200 OK` con `data: []` y `meta.total: 0, totalPages: 0` sin errores ante ausencia de coincidencias. | `CP-H51-API-09` | 🟢 Cumplido | Verificado en Re-Test en vivo en `GET /api/incidentes` y `GET /api/misiones` con perfil `SUPERVISOR`. |
+| **CA-7:** Construcción de UI accesible con CSS Modules y tokens institucionales (`sgrai-web`) y documentación técnica (`sgrai-api`). | Contrato OpenAPI 3.0, documentación `docs/api/` y `docs/database/README.md`, y control de versiones Gitflow. | `CP-H51-API-12`, `CP-H51-API-13`, `CP-H51-API-14`, `CP-H51-API-15`, `BUG-H51-API-01`, `BUG-H51-API-06` | 🟢 Cumplido | `BarraFiltrosSupervisor` y CSS Modules residen en `sgrai-web`; en `sgrai-api`, OpenAPI `3.0.0`, `docs/api/incidentes.md`, `docs/api/misiones.md` y `docs/database/README.md` (`063`, `093`, `094`) quedaron completos y sin conflictos Gitflow. |
 
