@@ -817,7 +817,9 @@ Para mantener la integridad referencial y permitir pruebas end-to-end homogénea
 ```bash
 npm run db:migrate
 ```
-El runner Kysely (`src/lib/db/migrator.ts`) detecta los archivos en `src/lib/db/migrations/` y los aplica en estricto orden correlativo (`001_...` a `099_cuadrilla_ultima_ubicacion.ts`; los correlativos intermedios pueden estar reservados por otras historias del equipo). Las migraciones `097` a `099` registran el permiso `geolocalizacion:mapa:leer`, `delegacion.limite` y la última ubicación persistida en `cuadrilla` (HU-49).
+El runner Kysely (`src/lib/db/migrator.ts`) detecta los archivos en `src/lib/db/migrations/` y los aplica en estricto orden correlativo (`001_...` a `099_cuadrilla_ultima_ubicacion.ts`; los correlativos intermedios pueden estar reservados por otras historias del equipo).
+
+La migración `089_evento_atp_lectura.ts` incorpora el permiso `eventos_atp:leer` para Administrador, Encargado y Supervisor (H62). Las migraciones `097` a `099` registran el permiso `geolocalizacion:mapa:leer`, `delegacion.limite` y la última ubicación persistida en `cuadrilla` (HU-49).
 
 Para cargar límites territoriales oficiales desde un GeoJSON `FeatureCollection` (EPSG:4326):
 ```bash

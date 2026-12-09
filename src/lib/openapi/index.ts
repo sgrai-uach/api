@@ -242,6 +242,7 @@ import {
   ListarEventosAtpQuerySchema,
   ListarEventosAtpResponseSchema,
   ObtenerEventoAtpResponseSchema,
+  ObtenerResumenEventoAtpResponseSchema,
   VincularEntidadesResponseSchema,
 } from "@/modules/eventos-atp/evento-atp.schema";
 
@@ -3574,6 +3575,10 @@ registry.registerPath({
 
 registry.register("ListarEventosAtpResponse", ListarEventosAtpResponseSchema);
 registry.register("ObtenerEventoAtpResponse", ObtenerEventoAtpResponseSchema);
+registry.register(
+  "ObtenerResumenEventoAtpResponse",
+  ObtenerResumenEventoAtpResponseSchema
+);
 registry.register("VincularEntidadesInput", VincularEntidadesInputSchema);
 registry.register("VincularEntidadesResponse", VincularEntidadesResponseSchema);
 registry.register("ListarEventosPrevencionResponse", ListarEventosPrevencionResponseSchema);
@@ -3584,7 +3589,7 @@ registry.registerPath({
   path: "/api/eventos-atp",
   summary: "Listar Eventos ATP",
   description:
-    "Lista los Eventos ATP con filtros por estado, delegación y búsqueda textual. Alimenta los selectores de vinculación y el listado administrativo. Requiere el permiso eventos_atp:vincular o un permiso de consulta del módulo.",
+    "Lista los Eventos ATP con paginación, filtros por estado, tipo de amenaza, rango de vigencia, delegación y búsqueda textual. El filtro de fechas se aplica por superposición de vigencia. Devuelve 200 con data vacío y total 0 cuando no hay coincidencias. Requiere el permiso eventos_atp:leer o el rol Administrador.",
   tags: ["Eventos ATP"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -3592,7 +3597,8 @@ registry.registerPath({
   },
   responses: {
     200: {
-      description: "Listado paginado de Eventos ATP",
+      description:
+        "Listado paginado de Eventos ATP. Arreglo vacío y total 0 si no hay coincidencias",
       content: {
         "application/json": { schema: ListarEventosAtpResponseSchema },
       },
@@ -3601,7 +3607,7 @@ registry.registerPath({
     401: { description: "No autenticado" },
     403: {
       description:
-        "Acceso denegado. Requiere permiso eventos_atp:vincular o un permiso de consulta del módulo",
+        "Acceso denegado. Requiere permiso eventos_atp:leer o rol Administrador",
     },
     500: { description: "Error interno del servidor" },
   },
@@ -3613,7 +3619,7 @@ registry.registerPath({
   path: "/api/eventos-atp/{id}",
   summary: "Detalle de Evento ATP",
   description:
-    "Obtiene el detalle de un Evento ATP junto con las entidades vinculadas agrupadas por tipo (incidentes, prevención, recuperación y asistencia social). Requiere el permiso eventos_atp:vincular o un permiso de consulta del módulo.",
+    "Obtiene el detalle de un Evento ATP junto con las entidades vinculadas agrupadas por tipo (incidentes, prevención, recuperación y asistencia social). Requiere el permiso eventos_atp:leer o el rol Administrador.",
   tags: ["Eventos ATP"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -3632,7 +3638,41 @@ registry.registerPath({
     401: { description: "No autenticado" },
     403: {
       description:
-        "Acceso denegado. Requiere permiso eventos_atp:vincular o un permiso de consulta del módulo",
+        "Acceso denegado. Requiere permiso eventos_atp:leer o rol Administrador",
+    },
+    404: { description: "Evento ATP no encontrado" },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// GET /api/eventos-atp/{id}/resumen (H62)
+registry.registerPath({
+  method: "get",
+  path: "/api/eventos-atp/{id}/resumen",
+  summary: "Resumen de Evento ATP",
+  description:
+    "Obtiene los datos del Evento ATP y los contadores agregados de incidentes, eventos de prevención, operativos de recuperación y eventos de asistencia social. Diseñado para el drawer lateral del listado administrativo. Requiere el permiso eventos_atp:leer o el rol Administrador.",
+  tags: ["Eventos ATP"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: z.string().uuid().openapi({ description: "UUID del Evento ATP" }),
+    }),
+  },
+  responses: {
+    200: {
+      description: "Resumen del Evento ATP con contadores por tipo de entidad",
+      content: {
+        "application/json": {
+          schema: ObtenerResumenEventoAtpResponseSchema,
+        },
+      },
+    },
+    400: { description: "Identificador inválido" },
+    401: { description: "No autenticado" },
+    403: {
+      description:
+        "Acceso denegado. Requiere permiso eventos_atp:leer o rol Administrador",
     },
     404: { description: "Evento ATP no encontrado" },
     500: { description: "Error interno del servidor" },
