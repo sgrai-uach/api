@@ -695,9 +695,10 @@ Registra los materiales e instrumentos del inventario logístico despachados hac
 Las siguientes entidades forman parte del diseño conceptual inicial del sistema (ver `Diagrama Entidad-Relación - SGRAI.png`) y se proyectan para su incorporación física en base de datos mediante futuras migraciones Kysely a medida que los módulos respectivos se desarrollen:
 
 #### Entidad: `evento_atp` (Eventos ATP)
-- **Propósito:** Agrupar incidentes y recursos bajo un marco operativo común para eventos adversos mayores (temporales de viento y lluvia, desbordes fluviales, emergencias comunales) o planes preventivos territoriales.
-- **Relaciones:** Relación 1:N con `incidente` (un incidente puede ser provocado por o derivar de un evento ATP) y con `mision` (misiones masivas de despliegue preventivo o de contingencia).
-- **Campos proyectados:** `id` (UUID), `codigo`, `nombre`, `descripcion`, `tipo_evento` (`TEMPORAL_VIENTO`, `TEMPORAL_LLUVIA`, `DESBORDE`, `PREVENTIVO`), `estado` (`ACTIVO`, `FINALIZADO`), `fecha_inicio`, `fecha_termino`, `creado_en`.
+- **Propósito:** Agrupar incidentes, prevenciones, recuperaciones y asistencias sociales bajo un marco oficial de Alerta Temprana Preventiva comunal.
+- **Relaciones:** Relación 1:N con `incidente`, `evento_prevencion`, `recuperacion` y `evento_asistencia_social` mediante la columna `evento_atp_id`. El alcance territorial se modela en `evento_atp_delegacion`.
+- **Campos principales:** `id` (UUID), `codigo` (`ATP-AAAA-####`), `nombre`, `descripcion`, `tipo_amenaza`, `nivel_alerta` (`VERDE`, `AMARILLA`, `ROJA`), `fecha_inicio`, `fecha_termino`, `estado` (`ACTIVO`, `FINALIZADO`, `CANCELADO`), `creado_por_id`, `creado_en`, `actualizado_en`.
+- **Edición y auditoría (H64):** la migración `100_evento_atp_edicion.ts` agrega `actualizado_por_id` (FK a `usuario.id`, `ON DELETE SET NULL`) y el permiso `eventos_atp:editar`, asignado al Administrador. El cierre oficial exige la fecha real de término y mantiene intactos los vínculos históricos.
 
 #### Entidad: `log_mision` (Bitácora / Log de Misión)
 - **Propósito:** Registro cronológico inmutable de hitos, cambios de estado y notas de terreno emitidas por la patrulla o cuadrilla durante el ciclo de vida de la misión.
@@ -817,9 +818,9 @@ Para mantener la integridad referencial y permitir pruebas end-to-end homogénea
 ```bash
 npm run db:migrate
 ```
-El runner Kysely (`src/lib/db/migrator.ts`) detecta los archivos en `src/lib/db/migrations/` y los aplica en estricto orden correlativo (`001_...` a `099_cuadrilla_ultima_ubicacion.ts`; los correlativos intermedios pueden estar reservados por otras historias del equipo).
+El runner Kysely (`src/lib/db/migrator.ts`) detecta los archivos en `src/lib/db/migrations/` y los aplica en estricto orden correlativo (`001_...` a `100_evento_atp_edicion.ts`; los correlativos intermedios pueden estar reservados por otras historias del equipo).
 
-La migración `089_evento_atp_lectura.ts` incorpora el permiso `eventos_atp:leer` para Administrador, Encargado y Supervisor (H62). Las migraciones `097` a `099` registran el permiso `geolocalizacion:mapa:leer`, `delegacion.limite` y la última ubicación persistida en `cuadrilla` (HU-49).
+La migración `089_evento_atp_lectura.ts` incorpora el permiso `eventos_atp:leer` para Administrador, Encargado y Supervisor (H62). Las migraciones `097` a `099` registran el permiso `geolocalizacion:mapa:leer`, `delegacion.limite` y la última ubicación persistida en `cuadrilla` (HU-49). La migración `100_evento_atp_edicion.ts` agrega la auditoría de edición y el permiso `eventos_atp:editar` (H64).
 
 Para cargar límites territoriales oficiales desde un GeoJSON `FeatureCollection` (EPSG:4326):
 ```bash
