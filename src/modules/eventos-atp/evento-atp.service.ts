@@ -1,11 +1,7 @@
 import { seguridadService } from "@/modules/seguridad/service";
 import {
   PERMISO_CREAR_EVENTO_ATP,
-  PERMISO_LEER_ASISTENCIA_SOCIAL,
-  PERMISO_LEER_EVENTOS_PREVENCION,
-  PERMISO_LEER_MISION,
-  PERMISO_LEER_RECUPERACION,
-  PERMISO_KANBAN_INCIDENTES,
+  PERMISO_LEER_EVENTO_ATP,
   PERMISO_VINCULAR_EVENTO_ATP,
 } from "@/modules/seguridad/permisos.constants";
 import { NotFoundError } from "@/modules/seguridad/errors";
@@ -18,10 +14,12 @@ import {
   type EventoAtpDetalle,
   type EventoAtpResponse,
   type EventoAtpResumen,
+  type EventoAtpResumenEntidades,
   type ListarEventosAtpQuery,
   type ListarEventosAtpResponse,
 } from "./evento-atp.schema";
 import {
+  contarEntidadesEventoAtp,
   contarVinculosPorEventoAtp,
   insertarEventoAtpConDelegaciones,
   listarEventosAtpPaginadosRepo,
@@ -132,23 +130,24 @@ export async function crearEventoAtpService(
    ========================================================================== */
 
 /**
- * Permisos que habilitan la consulta estratégica/operativa de Eventos ATP.
- * `eventos_atp:vincular` es el permiso principal del módulo; los demás
- * permiten que perfiles como SUPERVISOR, Encargado o Asistente Social
- * consulten el catálogo sin recibir un 403 indebido.
+ * Permiso de lectura del módulo Eventos ATP (H62).
+ *
+ * La lectura se separa de la creación y de la vinculación. El rol
+ * Administrador pasa automáticamente; el resto de los perfiles requiere el
+ * permiso explícito `eventos_atp:leer`.
  */
-const PERMISOS_CONSULTA_EVENTO_ATP = [
+const PERMISOS_CONSULTA_EVENTO_ATP = [PERMISO_LEER_EVENTO_ATP];
+
+const PERMISOS_DETALLE_EVENTO_ATP = [
+  PERMISO_LEER_EVENTO_ATP,
   PERMISO_VINCULAR_EVENTO_ATP,
-  PERMISO_LEER_MISION,
-  PERMISO_KANBAN_INCIDENTES,
-  PERMISO_LEER_EVENTOS_PREVENCION,
-  PERMISO_LEER_RECUPERACION,
-  PERMISO_LEER_ASISTENCIA_SOCIAL,
-  PERMISO_CREAR_EVENTO_ATP,
 ];
 
 const MENSAJE_ACCESO_DENEGADO_CONSULTA_ATP =
-  "Acceso denegado. Se requiere el permiso 'eventos_atp:vincular' o un permiso de consulta del módulo Eventos ATP.";
+  "Acceso denegado. Se requiere el permiso 'eventos_atp:leer' o el rol Administrador para consultar Eventos ATP.";
+
+const MENSAJE_ACCESO_DENEGADO_DETALLE_ATP =
+  "Acceso denegado. Se requiere el permiso 'eventos_atp:leer', 'eventos_atp:vincular' o el rol Administrador para consultar el detalle del Evento ATP.";
 
 /**
  * Lista Eventos ATP con filtros y paginación.
@@ -182,10 +181,14 @@ export async function listarEventosAtpService(
     totalVinculados: conteos.get(evento.id) ?? 0,
   }));
 
+  const meta = buildPaginationMeta(total, page, limit);
+
   return {
     message: "Listado de Eventos ATP obtenido exitosamente.",
     data,
-    meta: buildPaginationMeta(total, page, limit),
+    meta,
+    total: meta.total,
+    totalPages: meta.totalPages,
   };
 }
 
@@ -198,8 +201,8 @@ export async function obtenerEventoAtpDetalleService(
 ): Promise<EventoAtpDetalle> {
   await seguridadService.validarAccesoRoles(
     usuarioId,
-    PERMISOS_CONSULTA_EVENTO_ATP,
-    MENSAJE_ACCESO_DENEGADO_CONSULTA_ATP
+    PERMISOS_DETALLE_EVENTO_ATP,
+    MENSAJE_ACCESO_DENEGADO_DETALLE_ATP
   );
 
   const registro = await obtenerEventoAtpPorId(id);
@@ -219,5 +222,36 @@ export async function obtenerEventoAtpDetalleService(
     ...mapearEventoAtp(registro.evento, registro.delegaciones),
     vinculos,
     totalVinculados,
+  };
+}
+
+/**
+ * Obtiene el resumen técnico de un Evento ATP para el drawer lateral de H62.
+ *
+ * Devuelve los datos del evento y los contadores agregados por tipo de entidad
+ * sin cargar las entidades completas. La consulta de contadores es fija y no
+ * incurre en N+1.
+ */
+export async function obtenerResumenEventoAtpService(
+  id: string,
+  usuarioId: string
+): Promise<EventoAtpResumenEntidades> {
+  await seguridadService.validarAccesoRoles(
+    usuarioId,
+    PERMISOS_CONSULTA_EVENTO_ATP,
+    MENSAJE_ACCESO_DENEGADO_CONSULTA_ATP
+  );
+
+  const registro = await obtenerEventoAtpPorId(id);
+
+  if (!registro) {
+    throw new NotFoundError(`El Evento ATP '${id}' no existe en el sistema.`);
+  }
+
+  const contadores = await contarEntidadesEventoAtp(id);
+
+  return {
+    ...mapearEventoAtp(registro.evento, registro.delegaciones),
+    contadores,
   };
 }

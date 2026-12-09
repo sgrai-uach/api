@@ -9,7 +9,7 @@ describe("Endpoint GET /openapi.json", () => {
     const spec = await res.json();
     expect(spec.openapi).toBe("3.0.0");
     expect(spec.info.title).toContain("SGRAI API");
-    expect(spec.info.version).toBe("0.13.0");
+    expect(spec.info.version).toBe("0.14.0");
 
     // Esquemas de seguridad (BearerAuth)
     expect(spec.components.securitySchemes).toBeDefined();
@@ -80,6 +80,20 @@ describe("Endpoint GET /openapi.json", () => {
     expect(spec.paths["/api/misiones/{id}/rechazar"]?.post?.security).toEqual([
       { BearerAuth: [] },
     ]);
+
+    // HU-44: Validar constraints y respuestas 403/409 de POST /api/misiones/{id}/apoyo
+    const apoyoPost = spec.paths["/api/misiones/{id}/apoyo"]?.post;
+    expect(apoyoPost).toBeDefined();
+    expect(apoyoPost?.responses["403"]?.description).toContain("Delegado de la Cuadrilla");
+    expect(apoyoPost?.responses["409"]?.description).toContain("VERIFICACION");
+    expect(apoyoPost?.responses["409"]?.description).toContain("RESUELTO");
+    const apoyoSchema = spec.components?.schemas?.SolicitarApoyoMisionInput as {
+      properties?: Record<string, { minLength?: number; maxLength?: number }>;
+    };
+    expect(apoyoSchema?.properties?.detalleApoyoRequerido?.minLength).toBe(5);
+    expect(apoyoSchema?.properties?.detalleApoyoRequerido?.maxLength).toBe(1000);
+    expect(apoyoSchema?.properties?.resumenTecnico?.minLength).toBe(5);
+    expect(apoyoSchema?.properties?.resumenTecnico?.maxLength).toBe(1000);
 
     // Validar que todo esquema de seguridad referenciado exista en components.securitySchemes
     // y que ningún endpoint declare la cabecera heredada x-user-id como obligatoria
@@ -302,6 +316,28 @@ describe("Endpoint GET /openapi.json", () => {
       spec.paths["/api/eventos-atp/asistencia-social"].post.responses["409"]
     ).toBeDefined();
 
+    // Rutas y contrato H62: listado filtrado y resumen de entidades
+    expect(spec.paths["/api/eventos-atp/{id}/resumen"].get).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/{id}/resumen"].get.security).toEqual([
+      { BearerAuth: [] },
+    ]);
+    expect(
+      spec.components.schemas.ObtenerResumenEventoAtpResponse
+    ).toBeDefined();
+
+    const listadoAtpQuery = JSON.stringify(
+      spec.paths["/api/eventos-atp"].get.parameters ?? []
+    );
+    expect(listadoAtpQuery).toContain("tipoAmenaza");
+    expect(listadoAtpQuery).toContain("fechaDesde");
+    expect(listadoAtpQuery).toContain("fechaHasta");
+
+    const listadoAtpResponse = JSON.stringify(
+      spec.paths["/api/eventos-atp"].get.responses["200"]
+    );
+    expect(listadoAtpResponse).toContain("totalPages");
+    expect(listadoAtpResponse).toContain("totalVinculados");
+
     // Rutas de Misiones (HU-17 y HU-39)
     expect(spec.paths["/api/misiones/{id}"]).toBeDefined();
     expect(spec.paths["/api/misiones/{id}"].get).toBeDefined();
@@ -490,6 +526,21 @@ describe("Endpoint GET /openapi.json", () => {
     ]);
     expect(spec.components.schemas.AdjuntoCreadoResponse).toBeDefined();
     expect(spec.components.schemas.ListarAdjuntosResponse).toBeDefined();
+
+    // Rutas y esquemas de Capas Cartográficas (HU-49)
+    expect(spec.paths["/api/incidentes/mapa"]?.get).toBeDefined();
+    expect(spec.paths["/api/incidentes/mapa"].get.security).toEqual([{ BearerAuth: [] }]);
+    expect(spec.paths["/api/puntos-criticos/mapa"]?.get).toBeDefined();
+    expect(spec.paths["/api/puntos-criticos/mapa"].get.security).toEqual([{ BearerAuth: [] }]);
+    expect(spec.paths["/api/recursos/mapa"]?.get).toBeDefined();
+    expect(spec.paths["/api/recursos/mapa"].get.security).toEqual([{ BearerAuth: [] }]);
+    expect(spec.paths["/api/delegaciones/limites"]?.get).toBeDefined();
+    expect(spec.paths["/api/delegaciones/limites"].get.security).toEqual([{ BearerAuth: [] }]);
+    expect(spec.components.schemas.MapaCapaMeta).toBeDefined();
+    expect(spec.components.schemas.IncidenteMapaItem).toBeDefined();
+    expect(spec.components.schemas.PuntoCriticoMapaItem).toBeDefined();
+    expect(spec.components.schemas.RecursoMapaItem).toBeDefined();
+    expect(spec.components.schemas.DelegacionLimiteItem).toBeDefined();
   });
 });
 
