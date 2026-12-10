@@ -29,13 +29,20 @@ export interface FilaIncidenteResumen {
   total_misiones: number | string;
   tiene_mision_despachada?: boolean;
   tiene_mision_en_curso?: boolean;
+  cuadrilla_aceptada?: boolean | number;
+  cuadrilla_en_terreno?: boolean | number;
   trazabilidad_notificacion?: string | null;
+  trazabilidad_mision_id?: string | null;
+  trazabilidad_tipo_unidad?: string | null;
   verificado?: boolean | number;
   faenas_cuadrilla_completadas?: boolean | number;
   estado_terreno_final?: string | null;
   horas_hombre_registradas?: number | string | null;
   reclasificado_en_terreno?: boolean | number;
   justificacion_reclasificacion?: string | null;
+  apoyo_solicitado?: boolean | number;
+  requiere_cuadrilla_adicional?: boolean | number;
+  detalle_apoyo_requerido?: string | null;
   creado_en: Date | string;
   actualizado_en: Date | string;
 }
@@ -374,9 +381,28 @@ export async function listarIncidentesPaginadosRepo(
           FROM notificaciones_mision nm
           INNER JOIN mision m ON m.id = nm.mision_id
           WHERE m.incidente_id = incidente.id
+            AND m.estado IN ('PLANIFICADA', 'DESPACHADA', 'EN_CURSO')
           ORDER BY nm.creada_at DESC
           LIMIT 1
         )`.as("trazabilidad_notificacion"),
+        sql<string | null>`(
+          SELECT nm.mision_id
+          FROM notificaciones_mision nm
+          INNER JOIN mision m ON m.id = nm.mision_id
+          WHERE m.incidente_id = incidente.id
+            AND m.estado IN ('PLANIFICADA', 'DESPACHADA', 'EN_CURSO')
+          ORDER BY nm.creada_at DESC
+          LIMIT 1
+        )`.as("trazabilidad_mision_id"),
+        sql<string | null>`(
+          SELECT CASE WHEN nm.cuadrilla_id IS NOT NULL THEN 'CUADRILLA' ELSE 'PATRULLA' END
+          FROM notificaciones_mision nm
+          INNER JOIN mision m ON m.id = nm.mision_id
+          WHERE m.incidente_id = incidente.id
+            AND m.estado IN ('PLANIFICADA', 'DESPACHADA', 'EN_CURSO')
+          ORDER BY nm.creada_at DESC
+          LIMIT 1
+        )`.as("trazabilidad_tipo_unidad"),
         (eb) =>
           eb
             .selectFrom("mision")
@@ -406,6 +432,30 @@ export async function listarIncidentesPaginadosRepo(
             .whereRef("mision.incidente_id", "=", "incidente.id")
             .where("mision.estado", "=", "EN_CURSO")
             .as("tiene_mision_en_curso"),
+        sql<boolean>`(
+          EXISTS (
+            SELECT 1
+            FROM mision m
+            WHERE m.incidente_id = incidente.id
+              AND m.cuadrilla_id IS NOT NULL
+              AND m.tipo_mision <> 'VERIFICACION'
+              AND m.estado IN ('EN_CURSO', 'COMPLETADA')
+          )
+        )`.as("cuadrilla_aceptada"),
+        (eb) =>
+          eb
+            .selectFrom("mision")
+            .innerJoin("mision_hito", "mision_hito.mision_id", "mision.id")
+            .select(
+              sql<boolean>`case when count(mision.id) > 0 then true else false end`.as(
+                "cuadrilla_en_terreno"
+              )
+            )
+            .whereRef("mision.incidente_id", "=", "incidente.id")
+            .where("mision.tipo_mision", "=", "ATENCION_CUADRILLA")
+            .where("mision.estado", "=", "EN_CURSO")
+            .where("mision_hito.hito", "=", "LLEGADA_TERRENO")
+            .as("cuadrilla_en_terreno"),
         (eb) =>
           eb
             .selectFrom("mision")
@@ -456,6 +506,115 @@ export async function listarIncidentesPaginadosRepo(
             .orderBy("mision_hito.creado_en", "desc")
             .limit(1)
             .as("justificacion_reclasificacion"),
+        sql<boolean>`(
+          incidente.estado NOT IN ('RESUELTO', 'NO_ABORDABLE')
+          AND EXISTS (
+            SELECT 1
+            FROM reporte_terreno rt
+            INNER JOIN mision m ON m.id = rt.mision_id
+            WHERE m.incidente_id = incidente.id
+              AND m.cuadrilla_id IS NOT NULL
+              AND m.tipo_mision <> 'VERIFICACION'
+              AND m.estado NOT IN ('COMPLETADA', 'CANCELADA', 'RECHAZADA')
+              AND rt.requiere_apoyo_adicional = true
+              AND rt.tipo_reporte = 'SOLICITUD_APOYO'
+              AND NOT EXISTS (
+                SELECT 1
+                FROM reporte_terreno rt2
+                INNER JOIN mision m_rt2 ON m_rt2.id = rt2.mision_id
+                WHERE m_rt2.incidente_id = incidente.id
+                  AND rt2.tipo_reporte IN ('SOLICITUD_APOYO', 'REPORTE_CUADRILLA')
+                  AND rt2.requiere_apoyo_adicional = false
+                  AND (
+                    rt2.creado_en > rt.creado_en
+                    OR (rt2.mision_id = rt.mision_id AND rt2.version_reporte > rt.version_reporte)
+                  )
+              )
+              AND NOT EXISTS (
+                SELECT 1
+                FROM mision m2
+                WHERE m2.incidente_id = incidente.id
+                  AND m2.cuadrilla_id IS NOT NULL
+                  AND m2.tipo_mision <> 'VERIFICACION'
+                  AND m2.estado NOT IN ('RECHAZADA', 'CANCELADA')
+                  AND m2.creado_en > rt.creado_en
+              )
+          )
+        )`.as("apoyo_solicitado"),
+        sql<boolean>`CASE
+          WHEN incidente.estado IN ('RESUELTO', 'NO_ABORDABLE') THEN false
+          ELSE COALESCE((
+            SELECT rt.requiere_cuadrilla_adicional
+            FROM reporte_terreno rt
+            INNER JOIN mision m ON m.id = rt.mision_id
+            WHERE m.incidente_id = incidente.id
+              AND m.cuadrilla_id IS NOT NULL
+              AND m.tipo_mision <> 'VERIFICACION'
+              AND m.estado NOT IN ('COMPLETADA', 'CANCELADA', 'RECHAZADA')
+              AND rt.requiere_apoyo_adicional = true
+              AND rt.tipo_reporte = 'SOLICITUD_APOYO'
+              AND NOT EXISTS (
+                SELECT 1
+                FROM reporte_terreno rt2
+                INNER JOIN mision m_rt2 ON m_rt2.id = rt2.mision_id
+                WHERE m_rt2.incidente_id = incidente.id
+                  AND rt2.tipo_reporte IN ('SOLICITUD_APOYO', 'REPORTE_CUADRILLA')
+                  AND rt2.requiere_apoyo_adicional = false
+                  AND (
+                    rt2.creado_en > rt.creado_en
+                    OR (rt2.mision_id = rt.mision_id AND rt2.version_reporte > rt.version_reporte)
+                  )
+              )
+              AND NOT EXISTS (
+                SELECT 1
+                FROM mision m2
+                WHERE m2.incidente_id = incidente.id
+                  AND m2.cuadrilla_id IS NOT NULL
+                  AND m2.tipo_mision <> 'VERIFICACION'
+                  AND m2.estado NOT IN ('RECHAZADA', 'CANCELADA')
+                  AND m2.creado_en > rt.creado_en
+              )
+            ORDER BY rt.creado_en DESC
+            LIMIT 1
+          ), false)
+        END`.as("requiere_cuadrilla_adicional"),
+        sql<string | null>`CASE
+          WHEN incidente.estado IN ('RESUELTO', 'NO_ABORDABLE') THEN NULL
+          ELSE (
+            SELECT rt.detalle_apoyo_requerido
+            FROM reporte_terreno rt
+            INNER JOIN mision m ON m.id = rt.mision_id
+            WHERE m.incidente_id = incidente.id
+              AND m.cuadrilla_id IS NOT NULL
+              AND m.tipo_mision <> 'VERIFICACION'
+              AND m.estado NOT IN ('COMPLETADA', 'CANCELADA', 'RECHAZADA')
+              AND rt.requiere_apoyo_adicional = true
+              AND rt.tipo_reporte = 'SOLICITUD_APOYO'
+              AND NOT EXISTS (
+                SELECT 1
+                FROM reporte_terreno rt2
+                INNER JOIN mision m_rt2 ON m_rt2.id = rt2.mision_id
+                WHERE m_rt2.incidente_id = incidente.id
+                  AND rt2.tipo_reporte IN ('SOLICITUD_APOYO', 'REPORTE_CUADRILLA')
+                  AND rt2.requiere_apoyo_adicional = false
+                  AND (
+                    rt2.creado_en > rt.creado_en
+                    OR (rt2.mision_id = rt.mision_id AND rt2.version_reporte > rt.version_reporte)
+                  )
+              )
+              AND NOT EXISTS (
+                SELECT 1
+                FROM mision m2
+                WHERE m2.incidente_id = incidente.id
+                  AND m2.cuadrilla_id IS NOT NULL
+                  AND m2.tipo_mision <> 'VERIFICACION'
+                  AND m2.estado NOT IN ('RECHAZADA', 'CANCELADA')
+                  AND m2.creado_en > rt.creado_en
+              )
+            ORDER BY rt.creado_en DESC
+            LIMIT 1
+          )
+        END`.as("detalle_apoyo_requerido"),
       ])
       .orderBy(
         sql`case when exists (
@@ -583,15 +742,26 @@ export async function obtenerIncidenteDetallePorIdRepo(id: string) {
         ORDER BY nm.creada_at DESC
         LIMIT 1
       )`.as("trazabilidad_notificacion"),
+      sql<string | null>`(
+        SELECT nm.id
+        FROM notificaciones_mision nm
+        WHERE nm.mision_id = mision.id
+        ORDER BY nm.creada_at DESC
+        LIMIT 1
+      )`.as("notificacion_id"),
     ])
     .where("mision.incidente_id", "=", id)
     .orderBy("mision.creado_en", "asc")
     .execute();
 
   // Consultar recursos asignados a las cuadrillas de dichas misiones
-  const cuadrillaIds = misiones
-    .map((m) => m.cuadrilla_id)
-    .filter((cId): cId is string => Boolean(cId));
+  const cuadrillaIds = Array.from(
+    new Set(
+      misiones
+        .map((m) => m.cuadrilla_id)
+        .filter((cId): cId is string => Boolean(cId))
+    )
+  );
 
   let recursosAsociados: Array<{
     recursoId: string;
@@ -616,6 +786,9 @@ export async function obtenerIncidenteDetallePorIdRepo(id: string) {
         "cuadrilla.nombre as cuadrilla_nombre",
       ])
       .where("cuadrilla_recurso.cuadrilla_id", "in", cuadrillaIds)
+      .where("cuadrilla_recurso.activo", "=", true)
+      .where("cuadrilla_recurso.desvinculado_en", "is", null)
+      .where("recurso.eliminado_en", "is", null)
       .execute();
 
     recursosAsociados = filasRecursos.map((r) => ({
@@ -700,6 +873,8 @@ export async function obtenerIncidenteDetallePorIdRepo(id: string) {
     observaciones: string | null;
     personas_afectadas: number;
     requiere_apoyo_adicional: boolean;
+    requiere_cuadrilla_adicional?: boolean | null;
+    detalle_apoyo_requerido?: string | null;
     detalles_evaluacion?: Record<string, unknown> | string | null;
     horas_hombre?: number | string | null;
     materiales_consumidos?: unknown;
@@ -744,6 +919,8 @@ export async function obtenerIncidenteDetallePorIdRepo(id: string) {
             "reporte_terreno.observaciones",
             "reporte_terreno.personas_afectadas",
             "reporte_terreno.requiere_apoyo_adicional",
+            "reporte_terreno.requiere_cuadrilla_adicional",
+            "reporte_terreno.detalle_apoyo_requerido",
             "reporte_terreno.detalles_evaluacion",
             "reporte_terreno.horas_hombre",
             "reporte_terreno.materiales_consumidos",

@@ -5,6 +5,7 @@ import * as socketModule from "@/lib/socket";
 
 vi.mock("@/lib/socket", () => ({
   notificarIncidenteActualizado: vi.fn(),
+  notificarMisionHitoRegistrado: vi.fn(),
 }));
 
 describe("TipologiaService (HU-37)", () => {
