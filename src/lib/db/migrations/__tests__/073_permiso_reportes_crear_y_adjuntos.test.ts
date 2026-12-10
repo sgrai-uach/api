@@ -10,7 +10,7 @@ import {
   type Driver,
   type QueryResult,
 } from "kysely";
-import { up, down } from "../059_cierre_mision_cuadrilla_campos_reporte";
+import { up, down } from "../073_permiso_reportes_crear_y_adjuntos";
 
 class CapturingConnection implements DatabaseConnection {
   constructor(public queries: CompiledQuery[]) {}
@@ -20,20 +20,16 @@ class CapturingConnection implements DatabaseConnection {
     return { rows: [] };
   }
 
-  async *streamQuery(): AsyncIterableIterator<never> {
-    // No se emiten filas en las pruebas de migración
-  }
+  async *streamQuery(): AsyncIterableIterator<never> {}
 }
 
 class CapturingDriver implements Driver {
   public queries: CompiledQuery[] = [];
 
   async init(): Promise<void> {}
-
   async acquireConnection(): Promise<DatabaseConnection> {
     return new CapturingConnection(this.queries);
   }
-
   async beginTransaction(): Promise<void> {}
   async commitTransaction(): Promise<void> {}
   async rollbackTransaction(): Promise<void> {}
@@ -58,37 +54,33 @@ function crearDbDePruebas() {
   return { db, sql: () => driver.queries.map((q) => q.sql).join("\n") };
 }
 
-describe("Migración 059 - Cierre de misión de cuadrilla y reporte técnico final (HU-68)", () => {
-  it("debe agregar columnas horas_hombre y materiales_consumidos en reporte_terreno, restricción y permisos RBAC", async () => {
+describe("Migración 073 - Permiso RBAC reportes:crear idempotente y sha256_hash en adjunto (HU-43)", () => {
+  it("debe asegurar reportes:crear sin sobrescribir 056, asignar roles con ON CONFLICT DO NOTHING y añadir sha256_hash", async () => {
     const { db, sql } = crearDbDePruebas();
 
     await up(db);
 
     const sqlEjecutado = sql();
-
-    expect(sqlEjecutado).toContain("ALTER TABLE reporte_terreno");
-    expect(sqlEjecutado).toContain("ADD COLUMN IF NOT EXISTS horas_hombre NUMERIC(6, 2) NULL");
-    expect(sqlEjecutado).toContain(
-      "ADD COLUMN IF NOT EXISTS materiales_consumidos JSONB NOT NULL DEFAULT '[]'::jsonb"
-    );
-    expect(sqlEjecutado).toContain("chk_reporte_terreno_horas_hombre");
-    expect(sqlEjecutado).toContain("misiones:terreno:ejecutar");
-    expect(sqlEjecutado).toContain("recursos:leer");
+    expect(sqlEjecutado).toContain("reportes:crear");
+    expect(sqlEjecutado).toContain("ON CONFLICT (codigo) DO NOTHING");
+    expect(sqlEjecutado).toContain("ON CONFLICT DO NOTHING");
+    expect(sqlEjecutado).not.toContain("UPDATE permiso");
+    expect(sqlEjecutado).toContain("20000000-0000-4000-8000-000000000001");
+    expect(sqlEjecutado).toContain("20000000-0000-4000-8000-000000000004");
     expect(sqlEjecutado).toContain("20000000-0000-4000-8000-000000000005");
+    expect(sqlEjecutado).toContain("sha256_hash");
+    expect(sqlEjecutado).toContain("idx_adjunto_sha256_hash");
   });
 
-  it("debe revertir la asociación recursos:leer de DELEGADO_CUADRILLA, la restricción y las columnas en down", async () => {
+  it("debe revertir solo idx_adjunto_sha256_hash y sha256_hash sin borrar reportes:crear de 056", async () => {
     const { db, sql } = crearDbDePruebas();
 
     await down(db);
 
     const sqlEjecutado = sql();
-
-    expect(sqlEjecutado).toContain("DELETE FROM rol_permiso");
-    expect(sqlEjecutado).toContain("20000000-0000-4000-8000-000000000005");
-    expect(sqlEjecutado).toContain("recursos:leer");
-    expect(sqlEjecutado).toContain("DROP CONSTRAINT IF EXISTS chk_reporte_terreno_horas_hombre");
-    expect(sqlEjecutado).toContain("DROP COLUMN IF EXISTS materiales_consumidos");
-    expect(sqlEjecutado).toContain("DROP COLUMN IF EXISTS horas_hombre");
+    expect(sqlEjecutado).toContain("DROP INDEX IF EXISTS idx_adjunto_sha256_hash");
+    expect(sqlEjecutado).toContain("DROP COLUMN IF EXISTS sha256_hash");
+    expect(sqlEjecutado).not.toContain("DELETE FROM rol_permiso");
+    expect(sqlEjecutado).not.toContain("DELETE FROM permiso");
   });
 });

@@ -14,7 +14,12 @@ import {
 
 export class AsistenteSocialRepoError extends Error {
   constructor(
-    public readonly motivo: "ASISTENTE_NO_ENCONTRADO" | "ASISTENTE_NO_ELEGIBLE",
+    public readonly motivo:
+      | "ASISTENTE_NO_ENCONTRADO"
+      | "ASISTENTE_NO_ELEGIBLE"
+      | "DELEGACION_NO_ENCONTRADA"
+      | "INCIDENTE_NO_ENCONTRADO"
+      | "INCIDENTE_YA_TIENE_EVENTO_ACTIVO",
     message: string
   ) {
     super(message);
@@ -37,6 +42,7 @@ export interface DatosInsertarEventoAsistenciaSocialRepo {
   contactoRut?: string | null;
   delegacionId?: string | null;
   incidenteId?: string | null;
+  eventoAtpId?: string | null;
   asistenteSocialId?: string | null;
   detallesEvaluacion?: DetallesEvaluacionSocial | null;
   creadoPorId: string;
@@ -61,6 +67,7 @@ export interface FilaEventoAsistenciaSocialConRelaciones {
   delegacion_nombre: string | null;
   incidente_id: string | null;
   incidente_codigo?: string | null;
+  evento_atp_id?: string | null;
   asistente_social_id: string | null;
   asistente_social_nombre: string | null;
   detalles_evaluacion?: Record<string, unknown> | string | null;
@@ -71,6 +78,10 @@ export interface FilaEventoAsistenciaSocialConRelaciones {
   fibe_registrada_por_id?: string | null;
   creado_por_id: string;
   creado_por_nombre: string | null;
+  asignado_por_id: string | null;
+  asignado_por_nombre: string | null;
+  asignado_en: Date | null;
+  actualizado_por_id: string | null;
   creado_en: Date;
   actualizado_en: Date;
 }
@@ -82,6 +93,7 @@ export interface FiltrosListarEventosAsistenciaSocial {
   busqueda?: string;
   incidenteId?: string;
   asistenteSocialId?: string;
+  eventoAtpId?: string;
 }
 
 export interface OpcionesPaginacion {
@@ -97,6 +109,7 @@ function consultarEventoConRelacionesBase(executor: DbExecutor) {
     .leftJoin("delegacion", "delegacion.id", "evento_asistencia_social.delegacion_id")
     .leftJoin("incidente", "incidente.id", "evento_asistencia_social.incidente_id")
     .innerJoin("usuario as creador", "creador.id", "evento_asistencia_social.creado_por_id")
+    .leftJoin("usuario as asignador", "asignador.id", "evento_asistencia_social.asignado_por_id")
     .leftJoin("usuario as asistente", "asistente.id", "evento_asistencia_social.asistente_social_id")
     .select([
       "evento_asistencia_social.id",
@@ -116,7 +129,9 @@ function consultarEventoConRelacionesBase(executor: DbExecutor) {
       "evento_asistencia_social.delegacion_id",
       sql<string | null>`COALESCE(delegacion.nombre, delegacion.nombre_delegacion)`.as("delegacion_nombre"),
       "evento_asistencia_social.incidente_id",
+      "evento_asistencia_social.incidente_id",
       "incidente.codigo as incidente_codigo",
+      "evento_asistencia_social.evento_atp_id",
       "evento_asistencia_social.asistente_social_id",
       "asistente.nombre as asistente_social_nombre",
       "evento_asistencia_social.detalles_evaluacion",
@@ -127,19 +142,41 @@ function consultarEventoConRelacionesBase(executor: DbExecutor) {
       "evento_asistencia_social.fibe_registrada_por_id",
       "evento_asistencia_social.creado_por_id",
       "creador.nombre as creado_por_nombre",
+      "evento_asistencia_social.asignado_por_id",
+      "asignador.nombre as asignado_por_nombre",
+      "evento_asistencia_social.asignado_en",
+      "evento_asistencia_social.actualizado_por_id",
       "evento_asistencia_social.creado_en",
       "evento_asistencia_social.actualizado_en",
     ]);
 }
 
-async function validarAsistenteSocialElegibleEnTrx(
-  trx: Transaction<Database>,
-  asistenteSocialId: string
-): Promise<
+interface OpcionesValidacionAsistenteSocial {
+  /**
+   * Evento que ya está asignado al mismo profesional y que se está actualizando
+   * (por ejemplo, una derivación H25 con nuevas observaciones). Permite mantener
+   * la reserva vigente sin rechazar al asistente por estar en `en_mision`.
+   */
+  eventoActivoPermitidoId?: string | null;
+}
+
+type ResultadoValidacionAsistenteSocial =
   | { ok: true; asistenteNombre: string }
-  | { ok: false; motivo: "ASISTENTE_NO_ENCONTRADO" | "ASISTENTE_NO_ELEGIBLE"; detalle: string }
-> {
-  const asistente = await trx
+  | { ok: false; motivo: "ASISTENTE_NO_ENCONTRADO" | "ASISTENTE_NO_ELEGIBLE"; detalle: string };
+
+/**
+ * Valida que el usuario pueda recibir una asignación de asistencia social.
+ *
+ * La fila del usuario se bloquea con FOR UPDATE para serializar asignaciones
+ * concurrentes del mismo profesional. Además de activo/rol/estado operativo,
+ * se verifica que no exista otro evento activo asignado al mismo asistente.
+ */
+async function validarAsistenteSocialElegibleEnTrx(
+  executor: DbExecutor,
+  asistenteSocialId: string,
+  opciones?: OpcionesValidacionAsistenteSocial
+): Promise<ResultadoValidacionAsistenteSocial> {
+  const asistente = await executor
     .selectFrom("usuario")
     .innerJoin("rol", "rol.id", "usuario.rol_id")
     .select([
@@ -150,6 +187,7 @@ async function validarAsistenteSocialElegibleEnTrx(
       "rol.codigo as rol_codigo",
     ])
     .where("usuario.id", "=", asistenteSocialId)
+    .forUpdate("usuario")
     .executeTakeFirst();
 
   if (!asistente) {
@@ -168,7 +206,33 @@ async function validarAsistenteSocialElegibleEnTrx(
     };
   }
 
-  if (asistente.estado_operativo !== "disponible") {
+  const casoActivo = await executor
+    .selectFrom("evento_asistencia_social")
+    .select(["id", "codigo"])
+    .where("asistente_social_id", "=", asistenteSocialId)
+    .where("estado", "in", ["ASIGNADO", "EN_EVALUACION_FIBE"])
+    .where("eliminado_en", "is", null)
+    .executeTakeFirst();
+
+  const esMismoEvento = Boolean(
+    casoActivo &&
+      opciones?.eventoActivoPermitidoId &&
+      casoActivo.id === opciones.eventoActivoPermitidoId
+  );
+
+  if (casoActivo && !esMismoEvento) {
+    return {
+      ok: false,
+      motivo: "ASISTENTE_NO_ELEGIBLE",
+      detalle: `El asistente social seleccionado ya tiene un caso activo (${casoActivo.codigo}) y no puede recibir otra asignación simultánea.`,
+    };
+  }
+
+  const estadoPermitido = esMismoEvento
+    ? asistente.estado_operativo === "disponible" || asistente.estado_operativo === "en_mision"
+    : asistente.estado_operativo === "disponible";
+
+  if (!estadoPermitido) {
     return {
       ok: false,
       motivo: "ASISTENTE_NO_ELEGIBLE",
@@ -177,6 +241,86 @@ async function validarAsistenteSocialElegibleEnTrx(
   }
 
   return { ok: true, asistenteNombre: asistente.nombre ?? "Asistente Social" };
+}
+
+/**
+ * Valida y reserva atómicamente al asistente social, marcando su disponibilidad
+ * como `en_mision` dentro de la misma transacción de la asignación.
+ */
+async function reservarAsistenteSocialEnTrx(
+  executor: DbExecutor,
+  asistenteSocialId: string,
+  opciones?: OpcionesValidacionAsistenteSocial
+): Promise<ResultadoValidacionAsistenteSocial> {
+  const validacion = await validarAsistenteSocialElegibleEnTrx(
+    executor,
+    asistenteSocialId,
+    opciones
+  );
+
+  if (!validacion.ok) {
+    return validacion;
+  }
+
+  await executor
+    .updateTable("usuario")
+    .set({
+      estado_operativo: "en_mision",
+      actualizado_en: sql`CURRENT_TIMESTAMP`,
+    })
+    .where("id", "=", asistenteSocialId)
+    .where("estado_operativo", "in", ["disponible", "en_mision"])
+    .execute();
+
+  return validacion;
+}
+
+/**
+ * Libera al asistente social a `disponible` solo si ya no conserva otros
+ * eventos de asistencia social activos. Se usa al reasignar o cerrar casos.
+ */
+export async function liberarAsistenteSocialSiSinCasosActivosEnTrx(
+  executor: DbExecutor,
+  asistenteSocialId: string | null | undefined
+): Promise<void> {
+  if (!asistenteSocialId) {
+    return;
+  }
+
+  // Bloquear al usuario para serializar la liberación con una asignación
+  // concurrente del mismo profesional.
+  const usuario = await executor
+    .selectFrom("usuario")
+    .select("id")
+    .where("id", "=", asistenteSocialId)
+    .forUpdate("usuario")
+    .executeTakeFirst();
+
+  if (!usuario) {
+    return;
+  }
+
+  const casoActivo = await executor
+    .selectFrom("evento_asistencia_social")
+    .select("id")
+    .where("asistente_social_id", "=", asistenteSocialId)
+    .where("estado", "in", ["ASIGNADO", "EN_EVALUACION_FIBE"])
+    .where("eliminado_en", "is", null)
+    .executeTakeFirst();
+
+  if (casoActivo) {
+    return;
+  }
+
+  await executor
+    .updateTable("usuario")
+    .set({
+      estado_operativo: "disponible",
+      actualizado_en: sql`CURRENT_TIMESTAMP`,
+    })
+    .where("id", "=", asistenteSocialId)
+    .where("estado_operativo", "=", "en_mision")
+    .execute();
 }
 
 /**
@@ -222,103 +366,140 @@ export async function generarSiguienteCodigoAsistenciaSocial(
  * y asignación opcional inmediata de asistente social (H28 / H31 Opción A).
  */
 export async function insertarEventoAsistenciaSocial(
-  datos: DatosInsertarEventoAsistenciaSocialRepo
+  datos: DatosInsertarEventoAsistenciaSocialRepo,
+  executor: DbExecutor = db
 ): Promise<FilaEventoAsistenciaSocialConRelaciones> {
   const detallesEvaluacionJson = datos.detallesEvaluacion
     ? JSON.stringify(datos.detallesEvaluacion)
     : null;
   const asistenteIdLimpio = datos.asistenteSocialId?.trim() || null;
 
-  if (asistenteIdLimpio) {
-    return db.transaction().execute(async (trx) => {
-      const validacionAsistente = await validarAsistenteSocialElegibleEnTrx(
-        trx,
+  const ejecutarInsercion = async (
+    trx: DbExecutor
+  ): Promise<FilaEventoAsistenciaSocialConRelaciones> => {
+    if (datos.delegacionId) {
+      const delegacionExiste = await trx
+        .selectFrom("delegacion")
+        .select("id")
+        .where("id", "=", datos.delegacionId)
+        .executeTakeFirst();
+      if (!delegacionExiste) {
+        throw new AsistenteSocialRepoError(
+          "DELEGACION_NO_ENCONTRADA",
+          "La delegación especificada no existe."
+        );
+      }
+    }
+
+    if (datos.incidenteId) {
+      const incidenteExiste = await trx
+        .selectFrom("incidente")
+        .select("id")
+        .where("id", "=", datos.incidenteId)
+        .executeTakeFirst();
+      if (!incidenteExiste) {
+        throw new AsistenteSocialRepoError(
+          "INCIDENTE_NO_ENCONTRADO",
+          "El incidente especificado no existe."
+        );
+      }
+
+      const eventoExistente = await trx
+        .selectFrom("evento_asistencia_social")
+        .select(["id", "codigo", "estado"])
+        .where("incidente_id", "=", datos.incidenteId)
+        .where("eliminado_en", "is", null)
+        .where("estado", "<>", "DESCARTADO")
+        .executeTakeFirst();
+
+      if (eventoExistente) {
+        throw new AsistenteSocialRepoError(
+          "INCIDENTE_YA_TIENE_EVENTO_ACTIVO",
+          `El incidente ya cuenta con un evento de asistencia social activo (${eventoExistente.codigo}, estado ${eventoExistente.estado}).`
+        );
+      }
+    }
+
+    if (asistenteIdLimpio) {
+      const validacionAsistente = await reservarAsistenteSocialEnTrx(
+        trx as Transaction<Database>,
         asistenteIdLimpio
       );
       if (!validacionAsistente.ok) {
-        throw new AsistenteSocialRepoError(validacionAsistente.motivo, validacionAsistente.detalle);
+        throw new AsistenteSocialRepoError(
+          validacionAsistente.motivo,
+          validacionAsistente.detalle
+        );
       }
+    }
 
-      const [insertado] = await trx
-        .insertInto("evento_asistencia_social")
-        .values({
-          codigo: datos.codigo,
-          descripcion: datos.descripcion,
-          tipo_afectacion: datos.tipoAfectacion,
-          personas_afectadas: datos.personasAfectadas,
-          familias_afectadas: datos.familiasAfectadas,
-          direccion_texto: datos.direccionTexto,
-          latitud: datos.latitud,
-          longitud: datos.longitud,
-          ubicacion: sql`ST_SetSRID(ST_MakePoint(${datos.longitud}, ${datos.latitud}), 4326)`,
-          prioridad: datos.prioridad,
-          estado: "ASIGNADO",
-          contacto_nombre: datos.contactoNombre ?? null,
-          contacto_telefono: datos.contactoTelefono ?? null,
-          contacto_rut: datos.contactoRut ?? null,
-          delegacion_id: datos.delegacionId ?? null,
-          incidente_id: datos.incidenteId ?? null,
-          asistente_social_id: asistenteIdLimpio,
-          detalles_evaluacion: detallesEvaluacionJson,
-          creado_por_id: datos.creadoPorId,
+    const [insertado] = await trx
+      .insertInto("evento_asistencia_social")
+      .values({
+        codigo: datos.codigo,
+        descripcion: datos.descripcion,
+        tipo_afectacion: datos.tipoAfectacion,
+        personas_afectadas: datos.personasAfectadas,
+        familias_afectadas: datos.familiasAfectadas,
+        direccion_texto: datos.direccionTexto,
+        latitud: datos.latitud,
+        longitud: datos.longitud,
+        ubicacion: sql`ST_SetSRID(ST_MakePoint(${datos.longitud}, ${datos.latitud}), 4326)`,
+        prioridad: datos.prioridad,
+        estado: asistenteIdLimpio ? "ASIGNADO" : "PENDIENTE",
+        contacto_nombre: datos.contactoNombre ?? null,
+        contacto_telefono: datos.contactoTelefono ?? null,
+        contacto_rut: datos.contactoRut ?? null,
+        delegacion_id: datos.delegacionId ?? null,
+        incidente_id: datos.incidenteId ?? null,
+        evento_atp_id: datos.eventoAtpId ?? null,
+        asistente_social_id: asistenteIdLimpio,
+        detalles_evaluacion: detallesEvaluacionJson,
+        creado_por_id: datos.creadoPorId,
+        asignado_por_id: asistenteIdLimpio ? datos.creadoPorId : null,
+        asignado_en: asistenteIdLimpio ? sql<Date>`CURRENT_TIMESTAMP` : null,
+        actualizado_por_id: datos.creadoPorId,
+      })
+      .returning("id")
+      .execute();
+
+    if (datos.incidenteId) {
+      await trx
+        .updateTable("incidente")
+        .set({
+          requiere_asistencia_social: true,
+          actualizado_en: sql`CURRENT_TIMESTAMP`,
         })
-        .returning("id")
+        .where("id", "=", datos.incidenteId)
         .execute();
+    }
 
-      const eventoDetalle = await consultarEventoConRelacionesBase(trx)
-        .where("evento_asistencia_social.id", "=", insertado.id)
-        .where("evento_asistencia_social.eliminado_en", "is", null)
-        .executeTakeFirst();
+    const eventoDetalle = await buscarEventoAsistenciaSocialPorId(
+      insertado.id,
+      trx
+    );
+    if (!eventoDetalle) {
+      throw new Error("No se pudo recuperar el evento de asistencia social recién creado.");
+    }
 
-      if (!eventoDetalle) {
-        throw new Error("No se pudo recuperar el evento de asistencia social recién creado.");
-      }
+    return eventoDetalle;
+  };
 
-      return eventoDetalle as unknown as FilaEventoAsistenciaSocialConRelaciones;
-    });
+  if (asistenteIdLimpio && executor === db) {
+    return db.transaction().execute(async (trx) => ejecutarInsercion(trx));
   }
 
-  const [insertado] = await db
-    .insertInto("evento_asistencia_social")
-    .values({
-      codigo: datos.codigo,
-      descripcion: datos.descripcion,
-      tipo_afectacion: datos.tipoAfectacion,
-      personas_afectadas: datos.personasAfectadas,
-      familias_afectadas: datos.familiasAfectadas,
-      direccion_texto: datos.direccionTexto,
-      latitud: datos.latitud,
-      longitud: datos.longitud,
-      ubicacion: sql`ST_SetSRID(ST_MakePoint(${datos.longitud}, ${datos.latitud}), 4326)`,
-      prioridad: datos.prioridad,
-      estado: "PENDIENTE",
-      contacto_nombre: datos.contactoNombre ?? null,
-      contacto_telefono: datos.contactoTelefono ?? null,
-      contacto_rut: datos.contactoRut ?? null,
-      delegacion_id: datos.delegacionId ?? null,
-      incidente_id: datos.incidenteId ?? null,
-      asistente_social_id: null,
-      detalles_evaluacion: detallesEvaluacionJson,
-      creado_por_id: datos.creadoPorId,
-    })
-    .returning("id")
-    .execute();
-
-  const eventoDetalle = await buscarEventoAsistenciaSocialPorId(insertado.id);
-  if (!eventoDetalle) {
-    throw new Error("No se pudo recuperar el evento de asistencia social recién creado.");
-  }
-
-  return eventoDetalle;
+  return ejecutarInsercion(executor);
 }
 
 /**
  * Busca un evento de asistencia social por su UUID con los nombres de delegación, creador y asistente social.
  */
 export async function buscarEventoAsistenciaSocialPorId(
-  id: string
+  id: string,
+  executor: DbExecutor = db
 ): Promise<FilaEventoAsistenciaSocialConRelaciones | null> {
-  const fila = await consultarEventoConRelacionesBase(db)
+  const fila = await consultarEventoConRelacionesBase(executor)
     .where("evento_asistencia_social.id", "=", id)
     .where("evento_asistencia_social.eliminado_en", "is", null)
     .executeTakeFirst();
@@ -363,6 +544,14 @@ export async function listarEventosAsistenciaSocialPaginados(
       "evento_asistencia_social.asistente_social_id",
       "=",
       filtros.asistenteSocialId
+    );
+  }
+
+  if (filtros.eventoAtpId) {
+    query = query.where(
+      "evento_asistencia_social.evento_atp_id",
+      "=",
+      filtros.eventoAtpId
     );
   }
 
@@ -427,6 +616,14 @@ export async function contarEventosAsistenciaSocial(
     );
   }
 
+  if (filtros.eventoAtpId) {
+    query = query.where(
+      "evento_asistencia_social.evento_atp_id",
+      "=",
+      filtros.eventoAtpId
+    );
+  }
+
   if (filtros.busqueda && filtros.busqueda.trim() !== "") {
     const patron = `%${filtros.busqueda.trim()}%`;
     query = query.where((eb) =>
@@ -462,7 +659,8 @@ export type ResultadoAsignacionAsistenciaSocial =
  */
 export async function asignarAsistenteSocialEventoRepo(
   eventoId: string,
-  asistenteSocialId: string
+  asistenteSocialId: string,
+  asignadoPorId: string
 ): Promise<ResultadoAsignacionAsistenciaSocial> {
   return db.transaction().execute(async (trx) => {
     const eventoActual = await trx
@@ -485,7 +683,7 @@ export async function asignarAsistenteSocialEventoRepo(
       };
     }
 
-    const validacionAsistente = await validarAsistenteSocialElegibleEnTrx(
+    const validacionAsistente = await reservarAsistenteSocialEnTrx(
       trx,
       asistenteSocialId
     );
@@ -502,6 +700,9 @@ export async function asignarAsistenteSocialEventoRepo(
       .set({
         asistente_social_id: asistenteSocialId,
         estado: "ASIGNADO",
+        asignado_por_id: asignadoPorId,
+        asignado_en: sql`CURRENT_TIMESTAMP`,
+        actualizado_por_id: asignadoPorId,
         actualizado_en: sql`CURRENT_TIMESTAMP`,
       })
       .where("id", "=", eventoId)
@@ -548,6 +749,8 @@ export interface FilaHitoDerivacionSocial {
   hito: string;
   descripcion: string;
   registrado_por_id: string | null;
+  latitud?: number | string | null;
+  longitud?: number | string | null;
   metadatos: Record<string, unknown> | string | null;
   creado_en: Date | string;
 }
@@ -575,7 +778,8 @@ export type ResultadoDerivacionIncidenteSocial =
         | "INCIDENTE_SIN_AFECTACION_SOCIAL"
         | "ASISTENTE_NO_ENCONTRADO"
         | "ASISTENTE_NO_ELEGIBLE"
-        | "EVENTO_EN_PROCESO_O_FINALIZADO";
+        | "EVENTO_EN_PROCESO_O_FINALIZADO"
+        | "EVENTO_YA_ASIGNADO";
       detalle: string;
     };
 
@@ -861,59 +1065,14 @@ export async function derivarIncidenteAAsistenciaSocialRepo(
       };
     }
 
-    // 2. Consultar reportes de terreno asociados al incidente para verificar afectación
-    const reportesRaw = await trx
-      .selectFrom("reporte_terreno")
-      .innerJoin("mision", "mision.id", "reporte_terreno.mision_id")
-      .select([
-        "reporte_terreno.id",
-        "reporte_terreno.mision_id",
-        "reporte_terreno.tipo_reporte",
-        "reporte_terreno.version_reporte",
-        "reporte_terreno.personas_afectadas",
-        "reporte_terreno.requiere_asistencia_social",
-        "reporte_terreno.danos_estimados",
-        "reporte_terreno.detalles_evaluacion",
-        "reporte_terreno.creado_en",
-      ])
-      .where("mision.incidente_id", "=", input.incidenteId)
-      .execute();
-
-    const reportesOrdenados = ordenarReportesParaDerivacion(reportesRaw);
-    const antecedentes = consolidarAntecedentesSocialesDesdeReportes(reportesOrdenados);
-    const requiereSocialFlag =
-      Boolean(incidente.requiere_asistencia_social) ||
-      reportesOrdenados.some((r) => Boolean(r.requiere_asistencia_social));
-
-    if (antecedentes.personasAfectadas <= 0 && !requiereSocialFlag) {
-      return {
-        ok: false,
-        motivo: "INCIDENTE_SIN_AFECTACION_SOCIAL",
-        detalle:
-          "El incidente resuelto no registra personas afectadas ni marca de requerimiento de asistencia social (FIBE).",
-      };
-    }
-
-    // 3. Validar elegibilidad del Asistente Social (activo, rol ASISTENTE_SOCIAL, disponible)
-    const validacionAsistente = await validarAsistenteSocialElegibleEnTrx(
-      trx,
-      input.asistenteSocialId
-    );
-    if (!validacionAsistente.ok) {
-      return {
-        ok: false,
-        motivo: validacionAsistente.motivo,
-        detalle: validacionAsistente.detalle,
-      };
-    }
-
-    // 4. Verificar si ya existe evento activo en evento_asistencia_social para el incidente
+    // 2. Verificar si ya existe evento activo en evento_asistencia_social para el incidente
     const eventoExistente = await trx
       .selectFrom("evento_asistencia_social")
       .select([
         "id",
         "codigo",
         "estado",
+        "asistente_social_id",
         "personas_afectadas",
         "familias_afectadas",
         "contacto_nombre",
@@ -939,6 +1098,84 @@ export async function derivarIncidenteAAsistenciaSocialRepo(
         ok: false,
         motivo: "EVENTO_EN_PROCESO_O_FINALIZADO",
         detalle: `El incidente ya posee un evento de asistencia social (${eventoExistente.codigo}) en estado '${eventoExistente.estado}' y no puede reasignarse por esta vía.`,
+      };
+    }
+
+    const tieneNuevasObservaciones = Boolean(
+      typeof input.observaciones === "string" && input.observaciones.trim().length > 0
+    );
+    const tieneNuevaPrioridad = Boolean(
+      input.prioridad && input.prioridad !== normalizarPrioridadSocial(incidente.prioridad)
+    );
+
+    if (
+      eventoExistente &&
+      eventoExistente.estado === "ASIGNADO" &&
+      eventoExistente.asistente_social_id === input.asistenteSocialId &&
+      !tieneNuevasObservaciones &&
+      !tieneNuevaPrioridad
+    ) {
+      return {
+        ok: false,
+        motivo: "EVENTO_YA_ASIGNADO",
+        detalle: `El incidente ya cuenta con un evento de asistencia social activo (${eventoExistente.codigo}, estado ASIGNADO) asignado a este profesional.`,
+      };
+    }
+
+    // 3. Consultar reportes de terreno asociados al incidente para verificar afectación
+    const reportesRaw = await trx
+      .selectFrom("reporte_terreno")
+      .innerJoin("mision", "mision.id", "reporte_terreno.mision_id")
+      .select([
+        "reporte_terreno.id",
+        "reporte_terreno.mision_id",
+        "reporte_terreno.tipo_reporte",
+        "reporte_terreno.version_reporte",
+        "reporte_terreno.personas_afectadas",
+        "reporte_terreno.requiere_asistencia_social",
+        "reporte_terreno.danos_estimados",
+        "reporte_terreno.detalles_evaluacion",
+        "reporte_terreno.creado_en",
+      ])
+      .where("mision.incidente_id", "=", input.incidenteId)
+      .execute();
+
+    const reportesOrdenados = ordenarReportesParaDerivacion(reportesRaw);
+    const antecedentes = consolidarAntecedentesSocialesDesdeReportes(reportesOrdenados);
+    const personasAfectadasEfectivas = Math.max(
+      antecedentes.personasAfectadas,
+      Number(eventoExistente?.personas_afectadas ?? 0)
+    );
+    const requiereSocialFlag =
+      Boolean(incidente.requiere_asistencia_social) ||
+      reportesOrdenados.some((r) => Boolean(r.requiere_asistencia_social)) ||
+      Boolean(eventoExistente);
+
+    if (personasAfectadasEfectivas <= 0 && !requiereSocialFlag) {
+      return {
+        ok: false,
+        motivo: "INCIDENTE_SIN_AFECTACION_SOCIAL",
+        detalle:
+          "El incidente resuelto no registra personas afectadas ni marca de requerimiento de asistencia social (FIBE).",
+      };
+    }
+
+    // 4. Validar y reservar al Asistente Social (activo, rol ASISTENTE_SOCIAL,
+    //    sin otro caso activo y con disponibilidad operativa vigente).
+    //    Si el evento ya está asignado al mismo profesional, se permite conservar
+    //    la reserva para actualizaciones de observaciones/prioridad de H25.
+    const validacionAsistente = await reservarAsistenteSocialEnTrx(
+      trx,
+      input.asistenteSocialId,
+      eventoExistente?.asistente_social_id === input.asistenteSocialId
+        ? { eventoActivoPermitidoId: eventoExistente.id }
+        : undefined
+    );
+    if (!validacionAsistente.ok) {
+      return {
+        ok: false,
+        motivo: validacionAsistente.motivo,
+        detalle: validacionAsistente.detalle,
       };
     }
 
@@ -1074,6 +1311,18 @@ export async function derivarIncidenteAAsistenciaSocialRepo(
       eventoIdObjetivo = insertado.id;
     }
 
+    // 5.b Liberar al asistente anterior cuando la derivación reasigna el evento
+    //     a otro profesional. Solo vuelve a disponible si no conserva otros casos.
+    if (
+      eventoExistente?.asistente_social_id &&
+      eventoExistente.asistente_social_id !== input.asistenteSocialId
+    ) {
+      await liberarAsistenteSocialSiSinCasosActivosEnTrx(
+        trx,
+        eventoExistente.asistente_social_id
+      );
+    }
+
     // 6. Sincronizar marca social en el incidente resuelto
     const incidenteActualizado = await trx
       .updateTable("incidente")
@@ -1136,6 +1385,8 @@ export async function derivarIncidenteAAsistenciaSocialRepo(
           "hito",
           "descripcion",
           "registrado_por_id",
+          "latitud",
+          "longitud",
           "metadatos",
           "creado_en",
         ])

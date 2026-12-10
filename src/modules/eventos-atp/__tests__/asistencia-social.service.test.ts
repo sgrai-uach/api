@@ -9,6 +9,9 @@ import {
   AsistenteSocialNotFoundError,
   EstadoEventoAsistenciaSocialInvalidoError,
   AsistenteSocialNoDisponibleError,
+  DelegacionNotFoundError,
+  IncidenteNotFoundError,
+  EventoAsistenciaSocialIncidenteDuplicadoError,
   IncidenteNoEncontradoError,
   IncidenteNoElegibleAsistenciaSocialError,
   EventoAsistenciaSocialEnProcesoError,
@@ -18,6 +21,13 @@ import * as repository from "../asistencia-social.repository";
 import * as socket from "@/lib/socket";
 import { ForbiddenError } from "@/modules/seguridad/auth.errors";
 
+vi.mock("@/lib/db", () => ({
+  db: {
+    transaction: vi.fn(() => ({
+      execute: vi.fn((cb: (trx: unknown) => unknown) => cb({})),
+    })),
+  },
+}));
 vi.mock("@/modules/seguridad/auth.service");
 vi.mock("../asistencia-social.repository", async (importOriginal) => {
   const actual = await importOriginal<typeof import("../asistencia-social.repository")>();
@@ -35,6 +45,7 @@ vi.mock("@/lib/socket", () => ({
   emitirAsistenciaSocialCreada: vi.fn(),
   emitirAsistenciaSocialActualizada: vi.fn(),
   notificarIncidenteActualizado: vi.fn(),
+  notificarMisionHitoRegistrado: vi.fn(),
 }));
 
 describe("asistencia-social.service - Lógica de Negocio y RBAC (H28)", () => {
@@ -77,11 +88,16 @@ describe("asistencia-social.service - Lógica de Negocio y RBAC (H28)", () => {
     delegacion_id: inputCrear.delegacionId,
     delegacion_nombre: "Delegación Municipal Costa",
     incidente_id: null,
+    evento_atp_id: null,
     asistente_social_id: null,
     asistente_social_nombre: null,
     detalles_evaluacion: null,
     creado_por_id: usuarioEncargado.id,
     creado_por_nombre: usuarioEncargado.nombre,
+    asignado_por_id: null,
+    asignado_por_nombre: null,
+    asignado_en: null,
+    actualizado_por_id: usuarioEncargado.id,
     creado_en: new Date("2026-10-05T12:00:00Z"),
     actualizado_en: new Date("2026-10-05T12:00:00Z"),
   };
@@ -194,7 +210,8 @@ describe("asistencia-social.service - Lógica de Negocio y RBAC (H28)", () => {
             cantidadNinos: 2,
             personasDiscapacitadas: 1,
           }),
-        })
+        }),
+        expect.anything()
       );
       expect(resultado.personasAfectadas).toBe(5);
       expect(resultado.familiasAfectadas).toBe(1);
@@ -247,6 +264,37 @@ describe("asistencia-social.service - Lógica de Negocio y RBAC (H28)", () => {
       await expect(
         crearEventoAsistenciaSocialService({ ...inputCrear, asistenteSocialId: asistenteId }, usuarioEncargado.id)
       ).rejects.toThrow(AsistenteSocialNoDisponibleError);
+    });
+
+    it("BUG-H25-API-02: debe generar código dentro de la transacción y mapear incidente duplicado o SQLSTATE 23505 a EventoAsistenciaSocialIncidenteDuplicadoError (409)", async () => {
+      const incidenteId = "a1000000-0000-4000-8000-000000000006";
+      vi.spyOn(authService, "verificarPermiso").mockResolvedValue(usuarioEncargado);
+      const genCodigoSpy = vi
+        .spyOn(repository, "generarSiguienteCodigoAsistenciaSocial")
+        .mockResolvedValue("AS-2026-0012");
+
+      vi.spyOn(repository, "insertarEventoAsistenciaSocial").mockRejectedValueOnce(
+        new repository.AsistenteSocialRepoError(
+          "INCIDENTE_YA_TIENE_EVENTO_ACTIVO",
+          "El incidente ya cuenta con un evento de asistencia social activo."
+        )
+      );
+
+      await expect(
+        crearEventoAsistenciaSocialService({ ...inputCrear, incidenteId }, usuarioEncargado.id)
+      ).rejects.toThrow(EventoAsistenciaSocialIncidenteDuplicadoError);
+
+      expect(genCodigoSpy).toHaveBeenCalledWith(expect.anything());
+
+      const pgUniqueError = Object.assign(
+        new Error('duplicate key value violates unique constraint "uq_evento_asistencia_social_incidente_activo"'),
+        { code: "23505", constraint: "uq_evento_asistencia_social_incidente_activo" }
+      );
+      vi.spyOn(repository, "insertarEventoAsistenciaSocial").mockRejectedValueOnce(pgUniqueError);
+
+      await expect(
+        crearEventoAsistenciaSocialService({ ...inputCrear, incidenteId }, usuarioEncargado.id)
+      ).rejects.toThrow(EventoAsistenciaSocialIncidenteDuplicadoError);
     });
   });
 
@@ -335,6 +383,10 @@ describe("asistencia-social.service - Lógica de Negocio y RBAC (H28)", () => {
         estado: "ASIGNADO",
         asistente_social_id: asistenteSocialId,
         asistente_social_nombre: "Claudia Rojas",
+        asignado_por_id: usuarioEncargado.id,
+        asignado_por_nombre: usuarioEncargado.nombre,
+        asignado_en: new Date("2026-10-05T12:30:00Z"),
+        actualizado_por_id: usuarioEncargado.id,
       };
       vi.spyOn(repository, "asignarAsistenteSocialEventoRepo").mockResolvedValueOnce({
         ok: true,
@@ -353,12 +405,45 @@ describe("asistencia-social.service - Lógica de Negocio y RBAC (H28)", () => {
       );
       expect(repository.asignarAsistenteSocialEventoRepo).toHaveBeenCalledWith(
         eventoId,
-        asistenteSocialId
+        asistenteSocialId,
+        usuarioEncargado.id
       );
       expect(resultado.estado).toBe("ASIGNADO");
       expect(resultado.asistenteSocialId).toBe(asistenteSocialId);
       expect(resultado.asistenteSocialNombre).toBe("Claudia Rojas");
+      expect(resultado.asignadoPor).toEqual({
+        id: usuarioEncargado.id,
+        nombre: usuarioEncargado.nombre,
+      });
+      expect(resultado.asignadoEn).toBe("2026-10-05T12:30:00.000Z");
       expect(socket.emitirAsistenciaSocialActualizada).toHaveBeenCalledWith(resultado);
+    });
+
+    it("BUG-H31-API-03: no debe fallar la asignación si emitirAsistenciaSocialActualizada lanza una excepción", async () => {
+      vi.spyOn(authService, "verificarPermiso").mockResolvedValueOnce(usuarioEncargado);
+      vi.spyOn(repository, "asignarAsistenteSocialEventoRepo").mockResolvedValueOnce({
+        ok: true,
+        evento: {
+          ...filaGuardadaMock,
+          estado: "ASIGNADO",
+          asistente_social_id: asistenteSocialId,
+          asistente_social_nombre: "Claudia Rojas",
+          asignado_por_id: usuarioEncargado.id,
+          asignado_por_nombre: usuarioEncargado.nombre,
+          asignado_en: new Date("2026-10-05T12:30:00Z"),
+        },
+      });
+      vi.spyOn(socket, "emitirAsistenciaSocialActualizada").mockImplementationOnce(() => {
+        throw new Error("Redis caído");
+      });
+
+      const resultado = await asignarAsistenteSocialService(
+        eventoId,
+        { asistenteSocialId },
+        usuarioEncargado.id
+      );
+
+      expect(resultado.estado).toBe("ASIGNADO");
     });
 
     it("debe lanzar EventoAsistenciaSocialNotFoundError si el evento no existe", async () => {
@@ -409,6 +494,51 @@ describe("asistencia-social.service - Lógica de Negocio y RBAC (H28)", () => {
       await expect(
         asignarAsistenteSocialService(eventoId, { asistenteSocialId }, usuarioEncargado.id)
       ).rejects.toThrow(AsistenteSocialNoDisponibleError);
+    });
+  });
+
+  describe("Regresiones crearEventoAsistenciaSocialService (BUG-H31-API-03 / API-05)", () => {
+    it("BUG-H31-API-05: debe lanzar DelegacionNotFoundError cuando la delegación no existe", async () => {
+      vi.spyOn(authService, "verificarPermiso").mockResolvedValueOnce(usuarioEncargado);
+      vi.spyOn(repository, "generarSiguienteCodigoAsistenciaSocial").mockResolvedValueOnce("AS-2026-0099");
+      vi.spyOn(repository, "insertarEventoAsistenciaSocial").mockRejectedValueOnce(
+        new repository.AsistenteSocialRepoError(
+          "DELEGACION_NO_ENCONTRADA",
+          "La delegación especificada no existe."
+        )
+      );
+
+      await expect(
+        crearEventoAsistenciaSocialService(inputCrear, usuarioEncargado.id)
+      ).rejects.toThrow(DelegacionNotFoundError);
+    });
+
+    it("BUG-H31-API-05: debe mapear error PG 23503 de incidente_id a IncidenteNotFoundError", async () => {
+      vi.spyOn(authService, "verificarPermiso").mockResolvedValueOnce(usuarioEncargado);
+      vi.spyOn(repository, "generarSiguienteCodigoAsistenciaSocial").mockResolvedValueOnce("AS-2026-0100");
+      vi.spyOn(repository, "insertarEventoAsistenciaSocial").mockRejectedValueOnce({
+        code: "23503",
+        constraint: "evento_asistencia_social_incidente_id_fkey",
+      });
+
+      await expect(
+        crearEventoAsistenciaSocialService(
+          { ...inputCrear, incidenteId: "20000000-0000-4000-8000-000000000099" },
+          usuarioEncargado.id
+        )
+      ).rejects.toThrow(IncidenteNotFoundError);
+    });
+
+    it("BUG-H31-API-03: no debe fallar el registro si emitirAsistenciaSocialCreada lanza excepción", async () => {
+      vi.spyOn(authService, "verificarPermiso").mockResolvedValueOnce(usuarioEncargado);
+      vi.spyOn(repository, "generarSiguienteCodigoAsistenciaSocial").mockResolvedValueOnce("AS-2026-0101");
+      vi.spyOn(repository, "insertarEventoAsistenciaSocial").mockResolvedValueOnce(filaGuardadaMock);
+      vi.spyOn(socket, "emitirAsistenciaSocialCreada").mockImplementationOnce(() => {
+        throw new Error("Socket desconectado");
+      });
+
+      const resultado = await crearEventoAsistenciaSocialService(inputCrear, usuarioEncargado.id);
+      expect(resultado.id).toBe(filaGuardadaMock.id);
     });
   });
 
@@ -478,6 +608,12 @@ describe("asistencia-social.service - Lógica de Negocio y RBAC (H28)", () => {
           requiereAsistenciaSocial: true,
         })
       );
+      expect(socket.notificarMisionHitoRegistrado).toHaveBeenCalledWith(
+        expect.objectContaining({
+          misionId: hitoDerivadoMock.mision_id,
+          hito: "DERIVACION_ASISTENCIA_SOCIAL",
+        })
+      );
     });
 
     it("debe emitir también asistencia_social:actualizada cuando actualiza un evento social previo", async () => {
@@ -519,6 +655,7 @@ describe("asistencia-social.service - Lógica de Negocio y RBAC (H28)", () => {
         { motivo: "ASISTENTE_NO_ENCONTRADO", errorClass: AsistenteSocialNotFoundError },
         { motivo: "ASISTENTE_NO_ELEGIBLE", errorClass: AsistenteSocialNoDisponibleError },
         { motivo: "EVENTO_EN_PROCESO_O_FINALIZADO", errorClass: EventoAsistenciaSocialEnProcesoError },
+        { motivo: "EVENTO_YA_ASIGNADO", errorClass: EventoAsistenciaSocialIncidenteDuplicadoError },
         { motivo: "INCIDENTE_NO_RESUELTO", errorClass: IncidenteNoElegibleAsistenciaSocialError },
         { motivo: "INCIDENTE_SIN_AFECTACION_SOCIAL", errorClass: IncidenteNoElegibleAsistenciaSocialError },
       ];

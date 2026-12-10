@@ -47,6 +47,7 @@ describe("Route Handlers /api/eventos-atp/asistencia-social (H28)", () => {
     delegacionId: null,
     delegacionNombre: null,
     incidenteId: null,
+    eventoAtpId: null,
     asistenteSocialId: null,
     asistenteSocialNombre: null,
     detallesEvaluacion: null,
@@ -54,6 +55,8 @@ describe("Route Handlers /api/eventos-atp/asistencia-social (H28)", () => {
       id: usuarioEncargadoId,
       nombre: "Encargado de Operaciones",
     },
+    asignadoPor: null,
+    asignadoEn: null,
     creadoEn: "2026-10-05T12:00:00.000Z",
     actualizadoEn: "2026-10-05T12:00:00.000Z",
   };
@@ -69,6 +72,29 @@ describe("Route Handlers /api/eventos-atp/asistencia-social (H28)", () => {
 
       const res = await POST(req);
       expect(res.status).toBe(401);
+      const body = await res.json();
+      expect(body.message).toBe("Se requiere cabecera de autenticación Authorization: Bearer <token>.");
+      expect(body.message).not.toContain("X-User-Id");
+    });
+
+    it("BUG-H31-API-05: debe responder 404 si delegacionId o incidenteId no existe", async () => {
+      vi.spyOn(authGuard, "extraerUsuarioId").mockResolvedValueOnce(usuarioEncargadoId);
+      vi.spyOn(asistenciaSocialService, "crearEventoAsistenciaSocialService").mockRejectedValueOnce(
+        new asistenciaSocialService.DelegacionNotFoundError("La delegación especificada no existe.")
+      );
+
+      const req = new NextRequest("http://localhost:3000/api/eventos-atp/asistencia-social", {
+        method: "POST",
+        body: JSON.stringify({
+          ...payloadValido,
+          delegacionId: "30000000-0000-4000-8000-999999999999",
+        }),
+      });
+
+      const res = await POST(req);
+      expect(res.status).toBe(404);
+      const body = await res.json();
+      expect(body.message).toContain("delegación");
     });
 
     it("debe responder 403 si el usuario carece del permiso asistencia_social:crear", async () => {
@@ -213,6 +239,28 @@ describe("Route Handlers /api/eventos-atp/asistencia-social (H28)", () => {
 
       const res = await POST(req);
       expect(res.status).toBe(409);
+    });
+
+    it("BUG-H25-API-02: debe responder 409 Conflict cuando el incidente ya tiene un evento de asistencia social activo", async () => {
+      vi.spyOn(authGuard, "extraerUsuarioId").mockResolvedValueOnce(usuarioEncargadoId);
+      vi.spyOn(asistenciaSocialService, "crearEventoAsistenciaSocialService").mockRejectedValueOnce(
+        new asistenciaSocialService.EventoAsistenciaSocialIncidenteDuplicadoError(
+          "El incidente ya cuenta con un evento de asistencia social activo (AS-2026-1000, estado ASIGNADO)."
+        )
+      );
+
+      const req = new NextRequest("http://localhost:3000/api/eventos-atp/asistencia-social", {
+        method: "POST",
+        body: JSON.stringify({
+          ...payloadValido,
+          incidenteId: "a1000000-0000-4000-8000-000000000006",
+        }),
+      });
+
+      const res = await POST(req);
+      expect(res.status).toBe(409);
+      const json = await res.json();
+      expect(json.message).toContain("AS-2026-1000");
     });
   });
 

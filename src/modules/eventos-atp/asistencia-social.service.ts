@@ -1,3 +1,4 @@
+import { db } from "@/lib/db";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
 import {
   PERMISO_CREAR_ASISTENCIA_SOCIAL,
@@ -9,6 +10,7 @@ import {
   emitirAsistenciaSocialActualizada,
   notificarIncidenteActualizado,
 } from "@/lib/socket";
+import { emitirMisionHitoRegistrado } from "@/modules/misiones/mision-hito.service";
 import {
   generarSiguienteCodigoAsistenciaSocial,
   insertarEventoAsistenciaSocial,
@@ -21,6 +23,7 @@ import {
   type FilaEventoAsistenciaSocialConRelaciones,
   type DatosInsertarEventoAsistenciaSocialRepo,
 } from "./asistencia-social.repository";
+import { obtenerEstadoEventoAtp } from "./evento-atp.repository";
 import {
   CrearEventoAsistenciaSocialInputSchema,
   ListarEventosAsistenciaSocialQuerySchema,
@@ -72,6 +75,20 @@ export class AsistenteSocialNoDisponibleError extends Error {
   }
 }
 
+export class DelegacionNotFoundError extends Error {
+  constructor(message = "La delegación especificada no existe.") {
+    super(message);
+    this.name = "DelegacionNotFoundError";
+  }
+}
+
+export class IncidenteNotFoundError extends Error {
+  constructor(message = "El incidente especificado no existe.") {
+    super(message);
+    this.name = "IncidenteNotFoundError";
+  }
+}
+
 export class IncidenteNoEncontradoError extends Error {
   constructor(message = "El incidente especificado no existe.") {
     super(message);
@@ -106,6 +123,26 @@ export class FolioFibeDuplicadoError extends Error {
   }
 }
 
+export class EventoAsistenciaSocialIncidenteDuplicadoError extends Error {
+  constructor(
+    message = "El incidente especificado ya cuenta con un evento de asistencia social activo."
+  ) {
+    super(message);
+    this.name = "EventoAsistenciaSocialIncidenteDuplicadoError";
+  }
+}
+
+function esViolacionUnicidadIncidenteAsistenciaSocial(err: unknown): boolean {
+  if (typeof err !== "object" || err === null) return false;
+  const e = err as { code?: unknown; constraint?: unknown; message?: unknown };
+  if (e.code !== "23505") return false;
+  const constraint = typeof e.constraint === "string" ? e.constraint : "";
+  const message = typeof e.message === "string" ? e.message : "";
+  return (
+    constraint.includes("uq_evento_asistencia_social_incidente_activo") ||
+    message.includes("uq_evento_asistencia_social_incidente_activo")
+  );
+}
 /**
  * Deserializa defensivamente la columna JSONB `detalles_evaluacion` desde PostgreSQL.
  * Retorna null cuando el evento fue registrado en modo aproximado o el objeto está vacío.
@@ -270,6 +307,19 @@ export function consolidarEvaluacionSocialParaPersistencia(
 }
 
 /**
+ * Error de negocio cuando el Evento ATP solicitado no existe o no está ACTIVO (H60).
+ */
+export class EventoAtpVinculacionError extends Error {
+  constructor(
+    message: string,
+    public readonly statusCode: 404 | 409
+  ) {
+    super(message);
+    this.name = "EventoAtpVinculacionError";
+  }
+}
+
+/**
  * Mapea una fila de base de datos relacional al formato canónico de respuesta de la API.
  */
 export function mapearFilaEventoAsistenciaSocial(
@@ -296,6 +346,7 @@ export function mapearFilaEventoAsistenciaSocial(
     ...(fila.incidente_codigo !== undefined
       ? { incidenteCodigo: fila.incidente_codigo ?? null }
       : {}),
+    eventoAtpId: fila.evento_atp_id ?? null,
     asistenteSocialId: fila.asistente_social_id ?? null,
     asistenteSocialNombre: fila.asistente_social_nombre ?? null,
     detallesEvaluacion: parsearDetallesEvaluacionFila(fila.detalles_evaluacion),
@@ -325,6 +376,17 @@ export function mapearFilaEventoAsistenciaSocial(
       id: fila.creado_por_id,
       nombre: fila.creado_por_nombre ?? "Encargado de Operaciones",
     },
+    asignadoPor: fila.asignado_por_id
+      ? {
+          id: fila.asignado_por_id,
+          nombre: fila.asignado_por_nombre ?? "Encargado de Operaciones",
+        }
+      : null,
+    asignadoEn: fila.asignado_en
+      ? fila.asignado_en instanceof Date
+        ? fila.asignado_en.toISOString()
+        : new Date(fila.asignado_en).toISOString()
+      : null,
     creadoEn:
       fila.creado_en instanceof Date
         ? fila.creado_en.toISOString()
@@ -362,10 +424,7 @@ export async function crearEventoAsistenciaSocialService(
     datosValidados.detallesEvaluacion
   );
 
-  // 4. Generar código correlativo oficial (AS-YYYY-XXXX)
-  const codigo = await generarSiguienteCodigoAsistenciaSocial();
-
-  // 5. Preparar payload de inserción (si hay familias, descartar contacto general aproximado y sincronizar raíz desde primera familia con contacto)
+  // 4. Preparar datos base (si hay familias, descartar contacto general aproximado y sincronizar raíz desde primera familia con contacto)
   const tieneFamiliasDesglosadas =
     (evaluacionConsolidada.detallesEvaluacion?.familias?.length ?? 0) > 0;
   const contactoDesdeFamilias = tieneFamiliasDesglosadas
@@ -374,50 +433,105 @@ export async function crearEventoAsistenciaSocialService(
       )
     : null;
 
-  const datosParaInsertar: DatosInsertarEventoAsistenciaSocialRepo = {
-    codigo,
-    descripcion: datosValidados.descripcion,
-    tipoAfectacion: datosValidados.tipoAfectacion,
-    personasAfectadas: evaluacionConsolidada.personasAfectadas,
-    familiasAfectadas: evaluacionConsolidada.familiasAfectadas,
-    direccionTexto: datosValidados.direccionTexto,
-    latitud: datosValidados.latitud,
-    longitud: datosValidados.longitud,
-    prioridad: datosValidados.prioridad,
-    contactoNombre: tieneFamiliasDesglosadas
-      ? contactoDesdeFamilias!.contactoNombre
-      : datosValidados.contactoNombre,
-    contactoTelefono: tieneFamiliasDesglosadas
-      ? contactoDesdeFamilias!.contactoTelefono
-      : datosValidados.contactoTelefono,
-    contactoRut: tieneFamiliasDesglosadas
-      ? contactoDesdeFamilias!.contactoRut
-      : datosValidados.contactoRut,
-    delegacionId: datosValidados.delegacionId,
-    incidenteId: datosValidados.incidenteId ?? null,
-    asistenteSocialId: datosValidados.asistenteSocialId ?? null,
-    detallesEvaluacion: evaluacionConsolidada.detallesEvaluacion,
-    creadoPorId: usuario.id,
-  };
-
-  // 6. Insertar en base de datos relacional con geometría PostGIS
-  let filaInsertada: FilaEventoAsistenciaSocialConRelaciones;
+  // 5. Validar Evento ATP, generar código y persistir dentro de una única transacción (H60 / H31 / HU-25)
+  let respuesta: EventoAsistenciaSocialResponse;
   try {
-    filaInsertada = await insertarEventoAsistenciaSocial(datosParaInsertar);
+    respuesta = await db.transaction().execute(async (trx) => {
+      if (datosValidados.eventoAtpId) {
+        const eventoAtp = await obtenerEstadoEventoAtp(
+          datosValidados.eventoAtpId,
+          trx
+        );
+
+        if (!eventoAtp) {
+          throw new EventoAtpVinculacionError(
+            "El Evento ATP indicado no fue encontrado.",
+            404
+          );
+        }
+
+        if (eventoAtp.estado !== "ACTIVO") {
+          throw new EventoAtpVinculacionError(
+            `El Evento ATP '${eventoAtp.codigo}' no está ACTIVO y no admite vinculaciones.`,
+            409
+          );
+        }
+      }
+
+      const codigo = await generarSiguienteCodigoAsistenciaSocial(trx);
+
+      const datosParaInsertar: DatosInsertarEventoAsistenciaSocialRepo = {
+        codigo,
+        descripcion: datosValidados.descripcion,
+        tipoAfectacion: datosValidados.tipoAfectacion,
+        personasAfectadas: evaluacionConsolidada.personasAfectadas,
+        familiasAfectadas: evaluacionConsolidada.familiasAfectadas,
+        direccionTexto: datosValidados.direccionTexto,
+        latitud: datosValidados.latitud,
+        longitud: datosValidados.longitud,
+        prioridad: datosValidados.prioridad,
+        contactoNombre: tieneFamiliasDesglosadas
+          ? contactoDesdeFamilias!.contactoNombre
+          : datosValidados.contactoNombre,
+        contactoTelefono: tieneFamiliasDesglosadas
+          ? contactoDesdeFamilias!.contactoTelefono
+          : datosValidados.contactoTelefono,
+        contactoRut: tieneFamiliasDesglosadas
+          ? contactoDesdeFamilias!.contactoRut
+          : datosValidados.contactoRut,
+        delegacionId: datosValidados.delegacionId,
+        incidenteId: datosValidados.incidenteId ?? null,
+        eventoAtpId: datosValidados.eventoAtpId ?? null,
+        asistenteSocialId: datosValidados.asistenteSocialId ?? null,
+        detallesEvaluacion: evaluacionConsolidada.detallesEvaluacion,
+        creadoPorId: usuario.id,
+      };
+
+      const filaInsertada = await insertarEventoAsistenciaSocial(datosParaInsertar, trx);
+      return mapearFilaEventoAsistenciaSocial(filaInsertada);
+    });
   } catch (err) {
     if (err instanceof AsistenteSocialRepoError) {
+      if (err.motivo === "INCIDENTE_YA_TIENE_EVENTO_ACTIVO") {
+        throw new EventoAsistenciaSocialIncidenteDuplicadoError(err.message);
+      }
       if (err.motivo === "ASISTENTE_NO_ENCONTRADO") {
         throw new AsistenteSocialNotFoundError(err.message);
       }
+      if (err.motivo === "DELEGACION_NO_ENCONTRADA") {
+        throw new DelegacionNotFoundError(err.message);
+      }
+      if (err.motivo === "INCIDENTE_NO_ENCONTRADO") {
+        throw new IncidenteNotFoundError(err.message);
+      }
       throw new AsistenteSocialNoDisponibleError(err.message);
     }
+    const pgError = err as { code?: string; constraint?: string };
+    if (pgError?.code === "23503") {
+      if (pgError.constraint === "evento_asistencia_social_delegacion_id_fkey") {
+        throw new DelegacionNotFoundError();
+      }
+      if (pgError.constraint === "evento_asistencia_social_incidente_id_fkey") {
+        throw new IncidenteNotFoundError();
+      }
+      if (pgError.constraint === "evento_asistencia_social_asistente_social_id_fkey") {
+        throw new AsistenteSocialNotFoundError();
+      }
+    }
+
+    if (esViolacionUnicidadIncidenteAsistenciaSocial(err)) {
+      throw new EventoAsistenciaSocialIncidenteDuplicadoError();
+    }
+
     throw err;
   }
 
-  const respuesta = mapearFilaEventoAsistenciaSocial(filaInsertada);
-
-  // 7. Notificar en tiempo real al panel de eventos pendientes y salas operativas
-  emitirAsistenciaSocialCreada(respuesta);
+  // 7. Notificar en tiempo real al panel de eventos pendientes y salas operativas (resiliente)
+  try {
+    emitirAsistenciaSocialCreada(respuesta);
+  } catch (socketErr) {
+    console.error("[AsistenciaSocial] Error al emitir asistencia_social:creada:", socketErr);
+  }
 
   return respuesta;
 }
@@ -465,7 +579,7 @@ export async function asignarAsistenteSocialService(
   usuarioId: string
 ): Promise<EventoAsistenciaSocialResponse> {
   // 1. Control de Acceso RBAC: Requiere permiso asistencia_social:crear
-  await verificarPermiso(usuarioId, PERMISO_CREAR_ASISTENCIA_SOCIAL);
+  const usuario = await verificarPermiso(usuarioId, PERMISO_CREAR_ASISTENCIA_SOCIAL);
 
   // 2. Validar entrada
   const datosValidados = AsignarAsistenteSocialInputSchema.parse(input);
@@ -473,7 +587,8 @@ export async function asignarAsistenteSocialService(
   // 3. Ejecutar asignación atómica en repositorio
   const resultado = await asignarAsistenteSocialEventoRepo(
     eventoId,
-    datosValidados.asistenteSocialId
+    datosValidados.asistenteSocialId,
+    usuario.id
   );
 
   if (!resultado.ok) {
@@ -491,8 +606,12 @@ export async function asignarAsistenteSocialService(
 
   const respuesta = mapearFilaEventoAsistenciaSocial(resultado.evento);
 
-  // 4. Emitir notificación WebSocket hacia sala asistente_social y Centro de Mando
-  emitirAsistenciaSocialActualizada(respuesta);
+  // 4. Emitir notificación WebSocket hacia sala asistente_social y Centro de Mando (resiliente)
+  try {
+    emitirAsistenciaSocialActualizada(respuesta);
+  } catch (socketErr) {
+    console.error("[AsistenciaSocial] Error al emitir asistencia_social:actualizada:", socketErr);
+  }
 
   return respuesta;
 }
@@ -553,6 +672,8 @@ export async function derivarIncidenteAAsistenciaSocialService(
         throw new AsistenteSocialNoDisponibleError(resultado.detalle);
       case "EVENTO_EN_PROCESO_O_FINALIZADO":
         throw new EventoAsistenciaSocialEnProcesoError(resultado.detalle);
+      case "EVENTO_YA_ASIGNADO":
+        throw new EventoAsistenciaSocialIncidenteDuplicadoError(resultado.detalle);
       case "INCIDENTE_NO_RESUELTO":
       case "INCIDENTE_SIN_AFECTACION_SOCIAL":
         throw new IncidenteNoElegibleAsistenciaSocialError(resultado.detalle);
@@ -607,6 +728,27 @@ export async function derivarIncidenteAAsistenciaSocialService(
     },
     hitoDerivacionSocial: hitoDto,
   });
+
+  if (hitoDto && resultado.hito) {
+    try {
+      await emitirMisionHitoRegistrado({
+        id: hitoDto.id,
+        misionId: hitoDto.misionId,
+        hito: hitoDto.hito,
+        descripcion: hitoDto.descripcion,
+        registradoPorId: hitoDto.registradoPorId,
+        latitud: resultado.hito.latitud ?? null,
+        longitud: resultado.hito.longitud ?? null,
+        metadatos: hitoDto.metadatos ?? null,
+        creadoEn: hitoDto.creadoEn,
+      });
+    } catch (socketError) {
+      console.error(
+        "Error no bloqueante al emitir evento WebSocket mision:hito_registrado tras derivación FIBE:",
+        socketError
+      );
+    }
+  }
 
   const message =
     resultado.accion === "CREADO"

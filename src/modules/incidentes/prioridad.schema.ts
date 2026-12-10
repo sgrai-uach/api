@@ -16,13 +16,13 @@ export { FamiliaAfectadaInputSchema };
 
 export const RiesgosActivosEvaluacionSchema = z
   .object({
-    riesgoElectrico: z.boolean().default(false).optional(),
+    riesgoElectrico: z.boolean().optional(),
     riesgo_electrico: z.boolean().optional(),
-    riesgoEstructural: z.boolean().default(false).optional(),
+    riesgoEstructural: z.boolean().optional(),
     riesgo_estructural: z.boolean().optional(),
-    riesgoQuimicoSanitario: z.boolean().default(false).optional(),
+    riesgoQuimicoSanitario: z.boolean().optional(),
     riesgo_quimico_sanitario: z.boolean().optional(),
-    aislamientoVial: z.boolean().default(false).optional(),
+    aislamientoVial: z.boolean().optional(),
     aislamiento_vial: z.boolean().optional(),
   })
   .openapi("RiesgosActivosEvaluacion");
@@ -261,6 +261,22 @@ export const CalcularPrioridadResponseSchema = z
       puntajeTotal: z.number(),
       factoresGatillantes: z.array(z.string()),
       evaluacionNormalizada: z.object({
+        familias: z
+          .array(
+            z.object({
+              id: z.string().optional(),
+              referencia: z.string().optional(),
+              nucleoFamiliarTotal: z.number(),
+              cantidadNinos: z.number(),
+              cantidadAdultosMayores: z.number(),
+              personasDiscapacitadas: z.number(),
+              personasElectrodependientes: z.number(),
+              mascotasAfectadas: z.number(),
+              nivelCompromisoVivienda: NivelCompromisoViviendaEnum,
+              requiereAsistenciaSocial: z.boolean().optional(),
+            })
+          )
+          .optional(),
         nucleoFamiliarTotal: z.number(),
         familiasAfectadas: z.number(),
         cantidadNinos: z.number(),
@@ -290,6 +306,9 @@ export type CalcularPrioridadResponse = z.infer<typeof CalcularPrioridadResponse
 
 const tieneCamposEvaluacionEnRaiz = (data: Record<string, unknown>): boolean => {
   const clavesEvaluacion = [
+    "familias",
+    "familiasAfectadas",
+    "familias_afectadas",
     "nucleoFamiliarTotal",
     "nucleo_familiar_total",
     "personasAfectadas",
@@ -310,6 +329,8 @@ const tieneCamposEvaluacionEnRaiz = (data: Record<string, unknown>): boolean => 
     "nivel_compromiso_vivienda",
     "requiereEvacuacion",
     "requiere_evacuacion",
+    "requiereAsistenciaSocial",
+    "requiere_asistencia_social",
     "riesgosActivos",
     "riesgos_activos",
     "riesgoElectrico",
@@ -404,17 +425,21 @@ export const ActualizarPrioridadIncidenteInputSchema = EvaluacionTerrenoBaseSche
     const justificacionLimpia =
       typeof justificacionRaw === "string" ? justificacionRaw.trim() : "";
 
-    // Determinar si hay evaluación o prioridad_sugerida explícita en el payload para validar discrepancia en el acto
+    const rawObj = data as unknown as Record<string, unknown>;
     const hayEvaluacion =
       data.evaluacion !== undefined ||
-      tieneCamposEvaluacionEnRaiz(data as unknown as Record<string, unknown>);
+      tieneCamposEvaluacionEnRaiz(rawObj);
 
     const prioridadSugeridaExplicita =
       data.prioridadSugerida ?? data.prioridad_sugerida;
 
     let prioridadSugeridaReferencia = prioridadSugeridaExplicita;
-    if (!prioridadSugeridaReferencia && hayEvaluacion) {
-      const fuenteEval = (data.evaluacion ?? data) as Record<string, unknown>;
+    if (hayEvaluacion) {
+      const fuenteEval = (
+        data.evaluacion && typeof data.evaluacion === "object"
+          ? { ...rawObj, ...(data.evaluacion as Record<string, unknown>) }
+          : rawObj
+      ) as Record<string, unknown>;
       prioridadSugeridaReferencia =
         calcularPrioridadSugerida(fuenteEval).prioridadSugerida;
     }
@@ -451,6 +476,10 @@ export const ReporteEvaluacionTerrenoItemSchema = z
   .object({
     id: z.string().uuid().openapi({ description: "UUID único del reporte de evaluación en terreno" }),
     misionId: z.string().uuid().openapi({ description: "UUID de la misión de verificación asociada" }),
+    tipoReporte: z.string().optional().openapi({
+      description: "Naturaleza del reporte de terreno",
+      example: "EVALUACION_PRIORIDAD",
+    }),
     versionReporte: z.number().int().openapi({
       description: "Número correlativo de envío del reporte dentro de la misión (1 = inicial, 2+ = rectificaciones)",
       example: 1,

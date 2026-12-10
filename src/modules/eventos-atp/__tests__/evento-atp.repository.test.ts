@@ -2,9 +2,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { db } from "@/lib/db";
 import {
+  contarEntidadesEventoAtp,
+  contarVinculosPorEventoAtp,
   esViolacionCodigoEventoAtpUnico,
   generarSiguienteCodigoEventoAtp,
   insertarEventoAtpConDelegaciones,
+  listarEventosAtpPaginadosRepo,
 } from "../evento-atp.repository";
 import { BadRequestError, ConflictError } from "@/modules/seguridad/errors";
 
@@ -21,18 +24,23 @@ const sqlEjecutado: string[] = [];
 vi.mock("kysely", async (importOriginal) => {
   const original = await importOriginal<typeof import("kysely")>();
 
-  const sqlMock = (strings: TemplateStringsArray, ...valores: unknown[]) => ({
-    execute: async () => {
-      const texto = strings.join(" ");
-      sqlEjecutado.push(texto);
+  const sqlMock = (strings: TemplateStringsArray) => {
+    const builder = {
+      execute: async () => {
+        const texto = strings.join(" ");
+        sqlEjecutado.push(texto);
 
-      if (texto.includes("MAX(SUBSTRING")) {
-        return { rows: [{ maximo: String(maximoSecuenciaActual) }] };
-      }
+        if (texto.includes("MAX(SUBSTRING")) {
+          return { rows: [{ maximo: String(maximoSecuenciaActual) }] };
+        }
 
-      return { rows: [] };
-    },
-  });
+        return { rows: [] };
+      },
+      as: () => builder,
+    };
+
+    return builder;
+  };
 
   return { ...original, sql: sqlMock };
 });
@@ -40,6 +48,7 @@ vi.mock("kysely", async (importOriginal) => {
 vi.mock("@/lib/db", () => ({
   db: {
     transaction: vi.fn(),
+    selectFrom: vi.fn(),
   },
 }));
 
@@ -348,5 +357,199 @@ describe("evento-atp.repository - Transacción atómica (H61)", () => {
       })
     ).toBe(false);
     expect(esViolacionCodigoEventoAtpUnico(new Error("fallo"))).toBe(false);
+  });
+});
+
+describe("evento-atp.repository - Conteo agrupado de vínculos (H60)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("agrupa los conteos por Evento ATP sin consultar por cada fila", async () => {
+    const respuestas = [
+      [{ evento_atp_id: "atp-a", total: 2 }],
+      [
+        { evento_atp_id: "atp-a", total: 1 },
+        { evento_atp_id: "atp-b", total: 4 },
+      ],
+      [],
+      [{ evento_atp_id: "atp-a", total: 1 }],
+    ];
+    let indice = 0;
+
+    const registrosWhere: Array<Array<unknown[]>> = [[], [], [], []];
+
+    vi.mocked(db.selectFrom).mockImplementation((() => {
+      const idxActual = indice++;
+      const filas = respuestas[idxActual] ?? [];
+      const cadena = {
+        select: () => cadena,
+        where: (...args: unknown[]) => {
+          registrosWhere[idxActual]?.push(args);
+          return cadena;
+        },
+        groupBy: () => cadena,
+        execute: async () => filas,
+      };
+      return cadena;
+    }) as any);
+
+    const conteos = await contarVinculosPorEventoAtp(["atp-a", "atp-b"]);
+
+    expect(db.selectFrom).toHaveBeenCalledTimes(4);
+    expect(conteos.get("atp-a")).toBe(4);
+    expect(conteos.get("atp-b")).toBe(4);
+    expect(registrosWhere[1]).toContainEqual(["activo", "=", true]);
+    expect(registrosWhere[1]).toContainEqual(["eliminado_en", "is", null]);
+    expect(registrosWhere[2]).toContainEqual(["eliminado_en", "is", null]);
+    expect(registrosWhere[3]).toContainEqual(["eliminado_en", "is", null]);
+  });
+
+  it("retorna un mapa vacío sin consultar si no hay eventos", async () => {
+    const conteos = await contarVinculosPorEventoAtp([]);
+
+    expect(conteos.size).toBe(0);
+    expect(db.selectFrom).not.toHaveBeenCalled();
+  });
+});
+
+describe("evento-atp.repository - Filtros y resumen H62", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("aplica estado, amenaza y rango de vigencia al listado", async () => {
+    const filtrosCapturados: unknown[][] = [];
+    let indice = 0;
+
+    vi.mocked(db.selectFrom).mockImplementation((() => {
+      const idx = indice++;
+      const cadena: any = {
+        select: () => cadena,
+        selectAll: () => cadena,
+        innerJoin: () => cadena,
+        groupBy: () => cadena,
+        orderBy: () => cadena,
+        limit: () => cadena,
+        offset: () => cadena,
+        where: (...args: unknown[]) => {
+          filtrosCapturados.push(args);
+          return cadena;
+        },
+        executeTakeFirst: async () => (idx === 0 ? { total: 1 } : undefined),
+        execute: async () =>
+          idx === 1
+            ? [
+                {
+                  id: "atp-a",
+                  codigo: "ATP-2026-0001",
+                  fecha_inicio: new Date("2026-05-02T10:00:00.000Z"),
+                },
+              ]
+            : [],
+      };
+      return cadena;
+    }) as any);
+
+    const resultado = await listarEventosAtpPaginadosRepo(
+      {
+        estado: "ACTIVO",
+        tipoAmenaza: "METEOROLOGICA",
+        fechaDesde: "2026-05-01",
+        fechaHasta: "2026-05-31",
+        busqueda: "frontal",
+      },
+      { page: 1, limit: 10 }
+    );
+
+    expect(resultado.total).toBe(1);
+    expect(resultado.eventos).toHaveLength(1);
+    expect(filtrosCapturados).toContainEqual([
+      "evento_atp.estado",
+      "=",
+      "ACTIVO",
+    ]);
+    expect(filtrosCapturados).toContainEqual([
+      "evento_atp.tipo_amenaza",
+      "=",
+      "METEOROLOGICA",
+    ]);
+    expect(filtrosCapturados).toContainEqual([
+      "evento_atp.fecha_termino",
+      ">=",
+      new Date("2026-05-01T00:00:00.000Z"),
+    ]);
+    expect(filtrosCapturados).toContainEqual([
+      "evento_atp.fecha_inicio",
+      "<=",
+      new Date("2026-05-31T23:59:59.999Z"),
+    ]);
+  });
+
+  it("omite el filtro de estado cuando recibe TODOS", async () => {
+    const filtrosCapturados: unknown[][] = [];
+    let indice = 0;
+
+    vi.mocked(db.selectFrom).mockImplementation((() => {
+      const idx = indice++;
+      const cadena: any = {
+        select: () => cadena,
+        selectAll: () => cadena,
+        innerJoin: () => cadena,
+        groupBy: () => cadena,
+        orderBy: () => cadena,
+        limit: () => cadena,
+        offset: () => cadena,
+        where: (...args: unknown[]) => {
+          filtrosCapturados.push(args);
+          return cadena;
+        },
+        executeTakeFirst: async () => (idx === 0 ? { total: 0 } : undefined),
+        execute: async () => [],
+      };
+      return cadena;
+    }) as any);
+
+    await listarEventosAtpPaginadosRepo(
+      { estado: "TODOS" },
+      { page: 1, limit: 10 }
+    );
+
+    expect(
+      filtrosCapturados.some(
+        (filtro) => filtro[0] === "evento_atp.estado"
+      )
+    ).toBe(false);
+  });
+
+  it("calcula los contadores desglosados con cuatro consultas fijas", async () => {
+    const resultados = [
+      { total: 2 },
+      { total: 1 },
+      { total: 0 },
+      { total: 3 },
+    ];
+    let indice = 0;
+
+    vi.mocked(db.selectFrom).mockImplementation((() => {
+      const fila = resultados[indice++];
+      const cadena: any = {
+        select: () => cadena,
+        where: () => cadena,
+        executeTakeFirst: async () => fila,
+      };
+      return cadena;
+    }) as any);
+
+    const contadores = await contarEntidadesEventoAtp("atp-a");
+
+    expect(db.selectFrom).toHaveBeenCalledTimes(4);
+    expect(contadores).toEqual({
+      incidentes: 2,
+      eventosPrevencion: 1,
+      recuperaciones: 0,
+      eventosAsistenciaSocial: 3,
+      total: 6,
+    });
   });
 });

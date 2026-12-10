@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { NextRequest } from "next/server";
 import { POST } from "../route";
 import * as authGuard from "@/modules/seguridad/auth.guard";
@@ -29,9 +29,14 @@ describe("Route Handler POST /api/misiones/[id]/cerrar (HU-68)", () => {
   const misionId = "70000000-0000-4000-8000-000000000001";
   const delegadoUserId = "d0000000-0000-4000-8000-000000000001";
   const recursoId = "b0000000-0000-4000-8000-000000000010";
+  const originalNodeEnv = process.env.NODE_ENV;
 
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.stubEnv("NODE_ENV", originalNodeEnv ?? "test");
   });
 
   it("debe retornar 401 si falta autenticación válida", async () => {
@@ -54,6 +59,78 @@ describe("Route Handler POST /api/misiones/[id]/cerrar (HU-68)", () => {
 
     const res = await POST(req, { params: Promise.resolve({ id: misionId }) });
     expect(res.status).toBe(401);
+  });
+
+  it("BUG-H68-API-01: debe ignorar x-user-id y retornar 401 en NODE_ENV=production cuando no hay JWT Bearer", async () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.mocked(authGuard.extraerUsuarioId).mockResolvedValueOnce(null);
+    vi.mocked(authService.verificarPermiso).mockRejectedValueOnce(
+      new UnauthorizedError("Se requiere cabecera de autenticación Authorization: Bearer <token>.")
+    );
+
+    const req = new NextRequest(
+      `http://localhost:3000/api/misiones/${misionId}/cerrar`,
+      {
+        method: "POST",
+        headers: {
+          "x-user-id": "00000000-0000-4000-8000-000000000001",
+        },
+        body: JSON.stringify({
+          resumen_faenas: "Despeje integral de sumidero obstruido en avenida principal.",
+          horas_hombre: 4,
+          estado_terreno: "CONTROLADO",
+        }),
+      }
+    );
+
+    const res = await POST(req, { params: Promise.resolve({ id: misionId }) });
+    expect(res.status).toBe(401);
+    expect(authService.verificarPermiso).toHaveBeenCalledWith(
+      null,
+      PERMISO_EJECUTAR_MISION_TERRENO
+    );
+    expect(misionService.cerrarMisionCuadrillaService).not.toHaveBeenCalled();
+  });
+
+  it("BUG-H68-API-01: debe aceptar x-user-id como fallback en entornos no productivos", async () => {
+    vi.stubEnv("NODE_ENV", "test");
+    vi.mocked(authGuard.extraerUsuarioId).mockResolvedValueOnce(null);
+    vi.mocked(authService.verificarPermiso).mockResolvedValueOnce({
+      id: delegadoUserId,
+      nombre: "Carlos Gómez",
+      rol: "DELEGADO_CUADRILLA",
+    });
+    vi.mocked(misionService.cerrarMisionCuadrillaService).mockResolvedValueOnce({
+      message: "OK",
+      data: {
+        reporteTerreno: { id: "rep-fb" },
+        mision: { id: misionId, estado: "COMPLETADA" },
+        cuadrilla: { id: "c1", nombre: "Cuadrilla 1", estado: "DISPONIBLE", delegacionId: null },
+        incidente: null,
+        recursosActualizados: [],
+        hito: { id: "h1" },
+      },
+    } as never);
+
+    const req = new NextRequest(
+      `http://localhost:3000/api/misiones/${misionId}/cerrar`,
+      {
+        method: "POST",
+        headers: { "x-user-id": delegadoUserId },
+        body: JSON.stringify({
+          resumen_faenas: "Despeje integral de sumidero obstruido en avenida principal.",
+          horas_hombre: 4,
+          estado_terreno: "CONTROLADO",
+        }),
+      }
+    );
+
+    const res = await POST(req, { params: Promise.resolve({ id: misionId }) });
+    expect(res.status).toBe(201);
+    expect(authService.verificarPermiso).toHaveBeenCalledWith(
+      delegadoUserId,
+      PERMISO_EJECUTAR_MISION_TERRENO
+    );
   });
 
   it("debe retornar 403 si el usuario carece del permiso RBAC misiones:terreno:ejecutar", async () => {

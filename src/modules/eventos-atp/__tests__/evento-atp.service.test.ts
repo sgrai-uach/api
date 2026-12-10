@@ -1,16 +1,23 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   crearEventoAtpService,
+  listarEventosAtpService,
+  obtenerEventoAtpDetalleService,
+  obtenerResumenEventoAtpService,
   MENSAJE_ACCESO_DENEGADO_EVENTO_ATP,
 } from "../evento-atp.service";
 import { seguridadService } from "@/modules/seguridad/service";
-import { PERMISO_CREAR_EVENTO_ATP } from "@/modules/seguridad/permisos.constants";
+import {
+  PERMISO_CREAR_EVENTO_ATP,
+  PERMISO_LEER_EVENTO_ATP,
+} from "@/modules/seguridad/permisos.constants";
 import * as repository from "../evento-atp.repository";
 import * as socket from "@/lib/socket";
 import {
   BadRequestError,
   ConflictError,
   ForbiddenError,
+  NotFoundError,
 } from "@/modules/seguridad/errors";
 
 vi.mock("@/modules/seguridad/service", () => ({
@@ -21,6 +28,11 @@ vi.mock("@/modules/seguridad/service", () => ({
 
 vi.mock("../evento-atp.repository", () => ({
   insertarEventoAtpConDelegaciones: vi.fn(),
+  listarEventosAtpPaginadosRepo: vi.fn(),
+  obtenerEventoAtpPorId: vi.fn(),
+  obtenerVinculosEventoAtp: vi.fn(),
+  contarVinculosPorEventoAtp: vi.fn(),
+  contarEntidadesEventoAtp: vi.fn(),
 }));
 
 vi.mock("@/lib/socket", () => ({
@@ -181,5 +193,163 @@ describe("evento-atp.service - Creación y RBAC (H61)", () => {
     expect(
       repository.insertarEventoAtpConDelegaciones
     ).toHaveBeenCalledWith(expect.objectContaining({ delegacionIds: [] }));
+  });
+});
+
+describe("evento-atp.service - Listado y detalle (H60)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(seguridadService.validarAccesoRoles).mockResolvedValue(admin);
+  });
+
+  it("lista Eventos ATP usando un conteo agrupado y sin N+1", async () => {
+    vi.mocked(repository.listarEventosAtpPaginadosRepo).mockResolvedValueOnce({
+      eventos: [eventoGuardado],
+      delegaciones: new Map([
+        [eventoGuardado.id, [delegacionGuardada]],
+      ]),
+      total: 1,
+    });
+    vi.mocked(repository.contarVinculosPorEventoAtp).mockResolvedValueOnce(
+      new Map([[eventoGuardado.id, 3]])
+    );
+
+    const resultado = await listarEventosAtpService(
+      { page: 1, limit: 10 },
+      admin.id
+    );
+
+    expect(repository.contarVinculosPorEventoAtp).toHaveBeenCalledWith([
+      eventoGuardado.id,
+    ]);
+    expect(resultado.data).toHaveLength(1);
+    expect(resultado.data[0].totalVinculados).toBe(3);
+    expect(resultado.data[0].delegaciones).toEqual([delegacionGuardada]);
+    expect(resultado.total).toBe(1);
+    expect(resultado.totalPages).toBe(1);
+    expect(resultado.meta.total).toBe(1);
+  });
+
+  it("devuelve un listado vacío con total 0 sin lanzar 404", async () => {
+    vi.mocked(repository.listarEventosAtpPaginadosRepo).mockResolvedValueOnce({
+      eventos: [],
+      delegaciones: new Map(),
+      total: 0,
+    });
+    vi.mocked(repository.contarVinculosPorEventoAtp).mockResolvedValueOnce(
+      new Map()
+    );
+
+    const resultado = await listarEventosAtpService(
+      {
+        page: 1,
+        limit: 10,
+        estado: "TODOS",
+        tipoAmenaza: "METEOROLOGICA",
+        fechaDesde: "2026-05-01",
+        fechaHasta: "2026-05-31",
+      },
+      admin.id
+    );
+
+    expect(resultado.data).toEqual([]);
+    expect(resultado.total).toBe(0);
+    expect(resultado.totalPages).toBe(0);
+    expect(repository.listarEventosAtpPaginadosRepo).toHaveBeenCalledWith(
+      expect.objectContaining({
+        estado: "TODOS",
+        tipoAmenaza: "METEOROLOGICA",
+        fechaDesde: "2026-05-01",
+        fechaHasta: "2026-05-31",
+      }),
+      { page: 1, limit: 10 }
+    );
+  });
+
+  it("obtiene el detalle con sus vínculos y el total consolidado", async () => {
+    vi.mocked(repository.obtenerEventoAtpPorId).mockResolvedValueOnce({
+      evento: eventoGuardado,
+      delegaciones: [delegacionGuardada],
+    });
+    vi.mocked(repository.obtenerVinculosEventoAtp).mockResolvedValueOnce({
+      incidentes: [
+        {
+          id: "a0000000-0000-4000-8000-000000000001",
+          codigo: "INC-2026-0001",
+          nombre: "Inundación",
+          estado: "REPORTADO",
+          creadoEn: "2026-05-01T10:00:00.000Z",
+        },
+      ],
+      eventosPrevencion: [],
+      recuperaciones: [],
+      eventosAsistenciaSocial: [],
+    });
+
+    const resultado = await obtenerEventoAtpDetalleService(
+      eventoGuardado.id,
+      admin.id
+    );
+
+    expect(resultado.totalVinculados).toBe(1);
+    expect(resultado.vinculos.incidentes).toHaveLength(1);
+    expect(seguridadService.validarAccesoRoles).toHaveBeenCalledWith(
+      admin.id,
+      [PERMISO_LEER_EVENTO_ATP, "eventos_atp:vincular"],
+      expect.stringContaining("eventos_atp:vincular")
+    );
+  });
+
+  it("lanza NotFoundError si el Evento ATP no existe", async () => {
+    vi.mocked(repository.obtenerEventoAtpPorId).mockResolvedValueOnce(null);
+
+    await expect(
+      obtenerEventoAtpDetalleService(eventoGuardado.id, admin.id)
+    ).rejects.toBeInstanceOf(NotFoundError);
+  });
+
+  it("obtiene el resumen con contadores desglosados por tipo", async () => {
+    vi.mocked(repository.obtenerEventoAtpPorId).mockResolvedValueOnce({
+      evento: eventoGuardado,
+      delegaciones: [delegacionGuardada],
+    });
+    vi.mocked(repository.contarEntidadesEventoAtp).mockResolvedValueOnce({
+      incidentes: 8,
+      eventosPrevencion: 3,
+      recuperaciones: 2,
+      eventosAsistenciaSocial: 1,
+      total: 14,
+    });
+
+    const resultado = await obtenerResumenEventoAtpService(
+      eventoGuardado.id,
+      admin.id
+    );
+
+    expect(resultado).toMatchObject({
+      id: eventoGuardado.id,
+      codigo: "ATP-2026-0001",
+      contadores: {
+        incidentes: 8,
+        eventosPrevencion: 3,
+        recuperaciones: 2,
+        eventosAsistenciaSocial: 1,
+        total: 14,
+      },
+    });
+    expect(seguridadService.validarAccesoRoles).toHaveBeenCalledWith(
+      admin.id,
+      [PERMISO_LEER_EVENTO_ATP],
+      expect.stringContaining("eventos_atp:leer")
+    );
+  });
+
+  it("lanza NotFoundError al solicitar el resumen de un evento inexistente", async () => {
+    vi.mocked(repository.obtenerEventoAtpPorId).mockResolvedValueOnce(null);
+
+    await expect(
+      obtenerResumenEventoAtpService(eventoGuardado.id, admin.id)
+    ).rejects.toBeInstanceOf(NotFoundError);
+    expect(repository.contarEntidadesEventoAtp).not.toHaveBeenCalled();
   });
 });

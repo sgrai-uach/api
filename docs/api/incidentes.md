@@ -44,6 +44,7 @@ Documentación técnica de los endpoints, eventos en tiempo real y lógica de ne
   - El corte temporal del día opera estrictamente bajo la zona horaria chilena (`America/Santiago`), evitando desajustes de fecha con respecto a UTC.
   - Admite filtrado opcional por delegación territorial (`delegacionId`) para segmentar los contadores por sector (Norte, Sur, Costa, Calle Calle) o consolidar el total comunal de Valdivia si no se especifica.
   - Para permitir la navegación fluida desde las tarjetas del dashboard (CA-4), el listado paginado `GET /api/incidentes` admite los parámetros `fecha` (YYYY-MM-DD), `soloHoy` (boolean) y `delegacionId` (UUID).
+  - **Filtro por Evento ATP (H60):** `GET /api/incidentes` admite `eventoAtpId` (UUID) para restringir el Kanban a los incidentes vinculados a un Evento ATP. El resumen y el detalle exponen `eventoAtpId: string | null`; `null` indica que el incidente no está agrupado.
 
   - **Evaluación en Terreno, Matriz de Prioridad Sugerida y Reporte Versionado al Centro de Mando (HU-38):**
     - Una vez que la patrulla verificadora acepta la misión (`estado = EN_CURSO`), completa el formulario de evaluación técnica en terreno indicando: tamaño del núcleo familiar afectado (`nucleoFamiliarTotal`), niños (`cantidadNinos`), adultos mayores (`cantidadAdultosMayores`), personas con discapacidad (`personasDiscapacitadas`), electrodependientes (`personasElectrodependientes`), mascotas (`mascotasAfectadas`), viviendas afectadas (`viviendasAfectadas`), nivel de compromiso de vivienda (`SIN_DANO`, `LEVE`, `MODERADO`, `GRAVE_INHABITABLE`), riesgos activos (`riesgoElectrico`, `riesgoEstructural`, `riesgoQuimicoSanitario`, `aislamientoVial`) y detalles adicionales (`detallesAdicionales`).
@@ -74,8 +75,9 @@ Documentación técnica de los endpoints, eventos en tiempo real y lógica de ne
 | `POST` | `/api/incidentes/manual` | `crear_incidente_manual` | Ingreso manual de incidente desde Call Center o terreno. |
 | `POST` | `/api/incidentes/verificar-duplicado` | `crear_incidente_manual` | Consultar coincidencias de incidentes cercanos en Valdivia. |
 | `GET` | `/api/incidentes/kpis` | `incidentes:kanban` | Contadores numéricos de incidentes del día agrupados por estado para el panel del Encargado (HU-18). |
-| `GET` | `/api/incidentes` | `incidentes:kanban` | Listado paginado de incidentes con filtros para el tablero Kanban del Encargado. Admite: `estado`, `prioridad`, `tipoAfectacion`, `delegacionId` (UUID), `fuenteOrigen` (`CHATBOT`, `LLAMADA_TELEFONICA`, `FUNCIONARIO_TERRENO`, `WEB`), `fecha` (YYYY-MM-DD), `soloHoy`, `busqueda`, `page`, `limit`. Retorna `data` y `meta` (estándar H34 / HU-18), proyecta `trazabilidadNotificacion` desde `notificaciones_mision` (HU-35) e incluye los indicadores persistentes de cierre de cuadrilla (`faenasCuadrillaCompletadas`, `estadoTerrenoFinal`, `horasHombreRegistradas`, `dictamenTerreno`, `totalReportesTerreno`) prioritarios en `EN_ATENCION` (HU-68). |
-| `GET` | `/api/incidentes/{id}` | `incidentes:kanban` | Detalle exhaustivo de incidente para puesto de mando (informante, misiones, cuadrillas y resumen de cierre `faenasCuadrillaCompletadas`, `estadoTerrenoFinal`, `horasHombreRegistradas`, `dictamenTerreno`, `personasAfectadas`, `eventoAsistenciaSocial` y `bitacoraHitos`). Cada elemento de `data.misiones` proyecta `trazabilidadNotificacion` (`PENDIENTE_ENVIO` \| `ENVIADA` \| `RECIBIDA` \| `LEIDA` \| `null`) desde `notificaciones_mision` (HU-35). |
+| `GET` | `/api/incidentes` | `incidentes:kanban` \| `incidentes:leer` | Listado paginado de incidentes con filtros estándar H34 (`estado`, `prioridad`, `tipoAfectacion`, `delegacionId`, `fuenteOrigen`, `eventoAtpId`, `fecha`, `fechaDesde`, `fechaHasta`, `soloHoy`, `busqueda` con comodines saneados, `vista`, `page`, `limit`). Con `vista=kanban` (defecto) mantiene el comportamiento del tablero del Encargado (HU-15/HU-18/HU-35/HU-44/HU-68) proyectando `trazabilidadNotificacion`, `trazabilidadMisionId` y `trazabilidadTipoUnidad` (`PATRULLA` \| `CUADRILLA`) desde `notificaciones_mision` (HU-35), `cuadrillaAceptada` (`true` solo cuando existe una misión de cuadrilla con `cuadrilla_id IS NOT NULL`, `tipo_mision <> 'VERIFICACION'` y estado `EN_CURSO` o `COMPLETADA`, nunca `DESPACHADA` ni `RECHAZADA`; HU-40), indicadores persistentes de cierre de cuadrilla (`faenasCuadrillaCompletadas`, `estadoTerrenoFinal`, `horasHombreRegistradas`, `dictamenTerreno`, `totalReportesTerreno`, HU-68) e indicadores de refuerzo en terreno (`apoyoSolicitado`, `requiereCuadrillaAdicional`, `detalleApoyoRequerido`, HU-44 — activos únicamente ante reportes `SOLICITUD_APOYO` de misiones con cuadrilla asignada activas y sin misión posterior no rechazada/cancelada). Con `vista=supervision` (H47) ordena activos primero (`EN_ATENCION → VERIFICANDO → REPORTADO → cerrados`), luego `creado_en DESC`, aplica ventana de 30 días a cerrados si no se pasan fechas explícitas, y utiliza proyección optimizada. Retorna `data` y `meta` (estándar H34). |
+| `GET` | `/api/incidentes/mapa` | `geolocalizacion:mapa:leer` o `incidentes:kanban` | Capa cartográfica de solo lectura con incidentes activos georreferenciados sin PII del informante (HU-49). Ver detalle completo en [geolocalizacion.md](./geolocalizacion.md). |
+| `GET` | `/api/incidentes/{id}` | `incidentes:kanban` \| `incidentes:leer` | Detalle exhaustivo de incidente para puesto de mando o drawer de supervisión solo lectura (informante, misiones, cuadrillas, `ultimoReporte`, `bitacoraHitos`, `personasAfectadas`, `eventoAsistenciaSocial`, `faenasCuadrillaCompletadas`, `estadoTerrenoFinal`, `horasHombreRegistradas`, `dictamenTerreno`, `apoyoSolicitado`, `requiereCuadrillaAdicional`, `detalleApoyoRequerido` de HU-44; `recursosAsociados` filtra únicamente dotaciones activas `cuadrilla_recurso.activo = true AND desvinculado_en IS NULL AND recurso.eliminado_en IS NULL`). Cada elemento de `data.misiones` proyecta `trazabilidadNotificacion` (`PENDIENTE_ENVIO` \| `ENVIADA` \| `RECIBIDA` \| `LEIDA` \| `null`) y `notificacionId` (`UUID | null`) desde `notificaciones_mision` (HU-35). Para perfiles que solo poseen `incidentes:leer` (ej. `SUPERVISOR`), enmascara RUT y teléfono del informante y omite metadatos de Asterisk (H47). |
 | `POST` | `/api/incidentes/{id}/asistencia-social` | `asistencia_social:crear` | Deriva un incidente `RESUELTO` con afectación a personas (`personasAfectadas > 0`) o `requiereAsistenciaSocial = true` hacia `evento_asistencia_social` en estado `ASIGNADO`, asignando un profesional `ASISTENTE_SOCIAL` disponible para levantamiento de ficha FIBE (DGRD, Regla §3.5), registrando hito `DERIVACION_ASISTENCIA_SOCIAL` en `mision_hito` y emitiendo `asistencia_social:creada` (HU-25). |
 
 ---
@@ -87,17 +89,21 @@ Documentación técnica de los endpoints, eventos en tiempo real y lógica de ne
   - En `POST /api/incidentes/avisos/{id}/verificar` o `descartar`: El aviso ya fue gestionado concurrentemente por otro operador.
   - En `PATCH /api/incidentes/{id}/tipologia`: La patrulla debe haber aceptado la misión previamente (`estado = EN_CURSO`). Si la misión está en `DESPACHADA` o no existe misión de verificación para el incidente, se rechaza la operación.
   - En `POST /api/incidentes/{id}/asistencia-social` (HU-25): El incidente no se encuentra en estado `RESUELTO`, no registra personas afectadas ni `requiere_asistencia_social = true`, el profesional seleccionado no tiene rol `ASISTENTE_SOCIAL` activo en estado `disponible`, o ya existe un evento de asistencia social vinculado en estado `EN_EVALUACION_FIBE` / `FINALIZADO`.
+  - En `POST /api/incidentes/{id}/prioridad/calcular` y `PATCH /api/incidentes/{id}/prioridad`: El incidente está cerrado (`RESUELTO` / `NO_ABORDABLE`), no existe misión `VERIFICACION` `EN_CURSO` con `patrulla_id` asignada o la patrulla fue dada de baja.
 - **`400 Bad Request`:**
   - Cuerpo JSON inválido, datos requeridos ausentes, o motivo de descarte menor a 5 caracteres.
+  - En `GET /api/incidentes`: `vista` distinta de `kanban` / `supervision`, fechas con formato distinto de `YYYY-MM-DD` o fecha de calendario inválida, `fechaDesde` posterior a `fechaHasta`, o rango superior a 366 días (H47).
   - En `PATCH /api/incidentes/{id}/tipologia`: Justificación ausente o menor a 5 caracteres, o tipo de incidente inactivo en base de datos.
+  - En `PATCH /api/incidentes/{id}/prioridad`: La prioridad seleccionada difiere de la `prioridad_sugerida` calculada autoritativamente (incluyendo evaluación vía `familias` o `riesgosActivos`) sin `justificacion_prioridad` de al menos 5 caracteres.
 - **`401 Unauthorized`:**
-  - Cabecera `Authorization: Bearer <token>` o `X-User-Id` ausente o no registrada en el sistema.
+  - Cabecera `Authorization: Bearer <token>` ausente, inválida o expirada.
 - **`403 Forbidden`:**
-  - El usuario no posee el rol ni permiso necesario para la operación solicitada (`misiones:terreno:verificar`).
-  - En `PATCH /api/incidentes/{id}/tipologia`: El funcionario autenticado no forma parte de la patrulla verificadora asignada a la misión.
+  - En `GET /api/incidentes` y `GET /api/incidentes/{id}`: el usuario autenticado no posee `incidentes:kanban` ni `incidentes:leer` (H47).
+  - El usuario no posee el rol ni permiso necesario para la operación solicitada (`misiones:terreno:verificar`, `crear_incidente_manual`, `misiones:asignar`, etc.). En particular, el rol `SUPERVISOR` recibe `403` ante cualquier intento de creación manual, reclasificación, cambio de prioridad o despacho de misiones.
+  - En `PATCH /api/incidentes/{id}/tipologia`, `POST /api/incidentes/{id}/prioridad/calcular` y `PATCH /api/incidentes/{id}/prioridad`: El funcionario autenticado no forma parte de la patrulla verificadora asignada a la misión.
 - **`404 Not Found`:**
   - No existe el recurso o código de seguimiento consultado.
-  - En `PATCH /api/incidentes/{id}/tipologia`: Incidente, tipo de incidente o misión especificada no existen.
+  - En `PATCH /api/incidentes/{id}/tipologia` y `/prioridad`: Incidente, tipo de incidente o misión especificada no existen.
 - **`500 Internal Server Error`:**
   - Error no controlado o fallo de conexión a la base de datos.
 
@@ -111,7 +117,8 @@ Documentación técnica de los endpoints, eventos en tiempo real y lógica de ne
   - `aviso:descartado`: Notifica descarte del aviso `{ avisoId, motivoDescarte }`.
 - **`sala:encargados`:**
   - `incidente:creado`: Nueva tarjeta para la columna "Reportado" en el tablero Kanban. Invalida la caché del dashboard y gatilla el refresco automático de `GET /api/incidentes/kpis`.
-  - `incidente:actualizado`: Notifica cambio de estado o reclasificación tipológica en tiempo real (`REPORTADO`, `VERIFICANDO`, `EN_ATENCION`, etc.). Incluye `{ id, codigo, nuevoEstado, prioridad, tipoIncidenteId, tipoAfectacion, justificacion, actualizadoEn }` para actualizar reactivamente la tarjeta en el tablero Kanban.
+  - `incidente:actualizado`: Notifica cambio de estado, despacho/cierre/rechazo multi-cuadrilla o reclasificación tipológica en tiempo real (`REPORTADO`, `VERIFICANDO`, `EN_ATENCION`, etc.). Incluye `{ id, codigo, nuevoEstado, prioridad, cuadrillaAceptada, tieneMisionEnCurso, faenasCuadrillaCompletadas, apoyoSolicitado, requiereCuadrillaAdicional, detalleApoyoRequerido, tipoIncidenteId, tipoAfectacion, justificacion, actualizadoEn }` para actualizar reactivamente la tarjeta en el tablero Kanban.
+  - `mision:apoyo_solicitado`: Alerta prioritaria emitida hacia `encargado`, `sala:encargados` y `supervisor` cuando una cuadrilla en terreno solicita apoyo adicional (`apoyoSolicitado: true`, `requiereCuadrillaAdicional`, `detalleApoyoRequerido`, `prioridadAlerta: "ALTA"` - HU-44).
 - **Campos enriquecidos en `GET /api/incidentes/{id}` y `GET /api/incidentes`:**
   - `personasAfectadas`: Cantidad consolidada de personas damnificadas constatadas en terreno (`reporte_terreno`) o en asistencia social vinculada (HU-25).
   - `eventoAsistenciaSocial`: Resumen del evento activo de asistencia social DGRD / FIBE vinculado al incidente (`id`, `codigo`, `estado`, `asistenteSocialId`, `asistenteSocialNombre`, `personasAfectadas`, `familiasAfectadas`, `prioridad`, `actualizadoEn`) o `null` (HU-25).
@@ -132,3 +139,39 @@ Documentación técnica de los endpoints, eventos en tiempo real y lógica de ne
       -H "X-User-Id: c1111111-1111-4111-8111-111111111111"
     ```
     *Respuesta esperada: HTTP 200 donde cada objeto retornado en `data` incluye el atributo `minutosEnEspera` (número entero $\ge 0$ calculado en tiempo real según la fecha de creación para alimentar el semáforo de urgencia del Call Center) y la propiedad `delegacionNombre: string | null` debidamente resuelta a partir de la relación territorial (`Norte`, `Sur`, `Costa`, `Calle Calle`).*
+
+14. **Pre-cálculo y asignación de prioridad en terreno (`200 OK` - HU-38):**
+    ```bash
+    curl -X POST "http://localhost:3000/api/incidentes/{id}/prioridad/calcular" \
+      -H "Authorization: Bearer <token_patrulla>" \
+      -H "Content-Type: application/json" \
+      -d '{"familias":[{"nucleoFamiliarTotal":3,"personasElectrodependientes":1}]}'
+
+    curl -X PATCH "http://localhost:3000/api/incidentes/{id}/prioridad" \
+      -H "Authorization: Bearer <token_patrulla>" \
+      -H "Content-Type: application/json" \
+      -d '{"prioridad":"ALTA","justificacion_prioridad":"Se estabilizó suministro de respaldo para paciente electrodependiente.","familias":[{"nucleoFamiliarTotal":3,"personasElectrodependientes":1}]}'
+    ```
+
+---
+
+## 6. Vista de Supervisión en Solo Lectura (H47)
+
+La historia **H47** habilita al rol `SUPERVISOR` para consultar los incidentes de toda la comuna sin permisos operativos ni riesgo de alteraciones accidentales:
+
+- **Control RBAC separado (`incidentes:leer`):** Creado en la migración `063_permiso_incidentes_leer.ts` y asignado a `ADMIN` y `SUPERVISOR`. Permite consultar `GET /api/incidentes`, `GET /api/incidentes/{id}` y `GET /api/evidencia/adjuntos` sin conceder `incidentes:kanban` ni permisos de escritura/despacho (`crear_incidente_manual`, `misiones:asignar`, `misiones:terreno:verificar`).
+- **Alcance territorial comunal:** El Supervisor visualiza incidentes de todas las delegaciones de Valdivia y puede filtrar opcionalmente por `delegacionId`, `estado`, `prioridad`, `tipoAfectacion`, `busqueda` (comodines `%`, `_` y `\` saneados según estándar H34) y rango de fechas (`fechaDesde`, `fechaHasta`).
+- **Parámetro `vista=supervision`:**
+  - Ordena priorizando incidentes activos (`EN_ATENCION` → `VERIFICANDO` → `REPORTADO`) antes que los cerrados (`RESUELTO`, `NO_ABORDABLE`), desempatando por `creado_en DESC` e `id DESC`.
+  - Si no se especifican filtros de fecha (`fecha`, `soloHoy`, `fechaDesde`, `fechaHasta`), muestra siempre todos los incidentes activos y limita los cerrados a los últimos **30 días** (`America/Santiago`). Si el cliente envía `fechaDesde` o `fechaHasta`, ese rango prevalece (máximo 366 días).
+  - Omite subconsultas exclusivas de tarjetas Kanban para mantener latencia baja. Sin el parámetro `vista` (o con `vista=kanban`), el comportamiento del tablero del Encargado se conserva intacto.
+- **Protección de datos personales (PII):** En `GET /api/incidentes/{id}`, cuando el usuario autenticado no es `Administrador` y no posee `incidentes:kanban` (solo `incidentes:leer`), el backend enmascara `informante.rut` (ej. `12.***.***-9`) e `informante.telefono` (ej. `+56 9 **** 3344`), conservando el nombre de pila, y retorna `asteriskCallId: null` y `asteriskCallerPhone: null`.
+- **Trazabilidad con `sgrai-web`:** Esta especificación alimenta la vista `/gestion/supervisor/incidentes` y el drawer de solo lectura descritos en el manual de usuario del Supervisor del repositorio `sgrai-web` (donde el tiempo transcurrido se calcula entre `creadoEn` y `fechaCierre` para incidentes cerrados, con respaldo en `actualizadoEn`).
+
+### Ejemplo de consulta de supervisión (`200 OK`)
+
+```bash
+curl -i "http://localhost:3001/api/incidentes?vista=supervision&page=1&limit=20" \
+  -H "Authorization: Bearer <token_supervisor>"
+```
+

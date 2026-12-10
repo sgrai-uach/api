@@ -1,16 +1,6 @@
 import { db } from "@/lib/db";
 import { sql } from "kysely";
 import type { ListarIncidentesQuery } from "./incidente-kanban.schema";
-import { asegurarColumnasHu38EnEsquema } from "./prioridad.repository";
-
-function esErrorColumnaInexistente(err: unknown): boolean {
-  return (
-    typeof err === "object" &&
-    err !== null &&
-    "code" in err &&
-    (err as { code?: string }).code === "42703"
-  );
-}
 
 export interface FilaIncidenteResumen {
   id: string;
@@ -31,51 +21,55 @@ export interface FilaIncidenteResumen {
   evento_asistencia_social_resumen?: Record<string, unknown> | string | null;
   fecha_cierre?: Date | string | null;
   motivo_no_abordable?: string | null;
+  dictamen_terreno?: string | null;
   fuente_origen: string;
+  evento_atp_id: string | null;
   informante_nombre: string | null;
   delegacion_nombre: string | null;
   total_misiones: number | string;
   tiene_mision_despachada?: boolean;
   tiene_mision_en_curso?: boolean;
+  cuadrilla_aceptada?: boolean | number;
+  cuadrilla_en_terreno?: boolean | number;
   trazabilidad_notificacion?: string | null;
+  trazabilidad_mision_id?: string | null;
+  trazabilidad_tipo_unidad?: string | null;
   verificado?: boolean | number;
   faenas_cuadrilla_completadas?: boolean | number;
   estado_terreno_final?: string | null;
   horas_hombre_registradas?: number | string | null;
-  dictamen_terreno?: string | null;
   reclasificado_en_terreno?: boolean | number;
   justificacion_reclasificacion?: string | null;
+  apoyo_solicitado?: boolean | number;
+  requiere_cuadrilla_adicional?: boolean | number;
+  detalle_apoyo_requerido?: string | null;
   creado_en: Date | string;
   actualizado_en: Date | string;
 }
 
 /**
- * Consulta la lista paginada de incidentes con filtros opcionales para el tablero Kanban.
+ * Ventana temporal por defecto (en días) para incidentes cerrados (`RESUELTO` / `NO_ABORDABLE`)
+ * en la vista de supervisión (H47). Los incidentes activos siempre se muestran.
  */
-export async function listarIncidentesPaginadosRepo(filtros: ListarIncidentesQuery) {
-  // Sincronización defensiva: garantizar consistencia operacional si un incidente
-  // posee una misión aceptada en terreno (EN_CURSO) pero persistía en REPORTADO
-  try {
-    await db
-      .updateTable("incidente")
-      .set({
-        estado: "VERIFICANDO",
-        actualizado_en: sql`CURRENT_TIMESTAMP`,
-      })
-      .where("estado", "=", "REPORTADO")
-      .where("id", "in", (eb) =>
-        eb
-          .selectFrom("mision")
-          .select("mision.incidente_id")
-          .where("mision.estado", "=", "EN_CURSO")
-          .where("mision.incidente_id", "is not", null)
-      )
-      .execute();
-  } catch {
-    // Si la base de datos o el mock no implementa updateTable en tests unitarios aislados, ignorar
-  }
+export const VENTANA_DIAS_CERRADOS_SUPERVISION = 30;
 
-  let consultaBase = db
+/**
+ * Sanea los caracteres comodín de PostgreSQL (`\`, `%`, `_`) para búsqueda literal con `ILIKE`
+ * conforme al estándar H34 (§1.4).
+ */
+export function sanearPatronBusqueda(termino: string): string {
+  return `%${termino.trim().replace(/[\\%_]/g, "\\$&")}%`;
+}
+
+/**
+ * Consulta la lista paginada de incidentes con filtros opcionales para el tablero Kanban
+ * y la vista de supervisión en solo lectura (H47).
+ */
+export async function listarIncidentesPaginadosRepo(
+  filtros: ListarIncidentesQuery,
+  dbInstancia = db
+) {
+  let consultaBase = dbInstancia
     .selectFrom("incidente")
     .leftJoin("informante", "informante.id", "incidente.informante_id")
     .leftJoin("delegacion", "delegacion.id", "incidente.delegacion_id");
@@ -103,12 +97,13 @@ export async function listarIncidentesPaginadosRepo(filtros: ListarIncidentesQue
     );
   }
 
-  // Filtro por Búsqueda de Texto
+  // Filtro por Búsqueda de Texto (comodines saneados según estándar H34 §1.4)
   if (filtros.busqueda && filtros.busqueda.trim() !== "") {
-    const patron = `%${filtros.busqueda.trim()}%`;
+    const patron = sanearPatronBusqueda(filtros.busqueda);
     consultaBase = consultaBase.where((eb) =>
       eb.or([
         eb("incidente.codigo", "ilike", patron),
+        eb("incidente.folio", "ilike", patron),
         eb("incidente.codigo_seguimiento", "ilike", patron),
         eb("incidente.direccion_texto", "ilike", patron),
         eb("incidente.descripcion", "ilike", patron),
@@ -126,7 +121,16 @@ export async function listarIncidentesPaginadosRepo(filtros: ListarIncidentesQue
     consultaBase = consultaBase.where("incidente.fuente_origen", "=", filtros.fuenteOrigen);
   }
 
-  // Filtro Temporal por Fecha o soloHoy (Zona horaria Chile)
+  // Filtro por Evento ATP (H60)
+  if (filtros.eventoAtpId) {
+    consultaBase = consultaBase.where(
+      "incidente.evento_atp_id",
+      "=",
+      filtros.eventoAtpId
+    );
+  }
+
+  // Filtro Temporal: fecha exacta, soloHoy, rango explícito (fechaDesde/fechaHasta) o ventana supervisión (30 días cerrados)
   if (filtros.fecha) {
     consultaBase = consultaBase
       .where(
@@ -144,13 +148,36 @@ export async function listarIncidentesPaginadosRepo(filtros: ListarIncidentesQue
       .where(
         "incidente.creado_en",
         ">=",
-        sql<Date>`(CURRENT_DATE AT TIME ZONE 'America/Santiago')`
+        sql<Date>`((CURRENT_TIMESTAMP AT TIME ZONE 'America/Santiago')::date AT TIME ZONE 'America/Santiago')`
       )
       .where(
         "incidente.creado_en",
         "<",
-        sql<Date>`((CURRENT_DATE + INTERVAL '1 day') AT TIME ZONE 'America/Santiago')`
+        sql<Date>`(((CURRENT_TIMESTAMP AT TIME ZONE 'America/Santiago')::date + INTERVAL '1 day') AT TIME ZONE 'America/Santiago')`
       );
+  } else if (filtros.fechaDesde || filtros.fechaHasta) {
+    if (filtros.fechaDesde) {
+      consultaBase = consultaBase.where(
+        "incidente.creado_en",
+        ">=",
+        sql<Date>`(${sql.val(filtros.fechaDesde)}::date AT TIME ZONE 'America/Santiago')`
+      );
+    }
+    if (filtros.fechaHasta) {
+      consultaBase = consultaBase.where(
+        "incidente.creado_en",
+        "<",
+        sql<Date>`((${sql.val(filtros.fechaHasta)}::date + INTERVAL '1 day') AT TIME ZONE 'America/Santiago')`
+      );
+    }
+  } else if (filtros.vista === "supervision") {
+    // En supervisión (H47): los incidentes activos siempre aparecen; cerrados solo en los últimos 30 días en hora Chile
+    consultaBase = consultaBase.where((eb) =>
+      eb.or([
+        sql<boolean>`upper(incidente.estado) NOT IN ('RESUELTO', 'NO_ABORDABLE')`,
+        sql<boolean>`COALESCE(incidente.fecha_cierre, incidente.creado_en) >= (((CURRENT_TIMESTAMP AT TIME ZONE 'America/Santiago')::date - INTERVAL '30 days') AT TIME ZONE 'America/Santiago')`,
+      ])
+    );
   }
 
   // Conteo total para metadatos de paginación
@@ -160,7 +187,64 @@ export async function listarIncidentesPaginadosRepo(filtros: ListarIncidentesQue
 
   const total = Number(resultadoConteo?.total ?? 0);
 
-  // Obtener filas paginadas
+  const limite = filtros.limit ?? 20;
+  const desplazamiento = ((filtros.page ?? 1) - 1) * limite;
+
+  // Vista de supervisión (H47): proyección liviana sin subconsultas exclusivas de tarjetas Kanban
+  // y orden determinista por actividad (EN_ATENCION -> VERIFICANDO -> REPORTADO -> cerrados) y fecha descendente.
+  if (filtros.vista === "supervision") {
+    const filasSupervision = await consultaBase
+      .select([
+        "incidente.id",
+        "incidente.codigo",
+        "incidente.codigo_seguimiento",
+        "incidente.tipo_afectacion",
+        "incidente.descripcion",
+        "incidente.direccion_texto",
+        "incidente.latitud",
+        "incidente.longitud",
+        "incidente.estado",
+        "incidente.prioridad",
+        "incidente.prioridad_sugerida",
+        "incidente.justificacion_prioridad",
+        "incidente.requiere_asistencia_social",
+        "incidente.fecha_cierre",
+        "incidente.motivo_no_abordable",
+        "incidente.fuente_origen",
+        "incidente.evento_atp_id",
+        "informante.nombre as informante_nombre",
+        "delegacion.nombre as delegacion_nombre",
+        "incidente.creado_en",
+        "incidente.actualizado_en",
+        (eb) =>
+          eb
+            .selectFrom("mision")
+            .select(sql<number>`count(mision.id)::int`.as("count"))
+            .whereRef("mision.incidente_id", "=", "incidente.id")
+            .as("total_misiones"),
+      ])
+      .orderBy(
+        sql`CASE upper(incidente.estado)
+          WHEN 'EN_ATENCION' THEN 1
+          WHEN 'VERIFICANDO' THEN 2
+          WHEN 'REPORTADO' THEN 3
+          ELSE 4
+        END`,
+        "asc"
+      )
+      .orderBy("incidente.creado_en", "desc")
+      .orderBy("incidente.id", "desc")
+      .limit(limite)
+      .offset(desplazamiento)
+      .execute();
+
+    return {
+      filas: filasSupervision as unknown as FilaIncidenteResumen[],
+      total,
+    };
+  }
+
+  // Obtener filas paginadas (vista Kanban por defecto, comportamiento operativo intacto)
   const ejecutarConsultaFilas = () =>
     consultaBase
       .select([
@@ -229,6 +313,7 @@ export async function listarIncidentesPaginadosRepo(filtros: ListarIncidentesQue
         "incidente.fecha_cierre",
         "incidente.motivo_no_abordable",
         "incidente.fuente_origen",
+        "incidente.evento_atp_id",
         "informante.nombre as informante_nombre",
         "delegacion.nombre as delegacion_nombre",
         "incidente.creado_en",
@@ -296,9 +381,35 @@ export async function listarIncidentesPaginadosRepo(filtros: ListarIncidentesQue
           FROM notificaciones_mision nm
           INNER JOIN mision m ON m.id = nm.mision_id
           WHERE m.incidente_id = incidente.id
+            AND m.estado IN ('PLANIFICADA', 'DESPACHADA', 'EN_CURSO')
           ORDER BY nm.creada_at DESC
           LIMIT 1
         )`.as("trazabilidad_notificacion"),
+        sql<string | null>`(
+          SELECT nm.mision_id
+          FROM notificaciones_mision nm
+          INNER JOIN mision m ON m.id = nm.mision_id
+          WHERE m.incidente_id = incidente.id
+            AND m.estado IN ('PLANIFICADA', 'DESPACHADA', 'EN_CURSO')
+          ORDER BY nm.creada_at DESC
+          LIMIT 1
+        )`.as("trazabilidad_mision_id"),
+        sql<string | null>`(
+          SELECT CASE WHEN nm.cuadrilla_id IS NOT NULL THEN 'CUADRILLA' ELSE 'PATRULLA' END
+          FROM notificaciones_mision nm
+          INNER JOIN mision m ON m.id = nm.mision_id
+          WHERE m.incidente_id = incidente.id
+            AND m.estado IN ('PLANIFICADA', 'DESPACHADA', 'EN_CURSO')
+          ORDER BY nm.creada_at DESC
+          LIMIT 1
+        )`.as("trazabilidad_tipo_unidad"),
+        (eb) =>
+          eb
+            .selectFrom("mision")
+            .innerJoin("reporte_terreno", "reporte_terreno.mision_id", "mision.id")
+            .select(sql<number>`count(reporte_terreno.id)::int`.as("count"))
+            .whereRef("mision.incidente_id", "=", "incidente.id")
+            .as("total_reportes_terreno"),
         (eb) =>
           eb
             .selectFrom("mision")
@@ -321,6 +432,30 @@ export async function listarIncidentesPaginadosRepo(filtros: ListarIncidentesQue
             .whereRef("mision.incidente_id", "=", "incidente.id")
             .where("mision.estado", "=", "EN_CURSO")
             .as("tiene_mision_en_curso"),
+        sql<boolean>`(
+          EXISTS (
+            SELECT 1
+            FROM mision m
+            WHERE m.incidente_id = incidente.id
+              AND m.cuadrilla_id IS NOT NULL
+              AND m.tipo_mision <> 'VERIFICACION'
+              AND m.estado IN ('EN_CURSO', 'COMPLETADA')
+          )
+        )`.as("cuadrilla_aceptada"),
+        (eb) =>
+          eb
+            .selectFrom("mision")
+            .innerJoin("mision_hito", "mision_hito.mision_id", "mision.id")
+            .select(
+              sql<boolean>`case when count(mision.id) > 0 then true else false end`.as(
+                "cuadrilla_en_terreno"
+              )
+            )
+            .whereRef("mision.incidente_id", "=", "incidente.id")
+            .where("mision.tipo_mision", "=", "ATENCION_CUADRILLA")
+            .where("mision.estado", "=", "EN_CURSO")
+            .where("mision_hito.hito", "=", "LLEGADA_TERRENO")
+            .as("cuadrilla_en_terreno"),
         (eb) =>
           eb
             .selectFrom("mision")
@@ -371,6 +506,115 @@ export async function listarIncidentesPaginadosRepo(filtros: ListarIncidentesQue
             .orderBy("mision_hito.creado_en", "desc")
             .limit(1)
             .as("justificacion_reclasificacion"),
+        sql<boolean>`(
+          incidente.estado NOT IN ('RESUELTO', 'NO_ABORDABLE')
+          AND EXISTS (
+            SELECT 1
+            FROM reporte_terreno rt
+            INNER JOIN mision m ON m.id = rt.mision_id
+            WHERE m.incidente_id = incidente.id
+              AND m.cuadrilla_id IS NOT NULL
+              AND m.tipo_mision <> 'VERIFICACION'
+              AND m.estado NOT IN ('COMPLETADA', 'CANCELADA', 'RECHAZADA')
+              AND rt.requiere_apoyo_adicional = true
+              AND rt.tipo_reporte = 'SOLICITUD_APOYO'
+              AND NOT EXISTS (
+                SELECT 1
+                FROM reporte_terreno rt2
+                INNER JOIN mision m_rt2 ON m_rt2.id = rt2.mision_id
+                WHERE m_rt2.incidente_id = incidente.id
+                  AND rt2.tipo_reporte IN ('SOLICITUD_APOYO', 'REPORTE_CUADRILLA')
+                  AND rt2.requiere_apoyo_adicional = false
+                  AND (
+                    rt2.creado_en > rt.creado_en
+                    OR (rt2.mision_id = rt.mision_id AND rt2.version_reporte > rt.version_reporte)
+                  )
+              )
+              AND NOT EXISTS (
+                SELECT 1
+                FROM mision m2
+                WHERE m2.incidente_id = incidente.id
+                  AND m2.cuadrilla_id IS NOT NULL
+                  AND m2.tipo_mision <> 'VERIFICACION'
+                  AND m2.estado NOT IN ('RECHAZADA', 'CANCELADA')
+                  AND m2.creado_en > rt.creado_en
+              )
+          )
+        )`.as("apoyo_solicitado"),
+        sql<boolean>`CASE
+          WHEN incidente.estado IN ('RESUELTO', 'NO_ABORDABLE') THEN false
+          ELSE COALESCE((
+            SELECT rt.requiere_cuadrilla_adicional
+            FROM reporte_terreno rt
+            INNER JOIN mision m ON m.id = rt.mision_id
+            WHERE m.incidente_id = incidente.id
+              AND m.cuadrilla_id IS NOT NULL
+              AND m.tipo_mision <> 'VERIFICACION'
+              AND m.estado NOT IN ('COMPLETADA', 'CANCELADA', 'RECHAZADA')
+              AND rt.requiere_apoyo_adicional = true
+              AND rt.tipo_reporte = 'SOLICITUD_APOYO'
+              AND NOT EXISTS (
+                SELECT 1
+                FROM reporte_terreno rt2
+                INNER JOIN mision m_rt2 ON m_rt2.id = rt2.mision_id
+                WHERE m_rt2.incidente_id = incidente.id
+                  AND rt2.tipo_reporte IN ('SOLICITUD_APOYO', 'REPORTE_CUADRILLA')
+                  AND rt2.requiere_apoyo_adicional = false
+                  AND (
+                    rt2.creado_en > rt.creado_en
+                    OR (rt2.mision_id = rt.mision_id AND rt2.version_reporte > rt.version_reporte)
+                  )
+              )
+              AND NOT EXISTS (
+                SELECT 1
+                FROM mision m2
+                WHERE m2.incidente_id = incidente.id
+                  AND m2.cuadrilla_id IS NOT NULL
+                  AND m2.tipo_mision <> 'VERIFICACION'
+                  AND m2.estado NOT IN ('RECHAZADA', 'CANCELADA')
+                  AND m2.creado_en > rt.creado_en
+              )
+            ORDER BY rt.creado_en DESC
+            LIMIT 1
+          ), false)
+        END`.as("requiere_cuadrilla_adicional"),
+        sql<string | null>`CASE
+          WHEN incidente.estado IN ('RESUELTO', 'NO_ABORDABLE') THEN NULL
+          ELSE (
+            SELECT rt.detalle_apoyo_requerido
+            FROM reporte_terreno rt
+            INNER JOIN mision m ON m.id = rt.mision_id
+            WHERE m.incidente_id = incidente.id
+              AND m.cuadrilla_id IS NOT NULL
+              AND m.tipo_mision <> 'VERIFICACION'
+              AND m.estado NOT IN ('COMPLETADA', 'CANCELADA', 'RECHAZADA')
+              AND rt.requiere_apoyo_adicional = true
+              AND rt.tipo_reporte = 'SOLICITUD_APOYO'
+              AND NOT EXISTS (
+                SELECT 1
+                FROM reporte_terreno rt2
+                INNER JOIN mision m_rt2 ON m_rt2.id = rt2.mision_id
+                WHERE m_rt2.incidente_id = incidente.id
+                  AND rt2.tipo_reporte IN ('SOLICITUD_APOYO', 'REPORTE_CUADRILLA')
+                  AND rt2.requiere_apoyo_adicional = false
+                  AND (
+                    rt2.creado_en > rt.creado_en
+                    OR (rt2.mision_id = rt.mision_id AND rt2.version_reporte > rt.version_reporte)
+                  )
+              )
+              AND NOT EXISTS (
+                SELECT 1
+                FROM mision m2
+                WHERE m2.incidente_id = incidente.id
+                  AND m2.cuadrilla_id IS NOT NULL
+                  AND m2.tipo_mision <> 'VERIFICACION'
+                  AND m2.estado NOT IN ('RECHAZADA', 'CANCELADA')
+                  AND m2.creado_en > rt.creado_en
+              )
+            ORDER BY rt.creado_en DESC
+            LIMIT 1
+          )
+        END`.as("detalle_apoyo_requerido"),
       ])
       .orderBy(
         sql`case when exists (
@@ -404,17 +648,7 @@ export async function listarIncidentesPaginadosRepo(filtros: ListarIncidentesQue
       .offset(((filtros.page ?? 1) - 1) * (filtros.limit ?? 20))
       .execute();
 
-  let filas;
-  try {
-    filas = await ejecutarConsultaFilas();
-  } catch (err) {
-    if (esErrorColumnaInexistente(err)) {
-      await asegurarColumnasHu38EnEsquema();
-      filas = await ejecutarConsultaFilas();
-    } else {
-      throw err;
-    }
-  }
+  const filas = await ejecutarConsultaFilas();
 
   return {
     filas: filas as unknown as FilaIncidenteResumen[],
@@ -450,6 +684,7 @@ export async function obtenerIncidenteDetallePorIdRepo(id: string) {
         "incidente.fecha_cierre",
         "incidente.motivo_no_abordable",
         "incidente.fuente_origen",
+        "incidente.evento_atp_id",
         "incidente.asterisk_call_id",
         "incidente.asterisk_caller_phone",
         "incidente.creado_en",
@@ -471,17 +706,7 @@ export async function obtenerIncidenteDetallePorIdRepo(id: string) {
       .where("incidente.id", "=", id)
       .executeTakeFirst();
 
-  let incidente;
-  try {
-    incidente = await ejecutarConsultaIncidente();
-  } catch (err) {
-    if (esErrorColumnaInexistente(err)) {
-      await asegurarColumnasHu38EnEsquema();
-      incidente = await ejecutarConsultaIncidente();
-    } else {
-      throw err;
-    }
-  }
+  const incidente = await ejecutarConsultaIncidente();
 
   if (!incidente) {
     return null;
@@ -517,15 +742,26 @@ export async function obtenerIncidenteDetallePorIdRepo(id: string) {
         ORDER BY nm.creada_at DESC
         LIMIT 1
       )`.as("trazabilidad_notificacion"),
+      sql<string | null>`(
+        SELECT nm.id
+        FROM notificaciones_mision nm
+        WHERE nm.mision_id = mision.id
+        ORDER BY nm.creada_at DESC
+        LIMIT 1
+      )`.as("notificacion_id"),
     ])
     .where("mision.incidente_id", "=", id)
     .orderBy("mision.creado_en", "asc")
     .execute();
 
   // Consultar recursos asignados a las cuadrillas de dichas misiones
-  const cuadrillaIds = misiones
-    .map((m) => m.cuadrilla_id)
-    .filter((cId): cId is string => Boolean(cId));
+  const cuadrillaIds = Array.from(
+    new Set(
+      misiones
+        .map((m) => m.cuadrilla_id)
+        .filter((cId): cId is string => Boolean(cId))
+    )
+  );
 
   let recursosAsociados: Array<{
     recursoId: string;
@@ -550,6 +786,9 @@ export async function obtenerIncidenteDetallePorIdRepo(id: string) {
         "cuadrilla.nombre as cuadrilla_nombre",
       ])
       .where("cuadrilla_recurso.cuadrilla_id", "in", cuadrillaIds)
+      .where("cuadrilla_recurso.activo", "=", true)
+      .where("cuadrilla_recurso.desvinculado_en", "is", null)
+      .where("recurso.eliminado_en", "is", null)
       .execute();
 
     recursosAsociados = filasRecursos.map((r) => ({
@@ -634,6 +873,8 @@ export async function obtenerIncidenteDetallePorIdRepo(id: string) {
     observaciones: string | null;
     personas_afectadas: number;
     requiere_apoyo_adicional: boolean;
+    requiere_cuadrilla_adicional?: boolean | null;
+    detalle_apoyo_requerido?: string | null;
     detalles_evaluacion?: Record<string, unknown> | string | null;
     horas_hombre?: number | string | null;
     materiales_consumidos?: unknown;
@@ -678,6 +919,8 @@ export async function obtenerIncidenteDetallePorIdRepo(id: string) {
             "reporte_terreno.observaciones",
             "reporte_terreno.personas_afectadas",
             "reporte_terreno.requiere_apoyo_adicional",
+            "reporte_terreno.requiere_cuadrilla_adicional",
+            "reporte_terreno.detalle_apoyo_requerido",
             "reporte_terreno.detalles_evaluacion",
             "reporte_terreno.horas_hombre",
             "reporte_terreno.materiales_consumidos",
@@ -691,17 +934,7 @@ export async function obtenerIncidenteDetallePorIdRepo(id: string) {
           .orderBy("reporte_terreno.creado_en", "desc")
           .execute();
 
-      let filasRep;
-      try {
-        filasRep = await ejecutarConsultaReportesInc();
-      } catch (err) {
-        if (esErrorColumnaInexistente(err)) {
-          await asegurarColumnasHu38EnEsquema();
-          filasRep = await ejecutarConsultaReportesInc();
-        } else {
-          throw err;
-        }
-      }
+      const filasRep = await ejecutarConsultaReportesInc();
 
       const repIds = filasRep.map((r) => r.id);
       let adjFilas: Array<{
@@ -759,12 +992,11 @@ export async function obtenerIncidenteDetallePorIdRepo(id: string) {
     url: string;
     tipo_mime: string;
     tamano_bytes: number | string | bigint;
-    reporte_terreno_id?: string | null;
     creado_en: Date | string;
-  }> | undefined;
+  }> = [];
 
   try {
-    const filasAdjInc = await db
+    adjuntosIncidente = await db
       .selectFrom("adjunto")
       .select([
         "id",
@@ -772,18 +1004,13 @@ export async function obtenerIncidenteDetallePorIdRepo(id: string) {
         "url",
         "tipo_mime",
         "tamano_bytes",
-        "reporte_terreno_id",
         "creado_en",
       ])
       .where("incidente_id", "=", id)
       .orderBy("creado_en", "asc")
       .execute();
-
-    if (Array.isArray(filasAdjInc)) {
-      adjuntosIncidente = filasAdjInc;
-    }
   } catch {
-    adjuntosIncidente = undefined;
+    adjuntosIncidente = [];
   }
 
   let eventoAsistenciaSocialRaw: {
@@ -871,7 +1098,7 @@ export async function obtenerIncidenteDetallePorIdRepo(id: string) {
     misiones,
     recursosAsociados,
     reportesEvaluacionTerreno,
-    ...(adjuntosIncidente !== undefined ? { adjuntosIncidente } : {}),
+    adjuntosIncidente,
     justificacionReclasificacion: hitoReclasificacion?.descripcion ?? null,
     reclasificacionTipologiaRaw,
     eventoAsistenciaSocialRaw,

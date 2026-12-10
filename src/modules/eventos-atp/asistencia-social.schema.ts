@@ -238,6 +238,15 @@ export const CrearEventoAsistenciaSocialInputSchema = z.object({
       description: "Identificador opcional de incidente previo (nulo para casos excepcionales independientes)",
       example: null,
     }),
+  eventoAtpId: z
+    .string()
+    .uuid("El UUID de Evento ATP debe ser válido si se proporciona")
+    .optional()
+    .nullable()
+    .openapi({
+      description: "Evento ATP al que se vincula el caso de asistencia social (H60)",
+      example: "50000000-0000-4000-8000-000000000001",
+    }),
   asistenteSocialId: z
     .string()
     .uuid("El identificador del asistente social debe ser un UUID válido")
@@ -248,6 +257,7 @@ export const CrearEventoAsistenciaSocialInputSchema = z.object({
         "Identificador opcional de un usuario con rol ASISTENTE_SOCIAL disponible para asignación inmediata al crear el evento (H31 Opción A)",
       example: null,
     }),
+
   detallesEvaluacion: DetallesEvaluacionSocialSchema.nullable()
     .optional()
     .openapi({
@@ -312,6 +322,14 @@ export const ListarEventosAsistenciaSocialQuerySchema = z.object({
       description: "Filtrar por UUID del asistente social asignado",
       example: "00000000-0000-4000-8000-000000000019",
     }),
+  eventoAtpId: z
+    .string()
+    .uuid("El UUID de Evento ATP es inválido")
+    .optional()
+    .openapi({
+      description: "Filtrar casos vinculados a un Evento ATP específico (H60)",
+      example: "50000000-0000-4000-8000-000000000001",
+    }),
 });
 
 export type ListarEventosAsistenciaSocialQuery = z.infer<
@@ -344,6 +362,7 @@ export const EventoAsistenciaSocialResponseSchema = z.object({
     .nullable()
     .optional()
     .openapi({ description: "Código del incidente vinculado si aplica", example: "INC-2026-0006" }),
+  eventoAtpId: z.string().uuid().nullable().optional().openapi({ example: null }),
   asistenteSocialId: z.string().uuid().nullable().openapi({ example: null }),
   asistenteSocialNombre: z.string().nullable().openapi({ example: null }),
   detallesEvaluacion: DetallesEvaluacionSocialSchema.nullable().openapi({
@@ -395,6 +414,20 @@ export const EventoAsistenciaSocialResponseSchema = z.object({
       nombre: z.string().openapi({ example: "Encargado de Operaciones" }),
     })
     .openapi({ description: "Funcionario responsable de la creación del evento" }),
+  asignadoPor: z
+    .object({
+      id: z.string().uuid().openapi({ example: "00000000-0000-4000-8000-000000000003" }),
+      nombre: z.string().openapi({ example: "Encargado de Operaciones" }),
+    })
+    .nullable()
+    .optional()
+    .openapi({ description: "Funcionario que realizó la asignación del asistente social" }),
+  asignadoEn: z
+    .string()
+    .datetime()
+    .nullable()
+    .optional()
+    .openapi({ example: "2026-10-05T12:15:00.000Z" }),
   creadoEn: z.string().datetime().openapi({ example: "2026-10-05T12:00:00.000Z" }),
   actualizadoEn: z.string().datetime().openapi({ example: "2026-10-05T12:00:00.000Z" }),
 });

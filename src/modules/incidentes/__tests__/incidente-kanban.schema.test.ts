@@ -96,12 +96,74 @@ describe("Esquemas de Tablero Kanban e Incidentes", () => {
       }
     });
 
+    it("debe aceptar el filtro eventoAtpId con UUID válido (H60)", () => {
+      const resultado = ListarIncidentesQuerySchema.safeParse({
+        eventoAtpId: "50000000-0000-4000-8000-000000000001",
+      });
+      expect(resultado.success).toBe(true);
+      if (resultado.success) {
+        expect(resultado.data.eventoAtpId).toBe(
+          "50000000-0000-4000-8000-000000000001"
+        );
+      }
+    });
+
+    it("debe rechazar un eventoAtpId que no sea UUID válido (H60)", () => {
+      const resultado = ListarIncidentesQuerySchema.safeParse({
+        eventoAtpId: "no-es-uuid",
+      });
+      expect(resultado.success).toBe(false);
+    });
+
     it("debe rechazar formato de fecha o UUID de delegacionId inválidos", () => {
       const fechaInvalida = ListarIncidentesQuerySchema.safeParse({ fecha: "03/10/2026" });
       expect(fechaInvalida.success).toBe(false);
 
       const delegacionInvalida = ListarIncidentesQuerySchema.safeParse({ delegacionId: "abc" });
       expect(delegacionInvalida.success).toBe(false);
+    });
+
+    it("debe aceptar vista=supervision y vista=kanban, y rechazar valores no permitidos (H47)", () => {
+      const sup = ListarIncidentesQuerySchema.safeParse({ vista: "supervision" });
+      expect(sup.success).toBe(true);
+      if (sup.success) expect(sup.data.vista).toBe("supervision");
+
+      const kanban = ListarIncidentesQuerySchema.safeParse({ vista: "kanban" });
+      expect(kanban.success).toBe(true);
+      if (kanban.success) expect(kanban.data.vista).toBe("kanban");
+
+      const invalida = ListarIncidentesQuerySchema.safeParse({ vista: "otra" });
+      expect(invalida.success).toBe(false);
+    });
+
+    it("debe validar rango fechaDesde y fechaHasta dentro de 366 días (H47)", () => {
+      const valido = ListarIncidentesQuerySchema.safeParse({
+        vista: "supervision",
+        fechaDesde: "2026-01-01",
+        fechaHasta: "2026-12-31",
+      });
+      expect(valido.success).toBe(true);
+      if (valido.success) {
+        expect(valido.data.fechaDesde).toBe("2026-01-01");
+        expect(valido.data.fechaHasta).toBe("2026-12-31");
+      }
+
+      const invertido = ListarIncidentesQuerySchema.safeParse({
+        fechaDesde: "2026-11-10",
+        fechaHasta: "2026-11-01",
+      });
+      expect(invertido.success).toBe(false);
+
+      const excedido = ListarIncidentesQuerySchema.safeParse({
+        fechaDesde: "2025-01-01",
+        fechaHasta: "2026-06-01",
+      });
+      expect(excedido.success).toBe(false);
+
+      const calendarioInvalido = ListarIncidentesQuerySchema.safeParse({
+        fechaDesde: "2026-02-30",
+      });
+      expect(calendarioInvalido.success).toBe(false);
     });
   });
 
@@ -123,6 +185,7 @@ describe("Esquemas de Tablero Kanban e Incidentes", () => {
         informanteNombre: "Juan Pérez",
         delegacionNombre: "Sur",
         totalMisiones: 2,
+        eventoAtpId: null,
         creadoEn: "2026-09-22T12:00:00.000Z",
         actualizadoEn: "2026-09-22T12:00:00.000Z",
       };
@@ -212,6 +275,7 @@ describe("Esquemas de Tablero Kanban e Incidentes", () => {
             cuadrillaNombre: "Cuadrilla Alfa Aguas Lluvias",
           },
         ],
+        eventoAtpId: null,
         creadoEn: "2026-09-22T12:00:00.000Z",
         actualizadoEn: "2026-09-22T13:10:00.000Z",
       };
