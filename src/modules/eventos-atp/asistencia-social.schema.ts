@@ -31,6 +31,18 @@ export const NivelCompromisoViviendaSocialSchema = NivelCompromisoViviendaSchema
 export type NivelCompromisoViviendaSocial = z.infer<typeof NivelCompromisoViviendaSocialSchema>;
 
 /**
+ * Catálogo oficial de nivel de daño en vivienda para la Ficha Básica de Emergencia (FIBE) (HU-71).
+ */
+export const NivelDanoViviendaFibeSchema = z.enum([
+  "LEVE",
+  "MODERADO",
+  "MAYOR_NO_HABITABLE",
+  "DESTRUCCION_TOTAL",
+]);
+
+export type NivelDanoViviendaFibe = z.infer<typeof NivelDanoViviendaFibeSchema>;
+
+/**
  * Desglose preliminar individual por grupo familiar / hogar afectado (homologado con H38/H39).
  * Estos datos son preliminares y NO constituyen una FIBE formal.
  */
@@ -376,7 +388,7 @@ export const EventoAsistenciaSocialResponseSchema = z.object({
       description: "Folio oficial de la Ficha Básica de Emergencia (FIBE) registrado en terreno",
       example: "FIBE-2026-0001",
     }),
-  nivelDanoVivienda: NivelCompromisoViviendaSocialSchema.nullable()
+  nivelDanoVivienda: NivelDanoViviendaFibeSchema.nullable()
     .optional()
     .openapi({
       description: "Nivel de daño en vivienda confirmado en la evaluación FIBE",
@@ -621,8 +633,8 @@ export const RegistrarFichaFibeInputSchema = z
       .min(1, "El folio oficial de Ficha FIBE es obligatorio")
       .max(50, "El folio oficial de Ficha FIBE no puede superar los 50 caracteres")
       .regex(
-        /^[A-Za-z0-9-]+$/,
-        "El folio oficial de Ficha FIBE debe ser alfanumérico (solo letras, números y guiones)"
+        /^(?=.*[A-Za-z0-9])[A-Za-z0-9-]+$/,
+        "El folio oficial de Ficha FIBE debe ser alfanumérico (contener letras o números; se permiten guiones)"
       )
       .transform((valor) => valor.toUpperCase())
       .openapi({
@@ -630,19 +642,27 @@ export const RegistrarFichaFibeInputSchema = z
           "Folio oficial único de la Ficha Básica de Emergencia (FIBE) recopilada en terreno (alfanumérico y guiones)",
         example: "FIBE-2026-0001",
       }),
-    personasAfectadas: z.coerce
-      .number()
-      .int("La cantidad de integrantes familiares evaluados debe ser un número entero")
-      .min(0, "La cantidad de integrantes familiares evaluados no puede ser negativa")
+    personasAfectadas: z
+      .preprocess(
+        (val) =>
+          val === "" || val === null || typeof val === "boolean"
+            ? Number.NaN
+            : val,
+        z.coerce
+          .number()
+          .int("La cantidad de integrantes familiares evaluados debe ser un número entero")
+          .min(1, "La cantidad de integrantes familiares evaluados debe ser al menos 1")
+          .max(5000, "La cantidad de integrantes familiares evaluados excede el máximo permitido")
+      )
       .optional()
       .openapi({
         description:
-          "Cantidad oficial de integrantes familiares evaluados; si se omite, conserva el valor actual del evento social",
+          "Cantidad oficial de integrantes familiares evaluados (1 a 5000); si se omite, conserva el valor actual del evento social",
         example: 4,
       }),
-    nivelDanoVivienda: NivelCompromisoViviendaSocialSchema.optional().openapi({
+    nivelDanoVivienda: NivelDanoViviendaFibeSchema.optional().openapi({
       description:
-        "Nivel de daño en vivienda confirmado en la Ficha FIBE; si se omite, reutiliza el valor preliminar del evento social si existe",
+        "Nivel de daño en vivienda confirmado en la Ficha FIBE (LEVE, MODERADO, MAYOR_NO_HABITABLE, DESTRUCCION_TOTAL); si se omite, reutiliza el valor preliminar del evento social si existe",
       example: "MODERADO",
     }),
     observacionesSociales: z

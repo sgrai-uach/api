@@ -207,7 +207,7 @@ async function seedH71() {
         ${asistenteSocialId},
         NULL,
         'FIBE-2026-0001',
-        'GRAVE_INHABITABLE',
+        'MAYOR_NO_HABITABLE',
         'Vivienda con daño estructural severo tras anegamiento; familia requiere apoyo de emergencia.',
         CURRENT_TIMESTAMP,
         ${asistenteSocialId},
@@ -278,7 +278,7 @@ async function seedH71() {
   console.log("  - Casos en evento_asistencia_social:");
   console.log("    * AS-H71-0001 -> ASIGNADO (con detalles_evaluacion MODERADO, 4 personas)");
   console.log("    * AS-H71-0002 -> ASIGNADO (sin detalles_evaluacion, 2 personas)");
-  console.log("    * AS-H71-0003 -> EN_EVALUACION_FIBE (folio FIBE-2026-0001, GRAVE_INHABITABLE)");
+  console.log("    * AS-H71-0003 -> EN_EVALUACION_FIBE (folio FIBE-2026-0001, MAYOR_NO_HABITABLE)");
   console.log("    * AS-H71-0004 -> PENDIENTE (sin asignar)");
   console.log("    * AS-H71-0005 -> FINALIZADO (folio FIBE-2026-0002, LEVE)");
 }

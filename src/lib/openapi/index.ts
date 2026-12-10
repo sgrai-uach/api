@@ -2545,17 +2545,6 @@ registry.registerPath({
   tags: ["Eventos ATP - Asistencia Social"],
   security: [{ BearerAuth: [] }],
   request: {
-    headers: z.object({
-      authorization: z
-        .string()
-        .optional()
-        .openapi({ description: "Token Bearer del usuario con permiso 'asistencia_social:fibe:gestionar'" }),
-      "x-user-id": z
-        .string()
-        .uuid()
-        .optional()
-        .openapi({ description: "UUID del usuario autenticado (Asistente Social o Administrador)" }),
-    }),
     params: EventoAsistenciaSocialIdParamSchema,
     body: {
       description:
@@ -2578,7 +2567,10 @@ registry.registerPath({
     },
     400: { description: "Identificador o datos de la Ficha FIBE inválidos" },
     401: { description: "No autenticado" },
-    403: { description: "Acceso denegado. Se requiere permiso 'asistencia_social:fibe:gestionar'" },
+    403: {
+      description:
+        "Acceso denegado. Se requiere permiso 'asistencia_social:fibe:gestionar' y estar asignado al caso (o rol Administrador)",
+    },
     404: { description: "Evento de asistencia social no encontrado" },
     409: {
       description:

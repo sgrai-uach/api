@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
+import { ForbiddenError } from "@/modules/seguridad/auth.errors";
 import {
   PERMISO_CREAR_ASISTENCIA_SOCIAL,
   PERMISO_LEER_ASISTENCIA_SOCIAL,
@@ -43,7 +44,7 @@ import {
   type EstadoEventoAsistenciaSocial,
   type DetallesEvaluacionSocial,
   type FamiliaAfectadaSocial,
-  type NivelCompromisoViviendaSocial,
+  type NivelDanoViviendaFibe,
 } from "./asistencia-social.schema";
 import { extraerContactoPrincipalDesdeFamilias } from "@/modules/shared/familia-afectada.schema";
 
@@ -354,7 +355,11 @@ export function mapearFilaEventoAsistenciaSocial(
     ...(fila.nivel_dano_vivienda !== undefined
       ? {
           nivelDanoVivienda:
-            (fila.nivel_dano_vivienda as NivelCompromisoViviendaSocial | null) ?? null,
+            fila.nivel_dano_vivienda === "GRAVE_INHABITABLE"
+              ? ("MAYOR_NO_HABITABLE" as NivelDanoViviendaFibe)
+              : fila.nivel_dano_vivienda === "SIN_DANO"
+                ? null
+                : ((fila.nivel_dano_vivienda as NivelDanoViviendaFibe | null) ?? null),
         }
       : {}),
     ...(fila.observaciones_fibe !== undefined
@@ -777,6 +782,7 @@ export async function registrarFichaFibeService(
 ): Promise<EventoAsistenciaSocialResponse> {
   // 1. Control de Acceso RBAC: Requiere permiso asistencia_social:fibe:gestionar
   const usuario = await verificarPermiso(usuarioId, PERMISO_GESTIONAR_FIBE);
+  const esAdmin = usuario.rol?.toLowerCase() === "administrador";
 
   // 2. Validar payload de entrada
   const datosValidados = RegistrarFichaFibeInputSchema.parse(input);
@@ -789,12 +795,15 @@ export async function registrarFichaFibeService(
     nivelDanoVivienda: datosValidados.nivelDanoVivienda,
     observacionesSociales: datosValidados.observacionesSociales,
     usuarioId: usuario.id,
+    esAdmin,
   });
 
   if (!resultado.ok) {
     switch (resultado.motivo) {
       case "EVENTO_NO_ENCONTRADO":
         throw new EventoAsistenciaSocialNotFoundError(resultado.detalle);
+      case "NO_ASIGNADO_AL_USUARIO":
+        throw new ForbiddenError(resultado.detalle);
       case "ESTADO_INVALIDO":
         throw new EstadoEventoAsistenciaSocialInvalidoError(resultado.detalle);
       case "FOLIO_DUPLICADO":
@@ -804,8 +813,15 @@ export async function registrarFichaFibeService(
 
   const respuesta = mapearFilaEventoAsistenciaSocial(resultado.evento);
 
-  // 4. Emitir notificación WebSocket hacia salas correspondientes
-  emitirAsistenciaSocialActualizada(respuesta);
+  // 4. Emitir notificación WebSocket hacia salas correspondientes (resiliente)
+  try {
+    emitirAsistenciaSocialActualizada(respuesta);
+  } catch (socketErr) {
+    console.error(
+      "[AsistenciaSocial] Error al emitir asistencia_social:actualizada tras FIBE:",
+      socketErr
+    );
+  }
 
   return respuesta;
 }

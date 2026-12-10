@@ -85,20 +85,27 @@ describe("HU-71 - Registro de Ficha FIBE (Schema y Servicio)", () => {
   });
 
   describe("RegistrarFichaFibeInputSchema", () => {
-    it("valida correctamente un payload completo y normaliza folioFibe a mayúsculas", () => {
-      const parsed = RegistrarFichaFibeInputSchema.parse({
-        folioFibe: " fibe-2026-0042 ",
-        personasAfectadas: 5,
-        nivelDanoVivienda: "GRAVE_INHABITABLE",
-        observacionesSociales: "Familia con adulto mayor.",
-      });
+    it("valida correctamente un payload completo con niveles oficiales FIBE y normaliza folioFibe", () => {
+      for (const nivel of [
+        "LEVE",
+        "MODERADO",
+        "MAYOR_NO_HABITABLE",
+        "DESTRUCCION_TOTAL",
+      ] as const) {
+        const parsed = RegistrarFichaFibeInputSchema.parse({
+          folioFibe: " fibe-2026-0042 ",
+          personasAfectadas: 5,
+          nivelDanoVivienda: nivel,
+          observacionesSociales: "Familia con adulto mayor.",
+        });
 
-      expect(parsed).toEqual({
-        folioFibe: "FIBE-2026-0042",
-        personasAfectadas: 5,
-        nivelDanoVivienda: "GRAVE_INHABITABLE",
-        observacionesSociales: "Familia con adulto mayor.",
-      });
+        expect(parsed).toEqual({
+          folioFibe: "FIBE-2026-0042",
+          personasAfectadas: 5,
+          nivelDanoVivienda: nivel,
+          observacionesSociales: "Familia con adulto mayor.",
+        });
+      }
     });
 
     it("permite omitir personasAfectadas, nivelDanoVivienda y observacionesSociales para reutilizar valores del evento", () => {
@@ -111,16 +118,19 @@ describe("HU-71 - Registro de Ficha FIBE (Schema y Servicio)", () => {
       expect(parsed.nivelDanoVivienda).toBeUndefined();
     });
 
-    it("rechaza folioFibe vacío o con caracteres no alfanuméricos", () => {
+    it("rechaza folioFibe vacío, solo guiones ('---') o con caracteres no alfanuméricos", () => {
       expect(() =>
         RegistrarFichaFibeInputSchema.parse({ folioFibe: "   " })
+      ).toThrow();
+      expect(() =>
+        RegistrarFichaFibeInputSchema.parse({ folioFibe: "---" })
       ).toThrow();
       expect(() =>
         RegistrarFichaFibeInputSchema.parse({ folioFibe: "FIBE 2026!" })
       ).toThrow();
     });
 
-    it("rechaza nivelDanoVivienda fuera del catálogo o personasAfectadas negativas", () => {
+    it("rechaza nivelDanoVivienda fuera del catálogo FIBE y valores inválidos en personasAfectadas", () => {
       expect(() =>
         RegistrarFichaFibeInputSchema.parse({
           folioFibe: "FIBE-1",
@@ -128,12 +138,14 @@ describe("HU-71 - Registro de Ficha FIBE (Schema y Servicio)", () => {
         })
       ).toThrow();
 
-      expect(() =>
-        RegistrarFichaFibeInputSchema.parse({
-          folioFibe: "FIBE-1",
-          personasAfectadas: -1,
-        })
-      ).toThrow();
+      for (const invalido of [0, -1, 5001, 99999999999, "", null, true]) {
+        expect(() =>
+          RegistrarFichaFibeInputSchema.parse({
+            folioFibe: "FIBE-1",
+            personasAfectadas: invalido,
+          })
+        ).toThrow();
+      }
     });
   });
 
@@ -209,11 +221,63 @@ describe("HU-71 - Registro de Ficha FIBE (Schema y Servicio)", () => {
       ).rejects.toThrow(EventoAsistenciaSocialNotFoundError);
     });
 
-    it("persiste la Ficha FIBE, retorna DTO actualizado y emite asistencia_social:actualizada", async () => {
-      mockVerificarPermiso.mockResolvedValueOnce({ id: USUARIO_ID });
+    it("lanza ForbiddenError cuando el caso está asignado a otro asistente social", async () => {
+      mockVerificarPermiso.mockResolvedValueOnce({
+        id: USUARIO_ID,
+        rol: "Asistente Social",
+        esAdmin: false,
+      });
+      mockRegistrarFichaFibeRepo.mockResolvedValueOnce({
+        ok: false,
+        motivo: "NO_ASIGNADO_AL_USUARIO",
+        detalle:
+          "No está autorizado para registrar la Ficha FIBE de un caso asignado a otro profesional.",
+      });
+
+      await expect(
+        registrarFichaFibeService(
+          EVENTO_ID,
+          { folioFibe: "FIBE-2026-0001" },
+          USUARIO_ID
+        )
+      ).rejects.toThrow(ForbiddenError);
+
+      expect(mockRegistrarFichaFibeRepo).toHaveBeenCalledWith(
+        expect.objectContaining({ esAdmin: false })
+      );
+    });
+
+    it("permite bypass de pertenencia cuando el usuario es Administrador", async () => {
+      mockVerificarPermiso.mockResolvedValueOnce({
+        id: USUARIO_ID,
+        rol: "Administrador",
+        esAdmin: true,
+      });
+      mockRegistrarFichaFibeRepo.mockResolvedValueOnce({
+        ok: true,
+        evento: crearFilaEventoMock({ nivel_dano_vivienda: "DESTRUCCION_TOTAL" }),
+      });
+
+      const res = await registrarFichaFibeService(
+        EVENTO_ID,
+        { folioFibe: "FIBE-2026-0001", nivelDanoVivienda: "DESTRUCCION_TOTAL" },
+        USUARIO_ID
+      );
+
+      expect(mockRegistrarFichaFibeRepo).toHaveBeenCalledWith(
+        expect.objectContaining({ esAdmin: true })
+      );
+      expect(res.nivelDanoVivienda).toBe("DESTRUCCION_TOTAL");
+    });
+
+    it("persiste la Ficha FIBE, tolera fallo de Socket.io y emite asistencia_social:actualizada", async () => {
+      mockVerificarPermiso.mockResolvedValueOnce({ id: USUARIO_ID, esAdmin: false });
       mockRegistrarFichaFibeRepo.mockResolvedValueOnce({
         ok: true,
         evento: crearFilaEventoMock(),
+      });
+      mockEmitirAsistenciaSocialActualizada.mockImplementationOnce(() => {
+        throw new Error("Redis caído");
       });
 
       const res = await registrarFichaFibeService(

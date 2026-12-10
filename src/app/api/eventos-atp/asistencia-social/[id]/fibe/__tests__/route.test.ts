@@ -50,7 +50,7 @@ describe("PATCH /api/eventos-atp/asistencia-social/[id]/fibe (HU-71)", () => {
     vi.clearAllMocks();
   });
 
-  it("retorna 401 si no hay usuario autenticado", async () => {
+  it("retorna 401 con mensaje JWT Bearer si no hay usuario autenticado", async () => {
     mockExtraerUsuarioId.mockResolvedValueOnce(null);
 
     const res = await PATCH(crearRequest({ folioFibe: "FIBE-2026-0001" }), {
@@ -58,6 +58,10 @@ describe("PATCH /api/eventos-atp/asistencia-social/[id]/fibe (HU-71)", () => {
     });
 
     expect(res.status).toBe(401);
+    const json = await res.json();
+    expect(json.message).toBe(
+      "Se requiere cabecera de autenticación Authorization: Bearer <token>."
+    );
   });
 
   it("retorna 400 si el id de ruta no es un UUID válido", async () => {
@@ -161,12 +165,19 @@ describe("PATCH /api/eventos-atp/asistencia-social/[id]/fibe (HU-71)", () => {
     expect(json.data.folioFibe).toBe("FIBE-2026-0001");
   });
 
-  it("expone PATCH /api/eventos-atp/asistencia-social/{id}/fibe en el documento OpenAPI", async () => {
+  it("expone PATCH /api/eventos-atp/asistencia-social/{id}/fibe en OpenAPI sin cabecera x-user-id", async () => {
     const res = await getOpenApiSpec();
     const doc = await res.json();
     const pathItem = doc.paths?.["/api/eventos-atp/asistencia-social/{id}/fibe"];
     expect(pathItem?.patch).toBeDefined();
     expect(pathItem?.patch?.responses?.["200"]).toBeDefined();
     expect(pathItem?.patch?.responses?.["409"]).toBeDefined();
+    const params = pathItem?.patch?.parameters ?? [];
+    expect(
+      params.some(
+        (p: { in?: string; name?: string }) =>
+          p.in === "header" && p.name?.toLowerCase() === "x-user-id"
+      )
+    ).toBe(false);
   });
 });

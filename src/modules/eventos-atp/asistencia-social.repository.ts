@@ -5,6 +5,7 @@ import type {
   PrioridadEventoAsistenciaSocial,
   EstadoEventoAsistenciaSocial,
   DetallesEvaluacionSocial,
+  NivelDanoViviendaFibe,
 } from "./asistencia-social.schema";
 import {
   consolidarFamiliasCanonicas,
@@ -1434,9 +1435,10 @@ export interface DatosRegistrarFichaFibeRepo {
   eventoId: string;
   folioFibe: string;
   personasAfectadas?: number;
-  nivelDanoVivienda?: NivelCompromisoVivienda;
+  nivelDanoVivienda?: NivelDanoViviendaFibe;
   observacionesSociales?: string | null;
   usuarioId: string;
+  esAdmin?: boolean;
 }
 
 export type ResultadoRegistrarFichaFibeRepo =
@@ -1446,20 +1448,34 @@ export type ResultadoRegistrarFichaFibeRepo =
     }
   | {
       ok: false;
-      motivo: "EVENTO_NO_ENCONTRADO" | "ESTADO_INVALIDO" | "FOLIO_DUPLICADO";
+      motivo:
+        | "EVENTO_NO_ENCONTRADO"
+        | "NO_ASIGNADO_AL_USUARIO"
+        | "ESTADO_INVALIDO"
+        | "FOLIO_DUPLICADO";
       detalle: string;
     };
 
-const NIVELES_DANO_VALIDOS = new Set<string>([
-  "SIN_DANO",
-  "LEVE",
-  "MODERADO",
-  "GRAVE_INHABITABLE",
-]);
+function normalizarNivelDanoFibe(raw: unknown): NivelDanoViviendaFibe | null {
+  if (typeof raw !== "string") return null;
+  switch (raw) {
+    case "LEVE":
+      return "LEVE";
+    case "MODERADO":
+      return "MODERADO";
+    case "MAYOR_NO_HABITABLE":
+    case "GRAVE_INHABITABLE":
+      return "MAYOR_NO_HABITABLE";
+    case "DESTRUCCION_TOTAL":
+      return "DESTRUCCION_TOTAL";
+    default:
+      return null;
+  }
+}
 
 function extraerNivelCompromisoDesdeDetalles(
   raw: Record<string, unknown> | string | null | undefined
-): NivelCompromisoVivienda | null {
+): NivelDanoViviendaFibe | null {
   if (!raw) return null;
   let obj: unknown = raw;
   if (typeof raw === "string") {
@@ -1472,11 +1488,7 @@ function extraerNivelCompromisoDesdeDetalles(
   if (!obj || typeof obj !== "object" || Array.isArray(obj)) {
     return null;
   }
-  const nivel = (obj as Record<string, unknown>).nivelCompromisoVivienda;
-  if (typeof nivel === "string" && NIVELES_DANO_VALIDOS.has(nivel)) {
-    return nivel as NivelCompromisoVivienda;
-  }
-  return null;
+  return normalizarNivelDanoFibe((obj as Record<string, unknown>).nivelCompromisoVivienda);
 }
 
 function esErrorUnicidadFolioFibe(error: unknown): boolean {
@@ -1505,6 +1517,7 @@ export async function registrarFichaFibeRepo(
         "id",
         "codigo",
         "estado",
+        "asistente_social_id",
         "personas_afectadas",
         "nivel_dano_vivienda",
         "observaciones_fibe",
@@ -1525,6 +1538,15 @@ export async function registrarFichaFibeRepo(
         ok: false,
         motivo: "EVENTO_NO_ENCONTRADO",
         detalle: "El evento de asistencia social especificado no existe.",
+      };
+    }
+
+    if (!input.esAdmin && evento.asistente_social_id !== input.usuarioId) {
+      return {
+        ok: false,
+        motivo: "NO_ASIGNADO_AL_USUARIO",
+        detalle:
+          "No está autorizado para registrar la Ficha FIBE de un caso asignado a otro profesional.",
       };
     }
 
@@ -1561,7 +1583,7 @@ export async function registrarFichaFibeRepo(
 
     const nivelDanoFinal =
       input.nivelDanoVivienda ??
-      (evento.nivel_dano_vivienda as NivelCompromisoVivienda | null) ??
+      normalizarNivelDanoFibe(evento.nivel_dano_vivienda) ??
       extraerNivelCompromisoDesdeDetalles(evento.detalles_evaluacion) ??
       null;
 

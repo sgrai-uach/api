@@ -345,7 +345,6 @@ export interface EventoAsistenciaSocialTable {
   actualizado_por_id: string | null;
   creado_en: Generated<Date>;
   actualizado_en: Generated<Date>;
-  actualizado_por_id: string | null;
   eliminado_en: Date | null;
   eliminado_por_id: string | null;
 }
