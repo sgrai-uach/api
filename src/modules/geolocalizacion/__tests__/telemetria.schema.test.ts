@@ -168,5 +168,21 @@ describe("Telemetria Schema Tests (HU-70)", () => {
         unidadId: "no-uuid",
       }).success
     ).toBe(false);
+
+    const conMapa = ListarPosicionesQuerySchema.safeParse({
+      incluirUltimaPersistida: "true",
+      bbox: "-73.45,-39.90,-73.15,-39.75",
+      delegacionId: "30000000-0000-4000-8000-000000000001",
+    });
+    expect(conMapa.success).toBe(true);
+    if (conMapa.success) {
+      expect(conMapa.data.incluirUltimaPersistida).toBe(true);
+    }
+
+    expect(
+      ListarPosicionesQuerySchema.safeParse({
+        incluirUltimaPersistida: "invalido",
+      }).success
+    ).toBe(false);
   });
 });

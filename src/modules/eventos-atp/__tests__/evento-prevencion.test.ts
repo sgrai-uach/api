@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   CrearEventoPrevencionInputSchema,
+  EditarEventoPrevencionInputSchema,
   EventoPrevencionResponseSchema,
   ListarEventosPrevencionQuerySchema,
 } from "../evento-prevencion.schema";
@@ -686,6 +687,24 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
         hasNext: false,
         hasPrev: false,
       });
+    });
+  });
+
+  describe("EditarEventoPrevencionInputSchema (H77)", () => {
+    it("debe aceptar fechaEstimadaFin en formato ISO 8601 con offset regional (-03:00)", () => {
+      const parsed = EditarEventoPrevencionInputSchema.safeParse({
+        fechaEstimadaFin: "2026-11-26T20:00:00-03:00",
+      });
+
+      expect(parsed.success).toBe(true);
+    });
+
+    it("debe aceptar actualización aislada de recursos (CA-2)", () => {
+      const parsed = EditarEventoPrevencionInputSchema.safeParse({
+        recursos: [{ recursoId: "00000000-0000-4000-8000-000000000011", cantidad: 8 }],
+      });
+
+      expect(parsed.success).toBe(true);
     });
   });
 });

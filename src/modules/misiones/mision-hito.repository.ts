@@ -17,6 +17,7 @@ export interface MisionHitoFilaConUsuario {
   registrado_por_id: string | null;
   latitud: number | string | null;
   longitud: number | string | null;
+  ubicacion?: unknown;
   metadatos?: Record<string, unknown> | string | null;
   creado_en: Date | string;
   registrador_nombre?: string | null;

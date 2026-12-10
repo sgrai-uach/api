@@ -56,6 +56,7 @@ export interface DelegacionTable {
   nombre_delegacion?: string;
   direccion?: string | null;
   descripcion?: string | null;
+  limite?: ColumnType<unknown, unknown, unknown> | null;
   activo?: ColumnType<boolean, boolean | undefined, boolean>;
   creado_en?: Generated<Date>;
   actualizado_en?: Generated<Date>;
@@ -413,6 +414,10 @@ export interface CuadrillaTable {
   estado: ColumnType<EstadoCuadrilla, EstadoCuadrilla | undefined, EstadoCuadrilla>;
   delegacion_id: string | null;
   usuario_delegado_id: string | null;
+  latitud?: ColumnType<number | null, number | string | null | undefined, number | string | null>;
+  longitud?: ColumnType<number | null, number | string | null | undefined, number | string | null>;
+  ubicacion?: ColumnType<unknown, unknown, unknown> | null;
+  ultima_actualizacion_ubicacion?: Date | null;
   activo: ColumnType<boolean, boolean | undefined, boolean>;
   creado_por_id?: string | null;
   actualizado_por_id?: string | null;
@@ -468,7 +473,8 @@ export type EstadoNotificacionMision =
 export interface NotificacionesMisionTable {
   id: Generated<string>;
   mision_id: string;
-  patrulla_id: string;
+  patrulla_id: string | null;
+  cuadrilla_id?: string | null;
   estado: ColumnType<
     EstadoNotificacionMision,
     EstadoNotificacionMision | undefined,
@@ -597,7 +603,8 @@ export type DictamenVerificacion = "REQUIERE_CUADRILLA" | "NO_ABORDABLE";
 export type TipoReporteTerreno =
   | "EVALUACION_PRIORIDAD"
   | "VERIFICACION_CIERRE"
-  | "REPORTE_CUADRILLA";
+  | "REPORTE_CUADRILLA"
+  | "SOLICITUD_APOYO";
 
 export interface ReporteTerrenoTable {
   id: Generated<string>;
@@ -626,6 +633,12 @@ export interface ReporteTerrenoTable {
   resumen_tecnico: string;
   acciones_realizadas: string | null;
   requiere_apoyo_adicional: ColumnType<boolean, boolean | undefined, boolean>;
+  requiere_cuadrilla_adicional?: ColumnType<boolean, boolean | undefined, boolean>;
+  detalle_apoyo_requerido?: ColumnType<
+    string | null,
+    string | null | undefined,
+    string | null
+  >;
   danos_estimados: string | null;
   observaciones: string | null;
   personas_afectadas: ColumnType<number, number | undefined, number>;
@@ -708,6 +721,7 @@ export interface MisionHitoTable {
   registrado_por_id: string | null;
   latitud: ColumnType<number | null, number | string | null | undefined, number | string | null>;
   longitud: ColumnType<number | null, number | string | null | undefined, number | string | null>;
+  ubicacion?: unknown;
   metadatos?: ColumnType<
     Record<string, unknown> | null,
     Record<string, unknown> | string | null | undefined,
@@ -778,4 +792,3 @@ export interface Database {
   eventos_atp_delegaciones: EventoAtpDelegacionTable;
   tokens_recuperacion_contrasena: TokenRecuperacionContrasenaTable;
 }
-

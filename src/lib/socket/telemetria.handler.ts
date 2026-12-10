@@ -3,7 +3,10 @@ import type { Server as SocketIOServer } from "socket.io";
 import { verificarTokenJwt } from "@/modules/seguridad/jwt";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
 import { ForbiddenError, UnauthorizedError } from "@/modules/seguridad/errors";
-import { PERMISO_LEER_MISION } from "@/modules/seguridad/permisos.constants";
+import {
+  PERMISO_LEER_MISION,
+  PERMISO_VER_MAPA,
+} from "@/modules/seguridad/permisos.constants";
 import {
   procesarTelemetriaPosicionService,
   procesarDetencionTelemetriaClienteService,
@@ -41,13 +44,6 @@ const PREFIJOS_SALAS_OPERATIVAS = ["patrulla:", "cuadrilla:", "mision:", "sala:"
 
 const ROLES_ADMINISTRADOR = new Set(["ADMIN", "ADMINISTRADOR"]);
 const ROLES_CENTRO_MANDO = new Set(["ADMIN", "ADMINISTRADOR", "ENCARGADO", "SUPERVISOR"]);
-const ROLES_MAPA_OPERATIVO = new Set([
-  "ADMIN",
-  "ADMINISTRADOR",
-  "ENCARGADO",
-  "SUPERVISOR",
-  "CALL_CENTER",
-]);
 const ROLES_LECTURA_MISION = new Set([
   "ADMIN",
   "ADMINISTRADOR",
@@ -125,9 +121,22 @@ export async function verificarAutorizacionSala(
   }
 
   if (normalizada === "mapa") {
-    return ROLES_MAPA_OPERATIVO.has(rolCodigo)
-      ? { ok: true }
-      : { ok: false, error: `No está autorizado para suscribirse a la sala '${room}'.` };
+    try {
+      await verificarPermiso(socketData.userId, PERMISO_VER_MAPA);
+      return { ok: true };
+    } catch (error: unknown) {
+      if (error instanceof UnauthorizedError || error instanceof ForbiddenError) {
+        return { ok: false, error: error.message };
+      }
+      console.warn(
+        `[Socket.io Security]: Error al validar permiso de mapa para usuario ${socketData.userId}:`,
+        error
+      );
+      return {
+        ok: false,
+        error: "No fue posible validar permisos para suscribirse a la sala 'mapa'.",
+      };
+    }
   }
 
   if (normalizada.startsWith("mision:")) {
@@ -248,17 +257,25 @@ export function registrarHandlersBaseYTelemetria(io: TypedSocketIOServer): void 
     socket.on("join", manejarIngresoSala);
     socket.on("unirse", manejarIngresoSala);
 
-    socket.on("leave", (room: string) => {
-      if (typeof room === "string") {
-        socket.leave(room);
+    const manejarSalidaSala = (
+      room: string,
+      callback?: (response: { ok: boolean; error?: string }) => void
+    ) => {
+      if (typeof room !== "string" || room.trim() === "") {
+        if (typeof callback === "function") {
+          callback({ ok: false, error: "Nombre de sala inválido." });
+        }
+        return;
       }
-    });
 
-    socket.on("salir", (room: string) => {
-      if (typeof room === "string") {
-        socket.leave(room);
+      socket.leave(room);
+      if (typeof callback === "function") {
+        callback({ ok: true });
       }
-    });
+    };
+
+    socket.on("leave", manejarSalidaSala);
+    socket.on("salir", manejarSalidaSala);
 
     socket.on("telemetria:posicion", async (data, callback) => {
       try {
