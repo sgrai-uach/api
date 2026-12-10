@@ -1,6 +1,7 @@
 import {
   actualizarEstadoNotificacionIdempotenteRepo,
   listarMisionesPendientesTerrenoRepo,
+  obtenerCuadrillaDeUsuarioRepo,
   obtenerPatrullaDeUsuarioRepo,
 } from "./notificacion-mision.repository";
 import type {
@@ -32,7 +33,11 @@ export async function actualizarEstadoNotificacionService(
     notificarTrazabilidadActualizada({
       notificacionId: detalle.id,
       misionId: detalle.misionId,
-      patrullaId: detalle.patrullaId,
+      incidenteId: detalle.incidenteId ?? null,
+      patrullaId: detalle.patrullaId ?? null,
+      cuadrillaId: detalle.cuadrillaId ?? null,
+      tipoUnidad:
+        detalle.tipoUnidad ?? (detalle.cuadrillaId ? "CUADRILLA" : "PATRULLA"),
       estado: detalle.estado,
       intentosEnvio: detalle.intentosEnvio,
       creadaAt: detalle.creadaAt,
@@ -52,35 +57,78 @@ export async function actualizarEstadoNotificacionService(
 }
 
 /**
- * Servicio para consultar las misiones pendientes de entrega para la patrulla del usuario autenticado.
+ * Servicio para consultar las misiones pendientes de entrega para la patrulla o cuadrilla del usuario autenticado.
  */
 export async function listarMisionesPendientesTerrenoService(
   usuarioId: string,
   esAdmin = false,
-  patrullaIdQuery?: string | null
+  patrullaIdQuery?: string | null,
+  cuadrillaIdQuery?: string | null,
+  rolUsuario?: string | null
 ): Promise<ListarMisionesPendientesResponse> {
-  let patrullaId: string | null = null;
+  let destino: { patrullaId?: string; cuadrillaId?: string } | null = null;
+  const rolNormalizado = rolUsuario?.toUpperCase() ?? "";
+  const priorizarCuadrilla =
+    rolNormalizado === "DELEGADO_CUADRILLA" ||
+    rolNormalizado.includes("CUADRILLA") ||
+    Boolean(cuadrillaIdQuery && !patrullaIdQuery);
 
   if (esAdmin && patrullaIdQuery) {
-    patrullaId = patrullaIdQuery;
-  } else {
-    const patrulla = await obtenerPatrullaDeUsuarioRepo(usuarioId);
-    if (!patrulla) {
-      if (esAdmin) {
-        return {
-          message: "Misiones pendientes obtenidas exitosamente.",
-          data: [],
-          total: 0,
-        };
+    destino = { patrullaId: patrullaIdQuery };
+  } else if (esAdmin && cuadrillaIdQuery) {
+    destino = { cuadrillaId: cuadrillaIdQuery };
+  } else if (priorizarCuadrilla) {
+    const cuadrilla =
+      typeof obtenerCuadrillaDeUsuarioRepo === "function"
+        ? cuadrillaIdQuery
+          ? await obtenerCuadrillaDeUsuarioRepo(usuarioId, cuadrillaIdQuery)
+          : await obtenerCuadrillaDeUsuarioRepo(usuarioId)
+        : null;
+    if (cuadrilla) {
+      destino = { cuadrillaId: cuadrilla.id };
+    } else {
+      const patrulla = patrullaIdQuery
+        ? await obtenerPatrullaDeUsuarioRepo(usuarioId, patrullaIdQuery)
+        : await obtenerPatrullaDeUsuarioRepo(usuarioId);
+      if (patrulla) {
+        destino = { patrullaId: patrulla.id };
       }
-      throw new ForbiddenError(
-        "El usuario autenticado no está asignado a ninguna patrulla verificadora activa."
-      );
     }
-    patrullaId = patrulla.id;
+  } else {
+    const patrulla = patrullaIdQuery
+      ? await obtenerPatrullaDeUsuarioRepo(usuarioId, patrullaIdQuery)
+      : await obtenerPatrullaDeUsuarioRepo(usuarioId);
+    if (patrulla) {
+      destino = { patrullaId: patrulla.id };
+    } else {
+      const cuadrilla =
+        typeof obtenerCuadrillaDeUsuarioRepo === "function"
+          ? cuadrillaIdQuery
+            ? await obtenerCuadrillaDeUsuarioRepo(usuarioId, cuadrillaIdQuery)
+            : await obtenerCuadrillaDeUsuarioRepo(usuarioId)
+          : null;
+      if (cuadrilla) {
+        destino = { cuadrillaId: cuadrilla.id };
+      }
+    }
   }
 
-  const pendientes = await listarMisionesPendientesTerrenoRepo(patrullaId);
+  if (!destino) {
+    if (esAdmin) {
+      return {
+        message: "Misiones pendientes obtenidas exitosamente.",
+        data: [],
+        total: 0,
+      };
+    }
+    throw new ForbiddenError(
+      "El usuario autenticado no está asignado a ninguna patrulla verificadora o cuadrilla operativa activa."
+    );
+  }
+
+  const pendientes = await listarMisionesPendientesTerrenoRepo(
+    destino.cuadrillaId ? { cuadrillaId: destino.cuadrillaId } : destino.patrullaId!
+  );
 
   return {
     message: "Misiones pendientes obtenidas exitosamente.",

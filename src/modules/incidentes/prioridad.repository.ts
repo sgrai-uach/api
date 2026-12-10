@@ -580,7 +580,7 @@ export class PrioridadRepository {
         reporteTerreno: {
           id: reporteInsertado.id,
           misionId: misionSeleccionada.id,
-          tipoReporte: "EVALUACION_PRIORIDAD",
+          tipoReporte: "EVALUACION_PRIORIDAD" as const,
           versionReporte,
           esRectificacion,
           etiquetaReporte,

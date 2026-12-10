@@ -3,12 +3,25 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 import {
   setSocketServer,
+  setRedisPublisherForTest,
+  notificarMisionAsignada,
+  notificarIncidenteCreado,
   notificarMisionActualizada,
   notificarIncidenteActualizado,
+  emitirAvisoVerificado,
   emitirCuadrillaActualizada,
+  notificarTrazabilidadActualizada,
+  tieneConexionEnSala,
+  registrarSocketEnSala,
+  removerSocketDeSala,
+  REDIS_SOCKET_ROOM_PREFIX,
   emitirAsistenciaSocialCreada,
   emitirAsistenciaSocialActualizada,
   emitirRecursoActualizado,
+  emitirRecursoEliminado,
+  emitirPuntoCriticoCreado,
+  emitirPuntoCriticoActualizado,
+  emitirPuntoCriticoEliminado,
   SALAS_ASISTENCIA_SOCIAL,
   REDIS_SOCKET_CHANNEL,
 } from "../index";
@@ -155,6 +168,62 @@ describe("Socket.io Salas Destino - mision:actualizada, incidente:actualizado y 
     expect((globalThis as { __sgraiSocketIo?: unknown }).__sgraiSocketIo).toBeNull();
   });
 
+  it("debe emitir mision:actualizada al aceptar asignación de cuadrilla (HU-40) con cuadrillaNombre, incidenteCodigo y prioridad hacia encargado, sala:encargados, supervisor, mapa y cuadrilla:{id}", () => {
+    const roomsEmitidos: string[] = [];
+    const emitMock = vi.fn();
+
+    const ioMock: any = {
+      to: vi.fn((room: string) => {
+        roomsEmitidos.push(room);
+        return { emit: emitMock };
+      }),
+    };
+
+    setSocketServer(ioMock);
+
+    notificarMisionActualizada({
+      misionId: "70000000-0000-4000-8000-000000000001",
+      codigo: "MIS-2026-0005",
+      estado: "EN_CURSO",
+      tipoMision: "ATENCION_CUADRILLA",
+      cuadrillaId: "50000000-0000-4000-8000-000000000001",
+      cuadrillaNombre: "Cuadrilla Vías y Canales 1",
+      patrullaId: null,
+      patrullaNombre: null,
+      incidenteId: "30000000-0000-4000-8000-000000000001",
+      incidenteCodigo: "INC-2026-0001",
+      prioridad: "ALTA",
+      fechaInicio: "2026-11-22T14:00:00.000Z",
+      hito: {
+        id: "hito-aceptar-001",
+        hito: "MISION_ACEPTADA",
+        descripcion: "Asignación Aceptada por Cuadrilla",
+        registradoPorId: "d0000000-0000-4000-8000-000000000001",
+        creadoEn: "2026-11-22T14:00:00.000Z",
+      },
+      actualizadoEn: "2026-11-22T14:00:00.000Z",
+    });
+
+    expect(roomsEmitidos).toEqual(
+      expect.arrayContaining([
+        "encargado",
+        "sala:encargados",
+        "supervisor",
+        "mapa",
+        "cuadrilla:50000000-0000-4000-8000-000000000001",
+      ])
+    );
+    expect(emitMock).toHaveBeenCalledWith(
+      "mision:actualizada",
+      expect.objectContaining({
+        estado: "EN_CURSO",
+        cuadrillaNombre: "Cuadrilla Vías y Canales 1",
+        incidenteCodigo: "INC-2026-0001",
+        prioridad: "ALTA",
+      })
+    );
+  });
+
   it("debe emitir asistencia_social:creada y asistencia_social:actualizada solo a las salas autorizadas (sin broadcast global ni duplicación) vía Socket.io y Redis Pub/Sub (HU-25 / BUG-H25-API-01)", () => {
     const roomEmitMock = vi.fn();
     const globalEmitMock = vi.fn();
@@ -224,59 +293,92 @@ describe("Socket.io Salas Destino - mision:actualizada, incidente:actualizado y 
     }
   });
 
-  it("debe emitir mision:actualizada al aceptar asignación de cuadrilla (HU-40) con cuadrillaNombre, incidenteCodigo y prioridad hacia encargado, sala:encargados, supervisor, mapa y cuadrilla:{id}", () => {
+  it("no debe emitir broadcast global io.emit en notificarMisionAsignada y debe incluir incidenteId/tipoUnidad en trazabilidad", () => {
     const roomsEmitidos: string[] = [];
-    const emitMock = vi.fn();
+    const emitSalaMock = vi.fn();
+    const emitGlobalMock = vi.fn();
+
     const ioMock: any = {
       to: vi.fn((room: string) => {
         roomsEmitidos.push(room);
-        return { emit: emitMock };
+        return { emit: emitSalaMock };
       }),
+      emit: emitGlobalMock,
     };
 
     setSocketServer(ioMock);
 
-    notificarMisionActualizada({
-      misionId: "70000000-0000-4000-8000-000000000001",
-      codigo: "MIS-2026-0005",
-      estado: "EN_CURSO",
+    notificarMisionAsignada({
+      notificacionId: "80000000-0000-4000-8000-000000000011",
+      misionId: "70000000-0000-4000-8000-000000000011",
+      codigo: "MIS-2026-0011",
       tipoMision: "ATENCION_CUADRILLA",
-      cuadrillaId: "50000000-0000-4000-8000-000000000001",
-      cuadrillaNombre: "Cuadrilla Vías y Canales 1",
+      tipoUnidad: "CUADRILLA",
       patrullaId: null,
-      patrullaNombre: null,
+      cuadrillaId: "50000000-0000-4000-8000-000000000001",
       incidenteId: "30000000-0000-4000-8000-000000000001",
-      incidenteCodigo: "INC-2026-0001",
-      prioridad: "ALTA",
-      fechaInicio: "2026-11-22T14:00:00.000Z",
-      hito: {
-        id: "hito-aceptar-001",
-        hito: "MISION_ACEPTADA",
-        descripcion: "Asignación Aceptada por Cuadrilla",
-        registradoPorId: "d0000000-0000-4000-8000-000000000001",
-        creadoEn: "2026-11-22T14:00:00.000Z",
-      },
-      actualizadoEn: "2026-11-22T14:00:00.000Z",
+      asignadoEn: "2026-11-24T12:00:00.000Z",
     });
 
-    expect(roomsEmitidos).toEqual(
-      expect.arrayContaining([
-        "encargado",
-        "sala:encargados",
-        "supervisor",
-        "mapa",
-        "cuadrilla:50000000-0000-4000-8000-000000000001",
-      ])
-    );
-    expect(emitMock).toHaveBeenCalledWith(
-      "mision:actualizada",
+    expect(emitGlobalMock).not.toHaveBeenCalled();
+    expect(roomsEmitidos).toContain("cuadrilla:50000000-0000-4000-8000-000000000001");
+    expect(roomsEmitidos).toContain("encargado");
+
+    notificarTrazabilidadActualizada({
+      notificacionId: "80000000-0000-4000-8000-000000000011",
+      misionId: "70000000-0000-4000-8000-000000000011",
+      incidenteId: "30000000-0000-4000-8000-000000000001",
+      patrullaId: null,
+      cuadrillaId: "50000000-0000-4000-8000-000000000001",
+      tipoUnidad: "CUADRILLA",
+      estado: "LEIDA",
+      intentosEnvio: 1,
+      creadaAt: "2026-11-24T12:00:00.000Z",
+      enviadaAt: "2026-11-24T12:00:01.000Z",
+      recibidaAt: "2026-11-24T12:00:02.000Z",
+      leidaAt: "2026-11-24T12:00:03.000Z",
+      actualizadoEn: "2026-11-24T12:00:03.000Z",
+    });
+
+    expect(emitSalaMock).toHaveBeenCalledWith(
+      "notificacion:trazabilidad_actualizada",
       expect.objectContaining({
-        estado: "EN_CURSO",
-        cuadrillaNombre: "Cuadrilla Vías y Canales 1",
-        incidenteCodigo: "INC-2026-0001",
-        prioridad: "ALTA",
+        incidenteId: "30000000-0000-4000-8000-000000000001",
+        cuadrillaId: "50000000-0000-4000-8000-000000000001",
+        tipoUnidad: "CUADRILLA",
+        estado: "LEIDA",
       })
     );
+  });
+
+  it("usa Redis como fallback en tieneConexionEnSala cuando getSocketServer() es null (Route Handlers aislados)", async () => {
+    setSocketServer(null as any);
+    const redisMock = {
+      sadd: vi.fn().mockResolvedValue(1),
+      expire: vi.fn().mockResolvedValue(1),
+      srem: vi.fn().mockResolvedValue(1),
+      scard: vi.fn().mockResolvedValueOnce(1).mockResolvedValueOnce(0),
+    };
+    setRedisPublisherForTest(redisMock as any);
+
+    try {
+      const room = "cuadrilla:50000000-0000-4000-8000-000000000099";
+      await registrarSocketEnSala(room, "sock-cuad-1");
+      expect(redisMock.sadd).toHaveBeenCalledWith(
+        `${REDIS_SOCKET_ROOM_PREFIX}${room}`,
+        "sock-cuad-1"
+      );
+
+      expect(await tieneConexionEnSala(room)).toBe(true);
+      await removerSocketDeSala(room, "sock-cuad-1");
+      expect(redisMock.srem).toHaveBeenCalledWith(
+        `${REDIS_SOCKET_ROOM_PREFIX}${room}`,
+        "sock-cuad-1"
+      );
+      expect(await tieneConexionEnSala(room)).toBe(false);
+    } finally {
+      setRedisPublisherForTest(null);
+    }
   });
 
   it("BUG-H68-API-06: notificarIncidenteActualizado y emitirRecursoActualizado no deben hacer broadcast global y deben mantener simetría memoria/Redis", () => {
@@ -391,5 +493,82 @@ describe("Socket.io Salas Destino - mision:actualizada, incidente:actualizado y 
       (c) => JSON.parse(String(c[1])).room
     );
     expect(roomsActRedis).toEqual([...SALAS_ASISTENCIA_SOCIAL]);
+  });
+
+  it("HU-49: emitirPuntoCritico* y emitirRecursoEliminado deben incluir la sala 'mapa' tanto en memoria como en Redis Pub/Sub", () => {
+    const roomsEmitidos: string[] = [];
+    const emitSalaMock = vi.fn();
+    const emitGlobalMock = vi.fn();
+
+    const ioMock: any = {
+      to: vi.fn((room: string) => {
+        roomsEmitidos.push(room);
+        return { emit: emitSalaMock };
+      }),
+      emit: emitGlobalMock,
+    };
+
+    setSocketServer(ioMock);
+
+    emitirPuntoCriticoCreado({ id: "pc-1", codigo: "PC-1", nombre: "Sector 1" });
+    emitirPuntoCriticoActualizado({ id: "pc-1", codigo: "PC-1", nombre: "Sector 1" });
+    emitirPuntoCriticoEliminado({
+      id: "pc-1",
+      codigo: "PC-1",
+      nombre: "Sector 1",
+      eliminadoPorId: "admin-1",
+      eliminadoEn: "2026-12-01T15:00:00.000Z",
+    });
+    emitirRecursoEliminado({
+      id: "rec-1",
+      nombre: "Motobomba",
+      eliminadoPorId: "admin-1",
+      eliminadoEn: "2026-12-01T15:00:00.000Z",
+    });
+
+    expect(emitGlobalMock).not.toHaveBeenCalled();
+    expect(roomsEmitidos.filter((r) => r === "mapa")).toHaveLength(4);
+
+    // Simetría Redis Pub/Sub
+    setSocketServer(null as any);
+    process.env.REDIS_URL = "redis://localhost:6379";
+    publishSpy.mockClear();
+
+    emitirPuntoCriticoActualizado({ id: "pc-2", codigo: "PC-2", nombre: "Sector 2" });
+    const roomsRedis = publishSpy.mock.calls.map((c) => JSON.parse(String(c[1])).room);
+    expect(roomsRedis).toEqual(["encargado", "supervisor", "administrador", "mapa"]);
+  });
+
+  it("BUG-H49-API-03: notificarIncidenteCreado y emitirAvisoVerificado deben emitir incidente:creado hacia sala 'mapa'", () => {
+    const roomsEmitidos: string[] = [];
+    const emitMock = vi.fn();
+    setSocketServer({
+      to: vi.fn((room: string) => {
+        roomsEmitidos.push(room);
+        return { emit: emitMock };
+      }),
+    } as any);
+
+    const ok = notificarIncidenteCreado({
+      id: "inc-new-1",
+      codigo: "INC-2026-9999",
+      tipoAfectacion: "Inundación",
+      direccion: "Av. Picarte 500",
+      latitud: -39.82,
+      longitud: -73.24,
+      estado: "REPORTADO",
+      prioridad: "ALTA",
+      creadoEn: "2026-12-06T12:00:00.000Z",
+    });
+    expect(ok).toBe(true);
+    expect(roomsEmitidos).toEqual(["sala:encargados", "mapa"]);
+
+    roomsEmitidos.length = 0;
+    emitirAvisoVerificado({
+      avisoId: "av-1",
+      incidenteId: "inc-new-1",
+      folio: "FOL-2026-9999",
+    });
+    expect(roomsEmitidos).toEqual(["call-center", "encargado", "mapa"]);
   });
 });
