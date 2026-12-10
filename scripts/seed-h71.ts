@@ -208,7 +208,7 @@ async function seedH71() {
         NULL,
         'FIBE-2026-0001',
         'MAYOR_NO_HABITABLE',
-        'Vivienda con daño estructural severo tras anegamiento; familia requiere apoyo de emergencia.',
+        'Grupo familiar evaluado en terreno; vivienda con daño mayor no habitable.',
         CURRENT_TIMESTAMP,
         ${asistenteSocialId},
         ${encargadoId},
