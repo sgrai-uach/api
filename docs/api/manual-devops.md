@@ -354,7 +354,7 @@ docker stats --no-stream
 |---|---|---|---|
 | `DATABASE_URL` | `sgrai-api` | `postgresql://sgrai:clave@postgres:5432/sgrai` | Conexión Kysely a PostgreSQL espacial. |
 | `REDIS_URL` | `sgrai-api` | `redis://redis:6379` | Instancia Redis para caché y mensajería. |
-| `PORT` | `sgrai-api` | `4001` (Docker) / `3000` (Local) | Puerto TCP de escucha del servidor HTTP/Socket.io. |
+| `PORT` | `sgrai-api` | `4001` (Docker) / `3001` (Local) | Puerto TCP de escucha del servidor HTTP/Socket.io. |
 | `JWT_SECRET` | `sgrai-api` | `<secreto_min_32_chars>` | Clave criptográfica para firmado de tokens JWT. |
 | `JWT_EXPIRES_IN` | `sgrai-api` | `8h` | Duración de sesión de funcionarios. |
 | `NEXT_PUBLIC_API_URL` | `sgrai-web` | `https://sgrai.inf.uach.cl/api` | Endpoint público de la API consumido por la Web. |

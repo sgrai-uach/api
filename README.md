@@ -64,7 +64,9 @@ docker compose up -d postgres redis
 npm run dev
 ```
 
-El servidor estara disponible en `http://localhost:3000`. Verificar con `GET /api/health`.
+El servidor estara disponible en `http://localhost:3001`. Verificar con `GET /api/health`.
+
+> Puertos locales de referencia: API `3001`, Web `3000`, PWA `3002`, PostgreSQL (Docker) `5001` y Redis (Docker) `6001`. El detalle de `.env.local` está en el documento `PUERTOS-ENTORNO-LOCAL.md` del workspace.
 
 ---
 

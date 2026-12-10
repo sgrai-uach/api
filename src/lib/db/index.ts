@@ -9,9 +9,11 @@ loadEnvConfig(process.cwd());
  * Configuración de Kysely (query builder) para PostgreSQL + PostGIS.
  * Gestiona el pool de conexiones contra la base de datos relacional del SGRAI.
  */
+// Fallback alineado con el PostgreSQL publicado por docker-compose.yml (host:5001).
+// Para una instalación nativa en 5432, definir DATABASE_URL en .env.local.
 const connectionString =
   process.env.DATABASE_URL ||
-  "postgresql://sgrai:sgrai_dev@localhost:5432/sgrai";
+  "postgresql://sgrai:sgrai_dev@localhost:5001/sgrai";
 
 const globalForDb = globalThis as unknown as {
   dbPool?: Pool;
