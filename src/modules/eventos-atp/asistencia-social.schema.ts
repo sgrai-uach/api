@@ -31,6 +31,18 @@ export const NivelCompromisoViviendaSocialSchema = NivelCompromisoViviendaSchema
 export type NivelCompromisoViviendaSocial = z.infer<typeof NivelCompromisoViviendaSocialSchema>;
 
 /**
+ * Catálogo oficial de nivel de daño en vivienda para la Ficha Básica de Emergencia (FIBE) (HU-71).
+ */
+export const NivelDanoViviendaFibeSchema = z.enum([
+  "LEVE",
+  "MODERADO",
+  "MAYOR_NO_HABITABLE",
+  "DESTRUCCION_TOTAL",
+]);
+
+export type NivelDanoViviendaFibe = z.infer<typeof NivelDanoViviendaFibeSchema>;
+
+/**
  * Desglose preliminar individual por grupo familiar / hogar afectado (homologado con H38/H39).
  * Estos datos son preliminares y NO constituyen una FIBE formal.
  */
@@ -238,6 +250,15 @@ export const CrearEventoAsistenciaSocialInputSchema = z.object({
       description: "Identificador opcional de incidente previo (nulo para casos excepcionales independientes)",
       example: null,
     }),
+  eventoAtpId: z
+    .string()
+    .uuid("El UUID de Evento ATP debe ser válido si se proporciona")
+    .optional()
+    .nullable()
+    .openapi({
+      description: "Evento ATP al que se vincula el caso de asistencia social (H60)",
+      example: "50000000-0000-4000-8000-000000000001",
+    }),
   asistenteSocialId: z
     .string()
     .uuid("El identificador del asistente social debe ser un UUID válido")
@@ -248,15 +269,7 @@ export const CrearEventoAsistenciaSocialInputSchema = z.object({
         "Identificador opcional de un usuario con rol ASISTENTE_SOCIAL disponible para asignación inmediata al crear el evento (H31 Opción A)",
       example: null,
     }),
-  eventoAtpId: z
-    .string()
-    .uuid("El UUID de Evento ATP debe ser válido si se proporciona")
-    .optional()
-    .nullable()
-    .openapi({
-      description: "Evento ATP al que se vincula el caso de asistencia social (H60)",
-      example: "50000000-0000-4000-8000-000000000001",
-    }),
+
   detallesEvaluacion: DetallesEvaluacionSocialSchema.nullable()
     .optional()
     .openapi({
@@ -367,12 +380,66 @@ export const EventoAsistenciaSocialResponseSchema = z.object({
   detallesEvaluacion: DetallesEvaluacionSocialSchema.nullable().openapi({
     description: "Desglose demográfico por familia y condición habitacional (null en modo aproximado)",
   }),
+  folioFibe: z
+    .string()
+    .nullable()
+    .optional()
+    .openapi({
+      description: "Folio oficial de la Ficha Básica de Emergencia (FIBE) registrado en terreno",
+      example: "FIBE-2026-0001",
+    }),
+  nivelDanoVivienda: NivelDanoViviendaFibeSchema.nullable()
+    .optional()
+    .openapi({
+      description: "Nivel de daño en vivienda confirmado en la evaluación FIBE",
+      example: "MODERADO",
+    }),
+  observacionesFibe: z
+    .string()
+    .nullable()
+    .optional()
+    .openapi({
+      description: "Observaciones sociales registradas durante el levantamiento FIBE",
+      example: "Grupo familiar con adulto mayor postrado; requiere reposición de enseres.",
+    }),
+  fibeRegistradaEn: z
+    .string()
+    .datetime()
+    .nullable()
+    .optional()
+    .openapi({
+      description: "Fecha y hora de registro oficial de la Ficha FIBE",
+      example: "2026-10-05T14:30:00.000Z",
+    }),
+  fibeRegistradaPorId: z
+    .string()
+    .uuid()
+    .nullable()
+    .optional()
+    .openapi({
+      description: "UUID del funcionario que registró la Ficha FIBE",
+      example: "00000000-0000-4000-8000-000000000019",
+    }),
   creadoPor: z
     .object({
       id: z.string().uuid().openapi({ example: "00000000-0000-4000-8000-000000000003" }),
       nombre: z.string().openapi({ example: "Encargado de Operaciones" }),
     })
     .openapi({ description: "Funcionario responsable de la creación del evento" }),
+  asignadoPor: z
+    .object({
+      id: z.string().uuid().openapi({ example: "00000000-0000-4000-8000-000000000003" }),
+      nombre: z.string().openapi({ example: "Encargado de Operaciones" }),
+    })
+    .nullable()
+    .optional()
+    .openapi({ description: "Funcionario que realizó la asignación del asistente social" }),
+  asignadoEn: z
+    .string()
+    .datetime()
+    .nullable()
+    .optional()
+    .openapi({ example: "2026-10-05T12:15:00.000Z" }),
   creadoEn: z.string().datetime().openapi({ example: "2026-10-05T12:00:00.000Z" }),
   actualizadoEn: z.string().datetime().openapi({ example: "2026-10-05T12:00:00.000Z" }),
 });
@@ -553,3 +620,76 @@ export const DerivarAsistenciaSocialIncidenteResponseSchema = z
 export type DerivarAsistenciaSocialIncidenteResponse = z.infer<
   typeof DerivarAsistenciaSocialIncidenteResponseSchema
 >;
+
+/**
+ * Esquema de entrada para registrar o actualizar la Ficha Básica de Emergencia (FIBE)
+ * de un caso de asistencia social (HU-71).
+ */
+export const RegistrarFichaFibeInputSchema = z
+  .object({
+    folioFibe: z
+      .string()
+      .trim()
+      .min(1, "El folio oficial de Ficha FIBE es obligatorio")
+      .max(50, "El folio oficial de Ficha FIBE no puede superar los 50 caracteres")
+      .regex(
+        /^(?=.*[A-Za-z0-9])[A-Za-z0-9-]+$/,
+        "El folio oficial de Ficha FIBE debe ser alfanumérico (contener letras o números; se permiten guiones)"
+      )
+      .transform((valor) => valor.toUpperCase())
+      .openapi({
+        description:
+          "Folio oficial único de la Ficha Básica de Emergencia (FIBE) recopilada en terreno (alfanumérico y guiones)",
+        example: "FIBE-2026-0001",
+      }),
+    personasAfectadas: z
+      .preprocess(
+        (val) =>
+          val === "" || val === null || typeof val === "boolean"
+            ? Number.NaN
+            : val,
+        z.coerce
+          .number()
+          .int("La cantidad de integrantes familiares evaluados debe ser un número entero")
+          .min(1, "La cantidad de integrantes familiares evaluados debe ser al menos 1")
+          .max(5000, "La cantidad de integrantes familiares evaluados excede el máximo permitido")
+      )
+      .optional()
+      .openapi({
+        description:
+          "Cantidad oficial de integrantes familiares evaluados (1 a 5000); si se omite, conserva el valor actual del evento social",
+        example: 4,
+      }),
+    nivelDanoVivienda: NivelDanoViviendaFibeSchema.optional().openapi({
+      description:
+        "Nivel de daño en vivienda confirmado en la Ficha FIBE (LEVE, MODERADO, MAYOR_NO_HABITABLE, DESTRUCCION_TOTAL); si se omite, reutiliza el valor preliminar del evento social si existe",
+      example: "MODERADO",
+    }),
+    observacionesSociales: z
+      .string()
+      .trim()
+      .max(2000, "Las observaciones sociales no pueden superar los 2000 caracteres")
+      .nullable()
+      .optional()
+      .openapi({
+        description: "Observaciones sociales de la emergencia recopiladas en terreno (opcional)",
+        example: "Vivienda con filtración severa en techumbre; se coordina entrega de kit básico.",
+      }),
+  })
+  .openapi("RegistrarFichaFibeInput");
+
+export type RegistrarFichaFibeInput = z.infer<typeof RegistrarFichaFibeInputSchema>;
+
+/**
+ * Esquema de respuesta canónica para PATCH /api/eventos-atp/asistencia-social/{id}/fibe (HU-71).
+ */
+export const RegistrarFichaFibeResponseSchema = z
+  .object({
+    message: z.string().openapi({
+      example: "Ficha FIBE registrada exitosamente en el expediente de asistencia social.",
+    }),
+    data: EventoAsistenciaSocialResponseSchema,
+  })
+  .openapi("RegistrarFichaFibeResponse");
+
+export type RegistrarFichaFibeResponse = z.infer<typeof RegistrarFichaFibeResponseSchema>;

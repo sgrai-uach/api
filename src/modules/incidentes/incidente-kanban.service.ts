@@ -122,12 +122,20 @@ export async function listarIncidentesKanbanService(
     eventoAtpId: fila.evento_atp_id ?? null,
     tieneMisionDespachada: Boolean(fila.tiene_mision_despachada),
     tieneMisionEnCurso: Boolean(fila.tiene_mision_en_curso),
+    cuadrillaAceptada: Boolean(fila.cuadrilla_aceptada),
+    cuadrillaEnTerreno: Boolean(fila.cuadrilla_en_terreno),
     ...(fila.trazabilidad_notificacion
       ? {
           trazabilidadNotificacion:
             fila.trazabilidad_notificacion as EstadoNotificacionMision,
         }
       : {}),
+    trazabilidadMisionId: fila.trazabilidad_mision_id ?? null,
+    trazabilidadTipoUnidad:
+      fila.trazabilidad_tipo_unidad === "CUADRILLA" ||
+      fila.trazabilidad_tipo_unidad === "PATRULLA"
+        ? fila.trazabilidad_tipo_unidad
+        : null,
     verificado: Boolean(fila.verificado),
     faenasCuadrillaCompletadas: Boolean(fila.faenas_cuadrilla_completadas),
     estadoTerrenoFinal: fila.estado_terreno_final ?? null,
@@ -138,6 +146,11 @@ export async function listarIncidentesKanbanService(
         : null,
     reclasificadoEnTerreno: Boolean(fila.reclasificado_en_terreno),
     justificacionReclasificacion: fila.justificacion_reclasificacion ?? null,
+    apoyoSolicitado: Boolean(fila.apoyo_solicitado),
+    requiereCuadrillaAdicional: Boolean(
+      fila.apoyo_solicitado && fila.requiere_cuadrilla_adicional
+    ),
+    detalleApoyoRequerido: fila.detalle_apoyo_requerido ?? null,
     creadoEn:
       typeof fila.creado_en === "string"
         ? fila.creado_en
@@ -163,11 +176,75 @@ export async function listarIncidentesKanbanService(
   };
 }
 
+export interface ObtenerDetalleIncidenteOpciones {
+  /**
+   * Cuando es true (ej. perfiles de solo lectura con `incidentes:leer` sin `incidentes:kanban`),
+   * enmascara el RUT y teléfono del informante y omite metadatos telefónicos de Asterisk (H47).
+   */
+  enmascararPii?: boolean;
+}
+
+/**
+ * Enmascara un RUT chileno preservando los dígitos iniciales y el dígito verificador.
+ * Ej.: "12.345.678-9" -> "12.***.***-9", "9876543-k" -> "9.***.***-K".
+ */
+export function enmascararRutInformante(rut: string): string {
+  const limpio = rut.trim();
+  if (!limpio) return "";
+
+  const sinPuntos = limpio.replace(/\./g, "").replace(/\s+/g, "");
+  const partes = sinPuntos.split("-");
+  let cuerpo: string;
+  let dv: string;
+
+  if (partes.length === 2 && partes[0].length > 0 && partes[1].length > 0) {
+    cuerpo = partes[0];
+    dv = partes[1].toUpperCase();
+  } else if (sinPuntos.length >= 2) {
+    cuerpo = sinPuntos.slice(0, -1);
+    dv = sinPuntos.slice(-1).toUpperCase();
+  } else {
+    return "***";
+  }
+
+  if (cuerpo.length < 3) {
+    return `***-${dv}`;
+  }
+
+  const prefijo = cuerpo.length >= 8 ? cuerpo.slice(0, 2) : cuerpo.slice(0, 1);
+  return `${prefijo}.***.***-${dv}`;
+}
+
+/**
+ * Enmascara un teléfono chileno preservando el prefijo internacional (si aplica) y los últimos 4 dígitos.
+ * Ej.: "+56911223344" -> "+56 9 **** 3344", "911223344" -> "**** 3344".
+ */
+export function enmascararTelefonoInformante(telefono: string | null): string | null {
+  if (!telefono) return null;
+  const limpio = telefono.trim();
+  if (!limpio) return null;
+
+  const digitos = limpio.replace(/\D/g, "");
+  if (digitos.length < 4) {
+    return "****";
+  }
+
+  const ultimosCuatro = digitos.slice(-4);
+  if (digitos.startsWith("569") && digitos.length >= 11) {
+    return `+56 9 **** ${ultimosCuatro}`;
+  }
+  if (digitos.startsWith("56") && digitos.length >= 10) {
+    return `+56 **** ${ultimosCuatro}`;
+  }
+  return `**** ${ultimosCuatro}`;
+}
+
 /**
  * Obtiene la información exhaustiva de un incidente incluyendo informante, misiones, patrulla, cuadrilla y recursos.
  */
 export async function obtenerDetalleIncidenteService(
-  id: string
+  id: string,
+  opciones?: ObtenerDetalleIncidenteOpciones
 ): Promise<IncidenteDetalle | null> {
   const resultado = await obtenerIncidenteDetallePorIdRepo(id);
   if (!resultado) {
@@ -222,10 +299,13 @@ export async function obtenerDetalleIncidenteService(
             : "Informe Técnico de Verificación (Cierre — Requiere Cuadrilla)"
           : tipoReporte === "REPORTE_CUADRILLA"
             ? "Informe Técnico Final de Cuadrilla (Cierre de Misión)"
-            : esRectificacion
-              ? `Reporte de Evaluación #${versionReporte} (Rectificación)`
-              : `Reporte de Evaluación #1 (Inicial)`;
+            : tipoReporte === "SOLICITUD_APOYO"
+              ? "Solicitud de Apoyo Adicional en Terreno"
+              : esRectificacion
+                ? `Reporte de Evaluación #${versionReporte} (Rectificación)`
+                : `Reporte de Evaluación #1 (Inicial)`;
 
+      const esReporteCuadrilla = tipoReporte === "REPORTE_CUADRILLA";
       let materialesConsumidosMapeados:
         | Array<{
             recursoId: string;
@@ -237,7 +317,7 @@ export async function obtenerDetalleIncidenteService(
             stockPosterior?: number;
           }>
         | undefined;
-      if (rep.materiales_consumidos !== undefined) {
+      if (esReporteCuadrilla && rep.materiales_consumidos !== undefined) {
         let rawMat: unknown = rep.materiales_consumidos;
         if (typeof rawMat === "string") {
           try {
@@ -305,13 +385,15 @@ export async function obtenerDetalleIncidenteService(
         observaciones: rep.observaciones ?? null,
         personasAfectadas: Number(rep.personas_afectadas ?? 0),
         requiereApoyoAdicional: Boolean(rep.requiere_apoyo_adicional),
-        ...(rep.horas_hombre !== undefined
+        requiereCuadrillaAdicional: Boolean(rep.requiere_cuadrilla_adicional),
+        detalleApoyoRequerido: rep.detalle_apoyo_requerido ?? null,
+        ...(esReporteCuadrilla && rep.horas_hombre !== undefined
           ? {
               horasHombre:
                 rep.horas_hombre !== null ? Number(rep.horas_hombre) : null,
             }
           : {}),
-        ...(materialesConsumidosMapeados !== undefined
+        ...(esReporteCuadrilla && materialesConsumidosMapeados !== undefined
           ? { materialesConsumidos: materialesConsumidosMapeados }
           : {}),
         evaluacion: evaluacionObj,
@@ -347,6 +429,7 @@ export async function obtenerDetalleIncidenteService(
             m.trazabilidad_notificacion as EstadoNotificacionMision,
         }
       : {}),
+    notificacionId: m.notificacion_id ?? null,
     patrulla: m.patrulla_id
       ? {
           id: m.patrulla_id,
@@ -511,11 +594,17 @@ export async function obtenerDetalleIncidenteService(
       ...(topReporteTerreno.etiquetaReporte
         ? { etiquetaReporte: topReporteTerreno.etiquetaReporte }
         : {}),
-      ...(topReporteTerreno.horasHombre !== undefined
+      ...(topReporteTerreno.tipoReporte === "REPORTE_CUADRILLA" &&
+      topReporteTerreno.horasHombre !== undefined
         ? { horasHombre: topReporteTerreno.horasHombre }
         : {}),
       requiereApoyoAdicional: topReporteTerreno.requiereApoyoAdicional,
-      ...(topReporteTerreno.materialesConsumidos !== undefined
+      requiereCuadrillaAdicional: Boolean(
+        topReporteTerreno.requiereCuadrillaAdicional
+      ),
+      detalleApoyoRequerido: topReporteTerreno.detalleApoyoRequerido ?? null,
+      ...(topReporteTerreno.tipoReporte === "REPORTE_CUADRILLA" &&
+      topReporteTerreno.materialesConsumidos !== undefined
         ? { materialesConsumidos: topReporteTerreno.materialesConsumidos }
         : {}),
       versionReporte: topReporteTerreno.versionReporte,
@@ -633,6 +722,65 @@ export async function obtenerDetalleIncidenteService(
         : new Date(h.creado_en).toISOString(),
   }));
 
+  const estadoIncidenteUpper = (incidente.estado ?? "").toUpperCase();
+  const esIncidenteTerminal =
+    estadoIncidenteUpper === "RESUELTO" || estadoIncidenteUpper === "NO_ABORDABLE";
+
+  const misionesPorId = new Map(misiones.map((m) => [m.id, m]));
+  const misionesCuadrillaValidas = misiones.filter(
+    (m) =>
+      Boolean(m.cuadrilla_id) &&
+      m.tipo_mision !== "VERIFICACION" &&
+      m.estado !== "RECHAZADA" &&
+      m.estado !== "CANCELADA"
+  );
+  const reportesCierreApagado = reportesMapeados.filter(
+    (r) =>
+      (r.tipoReporte === "SOLICITUD_APOYO" || r.tipoReporte === "REPORTE_CUADRILLA") &&
+      !r.requiereApoyoAdicional
+  );
+
+  const reportesConApoyo = esIncidenteTerminal
+    ? []
+    : [...reportesMapeados]
+        .filter((r) => {
+          if (!r.requiereApoyoAdicional) return false;
+          if (r.tipoReporte !== "SOLICITUD_APOYO") {
+            return false;
+          }
+          const misionAsociada = misionesPorId.get(r.misionId);
+          if (misionAsociada) {
+            if (
+              !misionAsociada.cuadrilla_id ||
+              misionAsociada.tipo_mision === "VERIFICACION" ||
+              ["COMPLETADA", "CANCELADA", "RECHAZADA"].includes(misionAsociada.estado)
+            ) {
+              return false;
+            }
+          }
+          const tsReporte = new Date(r.creadoEn).getTime();
+          const versionR = Number(r.versionReporte ?? 1);
+          const apagadoPosterior = reportesCierreApagado.some((r2) => {
+            const ts2 = new Date(r2.creadoEn).getTime();
+            if (ts2 > tsReporte) return true;
+            return r2.misionId === r.misionId && Number(r2.versionReporte ?? 1) > versionR;
+          });
+          if (apagadoPosterior) return false;
+
+          const tieneCuadrillaPosterior = misionesCuadrillaValidas.some(
+            (m2) => new Date(m2.creado_en).getTime() > tsReporte
+          );
+          return !tieneCuadrillaPosterior;
+        })
+        .sort((a, b) => new Date(b.creadoEn).getTime() - new Date(a.creadoEn).getTime());
+  const apoyoSolicitado = reportesConApoyo.length > 0;
+  const requiereCuadrillaAdicional = apoyoSolicitado
+    ? Boolean(reportesConApoyo[0]?.requiereCuadrillaAdicional)
+    : false;
+  const detalleApoyoRequerido = apoyoSolicitado
+    ? (reportesConApoyo[0]?.detalleApoyoRequerido ?? null)
+    : null;
+
   return {
     id: incidente.id,
     codigo: incidente.codigo,
@@ -660,14 +808,18 @@ export async function obtenerDetalleIncidenteService(
       : null,
     motivoNoAbordable: incidente.motivo_no_abordable ?? null,
     fuenteOrigen: incidente.fuente_origen,
-    asteriskCallId: incidente.asterisk_call_id,
-    asteriskCallerPhone: incidente.asterisk_caller_phone,
+    asteriskCallId: opciones?.enmascararPii ? null : incidente.asterisk_call_id,
+    asteriskCallerPhone: opciones?.enmascararPii ? null : incidente.asterisk_caller_phone,
     informante: incidente.informante_id
       ? {
           id: incidente.informante_id,
-          rut: incidente.informante_rut ?? "",
+          rut: opciones?.enmascararPii
+            ? enmascararRutInformante(incidente.informante_rut ?? "")
+            : (incidente.informante_rut ?? ""),
           nombre: incidente.informante_nombre ?? "",
-          telefono: incidente.informante_telefono ?? null,
+          telefono: opciones?.enmascararPii
+            ? enmascararTelefonoInformante(incidente.informante_telefono ?? null)
+            : (incidente.informante_telefono ?? null),
         }
       : null,
     delegacion: incidente.delegacion_id
@@ -703,6 +855,9 @@ export async function obtenerDetalleIncidenteService(
     dictamenTerreno,
     reclasificadoEnTerreno: esVerificado,
     justificacionReclasificacion: justificacionReclasificacion ?? null,
+    apoyoSolicitado,
+    requiereCuadrillaAdicional,
+    detalleApoyoRequerido,
     reclasificacionTipologia,
     ultimoReporte,
     bitacoraHitos: bitacoraHitosMapeada,
