@@ -1,5 +1,6 @@
 import {
   obtenerMisionDetallePorIdRepo,
+  reportarLlegadaCuadrillaRepo,
   crearMisionVerificacionRepo,
   aceptarMisionPatrullaRepo,
   rechazarMisionRepo,
@@ -7,6 +8,7 @@ import {
   reportarCierreRecuperacionRepo,
   crearReporteVerificacionYCerrarMisionRepo,
   cerrarMisionCuadrillaRepo,
+  registrarSolicitudApoyoMisionRepo,
 } from "./mision.repository";
 import { obtenerRecuperacionDetallePorIdRepo } from "@/modules/eventos-atp/recuperacion.repository";
 import type {
@@ -29,8 +31,15 @@ import type {
   CerrarMisionCuadrillaResponse,
   RechazarMisionInput,
   RechazarMisionResponse,
+  SolicitarApoyoMisionInput,
+  SolicitarApoyoMisionResponse,
 } from "./mision.schema";
+import type {
+  ReportarLlegadaBody,
+  ReportarLlegadaResponse,
+} from "./mision-llegada.schema";
 import {
+  notificarHitoMisionRegistrado,
   notificarMisionAsignada,
   notificarIncidenteActualizado,
   notificarPatrullaActualizada,
@@ -42,9 +51,15 @@ import {
   emitirRecuperacionActualizada,
   emitirRecursoActualizado,
   notificarMisionRechazada,
+  notificarApoyoSolicitado,
 } from "@/lib/socket";
 import { marcarNotificacionEnviadaRepo } from "./notificacion-mision.repository";
 import { detenerTelemetriaUnidadService } from "@/modules/geolocalizacion/telemetria.service";
+import { obtenerEtiquetaHito } from "./mision-hito.schema";
+import {
+  emitirMisionHitoRegistrado,
+  formatearFechaHoraChile,
+} from "./mision-hito.service";
 
 function formatearFechaIso(fecha: Date | string | null | undefined): string | null {
   if (!fecha) return null;
@@ -70,12 +85,18 @@ function desglosarHitoTiempo(
   descripcion: string,
   id?: string,
   metadatosRaw?: Record<string, unknown> | string | null,
-  registradoPor?: { id: string; nombre: string; email?: string } | null
+  registradoPor?: { id: string; nombre: string; email?: string } | null,
+  extras?: {
+    registradoPorId?: string | null;
+    latitud?: number | string | null;
+    longitud?: number | string | null;
+  }
 ): MisionBitacoraHito {
   const d = typeof fecha === "string" ? new Date(fecha) : fecha;
   const iso = d.toISOString();
   const [fechaStr, resto] = iso.split("T");
   const horaStr = resto.split(".")[0];
+  const chile = formatearFechaHoraChile(d);
 
   let metadatos: Record<string, unknown> | null | undefined = undefined;
   if (typeof metadatosRaw === "string") {
@@ -94,14 +115,29 @@ function desglosarHitoTiempo(
     metadatos = { ...metadatos, evaluador: registradoPor };
   }
 
+  const latitud =
+    extras?.latitud !== null && extras?.latitud !== undefined && extras.latitud !== ""
+      ? Number(extras.latitud)
+      : undefined;
+  const longitud =
+    extras?.longitud !== null && extras?.longitud !== undefined && extras.longitud !== ""
+      ? Number(extras.longitud)
+      : undefined;
+
   return {
     ...(id ? { id } : {}),
     hito,
+    etiqueta: obtenerEtiquetaHito(hito),
     fecha: fechaStr,
     hora: horaStr,
     timestamp: iso,
+    fechaHoraChile: chile.fechaHoraChile,
+    zonaHoraria: chile.zonaHoraria,
     descripcion,
+    ...(extras?.registradoPorId !== undefined ? { registradoPorId: extras.registradoPorId } : {}),
     ...(registradoPor ? { registradoPor } : {}),
+    ...(latitud !== undefined && Number.isFinite(latitud) ? { latitud } : {}),
+    ...(longitud !== undefined && Number.isFinite(longitud) ? { longitud } : {}),
     ...(metadatos !== undefined ? { metadatos } : {}),
   };
 }
@@ -157,7 +193,12 @@ export async function obtenerDetalleMisionService(
           h.descripcion,
           h.id,
           h.metadatos,
-          registradoPor
+          registradoPor,
+          {
+            registradoPorId: h.registrado_por_id ?? null,
+            latitud: h.latitud,
+            longitud: h.longitud,
+          }
         )
       );
     }
@@ -246,9 +287,11 @@ export async function obtenerDetalleMisionService(
           : "Informe Técnico de Verificación (Cierre — Requiere Cuadrilla)"
         : tipoReporte === "REPORTE_CUADRILLA"
           ? "Informe Técnico Final de Cuadrilla (Cierre de Misión)"
-          : esRectificacion
-            ? `Reporte de Evaluación #${versionReporte} (Rectificación)`
-            : `Reporte de Evaluación #1 (Inicial)`;
+          : tipoReporte === "SOLICITUD_APOYO"
+            ? "Solicitud de Apoyo Adicional en Terreno"
+            : esRectificacion
+              ? `Reporte de Evaluación #${versionReporte} (Rectificación)`
+              : `Reporte de Evaluación #1 (Inicial)`;
 
     const esReporteCuadrilla = tipoReporte === "REPORTE_CUADRILLA";
 
@@ -275,6 +318,8 @@ export async function obtenerDetalleMisionService(
       resumenTecnico: rep.resumen_tecnico,
       accionesRealizadas: rep.acciones_realizadas ?? null,
       requiereApoyoAdicional: Boolean(rep.requiere_apoyo_adicional),
+      requiereCuadrillaAdicional: Boolean(rep.requiere_cuadrilla_adicional),
+      detalleApoyoRequerido: rep.detalle_apoyo_requerido ?? null,
       danosEstimados: rep.danos_estimados ?? null,
       observaciones: rep.observaciones ?? null,
       personasAfectadas: Number(rep.personas_afectadas ?? 0),
@@ -495,6 +540,7 @@ export async function obtenerDetalleMisionService(
     prioridad: mision.prioridad as MisionDetalleCompleto["prioridad"],
     eventoPrevencionId: mision.evento_prevencion_id ?? null,
     justificacionRechazo: mision.justificacion_rechazo,
+    ...(mision.notificacion_id ? { notificacionId: mision.notificacion_id } : {}),
     ...(mision.trazabilidad_notificacion
       ? {
         trazabilidadNotificacion:
@@ -537,6 +583,74 @@ export async function obtenerDetalleMisionService(
   };
 }
 
+/**
+ * HU-42 - Servicio de negocio para reportar la llegada a terreno de una cuadrilla.
+ *
+ * 1. Invoca la transacción atómica en repositorio (validación de estado, pertenencia de delegado,
+ *    inserción de hito LLEGADA_TERRENO, transición de misión a EN_CURSO y actualización de ubicación de personal).
+ * 2. Emite eventos en tiempo real vía Socket.io / Redis:
+ *    - 'mision:hito_registrado' a las salas de 'encargado', 'supervisor' y de la misión.
+ *    - 'mision:actualizada' para actualizar la línea de tiempo y paneles de monitoreo.
+ * 3. Retorna la respuesta conforme al contrato DTO.
+ */
+export async function reportarLlegadaCuadrillaService(
+  misionId: string,
+  usuarioId: string,
+  esAdmin: boolean,
+  input: ReportarLlegadaBody
+): Promise<ReportarLlegadaResponse> {
+  const resultado = await reportarLlegadaCuadrillaRepo(misionId, usuarioId, esAdmin, input);
+
+  try {
+    notificarHitoMisionRegistrado({
+      misionId: resultado.hito.misionId,
+      codigoMision: resultado.hito.codigoMision,
+      hitoId: resultado.hito.hitoId,
+      hito: resultado.hito.hito,
+      descripcion: resultado.hito.descripcion,
+      latitud: resultado.hito.latitud,
+      longitud: resultado.hito.longitud,
+      registradoPor: resultado.hito.registradoPor,
+      registradoEn: resultado.hito.registradoEn,
+      nuevoEstadoMision: resultado.hito.estadoMision,
+    });
+
+    notificarMisionActualizada({
+      misionId: resultado.mision.id,
+      codigo: resultado.mision.codigo,
+      estado: resultado.mision.estado,
+      tipoMision: resultado.mision.tipoMision,
+      cuadrillaId: resultado.mision.cuadrillaId,
+      cuadrillaNombre: resultado.mision.cuadrillaNombre,
+      incidenteId: resultado.mision.incidenteId,
+      incidenteCodigo: resultado.mision.incidenteCodigo,
+      prioridad: resultado.mision.prioridad,
+      fechaInicio: resultado.mision.fechaInicio,
+      hito: resultado.hito,
+      actualizadoEn: resultado.hito.registradoEn,
+    });
+  } catch (error) {
+    console.error("Error al emitir eventos WebSocket tras reportar llegada a terreno:", error);
+  }
+
+  return {
+    message: "Llegada a terreno reportada exitosamente.",
+    data: {
+      hitoId: resultado.hito.hitoId,
+      misionId: resultado.hito.misionId,
+      codigoMision: resultado.hito.codigoMision,
+      hito: resultado.hito.hito,
+      descripcion: resultado.hito.descripcion,
+      latitud: resultado.hito.latitud,
+      longitud: resultado.hito.longitud,
+      registradoEn: resultado.hito.registradoEn,
+      registradoPor: resultado.hito.registradoPor,
+      estadoMision: resultado.hito.estadoMision,
+      miembrosActualizados: resultado.hito.miembrosActualizados,
+    },
+  };
+}
+
 // ========================================================
 // HU-21: Asignar Cuadrilla a Incidente y Liberar Patrulla
 // ========================================================
@@ -548,17 +662,55 @@ export async function asignarCuadrillaMisionService(
   // 1. Ejecutar transacción atómica en repositorio
   const resultado = await asignarCuadrillaIncidenteRepo(input, usuarioId);
 
+  let notificacionActualizada = resultado.notificacion;
+  let cuadrillaConectada = false;
+  if (resultado.notificacion?.id) {
+    cuadrillaConectada = await tieneConexionEnSala(`cuadrilla:${resultado.cuadrilla.id}`);
+    if (cuadrillaConectada) {
+      const enviada = await marcarNotificacionEnviadaRepo(resultado.notificacion.id);
+      if (enviada) {
+        notificacionActualizada = enviada;
+      }
+    }
+  }
+
   // 2. Notificaciones WebSocket reactivas
   try {
     // a) Misión asignada a la cuadrilla y al Centro de Mando
     notificarMisionAsignada({
+      ...(notificacionActualizada?.id ? { notificacionId: notificacionActualizada.id } : {}),
       misionId: resultado.mision.id,
       codigo: resultado.mision.codigo,
       tipoMision: resultado.mision.tipoMision,
+      tipoUnidad: "CUADRILLA",
+      patrullaId: null,
       cuadrillaId: resultado.cuadrilla.id,
       incidenteId: resultado.incidente.id,
+      incidenteCodigo: resultado.incidente.codigo,
+      incidenteFolio: resultado.incidente.folio ?? null,
+      tipoAfectacion: resultado.incidente.tipoAfectacion ?? null,
+      direccion: resultado.incidente.direccion ?? null,
+      prioridad: resultado.mision.prioridad,
       asignadoEn: resultado.mision.creadoEn,
     });
+
+    if (notificacionActualizada) {
+      notificarTrazabilidadActualizada({
+        notificacionId: notificacionActualizada.id,
+        misionId: resultado.mision.id,
+        incidenteId: resultado.incidente.id,
+        patrullaId: null,
+        cuadrillaId: resultado.cuadrilla.id,
+        tipoUnidad: "CUADRILLA",
+        estado: notificacionActualizada.estado,
+        intentosEnvio: notificacionActualizada.intentosEnvio,
+        creadaAt: notificacionActualizada.creadaAt,
+        enviadaAt: notificacionActualizada.enviadaAt,
+        recibidaAt: notificacionActualizada.recibidaAt,
+        leidaAt: notificacionActualizada.leidaAt,
+        actualizadoEn: new Date().toISOString(),
+      });
+    }
 
     // BUG-H21-API-05: Emisión de cuadrilla actualizada a estado EN_MISION
     emitirCuadrillaActualizada({
@@ -567,6 +719,16 @@ export async function asignarCuadrillaMisionService(
       estado: "EN_MISION",
       delegacionId: resultado.cuadrilla.delegacionId,
     });
+
+    for (const rec of resultado.recursosAdicionalesAsignados ?? []) {
+      emitirRecursoActualizado({
+        id: rec.id,
+        nombre: rec.nombre,
+        cantidadEnUso: rec.cantidadEnUsoActual,
+        estado: rec.estado,
+        actualizadoEn: resultado.mision.creadoEn,
+      });
+    }
 
     // b) Si existía patrulla verificadora previa, notificar su liberación
     if (resultado.patrullaLiberada) {
@@ -598,13 +760,42 @@ export async function asignarCuadrillaMisionService(
     }
 
     // c) Notificar actualización de estado del incidente al Centro de Mando
+    const estadoIncidente = resultado.estadoOperativoIncidente;
     notificarIncidenteActualizado({
       id: resultado.incidente.id,
       codigo: resultado.incidente.codigo,
       nuevoEstado: "EN_ATENCION",
       prioridad: resultado.incidente.prioridad,
+      cuadrillaAceptada: estadoIncidente?.cuadrillaAceptada ?? false,
+      tieneMisionEnCurso: estadoIncidente?.tieneMisionEnCurso ?? false,
+      faenasCuadrillaCompletadas: estadoIncidente?.faenasCuadrillaCompletadas ?? false,
+      apoyoSolicitado: estadoIncidente?.apoyoSolicitado ?? false,
+      requiereCuadrillaAdicional: estadoIncidente?.requiereCuadrillaAdicional ?? false,
+      detalleApoyoRequerido: estadoIncidente?.detalleApoyoRequerido ?? null,
       actualizadoEn: new Date().toISOString(),
     });
+
+    // d) Emitir hitos cronológicos en tiempo real para timeline (HU-23)
+    if (resultado.hitoCuadrilla?.id) {
+      await emitirMisionHitoRegistrado({
+        id: resultado.hitoCuadrilla.id,
+        misionId: resultado.hitoCuadrilla.misionId,
+        hito: resultado.hitoCuadrilla.hito,
+        descripcion: resultado.hitoCuadrilla.descripcion,
+        registradoPorId: usuarioId,
+        creadoEn: resultado.hitoCuadrilla.creadoEn,
+      });
+    }
+    if (resultado.hitoPatrulla?.id) {
+      await emitirMisionHitoRegistrado({
+        id: resultado.hitoPatrulla.id,
+        misionId: resultado.hitoPatrulla.misionId,
+        hito: resultado.hitoPatrulla.hito,
+        descripcion: resultado.hitoPatrulla.descripcion,
+        registradoPorId: usuarioId,
+        creadoEn: resultado.hitoPatrulla.creadoEn,
+      });
+    }
   } catch (error) {
     console.error("Error al emitir eventos WebSocket tras asignar cuadrilla:", error);
   }
@@ -623,6 +814,10 @@ export async function asignarCuadrillaMisionService(
       patrullaLiberada: resultado.patrullaLiberada,
       hitoCuadrilla: resultado.hitoCuadrilla,
       hitoPatrulla: resultado.hitoPatrulla,
+      ...(notificacionActualizada ? { notificacion: notificacionActualizada } : {}),
+      ...(resultado.recursosAdicionalesAsignados
+        ? { recursosAdicionalesAsignados: resultado.recursosAdicionalesAsignados }
+        : {}),
     },
   };
 }
@@ -661,7 +856,9 @@ export async function asignarPatrullaVerificacionService(
       misionId: resultado.mision.id,
       codigo: resultado.mision.codigo,
       tipoMision: resultado.mision.tipoMision,
+      tipoUnidad: "PATRULLA",
       patrullaId: resultado.patrulla.id,
+      cuadrillaId: null,
       incidenteId: resultado.incidente.id,
       incidenteCodigo: resultado.incidente.codigo,
       incidenteFolio: resultado.incidente.folio ?? null,
@@ -671,11 +868,14 @@ export async function asignarPatrullaVerificacionService(
       asignadoEn: resultado.mision.creadoEn,
     });
 
-    if (patrullaConectada) {
+    if (notificacionActualizada) {
       notificarTrazabilidadActualizada({
         notificacionId: notificacionActualizada.id,
         misionId: resultado.mision.id,
+        incidenteId: resultado.incidente.id,
         patrullaId: resultado.patrulla.id,
+        cuadrillaId: null,
+        tipoUnidad: "PATRULLA",
         estado: notificacionActualizada.estado,
         intentosEnvio: notificacionActualizada.intentosEnvio,
         creadaAt: notificacionActualizada.creadaAt,
@@ -704,6 +904,17 @@ export async function asignarPatrullaVerificacionService(
       incidenteId: resultado.incidente.id,
       actualizadoEn: new Date().toISOString(),
     });
+
+    if (resultado.hitoInicial?.id) {
+      await emitirMisionHitoRegistrado({
+        id: resultado.hitoInicial.id,
+        misionId: resultado.mision.id,
+        hito: resultado.hitoInicial.hito,
+        descripcion: resultado.hitoInicial.descripcion,
+        registradoPorId: operadorId,
+        creadoEn: resultado.hitoInicial.creadoEn,
+      });
+    }
   } catch (error) {
     console.error("Error al emitir eventos WebSocket tras asignar patrulla:", error);
   }
@@ -782,6 +993,7 @@ export async function aceptarMisionService(
           codigo: resultado.incidente.codigo,
           nuevoEstado: resultado.incidente.estado || "EN_ATENCION",
           prioridad: resultado.incidente.prioridad ?? resultado.mision.prioridad,
+          cuadrillaAceptada: true,
           actualizadoEn: resultado.mision.actualizadoEn,
         });
       }
@@ -844,6 +1056,19 @@ export async function aceptarMisionService(
         });
       }
     }
+
+    if (resultado.hito?.id) {
+      await emitirMisionHitoRegistrado({
+        id: resultado.hito.id,
+        misionId: resultado.hito.misionId ?? resultado.mision.id,
+        hito: resultado.hito.hito,
+        descripcion: resultado.hito.descripcion,
+        registradoPorId: resultado.hito.registradoPorId,
+        latitud: resultado.hito.latitud,
+        longitud: resultado.hito.longitud,
+        creadoEn: resultado.hito.creadoEn,
+      });
+    }
   } catch (error) {
     console.error("Error al emitir evento WebSocket mision:actualizada:", error);
   }
@@ -901,6 +1126,19 @@ export async function reportarCierreRecuperacionService(
       },
       actualizadoEn: resultado.reportePatrulla.reportadoEn,
     });
+
+    if (resultado.hito?.id) {
+      await emitirMisionHitoRegistrado({
+        id: resultado.hito.id,
+        misionId: resultado.hito.misionId ?? resultado.misionId,
+        hito: resultado.hito.hito,
+        descripcion: resultado.hito.descripcion,
+        registradoPorId: resultado.hito.registradoPorId,
+        latitud: resultado.hito.latitud,
+        longitud: resultado.hito.longitud,
+        creadoEn: resultado.hito.creadoEn,
+      });
+    }
   } catch (error) {
     console.error(
       "Error al emitir notificaciones Socket.io tras reporte de cierre de recuperación:",
@@ -992,6 +1230,13 @@ export async function enviarReporteVerificacionService(
         prioridad: resultado.incidente.prioridad,
         requiereAsistenciaSocial: resultado.incidente.requiereAsistenciaSocial,
         verificado: true,
+        ...(resultado.incidente.estado !== "EN_ATENCION"
+          ? {
+              apoyoSolicitado: false,
+              requiereCuadrillaAdicional: false,
+              detalleApoyoRequerido: null,
+            }
+          : {}),
         motivoNoAbordable: resultado.incidente.motivoNoAbordable,
         fechaCierre: resultado.incidente.fechaCierre,
         dictamen: reporteTerrenoDto.dictamen ?? null,
@@ -1023,6 +1268,20 @@ export async function enviarReporteVerificacionService(
           liberadaEn: resultado.mision.actualizadoEn,
         });
       }
+    }
+
+    if (resultado.hito?.id) {
+      await emitirMisionHitoRegistrado({
+        id: resultado.hito.id,
+        misionId: resultado.hito.misionId ?? resultado.mision.id,
+        hito: resultado.hito.hito,
+        descripcion: resultado.hito.descripcion,
+        registradoPorId: resultado.hito.registradoPorId,
+        latitud: resultado.hito.latitud,
+        longitud: resultado.hito.longitud,
+        metadatos: resultado.hito.metadatos,
+        creadoEn: resultado.hito.creadoEn,
+      });
     }
   } catch (error) {
     console.error(
@@ -1106,6 +1365,7 @@ export async function rechazarMisionService(
     });
 
     if (resultado.incidente?.id && resultado.incidenteActualizado !== false) {
+      const estadoOp = (resultado as { estadoOperativo?: { apoyoSolicitado: boolean; requiereCuadrillaAdicional: boolean; detalleApoyoRequerido: string | null } }).estadoOperativo;
       notificarIncidenteActualizado({
         id: resultado.incidente.id,
         codigo: resultado.incidente.codigo,
@@ -1113,6 +1373,13 @@ export async function rechazarMisionService(
         prioridad: resultado.incidente.prioridad,
         ...(cuadrillaRes && resultado.incidente.estado === "VERIFICANDO"
           ? { verificado: true }
+          : {}),
+        ...(estadoOp
+          ? {
+              apoyoSolicitado: estadoOp.apoyoSolicitado,
+              requiereCuadrillaAdicional: estadoOp.requiereCuadrillaAdicional,
+              detalleApoyoRequerido: estadoOp.detalleApoyoRequerido,
+            }
           : {}),
         actualizadoEn: resultado.mision.actualizadoEn,
       });
@@ -1145,6 +1412,19 @@ export async function rechazarMisionService(
           "MISION_RECHAZADA"
         ).catch(() => {});
       }
+    }
+
+    if (resultado.hito?.id) {
+      await emitirMisionHitoRegistrado({
+        id: resultado.hito.id,
+        misionId: resultado.hito.misionId ?? resultado.mision.id,
+        hito: resultado.hito.hito,
+        descripcion: resultado.hito.descripcion,
+        registradoPorId: resultado.hito.registradoPorId ?? usuarioId,
+        latitud: resultado.hito.latitud,
+        longitud: resultado.hito.longitud,
+        creadoEn: resultado.hito.creadoEn,
+      });
     }
   } catch (error) {
     console.error("Error al emitir eventos WebSocket tras rechazar misión:", error);
@@ -1265,12 +1545,23 @@ export async function cerrarMisionCuadrillaService(
     });
 
     if (resultado.incidente) {
+      const estadoOperativo = resultado.estadoOperativoIncidente;
       notificarIncidenteActualizado({
         id: resultado.incidente.id,
         codigo: resultado.incidente.codigo,
         nuevoEstado: resultado.incidente.estado,
         prioridad: resultado.incidente.prioridad,
         requiereAsistenciaSocial: resultado.incidente.requiereAsistenciaSocial,
+        cuadrillaAceptada: estadoOperativo?.cuadrillaAceptada ?? true,
+        tieneMisionEnCurso: estadoOperativo?.tieneMisionEnCurso ?? false,
+        faenasCuadrillaCompletadas: estadoOperativo?.faenasCuadrillaCompletadas ?? true,
+        ...(estadoOperativo
+          ? {
+              apoyoSolicitado: estadoOperativo.apoyoSolicitado,
+              requiereCuadrillaAdicional: estadoOperativo.requiereCuadrillaAdicional,
+              detalleApoyoRequerido: estadoOperativo.detalleApoyoRequerido,
+            }
+          : {}),
         reporteTerreno: reporteTerrenoDto as unknown as Record<string, unknown>,
         actualizadoEn: resultado.mision.actualizadoEn,
       });
@@ -1293,6 +1584,20 @@ export async function cerrarMisionCuadrillaService(
         cantidadEnUso: rec.cantidadEnUsoActual,
         estado: rec.estado,
         actualizadoEn: resultado.mision.actualizadoEn,
+      });
+    }
+
+    if (resultado.hito?.id) {
+      await emitirMisionHitoRegistrado({
+        id: resultado.hito.id,
+        misionId: resultado.hito.misionId ?? resultado.mision.id,
+        hito: resultado.hito.hito,
+        descripcion: resultado.hito.descripcion,
+        registradoPorId: resultado.hito.registradoPorId,
+        latitud: resultado.hito.latitud,
+        longitud: resultado.hito.longitud,
+        metadatos: resultado.hito.metadatos,
+        creadoEn: resultado.hito.creadoEn,
       });
     }
   } catch (error) {
@@ -1321,6 +1626,126 @@ export async function cerrarMisionCuadrillaService(
       incidente: resultado.incidente,
       recursosActualizados: resultado.recursosActualizados,
       hito: resultado.hito,
+    },
+  };
+}
+// HU-44: Solicitar Apoyo Adicional en Terreno
+// ========================================================
+
+/**
+ * Registra la solicitud de apoyo adicional de una cuadrilla (o unidad en terreno),
+ * emite una alerta visual prioritaria en tiempo real hacia la sala `encargado` del Centro
+ * de Mando y notifica la actualización del incidente para mostrar el badge en Kanban.
+ */
+export async function solicitarApoyoMisionService(
+  misionId: string,
+  usuarioId: string,
+  esAdmin: boolean,
+  input: SolicitarApoyoMisionInput
+): Promise<SolicitarApoyoMisionResponse> {
+  const resultado = await registrarSolicitudApoyoMisionRepo(
+    misionId,
+    usuarioId,
+    esAdmin,
+    input
+  );
+
+  if (resultado.hito) {
+    try {
+      await emitirMisionHitoRegistrado({
+        ...resultado.hito,
+        registradoPor: resultado.evaluadorId
+          ? {
+              id: resultado.evaluadorId,
+              nombre: resultado.evaluadorNombre ?? "",
+              email: null,
+              rolNombre: null,
+            }
+          : null,
+      });
+    } catch (error) {
+      console.error(
+        "Error no bloqueante al emitir hito APOYO_SOLICITADO en tiempo real:",
+        error
+      );
+    }
+  }
+
+  let alertaEmitida = false;
+  if (resultado.requiereApoyoAdicional && resultado.detalleApoyoRequerido) {
+    try {
+      notificarApoyoSolicitado({
+        reporteId: resultado.reporteId,
+        misionId: resultado.misionId,
+        misionCodigo: resultado.misionCodigo,
+        incidenteId: resultado.incidente?.id ?? null,
+        incidenteCodigo: resultado.incidente?.codigo ?? null,
+        cuadrillaId: resultado.cuadrillaId,
+        cuadrillaNombre: resultado.cuadrillaNombre,
+        evaluadorId: resultado.evaluadorId,
+        evaluadorNombre: resultado.evaluadorNombre,
+        requiereApoyoAdicional: true,
+        requiereCuadrillaAdicional: resultado.requiereCuadrillaAdicional,
+        detalleApoyoRequerido: resultado.detalleApoyoRequerido,
+        prioridadAlerta: "ALTA",
+        solicitadoEn: resultado.creadoEn,
+      });
+
+      if (resultado.incidente) {
+        notificarIncidenteActualizado({
+          id: resultado.incidente.id,
+          codigo: resultado.incidente.codigo,
+          nuevoEstado: resultado.incidente.estado,
+          prioridad: resultado.incidente.prioridad,
+          apoyoSolicitado: true,
+          requiereCuadrillaAdicional: resultado.requiereCuadrillaAdicional,
+          detalleApoyoRequerido: resultado.detalleApoyoRequerido,
+          actualizadoEn: resultado.creadoEn,
+        });
+      }
+      alertaEmitida = true;
+    } catch (error) {
+      console.error(
+        "Error no bloqueante al emitir alerta WebSocket de apoyo adicional:",
+        error
+      );
+    }
+  } else if (!resultado.requiereApoyoAdicional && resultado.incidente) {
+    try {
+      const estadoOp = resultado.estadoOperativoIncidente;
+      notificarIncidenteActualizado({
+        id: resultado.incidente.id,
+        codigo: resultado.incidente.codigo,
+        nuevoEstado: resultado.incidente.estado,
+        prioridad: resultado.incidente.prioridad,
+        apoyoSolicitado: estadoOp?.apoyoSolicitado ?? false,
+        requiereCuadrillaAdicional: estadoOp?.requiereCuadrillaAdicional ?? false,
+        detalleApoyoRequerido: estadoOp?.detalleApoyoRequerido ?? null,
+        actualizadoEn: resultado.creadoEn,
+      });
+    } catch (error) {
+      console.error(
+        "Error no bloqueante al notificar limpieza de apoyo adicional:",
+        error
+      );
+    }
+  }
+
+  return {
+    message: resultado.requiereApoyoAdicional
+      ? "Solicitud de apoyo adicional registrada y alertada al Centro de Mando exitosamente."
+      : "Reporte de terreno registrado sin requerimiento de apoyo adicional.",
+    data: {
+      reporteId: resultado.reporteId,
+      misionId: resultado.misionId,
+      misionCodigo: resultado.misionCodigo,
+      incidenteId: resultado.incidente?.id ?? null,
+      requiereApoyoAdicional: resultado.requiereApoyoAdicional,
+      requiereCuadrillaAdicional: resultado.requiereCuadrillaAdicional,
+      detalleApoyoRequerido: resultado.detalleApoyoRequerido,
+      hito: resultado.hito,
+      alertaEmitida,
+      creadoEn: resultado.creadoEn,
     },
   };
 }

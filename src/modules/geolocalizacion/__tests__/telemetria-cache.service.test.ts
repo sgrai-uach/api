@@ -6,6 +6,7 @@ import {
   obtenerPosicionUnidad,
   eliminarPosicionUnidad,
   obtenerTodasLasPosicionesActivas,
+  adquirirTurnoPersistenciaBD,
   limpiarCacheTelemetria,
 } from "../telemetria-cache.service";
 import type { TelemetriaPosicionDTO } from "../telemetria.schema";
@@ -155,5 +156,34 @@ describe("Telemetria Cache Service Tests (HU-70)", () => {
 
     const recuperada = await obtenerPosicionUnidad("PATRULLA", posicion.unidadId);
     expect(recuperada?.lat).toBe(-39.83);
+  });
+
+  it("debe controlar la frecuencia de persistencia en BD con TTL de 60s en memoria y en Redis (HU-49)", async () => {
+    const unidadId = "f1000000-0000-4000-8000-000000000077";
+
+    // Modo fallback en memoria
+    expect(await adquirirTurnoPersistenciaBD("PATRULLA", unidadId)).toBe(true);
+    expect(await adquirirTurnoPersistenciaBD("PATRULLA", unidadId)).toBe(false);
+    expect(await adquirirTurnoPersistenciaBD("CUADRILLA", unidadId)).toBe(true);
+
+    // Modo Redis con SET EX 60 NX
+    process.env.REDIS_URL = "redis://mock:6379";
+    const setMock = vi.fn().mockResolvedValueOnce("OK").mockResolvedValueOnce(null);
+    setRedisClientForTesting({
+      status: "ready",
+      set: setMock,
+      smembers: vi.fn().mockResolvedValue([]),
+      keys: vi.fn().mockResolvedValue([]),
+    } as unknown as Redis);
+
+    expect(await adquirirTurnoPersistenciaBD("CUADRILLA", unidadId)).toBe(true);
+    expect(await adquirirTurnoPersistenciaBD("CUADRILLA", unidadId)).toBe(false);
+    expect(setMock).toHaveBeenCalledWith(
+      `telemetria:persistida:CUADRILLA:${unidadId}`,
+      "1",
+      "EX",
+      60,
+      "NX"
+    );
   });
 });

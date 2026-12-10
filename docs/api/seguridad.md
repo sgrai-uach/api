@@ -45,21 +45,28 @@ El módulo **Seguridad** centraliza la autenticación formal de funcionarios, em
 |---|---|---|
 | `ADMIN` | Administrador | Gestión de configuración, usuarios, delegaciones y perfiles |
 | `ENCARGADO` | Encargado Centro de Mando | Gestión operativa de incidentes, despacho de misiones y cuadrillas |
-| `SUPERVISOR` | Supervisor Estratégico | Visualización analítica, tableros, reportes SENAPRED (Alfa 37G) |
+| `SUPERVISOR` | Supervisor Estratégico | Visualización analítica, tableros, consulta en solo lectura de incidentes/recursos/operativos, reportes SENAPRED (Alfa 37G) |
 | `CALL_CENTER` | Operador Call Center | Recepción telefónica y verificación de avisos ciudadanos |
 | `ASISTENTE_SOCIAL` | Asistente Social | Atención de vulnerabilidad social y levantamiento de ficha FIBE |
 | `PATRULLA_VERIFICADORA`| Patrulla Verificadora | Personal de terreno asignado a verificar incidentes reportados vía PWA |
 | `DELEGADO_CUADRILLA` | Delegado de Cuadrilla | Jefe operativo en terreno que coordina la cuadrilla y misión |
 | `BRIGADISTA` | Personal Operativo Terreno | Miembro ejecutor de cuadrilla en labores en terreno |
 
-### 2.1 Matriz RBAC de Referencia — Supervisión y Consulta de Misiones (H48)
+### 2.1 Matriz RBAC de solo lectura del rol `SUPERVISOR` (H47 / H48)
 
-| Permiso | Código | Roles Autorizados | Endpoints Cubiertos (Solo Lectura) |
+El rol `SUPERVISOR` (`20000000-0000-4000-8000-000000000010`) opera bajo principio de mínimo privilegio en modo consulta, sin permisos de creación, edición ni despacho táctico:
+
+| Permiso | Módulo | Propósito | Migración |
 |---|---|---|---|
-| Visualizar Detalle de Misiones | `misiones:leer` | `SUPERVISOR`, `ENCARGADO`, `ADMIN` | `GET /api/misiones`, `GET /api/misiones/{id}` |
-| Verificar / Ejecutar en Terreno | `misiones:terreno:verificar`, `misiones:terreno:ejecutar`, `reportes:crear` | `PATRULLA_VERIFICADORA`, `DELEGADO_CUADRILLA`, `ADMIN` | Fallback operativo en `GET /api/misiones` y `GET /api/misiones/{id}` para sincronización PWA |
+| `incidentes:leer` | Incidentes | Consultar listado comunal (`GET /api/incidentes?vista=supervision`), detalle con PII enmascarado (`GET /api/incidentes/{id}`) y adjuntos (`GET /api/evidencia/adjuntos`). | `063_permiso_incidentes_leer.ts` |
+| `recursos:leer` | Recursos y Personal | Consultar inventario logístico en solo lectura (H50). | `018_supervisor_semilla_y_permisos.ts` |
+| `misiones:leer` | Misiones | Consultar listado, detalle y bitácora de misiones operativas en solo lectura (`GET /api/misiones`, `GET /api/misiones/{id}`, `GET /api/misiones/{id}/hitos`). Reforzado para `SUPERVISOR` en H48. | `011_reporte_terreno_y_adjuntos.ts` / `093_permiso_misiones_leer_supervisor_e_indices.ts` |
+| `recuperacion:leer` | Eventos ATP | Consultar eventos de recuperación en solo lectura. | `043_recuperacion_listado_rbac_e_indices.ts` |
+| `prevencion:eventos:leer` | Eventos ATP | Consultar eventos preventivos en puntos críticos. | `046_eventos_prevencion_permiso_leer_y_borrado_logico.ts` |
 
-> El rol `SUPERVISOR` cuenta con `misiones:leer` asignado en `rol_permiso` (reforzado de forma idempotente en la migración `093_permiso_misiones_leer_supervisor_e_indices.ts`), pero **no** posee `misiones:asignar` ni permisos de mutación táctica, garantizando acceso estricto de solo lectura.
+> **Refuerzo H48 (Supervisión de Misiones):** la migración `093_permiso_misiones_leer_supervisor_e_indices.ts` garantiza de forma idempotente el permiso `misiones:leer` para el rol `SUPERVISOR` y crea los índices de apoyo del listado. El rol no posee `misiones:asignar` ni permisos de mutación táctica, por lo que el acceso a `GET /api/misiones` y `GET /api/misiones/{id}` es estrictamente de solo lectura.
+
+> **Reasignación dinámica por Administrador:** El permiso `incidentes:leer` figura en `GET /api/seguridad/permisos` y el perfil `ADMIN` puede asignarlo o revocarlo a cualquier otro rol (por ejemplo, `ENCARGADO` u otros perfiles de consulta) mediante `PUT /api/seguridad/roles/{id}/permisos`. Recordar que dicho endpoint reemplaza la lista completa de permisos del rol.
 
 ---
 

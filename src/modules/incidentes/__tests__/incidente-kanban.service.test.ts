@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   listarIncidentesKanbanService,
   obtenerDetalleIncidenteService,
+  enmascararRutInformante,
+  enmascararTelefonoInformante,
 } from "../incidente-kanban.service";
 import * as repo from "../incidente-kanban.repository";
 
@@ -36,6 +38,8 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
           delegacion_nombre: "Norte",
           total_misiones: 1,
           trazabilidad_notificacion: "RECIBIDA",
+          trazabilidad_mision_id: "c0000000-0000-4000-8000-000000000001",
+          trazabilidad_tipo_unidad: "CUADRILLA",
           creado_en: new Date("2026-09-22T10:00:00Z"),
           actualizado_en: new Date("2026-09-22T10:00:00Z"),
         },
@@ -72,6 +76,8 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
       expect(resultado.data[0].id).toBe("a0000000-0000-4000-8000-000000000001");
       expect(resultado.data[0].totalMisiones).toBe(1);
       expect(resultado.data[0].trazabilidadNotificacion).toBe("RECIBIDA");
+      expect(resultado.data[0].trazabilidadMisionId).toBe("c0000000-0000-4000-8000-000000000001");
+      expect(resultado.data[0].trazabilidadTipoUnidad).toBe("CUADRILLA");
     });
 
     it("debe manejar correctamente página final sin siguiente", async () => {
@@ -134,6 +140,7 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
           delegacion_nombre: "Norte",
           total_misiones: 1,
           tiene_mision_despachada: true,
+          cuadrilla_aceptada: true,
           creado_en: new Date("2026-09-22T10:00:00Z"),
           actualizado_en: new Date("2026-09-22T10:00:00Z"),
         },
@@ -155,6 +162,7 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
           delegacion_nombre: "Sur",
           total_misiones: 0,
           tiene_mision_despachada: false,
+          cuadrilla_aceptada: false,
           creado_en: new Date("2026-09-22T11:00:00Z"),
           actualizado_en: new Date("2026-09-22T11:00:00Z"),
         },
@@ -172,7 +180,9 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
 
       expect(resultado.data).toHaveLength(2);
       expect(resultado.data[0].tieneMisionDespachada).toBe(true);
+      expect(resultado.data[0].cuadrillaAceptada).toBe(true);
       expect(resultado.data[1].tieneMisionDespachada).toBe(false);
+      expect(resultado.data[1].cuadrillaAceptada).toBe(false);
     });
   });
 
@@ -231,6 +241,7 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
             prioridad: "CRITICA",
             justificacion_rechazo: null,
             trazabilidad_notificacion: "LEIDA",
+            notificacion_id: "d0000000-0000-4000-8000-000000000009",
             fecha_inicio: new Date("2026-09-22T10:10:00Z"),
             fecha_cierre: new Date("2026-09-22T10:30:00Z"),
             creado_en: new Date("2026-09-22T10:05:00Z"),
@@ -266,6 +277,7 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
       expect(detalle?.misiones).toHaveLength(1);
       expect(detalle?.misiones[0].patrulla?.nombre).toBe("Patrulla Teja-1");
       expect(detalle?.misiones[0].trazabilidadNotificacion).toBe("LEIDA");
+      expect(detalle?.misiones[0].notificacionId).toBe("d0000000-0000-4000-8000-000000000009");
       expect(detalle?.recursosAsociados).toHaveLength(1);
       expect(detalle?.recursosAsociados[0].nombre).toBe("Camioneta 4x4");
     });
@@ -324,6 +336,7 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
             cuadrilla_id: null,
             cuadrilla_nombre: null,
             cuadrilla_estado: null,
+            notificacion_id: null,
           },
         ],
         recursosAsociados: [],
@@ -464,6 +477,7 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
             cuadrilla_nombre: "Cuadrilla Aguas Lluvias Alfa",
             cuadrilla_estado: "DISPONIBLE",
             trazabilidad_notificacion: null,
+            notificacion_id: null,
           },
         ],
         recursosAsociados: [],
@@ -570,6 +584,7 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
             cuadrilla_nombre: null,
             cuadrilla_estado: null,
             trazabilidad_notificacion: "LEIDA",
+            notificacion_id: null,
           },
         ],
         recursosAsociados: [],
@@ -694,6 +709,112 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
       expect(detalleCierre?.ultimoReporte).not.toHaveProperty("materialesConsumidos");
       expect(detalleCierre?.ultimoReporte).not.toHaveProperty("horasHombre");
       expect(detalleCierre?.ultimoReporte?.tipoReporte).toBe("VERIFICACION_CIERRE");
+    });
+
+    it("debe exponer apoyoSolicitado y detalleApoyoRequerido en listado Kanban y detalle de incidente (HU-44)", async () => {
+      vi.mocked(repo.listarIncidentesPaginadosRepo).mockResolvedValueOnce({
+        filas: [
+          {
+            id: "a0000000-0000-4000-8000-000000000099",
+            codigo: "INC-2026-0099",
+            codigo_seguimiento: "99999999",
+            tipo_afectacion: "Inundación",
+            descripcion: "Calle anegada",
+            direccion_texto: "Av. Picarte 2500",
+            latitud: -39.82,
+            longitud: -73.23,
+            estado: "EN_ATENCION",
+            prioridad: "ALTA",
+            requiere_asistencia_social: false,
+            fuente_origen: "FUNCIONARIO_TERRENO",
+            evento_atp_id: null,
+            informante_nombre: null,
+            delegacion_nombre: "Sur",
+            total_misiones: 1,
+            apoyo_solicitado: true,
+            detalle_apoyo_requerido:
+              "Se solicita motoniveladora y cuadrilla adicional de despeje",
+            creado_en: new Date("2026-11-23T20:00:00Z"),
+            actualizado_en: new Date("2026-11-23T20:30:00Z"),
+          },
+        ],
+        total: 1,
+      });
+
+      const listado = await listarIncidentesKanbanService({ page: 1, limit: 20 });
+      expect(listado.data[0].apoyoSolicitado).toBe(true);
+      expect(listado.data[0].detalleApoyoRequerido).toBe(
+        "Se solicita motoniveladora y cuadrilla adicional de despeje"
+      );
+
+      vi.mocked(repo.obtenerIncidenteDetallePorIdRepo).mockResolvedValueOnce({
+        incidente: {
+          id: "a0000000-0000-4000-8000-000000000099",
+          codigo: "INC-2026-0099",
+          codigo_seguimiento: "99999999",
+          tipo_afectacion: "Inundación",
+          descripcion: "Calle anegada",
+          direccion_texto: "Av. Picarte 2500",
+          latitud: -39.82,
+          longitud: -73.23,
+          estado: "EN_ATENCION",
+          prioridad: "ALTA",
+          requiere_asistencia_social: false,
+          fuente_origen: "FUNCIONARIO_TERRENO",
+          evento_atp_id: null,
+          asterisk_call_id: null,
+          asterisk_caller_phone: null,
+          creado_en: new Date("2026-11-23T20:00:00Z"),
+          actualizado_en: new Date("2026-11-23T20:30:00Z"),
+          informante_id: null,
+          informante_rut: null,
+          informante_nombre: null,
+          informante_telefono: null,
+          delegacion_id: null,
+          delegacion_nombre: null,
+          delegacion_descripcion: null,
+          creador_id: null,
+          creador_nombre: null,
+          creador_email: null,
+          encargado_id: null,
+          encargado_nombre: null,
+          encargado_email: null,
+        },
+        misiones: [],
+        recursosAsociados: [],
+        reportesEvaluacionTerreno: [
+          {
+            id: "rep-apoyo-1",
+            mision_id: "60000000-0000-4000-8000-000000000001",
+            evaluador_id: "00000000-0000-4000-8000-000000000005",
+            tipo_reporte: "SOLICITUD_APOYO",
+            estado_terreno: "EN_CURSO",
+            version_reporte: 1,
+            es_rectificacion: false,
+            resumen_tecnico: "Solicitud de apoyo adicional en terreno",
+            acciones_realizadas: null,
+            danos_estimados: null,
+            observaciones: null,
+            personas_afectadas: 0,
+            requiere_apoyo_adicional: true,
+            detalle_apoyo_requerido:
+              "Se solicita motoniveladora y cuadrilla adicional de despeje",
+            evaluador_nombre: "Carlos Delegado",
+            evaluador_email: "delegado@valdivia.cl",
+            evaluador_rut: "15.111.222-3",
+            creado_en: new Date("2026-11-23T20:30:00Z"),
+          },
+        ],
+        justificacionReclasificacion: null,
+      });
+
+      const detalle = await obtenerDetalleIncidenteService(
+        "a0000000-0000-4000-8000-000000000099"
+      );
+      expect(detalle?.apoyoSolicitado).toBe(true);
+      expect(detalle?.detalleApoyoRequerido).toBe(
+        "Se solicita motoniveladora y cuadrilla adicional de despeje"
+      );
     });
 
     it("debe mapear personasAfectadas, eventoAsistenciaSocial y bitacoraHitos con DERIVACION_ASISTENCIA_SOCIAL (HU-25)", async () => {
@@ -829,11 +950,296 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
         justificacionReclasificacion: null,
       });
 
-      const detalle = await obtenerDetalleIncidenteService("a1000000-0000-4000-8000-000000000006");
-      expect(detalle?.personasAfectadas).toBe(4);
-      expect(detalle?.eventoAsistenciaSocial?.codigo).toBe("AS-2026-0001");
-      expect(detalle?.bitacoraHitos).toHaveLength(1);
-      expect(detalle?.bitacoraHitos?.[0].hito).toBe("DERIVACION_ASISTENCIA_SOCIAL");
+      const detalleSocial = await obtenerDetalleIncidenteService("a1000000-0000-4000-8000-000000000006");
+      expect(detalleSocial?.personasAfectadas).toBe(4);
+      expect(detalleSocial?.eventoAsistenciaSocial?.codigo).toBe("AS-2026-0001");
+      expect(detalleSocial?.bitacoraHitos).toHaveLength(1);
+      expect(detalleSocial?.bitacoraHitos?.[0].hito).toBe("DERIVACION_ASISTENCIA_SOCIAL");
+    });
+
+    it("no debe marcar apoyoSolicitado cuando solo existen reportes VERIFICACION_CIERRE o EVALUACION_PRIORIDAD sin cuadrilla asignada", async () => {
+      vi.mocked(repo.obtenerIncidenteDetallePorIdRepo).mockResolvedValueOnce({
+        incidente: {
+          id: "a0000000-0000-4000-8000-000000000100",
+          codigo: "INC-466106-503",
+          codigo_seguimiento: "46610650",
+          tipo_afectacion: "Anegamiento",
+          descripcion: "Anegamiento en vía pública",
+          direccion_texto: "Vicente Pérez Rosales 774, Villa Coltauco",
+          latitud: -39.82,
+          longitud: -73.23,
+          estado: "VERIFICANDO",
+          prioridad: "ALTA",
+          requiere_asistencia_social: false,
+          fuente_origen: "FUNCIONARIO_TERRENO",
+          evento_atp_id: null,
+          asterisk_call_id: null,
+          asterisk_caller_phone: null,
+          creado_en: new Date("2026-11-23T20:00:00Z"),
+          actualizado_en: new Date("2026-11-23T20:30:00Z"),
+          informante_id: null,
+          informante_rut: null,
+          informante_nombre: null,
+          informante_telefono: null,
+          delegacion_id: null,
+          delegacion_nombre: null,
+          delegacion_descripcion: null,
+          creador_id: null,
+          creador_nombre: null,
+          creador_email: null,
+          encargado_id: null,
+          encargado_nombre: null,
+          encargado_email: null,
+        },
+        misiones: [
+          {
+            id: "60000000-0000-4000-8000-000000000010",
+            codigo: "MIS-2026-0010",
+            titulo: "Verificación en terreno",
+            descripcion: null,
+            tipo_mision: "VERIFICACION",
+            estado: "COMPLETADA",
+            prioridad: "ALTA",
+            justificacion_rechazo: null,
+            trazabilidad_notificacion: null,
+            notificacion_id: null,
+            fecha_inicio: new Date("2026-11-23T20:05:00Z"),
+            fecha_cierre: new Date("2026-11-23T20:30:00Z"),
+            creado_en: new Date("2026-11-23T20:00:00Z"),
+            patrulla_id: "f1000000-0000-4000-8000-000000000001",
+            patrulla_nombre: "Patrulla Costa 1",
+            patrulla_estado: "DISPONIBLE",
+            cuadrilla_id: null,
+            cuadrilla_nombre: null,
+            cuadrilla_estado: null,
+          },
+        ],
+        recursosAsociados: [],
+        reportesEvaluacionTerreno: [
+          {
+            id: "rep-eval-1",
+            mision_id: "60000000-0000-4000-8000-000000000010",
+            evaluador_id: "00000000-0000-4000-8000-000000000004",
+            tipo_reporte: "EVALUACION_PRIORIDAD",
+            estado_terreno: "EN_VERIFICACION",
+            version_reporte: 1,
+            es_rectificacion: false,
+            resumen_tecnico: "Evaluación de prioridad inicial.",
+            acciones_realizadas: null,
+            danos_estimados: null,
+            observaciones: null,
+            personas_afectadas: 3,
+            requiere_apoyo_adicional: true,
+            evaluador_nombre: "Patrullero",
+            evaluador_email: "patrulla@valdivia.cl",
+            evaluador_rut: "11.111.111-1",
+            creado_en: new Date("2026-11-23T20:15:00Z"),
+          },
+          {
+            id: "rep-verif-1",
+            mision_id: "60000000-0000-4000-8000-000000000010",
+            evaluador_id: "00000000-0000-4000-8000-000000000004",
+            tipo_reporte: "VERIFICACION_CIERRE",
+            dictamen: "REQUIERE_CUADRILLA",
+            estado_terreno: "FINALIZADO",
+            version_reporte: 2,
+            es_rectificacion: false,
+            resumen_tecnico: "Se verifica anegamiento, se requiere despacho de cuadrilla.",
+            acciones_realizadas: null,
+            danos_estimados: null,
+            observaciones: null,
+            personas_afectadas: 3,
+            requiere_apoyo_adicional: true,
+            evaluador_nombre: "Patrullero",
+            evaluador_email: "patrulla@valdivia.cl",
+            evaluador_rut: "11.111.111-1",
+            creado_en: new Date("2026-11-23T20:30:00Z"),
+          },
+        ],
+        justificacionReclasificacion: null,
+      });
+
+      const detalle = await obtenerDetalleIncidenteService(
+        "a0000000-0000-4000-8000-000000000100"
+      );
+      expect(detalle?.dictamenTerreno).toBe("REQUIERE_CUADRILLA");
+      expect(detalle?.apoyoSolicitado).toBe(false);
+      expect(detalle?.requiereCuadrillaAdicional).toBe(false);
+      expect(detalle?.detalleApoyoRequerido).toBeNull();
+    });
+
+    it("debe apagar apoyoSolicitado y requiereCuadrillaAdicional (A3) cuando existe una misión posterior no rechazada, y reactivarlo si esa misión es rechazada", async () => {
+      const baseIncidente = {
+        id: "a0000000-0000-4000-8000-000000000101",
+        codigo: "INC-466106-999",
+        codigo_seguimiento: "46610699",
+        tipo_afectacion: "Anegamiento",
+        descripcion: "Anegamiento severo",
+        direccion_texto: "Av. Alemania 1200",
+        latitud: -39.82,
+        longitud: -73.23,
+        estado: "EN_ATENCION" as const,
+        prioridad: "ALTA" as const,
+        requiere_asistencia_social: false,
+        fuente_origen: "FUNCIONARIO_TERRENO" as const,
+        evento_atp_id: null,
+        asterisk_call_id: null,
+        asterisk_caller_phone: null,
+        creado_en: new Date("2026-11-23T20:00:00Z"),
+        actualizado_en: new Date("2026-11-23T21:00:00Z"),
+        informante_id: null,
+        informante_rut: null,
+        informante_nombre: null,
+        informante_telefono: null,
+        delegacion_id: null,
+        delegacion_nombre: null,
+        delegacion_descripcion: null,
+        creador_id: null,
+        creador_nombre: null,
+        creador_email: null,
+        encargado_id: null,
+        encargado_nombre: null,
+        encargado_email: null,
+      };
+
+      const reporteApoyo = {
+        id: "rep-apoyo-1",
+        mision_id: "60000000-0000-4000-8000-000000000020",
+        evaluador_id: "00000000-0000-4000-8000-000000000005",
+        tipo_reporte: "SOLICITUD_APOYO",
+        estado_terreno: "CRITICO",
+        version_reporte: 1,
+        es_rectificacion: false,
+        resumen_tecnico: "Se requiere segunda cuadrilla.",
+        acciones_realizadas: null,
+        danos_estimados: null,
+        observaciones: null,
+        personas_afectadas: 0,
+        requiere_apoyo_adicional: true,
+        requiere_cuadrilla_adicional: true,
+        detalle_apoyo_requerido: "Se requiere segunda cuadrilla con bomba.",
+        evaluador_nombre: "Delegado 1",
+        evaluador_email: "delegado1@valdivia.cl",
+        evaluador_rut: null,
+        creado_en: new Date("2026-11-23T20:30:00Z"),
+      };
+
+      // Caso 1: Misión adicional DESPACHADA posterior -> apaga A3
+      vi.mocked(repo.obtenerIncidenteDetallePorIdRepo).mockResolvedValueOnce({
+        incidente: baseIncidente,
+        misiones: [
+          {
+            id: "60000000-0000-4000-8000-000000000020",
+            codigo: "MIS-2026-0020",
+            titulo: "Atención inicial",
+            descripcion: null,
+            tipo_mision: "ATENCION_CUADRILLA",
+            estado: "EN_CURSO",
+            prioridad: "ALTA",
+            justificacion_rechazo: null,
+            trazabilidad_notificacion: null,
+            notificacion_id: null,
+            fecha_inicio: new Date("2026-11-23T20:10:00Z"),
+            fecha_cierre: null,
+            creado_en: new Date("2026-11-23T20:05:00Z"),
+            patrulla_id: null,
+            patrulla_nombre: null,
+            patrulla_estado: null,
+            cuadrilla_id: "c1",
+            cuadrilla_nombre: "Cuadrilla 1",
+            cuadrilla_estado: "EN_MISION",
+          },
+          {
+            id: "60000000-0000-4000-8000-000000000021",
+            codigo: "MIS-2026-0021",
+            titulo: "Apoyo táctico",
+            descripcion: null,
+            tipo_mision: "ATENCION_CUADRILLA",
+            estado: "DESPACHADA",
+            prioridad: "ALTA",
+            justificacion_rechazo: null,
+            trazabilidad_notificacion: null,
+            notificacion_id: null,
+            fecha_inicio: null,
+            fecha_cierre: null,
+            creado_en: new Date("2026-11-23T20:40:00Z"),
+            patrulla_id: null,
+            patrulla_nombre: null,
+            patrulla_estado: null,
+            cuadrilla_id: "c2",
+            cuadrilla_nombre: "Cuadrilla 2",
+            cuadrilla_estado: "EN_MISION",
+          },
+        ],
+        recursosAsociados: [],
+        reportesEvaluacionTerreno: [reporteApoyo],
+        justificacionReclasificacion: null,
+      });
+
+      const detalleApagado = await obtenerDetalleIncidenteService(baseIncidente.id);
+      expect(detalleApagado?.apoyoSolicitado).toBe(false);
+      expect(detalleApagado?.requiereCuadrillaAdicional).toBe(false);
+      expect(detalleApagado?.detalleApoyoRequerido).toBeNull();
+      expect(detalleApagado?.reportesEvaluacionTerreno?.[0].requiereCuadrillaAdicional).toBe(true);
+
+      // Caso 2: Misión adicional RECHAZADA -> reactiva A3
+      vi.mocked(repo.obtenerIncidenteDetallePorIdRepo).mockResolvedValueOnce({
+        incidente: baseIncidente,
+        misiones: [
+          {
+            id: "60000000-0000-4000-8000-000000000020",
+            codigo: "MIS-2026-0020",
+            titulo: "Atención inicial",
+            descripcion: null,
+            tipo_mision: "ATENCION_CUADRILLA",
+            estado: "EN_CURSO",
+            prioridad: "ALTA",
+            justificacion_rechazo: null,
+            trazabilidad_notificacion: null,
+            notificacion_id: null,
+            fecha_inicio: new Date("2026-11-23T20:10:00Z"),
+            fecha_cierre: null,
+            creado_en: new Date("2026-11-23T20:05:00Z"),
+            patrulla_id: null,
+            patrulla_nombre: null,
+            patrulla_estado: null,
+            cuadrilla_id: "c1",
+            cuadrilla_nombre: "Cuadrilla 1",
+            cuadrilla_estado: "EN_MISION",
+          },
+          {
+            id: "60000000-0000-4000-8000-000000000021",
+            codigo: "MIS-2026-0021",
+            titulo: "Apoyo táctico",
+            descripcion: null,
+            tipo_mision: "ATENCION_CUADRILLA",
+            estado: "RECHAZADA",
+            prioridad: "ALTA",
+            justificacion_rechazo: "Sin disponibilidad",
+            trazabilidad_notificacion: null,
+            notificacion_id: null,
+            fecha_inicio: null,
+            fecha_cierre: new Date("2026-11-23T20:45:00Z"),
+            creado_en: new Date("2026-11-23T20:40:00Z"),
+            patrulla_id: null,
+            patrulla_nombre: null,
+            patrulla_estado: null,
+            cuadrilla_id: "c2",
+            cuadrilla_nombre: "Cuadrilla 2",
+            cuadrilla_estado: "DISPONIBLE",
+          },
+        ],
+        recursosAsociados: [],
+        reportesEvaluacionTerreno: [reporteApoyo],
+        justificacionReclasificacion: null,
+      });
+
+      const detalleReactivado = await obtenerDetalleIncidenteService(baseIncidente.id);
+      expect(detalleReactivado?.apoyoSolicitado).toBe(true);
+      expect(detalleReactivado?.requiereCuadrillaAdicional).toBe(true);
+      expect(detalleReactivado?.detalleApoyoRequerido).toBe(
+        "Se requiere segunda cuadrilla con bomba."
+      );
     });
 
     it("debe proyectar adjuntos directos por incidente_id sin reporte_terreno_id (BUG-H43-API-01)", async () => {
@@ -851,6 +1257,7 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
           prioridad: "ALTA",
           requiere_asistencia_social: false,
           fuente_origen: "WEB",
+          evento_atp_id: null,
           asterisk_call_id: null,
           asterisk_caller_phone: null,
           creado_en: new Date("2026-11-10T10:00:00Z"),
@@ -899,6 +1306,256 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
           creadoEn: "2026-11-10T11:00:00.000Z",
         },
       ]);
+    });
+
+    it("debe enmascarar RUT, teléfono y omitir metadatos de Asterisk cuando enmascararPii es true (H47)", async () => {
+      vi.mocked(repo.obtenerIncidenteDetallePorIdRepo).mockResolvedValueOnce({
+        incidente: {
+          id: "a0000000-0000-4000-8000-000000000050",
+          codigo: "INC-99887766",
+          codigo_seguimiento: "99887766",
+          tipo_afectacion: "Inundación",
+          descripcion: "Anégose pasaje",
+          direccion_texto: "Av. Alemania 500",
+          latitud: -39.81,
+          longitud: -73.24,
+          estado: "EN_ATENCION",
+          prioridad: "ALTA",
+          requiere_asistencia_social: false,
+          fuente_origen: "LLAMADA_TELEFONICA",
+          asterisk_call_id: "CALL-AST-901",
+          asterisk_caller_phone: "+56987654321",
+          evento_atp_id: null,
+          creado_en: new Date("2026-11-10T10:00:00Z"),
+          actualizado_en: new Date("2026-11-10T10:30:00Z"),
+          informante_id: "b0000000-0000-4000-8000-000000000050",
+          informante_rut: "12.345.678-k",
+          informante_nombre: "María González",
+          informante_telefono: "+56987654321",
+          delegacion_id: "30000000-0000-4000-8000-000000000001",
+          delegacion_nombre: "Norte",
+          delegacion_descripcion: null,
+          creador_id: null,
+          creador_nombre: null,
+          creador_email: null,
+          encargado_id: null,
+          encargado_nombre: null,
+          encargado_email: null,
+        },
+        misiones: [],
+        recursosAsociados: [],
+        reportesEvaluacionTerreno: [],
+        adjuntosIncidente: [],
+        justificacionReclasificacion: null,
+      } as never);
+
+      const detalle = await obtenerDetalleIncidenteService(
+        "a0000000-0000-4000-8000-000000000050",
+        { enmascararPii: true }
+      );
+
+      expect(detalle?.informante?.nombre).toBe("María González");
+      expect(detalle?.informante?.rut).toBe("12.***.***-K");
+      expect(detalle?.informante?.telefono).toBe("+56 9 **** 4321");
+      expect(detalle?.asteriskCallId).toBeNull();
+      expect(detalle?.asteriskCallerPhone).toBeNull();
+    });
+
+    it("debe conservar datos completos del informante cuando enmascararPii no está activo", async () => {
+      vi.mocked(repo.obtenerIncidenteDetallePorIdRepo).mockResolvedValueOnce({
+        incidente: {
+          id: "a0000000-0000-4000-8000-000000000051",
+          codigo: "INC-99887767",
+          codigo_seguimiento: "99887767",
+          tipo_afectacion: "Inundación",
+          descripcion: "Anégose pasaje",
+          direccion_texto: "Av. Alemania 500",
+          latitud: -39.81,
+          longitud: -73.24,
+          estado: "EN_ATENCION",
+          prioridad: "ALTA",
+          requiere_asistencia_social: false,
+          fuente_origen: "LLAMADA_TELEFONICA",
+          asterisk_call_id: "CALL-AST-902",
+          asterisk_caller_phone: "+56987654321",
+          evento_atp_id: null,
+          creado_en: new Date("2026-11-10T10:00:00Z"),
+          actualizado_en: new Date("2026-11-10T10:30:00Z"),
+          informante_id: "b0000000-0000-4000-8000-000000000051",
+          informante_rut: "12.345.678-9",
+          informante_nombre: "María González",
+          informante_telefono: "+56987654321",
+          delegacion_id: null,
+          delegacion_nombre: null,
+          delegacion_descripcion: null,
+          creador_id: null,
+          creador_nombre: null,
+          creador_email: null,
+          encargado_id: null,
+          encargado_nombre: null,
+          encargado_email: null,
+        },
+        misiones: [],
+        recursosAsociados: [],
+        reportesEvaluacionTerreno: [],
+        adjuntosIncidente: [],
+        justificacionReclasificacion: null,
+      } as never);
+
+      const detalle = await obtenerDetalleIncidenteService(
+        "a0000000-0000-4000-8000-000000000051"
+      );
+
+      expect(detalle?.informante?.rut).toBe("12.345.678-9");
+      expect(detalle?.informante?.telefono).toBe("+56987654321");
+      expect(detalle?.asteriskCallId).toBe("CALL-AST-902");
+      expect(detalle?.asteriskCallerPhone).toBe("+56987654321");
+    });
+
+    it("BUG-H44-API-02 / BUG-H44-API-04: debe apagar apoyoSolicitado en incidentes RESUELTO/NO_ABORDABLE, misión COMPLETADA, reporte posterior en false o REPORTE_CUADRILLA sin SOLICITUD_APOYO", async () => {
+      const baseInc = {
+        id: "a0000000-0000-4000-8000-000000000201",
+        codigo: "INC-2026-0201",
+        codigo_seguimiento: "00000201",
+        tipo_afectacion: "Anegamiento",
+        descripcion: "Anegamiento",
+        direccion_texto: "Picarte 100",
+        latitud: -39.82,
+        longitud: -73.24,
+        estado: "RESUELTO" as const,
+        prioridad: "ALTA" as const,
+        requiere_asistencia_social: false,
+        fuente_origen: "WEB" as const,
+        evento_atp_id: null,
+        asterisk_call_id: null,
+        asterisk_caller_phone: null,
+        creado_en: new Date("2026-11-23T20:00:00Z"),
+        actualizado_en: new Date("2026-11-23T21:00:00Z"),
+        informante_id: null,
+        informante_rut: null,
+        informante_nombre: null,
+        informante_telefono: null,
+        delegacion_id: null,
+        delegacion_nombre: null,
+        delegacion_descripcion: null,
+        creador_id: null,
+        creador_nombre: null,
+        creador_email: null,
+        encargado_id: null,
+        encargado_nombre: null,
+        encargado_email: null,
+      };
+
+      const misionEnCurso = {
+        id: "60000000-0000-4000-8000-000000000201",
+        codigo: "MIS-2026-0201",
+        titulo: "Atención",
+        descripcion: null,
+        tipo_mision: "ATENCION_CUADRILLA" as const,
+        estado: "EN_CURSO" as const,
+        prioridad: "ALTA" as const,
+        justificacion_rechazo: null,
+        trazabilidad_notificacion: null,
+        notificacion_id: null,
+        fecha_inicio: new Date("2026-11-23T20:05:00Z"),
+        fecha_cierre: null,
+        creado_en: new Date("2026-11-23T20:01:00Z"),
+        patrulla_id: null,
+        patrulla_nombre: null,
+        patrulla_estado: null,
+        cuadrilla_id: "c1",
+        cuadrilla_nombre: "Cuadrilla 1",
+        cuadrilla_estado: "EN_MISION" as const,
+      };
+
+      const solicitudActiva = {
+        id: "rep-201",
+        mision_id: misionEnCurso.id,
+        evaluador_id: "u-1",
+        tipo_reporte: "SOLICITUD_APOYO",
+        estado_terreno: "EN_CURSO",
+        version_reporte: 1,
+        es_rectificacion: false,
+        resumen_tecnico: "Apoyo",
+        acciones_realizadas: null,
+        danos_estimados: null,
+        observaciones: null,
+        personas_afectadas: 0,
+        requiere_apoyo_adicional: true,
+        requiere_cuadrilla_adicional: true,
+        detalle_apoyo_requerido: "Se solicita motoniveladora",
+        evaluador_nombre: "Delegado",
+        evaluador_email: "delegado@valdivia.cl",
+        evaluador_rut: null,
+        creado_en: new Date("2026-11-23T20:10:00Z"),
+      };
+
+      // Caso A: Incidente RESUELTO -> apoyoSolicitado false
+      vi.mocked(repo.obtenerIncidenteDetallePorIdRepo).mockResolvedValueOnce({
+        incidente: baseInc,
+        misiones: [misionEnCurso],
+        recursosAsociados: [],
+        reportesEvaluacionTerreno: [solicitudActiva],
+        justificacionReclasificacion: null,
+      });
+      const detResuelto = await obtenerDetalleIncidenteService(baseInc.id);
+      expect(detResuelto?.apoyoSolicitado).toBe(false);
+      expect(detResuelto?.detalleApoyoRequerido).toBeNull();
+
+      // Caso B: Reporte posterior en false apaga la solicitud previa
+      vi.mocked(repo.obtenerIncidenteDetallePorIdRepo).mockResolvedValueOnce({
+        incidente: { ...baseInc, estado: "EN_ATENCION" },
+        misiones: [misionEnCurso],
+        recursosAsociados: [],
+        reportesEvaluacionTerreno: [
+          solicitudActiva,
+          {
+            ...solicitudActiva,
+            id: "rep-202",
+            version_reporte: 2,
+            requiere_apoyo_adicional: false,
+            requiere_cuadrilla_adicional: false,
+            detalle_apoyo_requerido: null,
+            creado_en: new Date("2026-11-23T20:20:00Z"),
+          },
+        ],
+        justificacionReclasificacion: null,
+      });
+      const detApagado = await obtenerDetalleIncidenteService(baseInc.id);
+      expect(detApagado?.apoyoSolicitado).toBe(false);
+
+      // Caso C: REPORTE_CUADRILLA con requiere_apoyo_adicional = true sin SOLICITUD_APOYO no enciende badge HU-44
+      vi.mocked(repo.obtenerIncidenteDetallePorIdRepo).mockResolvedValueOnce({
+        incidente: { ...baseInc, estado: "EN_ATENCION" },
+        misiones: [{ ...misionEnCurso, estado: "COMPLETADA" }],
+        recursosAsociados: [],
+        reportesEvaluacionTerreno: [
+          {
+            ...solicitudActiva,
+            id: "rep-203",
+            tipo_reporte: "REPORTE_CUADRILLA",
+            detalle_apoyo_requerido: null,
+          },
+        ],
+        justificacionReclasificacion: null,
+      });
+      const detCierre = await obtenerDetalleIncidenteService(baseInc.id);
+      expect(detCierre?.apoyoSolicitado).toBe(false);
+    });
+  });
+
+  describe("Helpers de enmascaramiento de PII (H47)", () => {
+    it("debe enmascarar RUTs chilenos con o sin puntos y dígitos verificadores en minúscula", () => {
+      expect(enmascararRutInformante("12.345.678-9")).toBe("12.***.***-9");
+      expect(enmascararRutInformante("9876543-k")).toBe("9.***.***-K");
+      expect(enmascararRutInformante("")).toBe("");
+    });
+
+    it("debe enmascarar teléfonos móviles y fijos preservando los últimos 4 dígitos", () => {
+      expect(enmascararTelefonoInformante("+56911223344")).toBe("+56 9 **** 3344");
+      expect(enmascararTelefonoInformante("+56 9 1122 3344")).toBe("+56 9 **** 3344");
+      expect(enmascararTelefonoInformante("911223344")).toBe("**** 3344");
+      expect(enmascararTelefonoInformante(null)).toBeNull();
     });
   });
 });
