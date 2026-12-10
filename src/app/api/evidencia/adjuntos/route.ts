@@ -7,6 +7,7 @@ import {
 import {
   PERMISO_CREAR_REPORTES,
   PERMISO_KANBAN_INCIDENTES,
+  PERMISO_LEER_INCIDENTES,
   PERMISO_LEER_MISION,
 } from "@/modules/seguridad/permisos.constants";
 import {
@@ -71,6 +72,7 @@ export async function GET(request: NextRequest) {
       PERMISO_CREAR_REPORTES,
       PERMISO_LEER_MISION,
       PERMISO_KANBAN_INCIDENTES,
+      PERMISO_LEER_INCIDENTES,
     ]);
 
     const { searchParams } = new URL(request.url);

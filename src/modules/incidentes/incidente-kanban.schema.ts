@@ -27,8 +27,30 @@ export const FuenteOrigenIncidenteEnum = z.enum([
   "WEB",
 ]);
 
+export const VistaIncidentesEnum = z.enum(["kanban", "supervision"]);
+
+export const MAX_DIAS_RANGO_FECHAS_INCIDENTES = 366;
+
+function esFechaCalendarioIsoValida(valor: string): boolean {
+  const [anioStr, mesStr, diaStr] = valor.split("-");
+  const anio = Number(anioStr);
+  const mes = Number(mesStr);
+  const dia = Number(diaStr);
+  const fecha = new Date(Date.UTC(anio, mes - 1, dia));
+  return (
+    fecha.getUTCFullYear() === anio &&
+    fecha.getUTCMonth() === mes - 1 &&
+    fecha.getUTCDate() === dia
+  );
+}
+
 // 1. Esquema de validación para parámetros de consulta (Query Params)
 export const ListarIncidentesQuerySchema = PaginationQuerySchema.extend({
+  vista: VistaIncidentesEnum.optional().openapi({
+    description:
+      "Modo de vista del listado. 'kanban' (por defecto) conserva el orden operativo del tablero del Encargado; 'supervision' (H47) prioriza activos (EN_ATENCION → VERIFICANDO → REPORTADO) antes que cerrados, ordena por fecha descendente y aplica ventana por defecto de 30 días para incidentes cerrados.",
+    example: "supervision",
+  }),
   estado: EstadoIncidenteEnum.optional().openapi({
     description: "Filtrar por columna/estado específico del Kanban",
     example: "REPORTADO",
@@ -65,6 +87,24 @@ export const ListarIncidentesQuerySchema = PaginationQuerySchema.extend({
       description: "Filtrar incidentes por fecha específica (YYYY-MM-DD)",
       example: "2026-10-03",
     }),
+  fechaDesde: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "El formato de fechaDesde debe ser YYYY-MM-DD")
+    .optional()
+    .openapi({
+      description:
+        "Inicio inclusivo del rango de fechas de creación en zona America/Santiago (YYYY-MM-DD). Si se indica, prevalece sobre la ventana por defecto de 30 días de vista=supervision.",
+      example: "2026-10-01",
+    }),
+  fechaHasta: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "El formato de fechaHasta debe ser YYYY-MM-DD")
+    .optional()
+    .openapi({
+      description:
+        "Fin inclusivo del rango de fechas de creación en zona America/Santiago (YYYY-MM-DD). Máximo 366 días respecto a fechaDesde.",
+      example: "2026-10-31",
+    }),
   soloHoy: z
     .preprocess((val) => val === "true" || val === true, z.boolean())
     .optional()
@@ -80,6 +120,49 @@ export const ListarIncidentesQuerySchema = PaginationQuerySchema.extend({
       description: "Filtrar incidentes vinculados a un Evento ATP específico",
       example: "50000000-0000-4000-8000-000000000001",
     }),
+}).superRefine((datos, ctx) => {
+  if (datos.fechaDesde && !esFechaCalendarioIsoValida(datos.fechaDesde)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["fechaDesde"],
+      message: "fechaDesde no corresponde a una fecha de calendario válida.",
+    });
+  }
+
+  if (datos.fechaHasta && !esFechaCalendarioIsoValida(datos.fechaHasta)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["fechaHasta"],
+      message: "fechaHasta no corresponde a una fecha de calendario válida.",
+    });
+  }
+
+  if (
+    datos.fechaDesde &&
+    datos.fechaHasta &&
+    esFechaCalendarioIsoValida(datos.fechaDesde) &&
+    esFechaCalendarioIsoValida(datos.fechaHasta)
+  ) {
+    const desdeMs = Date.parse(`${datos.fechaDesde}T00:00:00Z`);
+    const hastaMs = Date.parse(`${datos.fechaHasta}T00:00:00Z`);
+
+    if (desdeMs > hastaMs) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["fechaDesde"],
+        message: "fechaDesde no puede ser posterior a fechaHasta.",
+      });
+    } else {
+      const diasDiferencia = (hastaMs - desdeMs) / 86_400_000;
+      if (diasDiferencia > MAX_DIAS_RANGO_FECHAS_INCIDENTES) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["fechaHasta"],
+          message: `El rango de fechas no puede superar los ${MAX_DIAS_RANGO_FECHAS_INCIDENTES} días.`,
+        });
+      }
+    }
+  }
 });
 
 export type ListarIncidentesQuery = z.infer<typeof ListarIncidentesQuerySchema>;

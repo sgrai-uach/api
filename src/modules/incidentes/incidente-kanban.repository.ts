@@ -48,10 +48,28 @@ export interface FilaIncidenteResumen {
 }
 
 /**
- * Consulta la lista paginada de incidentes con filtros opcionales para el tablero Kanban.
+ * Ventana temporal por defecto (en días) para incidentes cerrados (`RESUELTO` / `NO_ABORDABLE`)
+ * en la vista de supervisión (H47). Los incidentes activos siempre se muestran.
  */
-export async function listarIncidentesPaginadosRepo(filtros: ListarIncidentesQuery) {
-  let consultaBase = db
+export const VENTANA_DIAS_CERRADOS_SUPERVISION = 30;
+
+/**
+ * Sanea los caracteres comodín de PostgreSQL (`\`, `%`, `_`) para búsqueda literal con `ILIKE`
+ * conforme al estándar H34 (§1.4).
+ */
+export function sanearPatronBusqueda(termino: string): string {
+  return `%${termino.trim().replace(/[\\%_]/g, "\\$&")}%`;
+}
+
+/**
+ * Consulta la lista paginada de incidentes con filtros opcionales para el tablero Kanban
+ * y la vista de supervisión en solo lectura (H47).
+ */
+export async function listarIncidentesPaginadosRepo(
+  filtros: ListarIncidentesQuery,
+  dbInstancia = db
+) {
+  let consultaBase = dbInstancia
     .selectFrom("incidente")
     .leftJoin("informante", "informante.id", "incidente.informante_id")
     .leftJoin("delegacion", "delegacion.id", "incidente.delegacion_id");
@@ -79,12 +97,13 @@ export async function listarIncidentesPaginadosRepo(filtros: ListarIncidentesQue
     );
   }
 
-  // Filtro por Búsqueda de Texto
+  // Filtro por Búsqueda de Texto (comodines saneados según estándar H34 §1.4)
   if (filtros.busqueda && filtros.busqueda.trim() !== "") {
-    const patron = `%${filtros.busqueda.trim()}%`;
+    const patron = sanearPatronBusqueda(filtros.busqueda);
     consultaBase = consultaBase.where((eb) =>
       eb.or([
         eb("incidente.codigo", "ilike", patron),
+        eb("incidente.folio", "ilike", patron),
         eb("incidente.codigo_seguimiento", "ilike", patron),
         eb("incidente.direccion_texto", "ilike", patron),
         eb("incidente.descripcion", "ilike", patron),
@@ -111,7 +130,7 @@ export async function listarIncidentesPaginadosRepo(filtros: ListarIncidentesQue
     );
   }
 
-  // Filtro Temporal por Fecha o soloHoy (Zona horaria Chile)
+  // Filtro Temporal: fecha exacta, soloHoy, rango explícito (fechaDesde/fechaHasta) o ventana supervisión (30 días cerrados)
   if (filtros.fecha) {
     consultaBase = consultaBase
       .where(
@@ -129,13 +148,36 @@ export async function listarIncidentesPaginadosRepo(filtros: ListarIncidentesQue
       .where(
         "incidente.creado_en",
         ">=",
-        sql<Date>`(CURRENT_DATE AT TIME ZONE 'America/Santiago')`
+        sql<Date>`((CURRENT_TIMESTAMP AT TIME ZONE 'America/Santiago')::date AT TIME ZONE 'America/Santiago')`
       )
       .where(
         "incidente.creado_en",
         "<",
-        sql<Date>`((CURRENT_DATE + INTERVAL '1 day') AT TIME ZONE 'America/Santiago')`
+        sql<Date>`(((CURRENT_TIMESTAMP AT TIME ZONE 'America/Santiago')::date + INTERVAL '1 day') AT TIME ZONE 'America/Santiago')`
       );
+  } else if (filtros.fechaDesde || filtros.fechaHasta) {
+    if (filtros.fechaDesde) {
+      consultaBase = consultaBase.where(
+        "incidente.creado_en",
+        ">=",
+        sql<Date>`(${sql.val(filtros.fechaDesde)}::date AT TIME ZONE 'America/Santiago')`
+      );
+    }
+    if (filtros.fechaHasta) {
+      consultaBase = consultaBase.where(
+        "incidente.creado_en",
+        "<",
+        sql<Date>`((${sql.val(filtros.fechaHasta)}::date + INTERVAL '1 day') AT TIME ZONE 'America/Santiago')`
+      );
+    }
+  } else if (filtros.vista === "supervision") {
+    // En supervisión (H47): los incidentes activos siempre aparecen; cerrados solo en los últimos 30 días en hora Chile
+    consultaBase = consultaBase.where((eb) =>
+      eb.or([
+        sql<boolean>`upper(incidente.estado) NOT IN ('RESUELTO', 'NO_ABORDABLE')`,
+        sql<boolean>`COALESCE(incidente.fecha_cierre, incidente.creado_en) >= (((CURRENT_TIMESTAMP AT TIME ZONE 'America/Santiago')::date - INTERVAL '30 days') AT TIME ZONE 'America/Santiago')`,
+      ])
+    );
   }
 
   // Conteo total para metadatos de paginación
@@ -145,7 +187,64 @@ export async function listarIncidentesPaginadosRepo(filtros: ListarIncidentesQue
 
   const total = Number(resultadoConteo?.total ?? 0);
 
-  // Obtener filas paginadas
+  const limite = filtros.limit ?? 20;
+  const desplazamiento = ((filtros.page ?? 1) - 1) * limite;
+
+  // Vista de supervisión (H47): proyección liviana sin subconsultas exclusivas de tarjetas Kanban
+  // y orden determinista por actividad (EN_ATENCION -> VERIFICANDO -> REPORTADO -> cerrados) y fecha descendente.
+  if (filtros.vista === "supervision") {
+    const filasSupervision = await consultaBase
+      .select([
+        "incidente.id",
+        "incidente.codigo",
+        "incidente.codigo_seguimiento",
+        "incidente.tipo_afectacion",
+        "incidente.descripcion",
+        "incidente.direccion_texto",
+        "incidente.latitud",
+        "incidente.longitud",
+        "incidente.estado",
+        "incidente.prioridad",
+        "incidente.prioridad_sugerida",
+        "incidente.justificacion_prioridad",
+        "incidente.requiere_asistencia_social",
+        "incidente.fecha_cierre",
+        "incidente.motivo_no_abordable",
+        "incidente.fuente_origen",
+        "incidente.evento_atp_id",
+        "informante.nombre as informante_nombre",
+        "delegacion.nombre as delegacion_nombre",
+        "incidente.creado_en",
+        "incidente.actualizado_en",
+        (eb) =>
+          eb
+            .selectFrom("mision")
+            .select(sql<number>`count(mision.id)::int`.as("count"))
+            .whereRef("mision.incidente_id", "=", "incidente.id")
+            .as("total_misiones"),
+      ])
+      .orderBy(
+        sql`CASE upper(incidente.estado)
+          WHEN 'EN_ATENCION' THEN 1
+          WHEN 'VERIFICANDO' THEN 2
+          WHEN 'REPORTADO' THEN 3
+          ELSE 4
+        END`,
+        "asc"
+      )
+      .orderBy("incidente.creado_en", "desc")
+      .orderBy("incidente.id", "desc")
+      .limit(limite)
+      .offset(desplazamiento)
+      .execute();
+
+    return {
+      filas: filasSupervision as unknown as FilaIncidenteResumen[],
+      total,
+    };
+  }
+
+  // Obtener filas paginadas (vista Kanban por defecto, comportamiento operativo intacto)
   const ejecutarConsultaFilas = () =>
     consultaBase
       .select([

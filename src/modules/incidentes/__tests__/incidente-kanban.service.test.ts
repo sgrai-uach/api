@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   listarIncidentesKanbanService,
   obtenerDetalleIncidenteService,
+  enmascararRutInformante,
+  enmascararTelefonoInformante,
 } from "../incidente-kanban.service";
 import * as repo from "../incidente-kanban.repository";
 
@@ -1306,6 +1308,110 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
       ]);
     });
 
+    it("debe enmascarar RUT, teléfono y omitir metadatos de Asterisk cuando enmascararPii es true (H47)", async () => {
+      vi.mocked(repo.obtenerIncidenteDetallePorIdRepo).mockResolvedValueOnce({
+        incidente: {
+          id: "a0000000-0000-4000-8000-000000000050",
+          codigo: "INC-99887766",
+          codigo_seguimiento: "99887766",
+          tipo_afectacion: "Inundación",
+          descripcion: "Anégose pasaje",
+          direccion_texto: "Av. Alemania 500",
+          latitud: -39.81,
+          longitud: -73.24,
+          estado: "EN_ATENCION",
+          prioridad: "ALTA",
+          requiere_asistencia_social: false,
+          fuente_origen: "LLAMADA_TELEFONICA",
+          asterisk_call_id: "CALL-AST-901",
+          asterisk_caller_phone: "+56987654321",
+          evento_atp_id: null,
+          creado_en: new Date("2026-11-10T10:00:00Z"),
+          actualizado_en: new Date("2026-11-10T10:30:00Z"),
+          informante_id: "b0000000-0000-4000-8000-000000000050",
+          informante_rut: "12.345.678-k",
+          informante_nombre: "María González",
+          informante_telefono: "+56987654321",
+          delegacion_id: "30000000-0000-4000-8000-000000000001",
+          delegacion_nombre: "Norte",
+          delegacion_descripcion: null,
+          creador_id: null,
+          creador_nombre: null,
+          creador_email: null,
+          encargado_id: null,
+          encargado_nombre: null,
+          encargado_email: null,
+        },
+        misiones: [],
+        recursosAsociados: [],
+        reportesEvaluacionTerreno: [],
+        adjuntosIncidente: [],
+        justificacionReclasificacion: null,
+      } as never);
+
+      const detalle = await obtenerDetalleIncidenteService(
+        "a0000000-0000-4000-8000-000000000050",
+        { enmascararPii: true }
+      );
+
+      expect(detalle?.informante?.nombre).toBe("María González");
+      expect(detalle?.informante?.rut).toBe("12.***.***-K");
+      expect(detalle?.informante?.telefono).toBe("+56 9 **** 4321");
+      expect(detalle?.asteriskCallId).toBeNull();
+      expect(detalle?.asteriskCallerPhone).toBeNull();
+    });
+
+    it("debe conservar datos completos del informante cuando enmascararPii no está activo", async () => {
+      vi.mocked(repo.obtenerIncidenteDetallePorIdRepo).mockResolvedValueOnce({
+        incidente: {
+          id: "a0000000-0000-4000-8000-000000000051",
+          codigo: "INC-99887767",
+          codigo_seguimiento: "99887767",
+          tipo_afectacion: "Inundación",
+          descripcion: "Anégose pasaje",
+          direccion_texto: "Av. Alemania 500",
+          latitud: -39.81,
+          longitud: -73.24,
+          estado: "EN_ATENCION",
+          prioridad: "ALTA",
+          requiere_asistencia_social: false,
+          fuente_origen: "LLAMADA_TELEFONICA",
+          asterisk_call_id: "CALL-AST-902",
+          asterisk_caller_phone: "+56987654321",
+          evento_atp_id: null,
+          creado_en: new Date("2026-11-10T10:00:00Z"),
+          actualizado_en: new Date("2026-11-10T10:30:00Z"),
+          informante_id: "b0000000-0000-4000-8000-000000000051",
+          informante_rut: "12.345.678-9",
+          informante_nombre: "María González",
+          informante_telefono: "+56987654321",
+          delegacion_id: null,
+          delegacion_nombre: null,
+          delegacion_descripcion: null,
+          creador_id: null,
+          creador_nombre: null,
+          creador_email: null,
+          encargado_id: null,
+          encargado_nombre: null,
+          encargado_email: null,
+        },
+        misiones: [],
+        recursosAsociados: [],
+        reportesEvaluacionTerreno: [],
+        adjuntosIncidente: [],
+        justificacionReclasificacion: null,
+      } as never);
+
+      const detalle = await obtenerDetalleIncidenteService(
+        "a0000000-0000-4000-8000-000000000051"
+      );
+
+      expect(detalle?.informante?.rut).toBe("12.345.678-9");
+      expect(detalle?.informante?.telefono).toBe("+56987654321");
+      expect(detalle?.asteriskCallId).toBe("CALL-AST-902");
+      expect(detalle?.asteriskCallerPhone).toBe("+56987654321");
+    });
+
     it("BUG-H44-API-02 / BUG-H44-API-04: debe apagar apoyoSolicitado en incidentes RESUELTO/NO_ABORDABLE, misión COMPLETADA, reporte posterior en false o REPORTE_CUADRILLA sin SOLICITUD_APOYO", async () => {
       const baseInc = {
         id: "a0000000-0000-4000-8000-000000000201",
@@ -1435,6 +1541,21 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
       });
       const detCierre = await obtenerDetalleIncidenteService(baseInc.id);
       expect(detCierre?.apoyoSolicitado).toBe(false);
+    });
+  });
+
+  describe("Helpers de enmascaramiento de PII (H47)", () => {
+    it("debe enmascarar RUTs chilenos con o sin puntos y dígitos verificadores en minúscula", () => {
+      expect(enmascararRutInformante("12.345.678-9")).toBe("12.***.***-9");
+      expect(enmascararRutInformante("9876543-k")).toBe("9.***.***-K");
+      expect(enmascararRutInformante("")).toBe("");
+    });
+
+    it("debe enmascarar teléfonos móviles y fijos preservando los últimos 4 dígitos", () => {
+      expect(enmascararTelefonoInformante("+56911223344")).toBe("+56 9 **** 3344");
+      expect(enmascararTelefonoInformante("+56 9 1122 3344")).toBe("+56 9 **** 3344");
+      expect(enmascararTelefonoInformante("911223344")).toBe("**** 3344");
+      expect(enmascararTelefonoInformante(null)).toBeNull();
     });
   });
 });
