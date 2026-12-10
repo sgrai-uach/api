@@ -22,6 +22,7 @@ vi.mock("@/lib/socket", () => ({
   notificarPatrullaActualizada: vi.fn(),
   notificarPatrullaLiberada: vi.fn(),
   emitirCuadrillaActualizada: vi.fn(),
+  notificarMisionHitoRegistrado: vi.fn(),
   emitirRecursoActualizado: vi.fn(),
 }));
 

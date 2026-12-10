@@ -1,4 +1,5 @@
 import { notificarIncidenteActualizado } from "@/lib/socket";
+import { emitirMisionHitoRegistrado } from "@/modules/misiones/mision-hito.service";
 import { tipologiaRepository, TipologiaRepository } from "./tipologia.repository";
 import type {
   ReclasificarTipologiaInput,
@@ -47,6 +48,18 @@ export class TipologiaService {
         justificacion: input.justificacion.trim(),
         actualizadoEn: resultado.incidente.actualizadoEn,
       });
+
+      if (resultado.hito?.id) {
+        await emitirMisionHitoRegistrado({
+          id: resultado.hito.id,
+          misionId: resultado.hito.misionId,
+          hito: resultado.hito.hito,
+          descripcion: resultado.hito.descripcion,
+          registradoPorId: resultado.hito.registradoPorId,
+          metadatos: resultado.hito.metadatos,
+          creadoEn: resultado.hito.creadoEn,
+        });
+      }
     } catch (socketError) {
       console.error(
         "Error no bloqueante al emitir notificación WebSocket incidente:actualizado:",

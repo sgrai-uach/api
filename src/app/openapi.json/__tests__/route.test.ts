@@ -535,6 +535,22 @@ describe("Endpoint GET /openapi.json", () => {
     expect(spec.components.schemas.AdjuntoCreadoResponse).toBeDefined();
     expect(spec.components.schemas.ListarAdjuntosResponse).toBeDefined();
 
+    // Ruta y esquemas de Timeline de Hitos de Misión (HU-23)
+    expect(spec.paths["/api/misiones/{id}/hitos"]).toBeDefined();
+    expect(spec.paths["/api/misiones/{id}/hitos"].get).toBeDefined();
+    expect(spec.paths["/api/misiones/{id}/hitos"].get.security).toEqual([
+      { BearerAuth: [] },
+    ]);
+    expect(spec.paths["/api/misiones/{id}/hitos"].get.responses["200"]).toBeDefined();
+    expect(spec.paths["/api/misiones/{id}/hitos"].get.responses["400"]).toBeDefined();
+    expect(spec.paths["/api/misiones/{id}/hitos"].get.responses["401"]).toBeDefined();
+    expect(spec.paths["/api/misiones/{id}/hitos"].get.responses["403"]).toBeDefined();
+    expect(spec.paths["/api/misiones/{id}/hitos"].get.responses["404"]).toBeDefined();
+    expect(spec.paths["/api/misiones/{id}/hitos"].get.responses["500"]).toBeDefined();
+    expect(spec.components.schemas.RegistradoPorHito).toBeDefined();
+    expect(spec.components.schemas.MisionHitoTimelineItem).toBeDefined();
+    expect(spec.components.schemas.ListarHitosMisionResponse).toBeDefined();
+
     // Rutas y esquemas de Capas Cartográficas (HU-49)
     expect(spec.paths["/api/incidentes/mapa"]?.get).toBeDefined();
     expect(spec.paths["/api/incidentes/mapa"].get.security).toEqual([{ BearerAuth: [] }]);

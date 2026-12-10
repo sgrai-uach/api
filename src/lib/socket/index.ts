@@ -8,6 +8,7 @@ import type {
   SocketData,
   RedisSocketMessage,
   MisionRechazadaPayload,
+  MisionHitoRegistradoPayload,
   AdjuntoCreadoPayload,
   MisionApoyoSolicitadoPayload,
 } from "./types";
@@ -1150,6 +1151,7 @@ export function notificarMisionRechazada(payload: MisionRechazadaPayload): void 
 export function notificarHitoMisionRegistrado(payload: {
   misionId: string;
   codigoMision: string;
+  hitoId?: string;
   hito: string;
   descripcion: string;
   latitud: number;
@@ -1193,7 +1195,7 @@ export function notificarHitoMisionRegistrado(payload: {
  * para soportar despliegues multi-instancia sin duplicar entregas en el nodo emisor.
  */
 function emitirYPropagarPorRedis<E extends keyof ServerToClientEvents>(
-  room: string,
+  room: string | string[],
   event: E,
   payload: Parameters<ServerToClientEvents[E]>[0]
 ): void {
@@ -1214,6 +1216,22 @@ function emitirYPropagarPorRedis<E extends keyof ServerToClientEvents>(
       console.warn("[Socket.io Redis Broker Warning]:", err);
     });
   }
+}
+
+/**
+ * Emite en tiempo real un nuevo hito de misión hacia las salas del Centro de Mando
+ * (`encargado`, `sala:encargados`, `supervisor`, `administrador`) y la sala granular
+ * de la misión (`mision:{misionId}`), propagando vía Redis Pub/Sub multi-instancia (HU-23).
+ */
+export function notificarMisionHitoRegistrado(payload: MisionHitoRegistradoPayload): void {
+  const rooms = [
+    "encargado",
+    "sala:encargados",
+    "supervisor",
+    "administrador",
+    `mision:${payload.misionId}`,
+  ];
+  emitirYPropagarPorRedis(rooms, "mision:hito_registrado", payload);
 }
 
 /**

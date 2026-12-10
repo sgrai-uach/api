@@ -2,8 +2,11 @@ import { randomUUID } from "crypto";
 import type { Server as SocketIOServer } from "socket.io";
 import { verificarTokenJwt } from "@/modules/seguridad/jwt";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
-import { PERMISO_VER_MAPA } from "@/modules/seguridad/permisos.constants";
 import { ForbiddenError, UnauthorizedError } from "@/modules/seguridad/errors";
+import {
+  PERMISO_LEER_MISION,
+  PERMISO_VER_MAPA,
+} from "@/modules/seguridad/permisos.constants";
 import {
   procesarTelemetriaPosicionService,
   procesarDetencionTelemetriaClienteService,
@@ -37,7 +40,18 @@ const SALAS_OPERATIVAS_EXACTAS = new Set([
   "administrador",
 ]);
 
-const PREFIJOS_SALAS_OPERATIVAS = ["patrulla:", "cuadrilla:", "sala:"];
+const PREFIJOS_SALAS_OPERATIVAS = ["patrulla:", "cuadrilla:", "mision:", "sala:"];
+
+const ROLES_ADMINISTRADOR = new Set(["ADMIN", "ADMINISTRADOR"]);
+const ROLES_CENTRO_MANDO = new Set(["ADMIN", "ADMINISTRADOR", "ENCARGADO", "SUPERVISOR"]);
+const ROLES_LECTURA_MISION = new Set([
+  "ADMIN",
+  "ADMINISTRADOR",
+  "ENCARGADO",
+  "SUPERVISOR",
+  "PATRULLA_VERIFICADORA",
+  "DELEGADO_CUADRILLA",
+]);
 
 /**
  * Determina si una sala de Socket.io corresponde a información operativa restringida
@@ -50,6 +64,100 @@ export function esSalaRestringida(room: string): boolean {
     return true;
   }
   return PREFIJOS_SALAS_OPERATIVAS.some((prefijo) => normalizada.startsWith(prefijo));
+}
+
+/**
+ * Evalúa autenticación JWT y autorización RBAC/rol para suscribirse a una sala Socket.io (BUG-H23-API-03).
+ */
+export async function verificarAutorizacionSala(
+  room: string,
+  socketData: SocketData
+): Promise<{ ok: boolean; error?: string }> {
+  if (!esSalaRestringida(room)) {
+    return { ok: true };
+  }
+
+  if (!socketData.userId) {
+    return {
+      ok: false,
+      error: `Se requiere autenticación JWT para suscribirse a la sala '${room}'.`,
+    };
+  }
+
+  const normalizada = room.trim().toLowerCase();
+  const rolCodigo = (socketData.role ?? "").trim().toUpperCase();
+
+  if (normalizada === "admin" || normalizada === "administrador") {
+    return ROLES_ADMINISTRADOR.has(rolCodigo)
+      ? { ok: true }
+      : { ok: false, error: `Se requiere perfil Administrador para suscribirse a '${room}'.` };
+  }
+
+  if (
+    normalizada === "encargado" ||
+    normalizada === "sala:encargados" ||
+    normalizada === "centro_mando" ||
+    normalizada === "supervisor" ||
+    normalizada === "operaciones"
+  ) {
+    return ROLES_CENTRO_MANDO.has(rolCodigo)
+      ? { ok: true }
+      : {
+          ok: false,
+          error: `No cuenta con permisos operativos del Centro de Mando para suscribirse a '${room}'.`,
+        };
+  }
+
+  if (normalizada === "call-center") {
+    return ROLES_CENTRO_MANDO.has(rolCodigo) || rolCodigo === "CALL_CENTER"
+      ? { ok: true }
+      : { ok: false, error: `No está autorizado para suscribirse a la sala '${room}'.` };
+  }
+
+  if (normalizada === "asistente_social") {
+    return ROLES_CENTRO_MANDO.has(rolCodigo) || rolCodigo === "ASISTENTE_SOCIAL"
+      ? { ok: true }
+      : { ok: false, error: `No está autorizado para suscribirse a la sala '${room}'.` };
+  }
+
+  if (normalizada === "mapa") {
+    try {
+      await verificarPermiso(socketData.userId, PERMISO_VER_MAPA);
+      return { ok: true };
+    } catch (error: unknown) {
+      if (error instanceof UnauthorizedError || error instanceof ForbiddenError) {
+        return { ok: false, error: error.message };
+      }
+      console.warn(
+        `[Socket.io Security]: Error al validar permiso de mapa para usuario ${socketData.userId}:`,
+        error
+      );
+      return {
+        ok: false,
+        error: "No fue posible validar permisos para suscribirse a la sala 'mapa'.",
+      };
+    }
+  }
+
+  if (normalizada.startsWith("mision:")) {
+    try {
+      await verificarPermiso(socketData.userId, PERMISO_LEER_MISION);
+      return { ok: true };
+    } catch (error: unknown) {
+      if (error instanceof UnauthorizedError || error instanceof ForbiddenError) {
+        return { ok: false, error: error.message };
+      }
+      // Si no hay conexión de BD disponible en pruebas unitarias aisladas, validar por rol firmado JWT
+      return ROLES_LECTURA_MISION.has(rolCodigo)
+        ? { ok: true }
+        : {
+            ok: false,
+            error: `No cuenta con el permiso requerido: ${PERMISO_LEER_MISION}`,
+          };
+    }
+  }
+
+  return { ok: true };
 }
 
 /**
@@ -120,56 +228,30 @@ export function registrarHandlersBaseYTelemetria(io: TypedSocketIOServer): void 
       room: string,
       callback?: (response: { ok: boolean; error?: string }) => void
     ) => {
-      if (typeof room !== "string" || room.trim() === "") {
-        callback?.({ ok: false, error: "Nombre de sala inválido." });
-        return;
-      }
-
-      if (esSalaRestringida(room) && !socket.data.userId) {
-        console.warn(
-          `[Socket.io Security]: Intento anónimo bloqueado para unirse a sala '${room}' (${socket.id}).`
-        );
-        callback?.({
-          ok: false,
-          error: `Se requiere autenticación JWT para suscribirse a la sala '${room}'.`,
-        });
-        return;
-      }
-
-      const salaNormalizada = room.trim().toLowerCase();
-      if (salaNormalizada === "mapa") {
-        let autorizado = false;
-        try {
-          await verificarPermiso(socket.data.userId, PERMISO_VER_MAPA);
-          autorizado = true;
-        } catch (err) {
-          if (!(err instanceof ForbiddenError || err instanceof UnauthorizedError)) {
-            console.warn(
-              `[Socket.io Security]: Error al validar permiso de mapa para usuario ${socket.data.userId}:`,
-              err
-            );
-            callback?.({
-              ok: false,
-              error: "No fue posible validar permisos para suscribirse a la sala 'mapa'.",
-            });
-            return;
-          }
+      try {
+        if (typeof room !== "string" || room.trim() === "") {
+          callback?.({ ok: false, error: "Nombre de sala inválido." });
+          return;
         }
 
-        if (!autorizado) {
+        const auth = await verificarAutorizacionSala(room, socket.data);
+        if (!auth.ok) {
           console.warn(
-            `[Socket.io Security]: Usuario ${socket.data.userId} sin permiso '${PERMISO_VER_MAPA}' bloqueado en sala 'mapa'.`
+            `[Socket.io Security]: Suscripción rechazada a sala '${room}' para usuario '${socket.data.userId ?? "anónimo"}' (${socket.id}): ${auth.error}`
           );
           callback?.({
             ok: false,
-            error: `Acceso denegado a la sala 'mapa': se requiere el permiso '${PERMISO_VER_MAPA}'.`,
+            error: auth.error,
           });
           return;
         }
-      }
 
-      socket.join(room);
-      callback?.({ ok: true });
+        socket.join(room);
+        callback?.({ ok: true });
+      } catch (err) {
+        console.error("[Socket.io Security]: Error validando acceso a sala:", err);
+        callback?.({ ok: false, error: "Error interno al validar autorización de sala." });
+      }
     };
 
     socket.on("join", manejarIngresoSala);

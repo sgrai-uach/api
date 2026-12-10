@@ -190,6 +190,9 @@ import {
   MisionIdParamSchema,
   AceptarMisionInputSchema,
   MisionHitoRegistradoSchema,
+  RegistradoPorHitoSchema,
+  MisionHitoTimelineItemSchema,
+  ListarHitosMisionResponseSchema,
   AceptarMisionResponseSchema,
   AsignarCuadrillaMisionInputSchema,
   AsignarCuadrillaMisionResponseSchema,
@@ -1744,6 +1747,42 @@ registry.registerPath({
         "No cuenta con ninguno de los permisos requeridos: misiones:leer, misiones:terreno:verificar, misiones:terreno:ejecutar o reportes:crear",
     },
     404: { description: "Misión no encontrada" },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// 22b. GET /api/misiones/{id}/hitos (HU-23: Timeline Cronológico de Hitos de Misión)
+registry.register("RegistradoPorHito", RegistradoPorHitoSchema);
+registry.register("MisionHitoTimelineItem", MisionHitoTimelineItemSchema);
+registry.register("ListarHitosMisionResponse", ListarHitosMisionResponseSchema);
+
+registry.registerPath({
+  method: "get",
+  path: "/api/misiones/{id}/hitos",
+  summary: "Listar hitos cronológicos de una misión operativa (HU-23)",
+  description:
+    "Consulta la trazabilidad cronológica de hitos persistidos en `mision_hito` para una misión específica, ordenados ascendentemente por `(creado_en ASC, id ASC)`, con fecha y hora local chilena (`America/Santiago`), funcionario responsable (`registradoPorId` / `registradoPor`) y coordenadas GPS opcionales para visualización en mapa. Requiere autenticación Bearer JWT y el permiso RBAC `misiones:leer`.",
+  tags: ["Misiones"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: MisionIdParamSchema,
+    }),
+  },
+  responses: {
+    200: {
+      description:
+        "Hitos cronológicos obtenidos exitosamente (retorna `data: []` si la misión existe y aún no registra hitos)",
+      content: {
+        "application/json": {
+          schema: ListarHitosMisionResponseSchema,
+        },
+      },
+    },
+    400: { description: "El identificador de la misión proporcionado no es un UUID válido" },
+    401: { description: "No autenticado o cabecera Authorization Bearer ausente/inválida" },
+    403: { description: "Acceso denegado. Se requiere el permiso RBAC 'misiones:leer'" },
+    404: { description: "No se encontró ninguna misión con el identificador proporcionado" },
     500: { description: "Error interno del servidor" },
   },
 });

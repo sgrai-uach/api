@@ -5,6 +5,9 @@ import type {
   DetenerTelemetriaDTO,
   TelemetriaInactivaDTO,
 } from "@/modules/geolocalizacion/telemetria.schema";
+import type { MisionHitoTimelineItem } from "@/modules/misiones/mision-hito.schema";
+
+export type MisionHitoRegistradoPayload = MisionHitoTimelineItem;
 
 export interface TelemetriaAckResponse {
   ok: boolean;
@@ -138,21 +141,8 @@ export interface ServerToClientEvents {
     prioridad?: string;
     asignadoEn: string;
   }) => void;
-  "mision:hito_registrado": (payload: {
-    misionId: string;
-    codigoMision: string;
-    hito: string;
-    descripcion: string;
-    latitud: number;
-    longitud: number;
-    registradoPor: {
-      id: string;
-      nombre: string;
-    };
-    registradoEn: string;
-    nuevoEstadoMision: string;
-  }) => void;
   "mision:rechazada": (payload: MisionRechazadaPayload) => void;
+  "mision:hito_registrado": (payload: MisionHitoRegistradoPayload) => void;
   "mision:reasignada": (payload: {
     recuperacionId: string;
     misionId: string;

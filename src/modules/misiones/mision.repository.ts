@@ -521,6 +521,7 @@ export async function obtenerMisionDetallePorIdRepo(
       ])
       .where("mision_hito.mision_id", "=", id)
       .orderBy("mision_hito.creado_en", "asc")
+      .orderBy("mision_hito.id", "asc")
       .execute();
 
     hitos = filasHitos.map((h) => ({
@@ -529,8 +530,8 @@ export async function obtenerMisionDetallePorIdRepo(
       hito: h.hito,
       descripcion: h.descripcion,
       registrado_por_id: h.registrado_por_id ?? null,
-      latitud: h.latitud ? Number(h.latitud) : null,
-      longitud: h.longitud ? Number(h.longitud) : null,
+      latitud: h.latitud !== null && h.latitud !== undefined ? Number(h.latitud) : null,
+      longitud: h.longitud !== null && h.longitud !== undefined ? Number(h.longitud) : null,
       metadatos: h.metadatos ?? null,
       creado_en: h.creado_en,
       registrador_nombre: h.registrador_nombre ?? null,

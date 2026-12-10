@@ -4,6 +4,7 @@ import {
   EstadoNotificacionMisionEnum,
   NotificacionMisionDetalleSchema,
 } from "./notificacion-mision.schema";
+export * from "./mision-hito.schema";
 import {
   FamiliaAfectadaInputSchema,
   validarCoherenciaFamilia,
@@ -181,14 +182,20 @@ export const ReporteTerrenoDetalleSchema = z.object({
 
 export type ReporteTerrenoDetalle = z.infer<typeof ReporteTerrenoDetalleSchema>;
 
-// Bitácora de tiempos simplificada (Opción 1 - HU-17 / Hito previo a H23)
+// Bitácora de tiempos simplificada (Opción 1 - HU-17 / Enriquecida con campos opcionales HU-23)
 export const MisionBitacoraHitoSchema = z.object({
   id: z.string().uuid().optional().openapi({ description: "UUID del registro en mision_hito si aplica" }),
   hito: z.string().openapi({ description: "Hito temporal de la misión", example: "PLANIFICACION" }),
+  etiqueta: z.string().optional().openapi({ description: "Etiqueta legible en español del hito", example: "Misión Planificada" }),
   fecha: z.string().openapi({ description: "Fecha del hito en formato YYYY-MM-DD", example: "2026-10-02" }),
   hora: z.string().openapi({ description: "Hora del hito en formato HH:MM:SS", example: "14:30:00" }),
   timestamp: z.string().openapi({ description: "Timestamp completo ISO 8601" }),
+  fechaHoraChile: z.string().optional().openapi({ description: "Fecha y hora en zona horaria chilena (America/Santiago)", example: "02-10-2026 11:30:00" }),
+  zonaHoraria: z.string().optional().openapi({ description: "Zona horaria IANA aplicada", example: "America/Santiago" }),
   descripcion: z.string().openapi({ description: "Glosa descriptiva del hito operativo" }),
+  registradoPorId: z.string().uuid().nullable().optional().openapi({
+    description: "UUID del funcionario que registró el hito",
+  }),
   registradoPor: z
     .object({
       id: z.string().uuid(),
@@ -200,6 +207,12 @@ export const MisionBitacoraHitoSchema = z.object({
     .openapi({
       description: "Funcionario que registró el hito en terreno o Centro de Mando",
     }),
+  latitud: z.number().nullable().optional().openapi({
+    description: "Latitud WGS84 reportada al momento del hito",
+  }),
+  longitud: z.number().nullable().optional().openapi({
+    description: "Longitud WGS84 reportada al momento del hito",
+  }),
   metadatos: z.record(z.string(), z.unknown()).nullable().optional().openapi({
     description: "Metadatos estructurados del hito (ej. tipoAnterior y tipoNuevo en TIPOLOGIA_RECLASIFICADA)",
   }),

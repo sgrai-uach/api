@@ -9,6 +9,7 @@ import {
   emitirAsistenciaSocialActualizada,
   notificarIncidenteActualizado,
 } from "@/lib/socket";
+import { emitirMisionHitoRegistrado } from "@/modules/misiones/mision-hito.service";
 import {
   generarSiguienteCodigoAsistenciaSocial,
   insertarEventoAsistenciaSocial,
@@ -692,6 +693,27 @@ export async function derivarIncidenteAAsistenciaSocialService(
     },
     hitoDerivacionSocial: hitoDto,
   });
+
+  if (hitoDto && resultado.hito) {
+    try {
+      await emitirMisionHitoRegistrado({
+        id: hitoDto.id,
+        misionId: hitoDto.misionId,
+        hito: hitoDto.hito,
+        descripcion: hitoDto.descripcion,
+        registradoPorId: hitoDto.registradoPorId,
+        latitud: resultado.hito.latitud ?? null,
+        longitud: resultado.hito.longitud ?? null,
+        metadatos: hitoDto.metadatos ?? null,
+        creadoEn: hitoDto.creadoEn,
+      });
+    } catch (socketError) {
+      console.error(
+        "Error no bloqueante al emitir evento WebSocket mision:hito_registrado tras derivación FIBE:",
+        socketError
+      );
+    }
+  }
 
   const message =
     resultado.accion === "CREADO"

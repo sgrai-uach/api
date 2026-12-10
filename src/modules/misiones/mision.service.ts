@@ -55,6 +55,11 @@ import {
 } from "@/lib/socket";
 import { marcarNotificacionEnviadaRepo } from "./notificacion-mision.repository";
 import { detenerTelemetriaUnidadService } from "@/modules/geolocalizacion/telemetria.service";
+import { obtenerEtiquetaHito } from "./mision-hito.schema";
+import {
+  emitirMisionHitoRegistrado,
+  formatearFechaHoraChile,
+} from "./mision-hito.service";
 
 function formatearFechaIso(fecha: Date | string | null | undefined): string | null {
   if (!fecha) return null;
@@ -80,12 +85,18 @@ function desglosarHitoTiempo(
   descripcion: string,
   id?: string,
   metadatosRaw?: Record<string, unknown> | string | null,
-  registradoPor?: { id: string; nombre: string; email?: string } | null
+  registradoPor?: { id: string; nombre: string; email?: string } | null,
+  extras?: {
+    registradoPorId?: string | null;
+    latitud?: number | string | null;
+    longitud?: number | string | null;
+  }
 ): MisionBitacoraHito {
   const d = typeof fecha === "string" ? new Date(fecha) : fecha;
   const iso = d.toISOString();
   const [fechaStr, resto] = iso.split("T");
   const horaStr = resto.split(".")[0];
+  const chile = formatearFechaHoraChile(d);
 
   let metadatos: Record<string, unknown> | null | undefined = undefined;
   if (typeof metadatosRaw === "string") {
@@ -104,14 +115,29 @@ function desglosarHitoTiempo(
     metadatos = { ...metadatos, evaluador: registradoPor };
   }
 
+  const latitud =
+    extras?.latitud !== null && extras?.latitud !== undefined && extras.latitud !== ""
+      ? Number(extras.latitud)
+      : undefined;
+  const longitud =
+    extras?.longitud !== null && extras?.longitud !== undefined && extras.longitud !== ""
+      ? Number(extras.longitud)
+      : undefined;
+
   return {
     ...(id ? { id } : {}),
     hito,
+    etiqueta: obtenerEtiquetaHito(hito),
     fecha: fechaStr,
     hora: horaStr,
     timestamp: iso,
+    fechaHoraChile: chile.fechaHoraChile,
+    zonaHoraria: chile.zonaHoraria,
     descripcion,
+    ...(extras?.registradoPorId !== undefined ? { registradoPorId: extras.registradoPorId } : {}),
     ...(registradoPor ? { registradoPor } : {}),
+    ...(latitud !== undefined && Number.isFinite(latitud) ? { latitud } : {}),
+    ...(longitud !== undefined && Number.isFinite(longitud) ? { longitud } : {}),
     ...(metadatos !== undefined ? { metadatos } : {}),
   };
 }
@@ -167,7 +193,12 @@ export async function obtenerDetalleMisionService(
           h.descripcion,
           h.id,
           h.metadatos,
-          registradoPor
+          registradoPor,
+          {
+            registradoPorId: h.registrado_por_id ?? null,
+            latitud: h.latitud,
+            longitud: h.longitud,
+          }
         )
       );
     }
@@ -542,6 +573,7 @@ export async function reportarLlegadaCuadrillaService(
     notificarHitoMisionRegistrado({
       misionId: resultado.hito.misionId,
       codigoMision: resultado.hito.codigoMision,
+      hitoId: resultado.hito.hitoId,
       hito: resultado.hito.hito,
       descripcion: resultado.hito.descripcion,
       latitud: resultado.hito.latitud,
@@ -710,6 +742,28 @@ export async function asignarCuadrillaMisionService(
       detalleApoyoRequerido: estadoIncidente?.detalleApoyoRequerido ?? null,
       actualizadoEn: new Date().toISOString(),
     });
+
+    // d) Emitir hitos cronológicos en tiempo real para timeline (HU-23)
+    if (resultado.hitoCuadrilla?.id) {
+      await emitirMisionHitoRegistrado({
+        id: resultado.hitoCuadrilla.id,
+        misionId: resultado.hitoCuadrilla.misionId,
+        hito: resultado.hitoCuadrilla.hito,
+        descripcion: resultado.hitoCuadrilla.descripcion,
+        registradoPorId: usuarioId,
+        creadoEn: resultado.hitoCuadrilla.creadoEn,
+      });
+    }
+    if (resultado.hitoPatrulla?.id) {
+      await emitirMisionHitoRegistrado({
+        id: resultado.hitoPatrulla.id,
+        misionId: resultado.hitoPatrulla.misionId,
+        hito: resultado.hitoPatrulla.hito,
+        descripcion: resultado.hitoPatrulla.descripcion,
+        registradoPorId: usuarioId,
+        creadoEn: resultado.hitoPatrulla.creadoEn,
+      });
+    }
   } catch (error) {
     console.error("Error al emitir eventos WebSocket tras asignar cuadrilla:", error);
   }
@@ -818,6 +872,17 @@ export async function asignarPatrullaVerificacionService(
       incidenteId: resultado.incidente.id,
       actualizadoEn: new Date().toISOString(),
     });
+
+    if (resultado.hitoInicial?.id) {
+      await emitirMisionHitoRegistrado({
+        id: resultado.hitoInicial.id,
+        misionId: resultado.mision.id,
+        hito: resultado.hitoInicial.hito,
+        descripcion: resultado.hitoInicial.descripcion,
+        registradoPorId: operadorId,
+        creadoEn: resultado.hitoInicial.creadoEn,
+      });
+    }
   } catch (error) {
     console.error("Error al emitir eventos WebSocket tras asignar patrulla:", error);
   }
@@ -959,6 +1024,19 @@ export async function aceptarMisionService(
         });
       }
     }
+
+    if (resultado.hito?.id) {
+      await emitirMisionHitoRegistrado({
+        id: resultado.hito.id,
+        misionId: resultado.hito.misionId ?? resultado.mision.id,
+        hito: resultado.hito.hito,
+        descripcion: resultado.hito.descripcion,
+        registradoPorId: resultado.hito.registradoPorId,
+        latitud: resultado.hito.latitud,
+        longitud: resultado.hito.longitud,
+        creadoEn: resultado.hito.creadoEn,
+      });
+    }
   } catch (error) {
     console.error("Error al emitir evento WebSocket mision:actualizada:", error);
   }
@@ -1016,6 +1094,19 @@ export async function reportarCierreRecuperacionService(
       },
       actualizadoEn: resultado.reportePatrulla.reportadoEn,
     });
+
+    if (resultado.hito?.id) {
+      await emitirMisionHitoRegistrado({
+        id: resultado.hito.id,
+        misionId: resultado.hito.misionId ?? resultado.misionId,
+        hito: resultado.hito.hito,
+        descripcion: resultado.hito.descripcion,
+        registradoPorId: resultado.hito.registradoPorId,
+        latitud: resultado.hito.latitud,
+        longitud: resultado.hito.longitud,
+        creadoEn: resultado.hito.creadoEn,
+      });
+    }
   } catch (error) {
     console.error(
       "Error al emitir notificaciones Socket.io tras reporte de cierre de recuperación:",
@@ -1146,6 +1237,20 @@ export async function enviarReporteVerificacionService(
         });
       }
     }
+
+    if (resultado.hito?.id) {
+      await emitirMisionHitoRegistrado({
+        id: resultado.hito.id,
+        misionId: resultado.hito.misionId ?? resultado.mision.id,
+        hito: resultado.hito.hito,
+        descripcion: resultado.hito.descripcion,
+        registradoPorId: resultado.hito.registradoPorId,
+        latitud: resultado.hito.latitud,
+        longitud: resultado.hito.longitud,
+        metadatos: resultado.hito.metadatos,
+        creadoEn: resultado.hito.creadoEn,
+      });
+    }
   } catch (error) {
     console.error(
       "Error no bloqueante al emitir eventos WebSocket tras enviar reporte de verificación:",
@@ -1275,6 +1380,19 @@ export async function rechazarMisionService(
           "MISION_RECHAZADA"
         ).catch(() => {});
       }
+    }
+
+    if (resultado.hito?.id) {
+      await emitirMisionHitoRegistrado({
+        id: resultado.hito.id,
+        misionId: resultado.hito.misionId ?? resultado.mision.id,
+        hito: resultado.hito.hito,
+        descripcion: resultado.hito.descripcion,
+        registradoPorId: resultado.hito.registradoPorId ?? usuarioId,
+        latitud: resultado.hito.latitud,
+        longitud: resultado.hito.longitud,
+        creadoEn: resultado.hito.creadoEn,
+      });
     }
   } catch (error) {
     console.error("Error al emitir eventos WebSocket tras rechazar misión:", error);
@@ -1436,6 +1554,20 @@ export async function cerrarMisionCuadrillaService(
         actualizadoEn: resultado.mision.actualizadoEn,
       });
     }
+
+    if (resultado.hito?.id) {
+      await emitirMisionHitoRegistrado({
+        id: resultado.hito.id,
+        misionId: resultado.hito.misionId ?? resultado.mision.id,
+        hito: resultado.hito.hito,
+        descripcion: resultado.hito.descripcion,
+        registradoPorId: resultado.hito.registradoPorId,
+        latitud: resultado.hito.latitud,
+        longitud: resultado.hito.longitud,
+        metadatos: resultado.hito.metadatos,
+        creadoEn: resultado.hito.creadoEn,
+      });
+    }
   } catch (error) {
     console.error(
       "Error no bloqueante al emitir eventos WebSocket tras cerrar misión de cuadrilla:",
@@ -1485,6 +1617,27 @@ export async function solicitarApoyoMisionService(
     esAdmin,
     input
   );
+
+  if (resultado.hito) {
+    try {
+      await emitirMisionHitoRegistrado({
+        ...resultado.hito,
+        registradoPor: resultado.evaluadorId
+          ? {
+              id: resultado.evaluadorId,
+              nombre: resultado.evaluadorNombre ?? "",
+              email: null,
+              rolNombre: null,
+            }
+          : null,
+      });
+    } catch (error) {
+      console.error(
+        "Error no bloqueante al emitir hito APOYO_SOLICITADO en tiempo real:",
+        error
+      );
+    }
+  }
 
   let alertaEmitida = false;
   if (resultado.requiereApoyoAdicional && resultado.detalleApoyoRequerido) {
