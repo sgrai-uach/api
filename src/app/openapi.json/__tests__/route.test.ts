@@ -251,6 +251,14 @@ describe("Endpoint GET /openapi.json", () => {
     // Esquemas de Eventos ATP (H61)
     expect(spec.components.schemas.CrearEventoAtpInput).toBeDefined();
     expect(spec.components.schemas.EventoAtpResponse).toBeDefined();
+
+    // Contrato de edición de eventos de prevención (H77)
+    expect(spec.paths["/api/eventos-atp/prevencion/{id}"]?.patch).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/prevencion/{id}"].patch.security).toEqual([
+      { BearerAuth: [] },
+    ]);
+    expect(spec.components.schemas.EditarEventoPrevencionInput).toBeDefined();
+    expect(spec.components.schemas.EditarEventoPrevencionResponse).toBeDefined();
     expect(spec.components.schemas.CrearEventoAtpResponse).toBeDefined();
     expect(
       spec.components.schemas.CrearEventoAtpInput.properties.codigo.type

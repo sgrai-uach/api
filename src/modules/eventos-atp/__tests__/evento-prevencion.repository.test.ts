@@ -60,7 +60,11 @@ vi.mock("@/lib/db", () => ({
   db: crearDbMock(),
 }));
 
-import { listarEventosPrevencionPaginados } from "../evento-prevencion.repository";
+import {
+  listarEventosPrevencionPaginados,
+  obtenerMisionYPatrullaDeEventoPrevencion,
+  sincronizarMisionPrevencion,
+} from "../evento-prevencion.repository";
 
 describe("Repositorio EventoPrevencion - listarEventosPrevencionPaginados (H76)", () => {
   beforeEach(() => {
@@ -160,5 +164,30 @@ describe("Repositorio EventoPrevencion - listarEventosPrevencionPaginados (H76)"
       "CASE WHEN m.estado IN ('EN_CURSO', 'DESPACHADA') THEN 0 ELSE 1 END"
     );
     expect(misionQuery.sql).toContain('"m"."id" desc');
+  });
+
+  it("sincronizarMisionPrevencion y obtenerMisionYPatrullaDeEventoPrevencion filtran solo misiones activas (PLANIFICADA, DESPACHADA, EN_CURSO)", async () => {
+    const trxMock = crearDbMock();
+    mockState.responses.push([], []);
+
+    await sincronizarMisionPrevencion(trxMock as any, "ev-1", {
+      titulo: "Nuevo título",
+      prioridad: "ALTA",
+    });
+    await obtenerMisionYPatrullaDeEventoPrevencion(trxMock as any, "ev-1");
+
+    const updateQuery = mockState.queries[0];
+    expect(updateQuery.sql).toContain('"evento_prevencion_id" = $');
+    expect(updateQuery.sql).toContain('"estado" in ($');
+    expect(updateQuery.parameters).toEqual(
+      expect.arrayContaining(["PLANIFICADA", "DESPACHADA", "EN_CURSO"])
+    );
+
+    const selectQuery = mockState.queries[1];
+    expect(selectQuery.sql).toContain('"m"."evento_prevencion_id" = $');
+    expect(selectQuery.sql).toContain('"m"."estado" in ($');
+    expect(selectQuery.parameters).toEqual(
+      expect.arrayContaining(["PLANIFICADA", "DESPACHADA", "EN_CURSO"])
+    );
   });
 });
