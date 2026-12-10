@@ -97,10 +97,7 @@ describe("Mision Service - aceptarMisionService (HU-36)", () => {
       estado: "EN_CURSO",
       tipoMision: "VERIFICACION",
       patrullaId,
-      patrullaNombre: "Patrulla Rápida Costa-1",
       incidenteId,
-      incidenteCodigo: "INC-2026-0001",
-      prioridad: "ALTA",
       fechaInicio,
       hito: {
         id: "70000000-0000-4000-8000-000000000001",

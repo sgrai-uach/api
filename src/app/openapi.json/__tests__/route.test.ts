@@ -153,6 +153,14 @@ describe("Endpoint GET /openapi.json", () => {
       )
     ).toBe(false);
     expect(spec.components.schemas.AceptarMisionResponse).toBeDefined();
+    expect(spec.paths["/api/misiones/{id}/llegada"]).toBeDefined();
+    expect(spec.paths["/api/misiones/{id}/llegada"].post).toBeDefined();
+    expect(spec.paths["/api/misiones/{id}/llegada"].post.responses["201"]).toBeDefined();
+    expect(spec.paths["/api/misiones/{id}/llegada"].post.responses["400"]).toBeDefined();
+    expect(spec.paths["/api/misiones/{id}/llegada"].post.responses["401"]).toBeDefined();
+    expect(spec.paths["/api/misiones/{id}/llegada"].post.responses["403"]).toBeDefined();
+    expect(spec.paths["/api/misiones/{id}/llegada"].post.responses["404"]).toBeDefined();
+    expect(spec.paths["/api/misiones/{id}/llegada"].post.responses["409"]).toBeDefined();
 
     // Ruta unificada de Rechazo de Misión (HU-41 Cuadrilla / HU-69 Patrulla)
     const postRechazar = spec.paths["/api/misiones/{id}/rechazar"]?.post;

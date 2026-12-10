@@ -354,7 +354,7 @@ export async function listarIncidentesPaginadosRepo(filtros: ListarIncidentesQue
             )
             .whereRef("mision.incidente_id", "=", "incidente.id")
             .where("mision.tipo_mision", "=", "ATENCION_CUADRILLA")
-            .where("mision.estado", "not in", ["CANCELADA", "RECHAZADA"])
+            .where("mision.estado", "=", "EN_CURSO")
             .where("mision_hito.hito", "=", "LLEGADA_TERRENO")
             .as("cuadrilla_en_terreno"),
         (eb) =>

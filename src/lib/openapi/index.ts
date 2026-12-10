@@ -206,7 +206,6 @@ import {
   SolicitarApoyoMisionBodySchema,
   SolicitarApoyoMisionResponseSchema,
 } from "@/modules/misiones/mision.schema";
-
 import {
   ReportarLlegadaBodySchema,
   ReportarLlegadaResponseSchema,
@@ -321,8 +320,6 @@ registry.register("ListarPersonalResponse", ListarPersonalResponseSchema);
 registry.register("PersonalItem", PersonalItemSchema);
 registry.register("ListarMisionesResponse", ListarMisionesResponseSchema);
 registry.register("MisionItem", MisionItemSchema);
-registry.register("ReportarLlegadaBody", ReportarLlegadaBodySchema);
-registry.register("ReportarLlegadaResponse", ReportarLlegadaResponseSchema);
 registry.register("DetalleEmpleadoResponse", DetalleEmpleadoResponseSchema);
 registry.register("EliminarEmpleadoResponse", EliminarEmpleadoResponseSchema);
 
@@ -1757,12 +1754,12 @@ registry.registerPath({
   path: "/api/misiones/{id}/llegada",
   summary: "Reportar llegada a terreno de la cuadrilla (HU-42)",
   description:
-    "Permite al Delegado de cuadrilla reportar el arribo del equipo a terreno capturando coordenadas GPS y hora actual mediante Geolocation API. Registra el hito LLEGADA_TERRENO en mision_hito, transiciona la misión a EN_CURSO, fija fecha_inicio para el cálculo de tiempos de respuesta, actualiza la última ubicación del personal de la cuadrilla y emite el evento en tiempo real mision:hito_registrado hacia la línea de tiempo del Centro de Mando.",
+    "Permite al Delegado de cuadrilla reportar el arribo del equipo a terreno capturando coordenadas GPS y hora actual mediante Geolocation API. Registra el hito LLEGADA_TERRENO en mision_hito, transiciona la misión a EN_CURSO, fija fecha_inicio para el cálculo de tiempos de respuesta, actualiza la última ubicación del personal activo de la cuadrilla y emite el evento en tiempo real mision:hito_registrado hacia la línea de tiempo del Centro de Mando.",
   tags: ["Misiones"],
   security: [{ BearerAuth: [] }],
   request: {
     headers: z.object({
-      authorization: z.string().describe("Token Bearer JWT de sesión"),
+      authorization: z.string().optional().describe("Token Bearer JWT de sesión"),
       "x-user-id": z
         .string()
         .uuid()
@@ -1773,6 +1770,7 @@ registry.registerPath({
       id: MisionIdParamSchema,
     }),
     body: {
+      required: true,
       description: "Coordenadas geográficas GPS actuales y observaciones de terreno",
       content: {
         "application/json": {
@@ -1790,21 +1788,34 @@ registry.registerPath({
         },
       },
     },
-    400: { description: "Coordenadas inválidas, datos mal formados o misión sin cuadrilla" },
-    401: { description: "No autenticado o token ausente/inválido" },
+    400: {
+      description: "Coordenadas inválidas, datos mal formados o misión sin cuadrilla",
+      content: { "application/json": { schema: MensajeGenericoResponseSchema } },
+    },
+    401: {
+      description: "No autenticado o token ausente/inválido",
+      content: { "application/json": { schema: MensajeGenericoResponseSchema } },
+    },
     403: {
       description:
         "Acceso denegado: se requiere permiso misiones:terreno:ejecutar y ser el delegado asignado",
+      content: { "application/json": { schema: MensajeGenericoResponseSchema } },
     },
-    404: { description: "Misión no encontrada" },
+    404: {
+      description: "Misión no encontrada",
+      content: { "application/json": { schema: MensajeGenericoResponseSchema } },
+    },
     409: {
       description:
-        "Conflicto: la llegada ya fue reportada previamente o la misión se encuentra en estado inválido (COMPLETADA/CANCELADA/RECHAZADA)",
+        "Conflicto: la llegada ya fue reportada previamente o la misión/cuadrilla/incidente se encuentra en estado inválido",
+      content: { "application/json": { schema: MensajeGenericoResponseSchema } },
     },
-    500: { description: "Error interno del servidor" },
+    500: {
+      description: "Error interno del servidor",
+      content: { "application/json": { schema: MensajeGenericoResponseSchema } },
+    },
   },
 });
-
 
 // 22. GET /api/incidentes/kpis (HU-18)
 registry.registerPath({

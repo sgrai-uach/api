@@ -1,12 +1,11 @@
 import { db } from "@/lib/db";
 import { sql, type ExpressionBuilder, type Transaction } from "kysely";
 import {
-  NotFoundError,
-  ForbiddenError,
   BadRequestError,
+  NotFoundError,
   ConflictError,
+  ForbiddenError,
 } from "@/modules/seguridad/errors";
-import type { ReportarLlegadaBody } from "./mision-llegada.schema";
 import { calcularDisponibilidadOperativa } from "@/modules/recursos-y-personal/recurso.utils";
 import type {
   Database,
@@ -23,6 +22,7 @@ import type {
   MaterialConsumidoDetalle,
   SolicitarApoyoMisionInput,
 } from "./mision.schema";
+import type { ReportarLlegadaBody } from "./mision-llegada.schema";
 import { crearNotificacionMisionRepo } from "./notificacion-mision.repository";
 import type { NotificacionMisionDetalle } from "./notificacion-mision.schema";
 import { consolidarFamiliasCanonicas } from "@/modules/shared/familia-afectada.schema";
@@ -668,32 +668,6 @@ export async function obtenerMisionDetallePorIdRepo(
     reportesTerreno,
     hitos,
     adjuntosIncidente,
-  };
-}
-
-export interface ReportarLlegadaResultado {
-  hito: {
-    id: string;
-    hitoId: string;
-    misionId: string;
-    codigoMision: string;
-    hito: "LLEGADA_TERRENO";
-    descripcion: string;
-    latitud: number;
-    longitud: number;
-    registradoEn: string;
-    registradoPor: {
-      id: string;
-      nombre: string;
-    };
-    estadoMision: string;
-    miembrosActualizados: number;
-  };
-  mision: {
-    id: string;
-    codigo: string;
-    estado: string;
-    cuadrillaId: string | null;
   };
 }
 
@@ -4301,290 +4275,6 @@ export async function rechazarMisionRepo(
   });
 }
 
-export async function reportarLlegadaCuadrillaRepo(
-  misionId: string,
-  usuarioId: string,
-  esAdmin: boolean,
-  input: ReportarLlegadaBody
-): Promise<ReportarLlegadaResultado> {
-  return await db.transaction().execute(async (trx) => {
-    // 1. Obtener la misión con su cuadrilla asignada y bloquear para actualización
-    const mision = await trx
-      .selectFrom("mision")
-      .leftJoin("cuadrilla", "cuadrilla.id", "mision.cuadrilla_id")
-      .select([
-        "mision.id",
-        "mision.codigo",
-        "mision.estado",
-        "mision.tipo_mision",
-        "mision.cuadrilla_id",
-        "mision.fecha_inicio",
-        "cuadrilla.usuario_delegado_id",
-        "cuadrilla.nombre as cuadrilla_nombre",
-      ])
-      .where("mision.id", "=", misionId)
-      .forUpdate("mision")
-      .executeTakeFirst();
-
-    if (!mision) {
-      throw new NotFoundError("No se encontró ninguna misión con el identificador proporcionado.");
-    }
-
-    if (!mision.cuadrilla_id) {
-      throw new BadRequestError("La misión no tiene una cuadrilla operativa asignada.");
-    }
-
-    // 2. Validar pertenencia táctica: solo el delegado asignado o un Administrador pueden reportar arribo
-    if (!esAdmin && mision.usuario_delegado_id !== usuarioId) {
-      throw new ForbiddenError(
-        "Acceso denegado. Solo el delegado asignado a la cuadrilla de esta misión puede reportar la llegada a terreno."
-      );
-    }
-
-    // 3. Validar estado operativo de la misión
-    const estadosInvalidos = ["COMPLETADA", "CANCELADA", "RECHAZADA"];
-    if (estadosInvalidos.includes(mision.estado)) {
-      throw new ConflictError(
-        `No es posible reportar llegada a terreno para una misión con estado ${mision.estado}.`
-      );
-    }
-
-    // 4. Validar que no se haya reportado la llegada con anterioridad
-    const hitoPrevio = await trx
-      .selectFrom("mision_hito")
-      .select("id")
-      .where("mision_id", "=", misionId)
-      .where("hito", "=", "LLEGADA_TERRENO")
-      .executeTakeFirst();
-
-    if (hitoPrevio) {
-      throw new ConflictError("La llegada a terreno ya fue reportada previamente para esta misión.");
-    }
-
-    // 5. Insertar hito LLEGADA_TERRENO en mision_hito
-    const glosaHito = input.observaciones
-      ? `Llegada a terreno reportada. ${input.observaciones}`
-      : "Llegada a terreno reportada por la brigada operativa.";
-
-    const hitoInsertado = await trx
-      .insertInto("mision_hito")
-      .values({
-        mision_id: misionId,
-        hito: "LLEGADA_TERRENO",
-        descripcion: glosaHito,
-        registrado_por_id: usuarioId,
-        latitud: input.latitud,
-        longitud: input.longitud,
-        ubicacion: sql`ST_SetSRID(ST_MakePoint(${input.longitud}, ${input.latitud}), 4326)`,
-        creado_en: sql`CURRENT_TIMESTAMP`,
-      })
-      .returning([
-        "id",
-        "mision_id",
-        "hito",
-        "descripcion",
-        "latitud",
-        "longitud",
-        "registrado_por_id",
-        "creado_en",
-      ])
-      .executeTakeFirstOrThrow();
-
-    // 6. Transicionar misión a EN_CURSO y fijar fecha_inicio para cálculo de tiempos de respuesta
-    const nuevoEstado =
-      mision.estado === "PLANIFICADA" || mision.estado === "DESPACHADA"
-        ? "EN_CURSO"
-        : mision.estado;
-
-    await trx
-      .updateTable("mision")
-      .set({
-        estado: nuevoEstado,
-        fecha_inicio: mision.fecha_inicio ?? sql`CURRENT_TIMESTAMP`,
-        actualizado_en: sql`CURRENT_TIMESTAMP`,
-      })
-      .where("id", "=", misionId)
-      .execute();
-
-    // 7. Actualizar última ubicación en personal para miembros de la cuadrilla y delegado
-    const integrantesCuadrilla = await trx
-      .selectFrom("cuadrilla_personal")
-      .select("personal_id")
-      .where("cuadrilla_id", "=", mision.cuadrilla_id)
-      .execute();
-
-    const personalIds = integrantesCuadrilla.map((i) => i.personal_id);
-
-    let miembrosActualizados = 0;
-    const updateResult = await trx
-      .updateTable("personal")
-      .set({
-        ultima_ubicacion: sql`ST_SetSRID(ST_MakePoint(${input.longitud}, ${input.latitud}), 4326)`,
-        ultima_actualizacion_ubicacion: sql`CURRENT_TIMESTAMP`,
-      })
-      .where((eb) => {
-        const condiciones = [];
-        if (personalIds.length > 0) {
-          condiciones.push(eb("id", "in", personalIds));
-        }
-        if (mision.usuario_delegado_id) {
-          condiciones.push(eb("usuario_id", "=", mision.usuario_delegado_id));
-        }
-        if (condiciones.length === 0) {
-          return eb(sql`false`, "=", true);
-        }
-        return eb.or(condiciones);
-      })
-      .executeTakeFirst();
-
-    miembrosActualizados = Number(updateResult.numUpdatedRows ?? 0);
-
-    // 8. Consultar nombre del usuario para el payload
-    const usuarioRegistrador = await trx
-      .selectFrom("usuario")
-      .select(["id", "nombre"])
-      .where("id", "=", usuarioId)
-      .executeTakeFirst();
-
-    const fechaIso =
-      hitoInsertado.creado_en instanceof Date
-        ? hitoInsertado.creado_en.toISOString()
-        : new Date(hitoInsertado.creado_en).toISOString();
-
-    return {
-      hito: {
-        id: hitoInsertado.id,
-        hitoId: hitoInsertado.id,
-        misionId: hitoInsertado.mision_id,
-        codigoMision: mision.codigo,
-        hito: "LLEGADA_TERRENO",
-        descripcion: hitoInsertado.descripcion,
-        latitud: Number(hitoInsertado.latitud),
-        longitud: Number(hitoInsertado.longitud),
-        registradoEn: fechaIso,
-        registradoPor: {
-          id: usuarioRegistrador?.id ?? usuarioId,
-          nombre: usuarioRegistrador?.nombre ?? "Delegado de Cuadrilla",
-        },
-        estadoMision: nuevoEstado,
-        miembrosActualizados,
-      },
-      mision: {
-        id: mision.id,
-        codigo: mision.codigo,
-        estado: nuevoEstado,
-        cuadrillaId: mision.cuadrilla_id,
-      },
-    };
-  });
-}
-
-// ========================================================
-// HU-68: Informe Técnico Final y Cierre de Misión de Cuadrilla
-// ========================================================
-
-export interface CerrarMisionCuadrillaResult {
-  reporteTerreno: {
-    id: string;
-    misionId: string;
-    tipoReporte: string;
-    dictamen: null;
-    motivoNoAbordable: null;
-    requiereAsistenciaSocial: boolean;
-    versionReporte: number;
-    esRectificacion: boolean;
-    etiquetaReporte: string;
-    prioridadSugerida: PrioridadIncidente | null;
-    prioridadAsignada: PrioridadIncidente | null;
-    justificacionPrioridad: string | null;
-    detallesEvaluacion: Record<string, unknown>;
-    evaluador: {
-      id: string;
-      nombre: string;
-      email: string;
-      rut: string | null;
-    };
-    resumenTecnico: string;
-    accionesRealizadas: string | null;
-    requiereApoyoAdicional: boolean;
-    danosEstimados: string | null;
-    observaciones: string | null;
-    personasAfectadas: number;
-    estadoTerreno: string;
-    horasHombre: number;
-    materialesConsumidos: MaterialConsumidoDetalle[];
-    adjuntos: Array<{
-      id: string;
-      nombreArchivo: string;
-      url: string;
-      tipoMime: string;
-      tamanoBytes: number;
-      creadoEn: string;
-    }>;
-    creadoEn: string;
-    actualizadoEn: string;
-  };
-  mision: {
-    id: string;
-    codigo: string;
-    titulo: string;
-    tipoMision:
-      | "VERIFICACION"
-      | "ATENCION_CUADRILLA"
-      | "PREVENCION"
-      | "RECUPERACION"
-      | "ASISTENCIA_SOCIAL";
-    estado:
-      | "PLANIFICADA"
-      | "DESPACHADA"
-      | "EN_CURSO"
-      | "COMPLETADA"
-      | "CANCELADA"
-      | "RECHAZADA";
-    prioridad: PrioridadIncidente;
-    incidenteId: string | null;
-    cuadrillaId: string | null;
-    fechaInicio: string | null;
-    fechaCierre: string;
-    actualizadoEn: string;
-  };
-  cuadrilla: {
-    id: string;
-    nombre: string;
-    estado: string;
-    delegacionId: string | null;
-  };
-  incidente: {
-    id: string;
-    codigo: string;
-    estado: string;
-    prioridad: string;
-    requiereAsistenciaSocial: boolean;
-  } | null;
-  recursosActualizados: Array<{
-    id: string;
-    nombre: string;
-    cantidadConsumida: number;
-    cantidadInventarioAnterior: number;
-    cantidadInventarioActual: number;
-    cantidadEnUsoActual: number;
-    estado: string;
-  }>;
-  hito: {
-    id: string;
-    misionId: string;
-    hito: string;
-    descripcion: string;
-    registradoPorId: string | null;
-    latitud: number | null;
-    longitud: number | null;
-    metadatos: Record<string, unknown> | null;
-    creadoEn: string;
-  };
-  estadoOperativoIncidente?: EstadoOperativoIncidenteResult;
-}
-
-
 // ========================================================
 // HU-68: Informe Técnico Final y Cierre de Misión de Cuadrilla
 // ========================================================
@@ -5717,4 +5407,304 @@ export async function registrarSolicitudApoyoMisionRepo(
   };
 
   return await ejecutarTransaccion();
+}
+
+export interface ReportarLlegadaResultado {
+  hito: {
+    id: string;
+    hitoId: string;
+    misionId: string;
+    codigoMision: string;
+    hito: "LLEGADA_TERRENO";
+    descripcion: string;
+    latitud: number;
+    longitud: number;
+    registradoEn: string;
+    registradoPor: {
+      id: string;
+      nombre: string;
+    };
+    estadoMision: string;
+    miembrosActualizados: number;
+  };
+  mision: {
+    id: string;
+    codigo: string;
+    estado: string;
+    tipoMision: string;
+    cuadrillaId: string | null;
+    cuadrillaNombre: string | null;
+    incidenteId: string | null;
+    incidenteCodigo: string | null;
+    prioridad: string | null;
+    fechaInicio: string | null;
+  };
+}
+
+/**
+ * Registra atómicamente la llegada a terreno de una cuadrilla (HU-42).
+ *
+ * 1. Verifica la existencia de la misión y bloquea la fila (`FOR UPDATE OF mision`) para evitar concurrencia.
+ * 2. Valida que la misión posea una cuadrilla asignada y que el usuario sea el delegado de la misma (o Administrador).
+ * 3. Valida invariantes ICS de cuadrilla activa, incidente no terminado y estado operativo de misión.
+ * 4. Valida que no se haya reportado previamente el hito LLEGADA_TERRENO (409 Conflict).
+ * 5. Inserta el hito 'LLEGADA_TERRENO' en 'mision_hito' con coordenadas PostGIS.
+ * 6. Transiciona 'mision.estado' a 'EN_CURSO' si estaba 'DESPACHADA', fija 'fecha_inicio' y sincroniza cuadrilla e incidente.
+ * 7. Actualiza 'personal.ultima_ubicacion' y 'personal.ultima_actualizacion_ubicacion' solo para integrantes y usuarios activos.
+ */
+export async function reportarLlegadaCuadrillaRepo(
+  misionId: string,
+  usuarioId: string,
+  esAdmin: boolean,
+  input: ReportarLlegadaBody
+): Promise<ReportarLlegadaResultado> {
+  return await db.transaction().execute(async (trx) => {
+    // 1. Obtener la misión con su cuadrilla e incidente asociados y bloquear para actualización
+    const mision = await trx
+      .selectFrom("mision")
+      .leftJoin("cuadrilla", "cuadrilla.id", "mision.cuadrilla_id")
+      .leftJoin("incidente", "incidente.id", "mision.incidente_id")
+      .select([
+        "mision.id",
+        "mision.codigo",
+        "mision.estado",
+        "mision.tipo_mision",
+        "mision.prioridad",
+        "mision.cuadrilla_id",
+        "mision.incidente_id",
+        "mision.fecha_inicio",
+        "cuadrilla.usuario_delegado_id",
+        "cuadrilla.nombre as cuadrilla_nombre",
+        "cuadrilla.estado as cuadrilla_estado",
+        "cuadrilla.activo as cuadrilla_activo",
+        "cuadrilla.eliminado_en as cuadrilla_eliminado_en",
+        "incidente.codigo as incidente_codigo",
+        "incidente.estado as incidente_estado",
+        "incidente.prioridad as incidente_prioridad",
+      ])
+      .where("mision.id", "=", misionId)
+      .forUpdate("mision")
+      .executeTakeFirst();
+
+    if (!mision) {
+      throw new NotFoundError("No se encontró ninguna misión con el identificador proporcionado.");
+    }
+
+    if (!mision.cuadrilla_id) {
+      throw new BadRequestError("La misión no tiene una cuadrilla operativa asignada.");
+    }
+
+    // 2. Validar pertenencia táctica: solo el delegado asignado o un Administrador pueden reportar arribo
+    if (!esAdmin && mision.usuario_delegado_id !== usuarioId) {
+      throw new ForbiddenError(
+        "Acceso denegado. Solo el delegado asignado a la cuadrilla de esta misión puede reportar la llegada a terreno."
+      );
+    }
+
+    // 3. Validar invariantes ICS de cuadrilla activa, incidente no terminado y estado operativo de misión
+    if (
+      (mision.cuadrilla_eliminado_en !== undefined && mision.cuadrilla_eliminado_en !== null) ||
+      mision.cuadrilla_activo === false
+    ) {
+      throw new ConflictError(
+        "La cuadrilla operativa asignada a la misión ha sido desactivada o dada de baja."
+      );
+    }
+
+    if (mision.cuadrilla_estado === "NO_DISPONIBLE") {
+      throw new ConflictError(
+        "La cuadrilla operativa asignada se encuentra en estado 'NO_DISPONIBLE'."
+      );
+    }
+
+    if (
+      mision.incidente_id &&
+      mision.incidente_estado !== undefined &&
+      mision.incidente_estado !== null &&
+      !["REPORTADO", "VERIFICANDO", "EN_ATENCION"].includes(mision.incidente_estado)
+    ) {
+      throw new ConflictError(
+        `El incidente asociado no se encuentra en un estado válido para atención (estado actual: '${mision.incidente_estado}').`
+      );
+    }
+
+    if (!["DESPACHADA", "EN_CURSO"].includes(mision.estado)) {
+      throw new ConflictError(
+        `No es posible reportar llegada a terreno para una misión con estado ${mision.estado}.`
+      );
+    }
+
+    // 4. Validar que no se haya reportado la llegada con anterioridad
+    const hitoPrevio = await trx
+      .selectFrom("mision_hito")
+      .select("id")
+      .where("mision_id", "=", misionId)
+      .where("hito", "=", "LLEGADA_TERRENO")
+      .executeTakeFirst();
+
+    if (hitoPrevio) {
+      throw new ConflictError("La llegada a terreno ya fue reportada previamente para esta misión.");
+    }
+
+    // 5. Insertar hito LLEGADA_TERRENO en mision_hito
+    const glosaHito = input.observaciones
+      ? `Llegada a terreno reportada. ${input.observaciones}`
+      : "Llegada a terreno reportada por la brigada operativa.";
+
+    const hitoInsertado = await trx
+      .insertInto("mision_hito")
+      .values({
+        mision_id: misionId,
+        hito: "LLEGADA_TERRENO",
+        descripcion: glosaHito,
+        registrado_por_id: usuarioId,
+        latitud: input.latitud,
+        longitud: input.longitud,
+        ubicacion: sql`ST_SetSRID(ST_MakePoint(${input.longitud}, ${input.latitud}), 4326)`,
+        creado_en: sql`CURRENT_TIMESTAMP`,
+      })
+      .returning([
+        "id",
+        "mision_id",
+        "hito",
+        "descripcion",
+        "latitud",
+        "longitud",
+        "registrado_por_id",
+        "creado_en",
+      ])
+      .executeTakeFirstOrThrow();
+
+    // 6. Transicionar misión a EN_CURSO si estaba DESPACHADA, fijar fecha_inicio y sincronizar cuadrilla/incidente
+    const transicionaDesdeDespachada = mision.estado === "DESPACHADA";
+    const nuevoEstado = transicionaDesdeDespachada ? "EN_CURSO" : mision.estado;
+    const fechaInicioEfectiva = mision.fecha_inicio ?? hitoInsertado.creado_en;
+
+    await trx
+      .updateTable("mision")
+      .set({
+        estado: nuevoEstado,
+        fecha_inicio: mision.fecha_inicio ?? sql`CURRENT_TIMESTAMP`,
+        actualizado_en: sql`CURRENT_TIMESTAMP`,
+      })
+      .where("id", "=", misionId)
+      .execute();
+
+    if (transicionaDesdeDespachada) {
+      await trx
+        .updateTable("cuadrilla")
+        .set({
+          estado: "EN_MISION",
+          actualizado_en: sql`CURRENT_TIMESTAMP`,
+          actualizado_por_id: usuarioId,
+        })
+        .where("id", "=", mision.cuadrilla_id)
+        .where("activo", "=", true)
+        .where("eliminado_en", "is", null)
+        .execute();
+
+      if (mision.incidente_id) {
+        await trx
+          .updateTable("incidente")
+          .set({
+            estado: "EN_ATENCION",
+            actualizado_en: sql`CURRENT_TIMESTAMP`,
+          })
+          .where("id", "=", mision.incidente_id)
+          .where("estado", "in", ["REPORTADO", "VERIFICANDO", "EN_ATENCION"])
+          .execute();
+      }
+    }
+
+    // 7. Actualizar última ubicación en personal solo para integrantes activos vigentes y usuarios activos
+    const integrantesCuadrilla = await trx
+      .selectFrom("cuadrilla_personal")
+      .select("personal_id")
+      .where("cuadrilla_id", "=", mision.cuadrilla_id)
+      .where("activo", "=", true)
+      .where("desvinculado_en", "is", null)
+      .execute();
+
+    const personalIds = integrantesCuadrilla.map((i) => i.personal_id);
+
+    let miembrosActualizados = 0;
+    const updateResult = await trx
+      .updateTable("personal")
+      .set({
+        ultima_ubicacion: sql`ST_SetSRID(ST_MakePoint(${input.longitud}, ${input.latitud}), 4326)`,
+        ultima_actualizacion_ubicacion: sql`CURRENT_TIMESTAMP`,
+      })
+      .where(
+        "usuario_id",
+        "in",
+        trx.selectFrom("usuario").select("id").where("activo", "=", true)
+      )
+      .where((eb) => {
+        const condiciones = [];
+        if (personalIds.length > 0) {
+          condiciones.push(eb("id", "in", personalIds));
+        }
+        if (mision.usuario_delegado_id) {
+          condiciones.push(eb("usuario_id", "=", mision.usuario_delegado_id));
+        }
+        if (condiciones.length === 0) {
+          return eb(sql`false`, "=", true);
+        }
+        return eb.or(condiciones);
+      })
+      .executeTakeFirst();
+
+    miembrosActualizados = Number(updateResult.numUpdatedRows ?? 0);
+
+    // 8. Consultar nombre del usuario para el payload
+    const usuarioRegistrador = await trx
+      .selectFrom("usuario")
+      .select(["id", "nombre"])
+      .where("id", "=", usuarioId)
+      .executeTakeFirst();
+
+    const fechaIso =
+      hitoInsertado.creado_en instanceof Date
+        ? hitoInsertado.creado_en.toISOString()
+        : new Date(hitoInsertado.creado_en).toISOString();
+
+    const fechaInicioIso =
+      fechaInicioEfectiva instanceof Date
+        ? fechaInicioEfectiva.toISOString()
+        : fechaInicioEfectiva
+          ? new Date(fechaInicioEfectiva).toISOString()
+          : fechaIso;
+
+    return {
+      hito: {
+        id: hitoInsertado.id,
+        hitoId: hitoInsertado.id,
+        misionId: hitoInsertado.mision_id,
+        codigoMision: mision.codigo,
+        hito: "LLEGADA_TERRENO",
+        descripcion: hitoInsertado.descripcion,
+        latitud: Number(hitoInsertado.latitud),
+        longitud: Number(hitoInsertado.longitud),
+        registradoEn: fechaIso,
+        registradoPor: {
+          id: usuarioRegistrador?.id ?? usuarioId,
+          nombre: usuarioRegistrador?.nombre ?? "Delegado de Cuadrilla",
+        },
+        estadoMision: nuevoEstado,
+        miembrosActualizados,
+      },
+      mision: {
+        id: mision.id,
+        codigo: mision.codigo,
+        estado: nuevoEstado,
+        tipoMision: mision.tipo_mision,
+        cuadrillaId: mision.cuadrilla_id,
+        cuadrillaNombre: mision.cuadrilla_nombre ?? null,
+        incidenteId: mision.incidente_id ?? null,
+        incidenteCodigo: mision.incidente_codigo ?? null,
+        prioridad: mision.incidente_prioridad ?? mision.prioridad ?? null,
+        fechaInicio: fechaInicioIso,
+      },
+    };
+  });
 }

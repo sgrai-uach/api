@@ -1161,34 +1161,30 @@ export function notificarHitoMisionRegistrado(payload: {
   registradoEn: string;
   nuevoEstadoMision: string;
 }): void {
-  const misionRoom = `mision:${payload.misionId}`;
+  const rooms = ["encargado", "sala:encargados", "supervisor", `mision:${payload.misionId}`];
 
   if (ioInstance) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (ioInstance.to("encargado") as any).emit("mision:hito_registrado", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (ioInstance.to("sala:encargados") as any).emit("mision:hito_registrado", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (ioInstance.to("supervisor") as any).emit("mision:hito_registrado", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (ioInstance.to(misionRoom) as any).emit("mision:hito_registrado", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (ioInstance as any).emit("mision:hito_registrado", payload);
+    for (const room of rooms) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (ioInstance.to(room) as any).emit("mision:hito_registrado", payload);
+    }
     return;
   }
 
   const publisher = getRedisPublisher();
   if (publisher) {
-    publisher
-      .publish(
-        REDIS_SOCKET_CHANNEL,
-        JSON.stringify({
-          room: "encargado",
-          event: "mision:hito_registrado",
-          payload,
-        })
-      )
-      .catch(() => {});
+    for (const room of rooms) {
+      publisher
+        .publish(
+          REDIS_SOCKET_CHANNEL,
+          JSON.stringify({
+            room,
+            event: "mision:hito_registrado",
+            payload,
+          })
+        )
+        .catch(() => {});
+    }
   }
 }
 

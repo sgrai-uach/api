@@ -172,7 +172,7 @@ export interface ServerToClientEvents {
     incidenteId?: string | null;
     incidenteCodigo?: string | null;
     prioridad?: string | null;
-    fechaInicio: string | null;
+    fechaInicio?: string | null;
     fechaCierre?: string | null;
     hito: {
       id: string;
