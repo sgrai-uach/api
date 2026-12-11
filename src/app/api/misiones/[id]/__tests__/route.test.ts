@@ -2,9 +2,14 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { GET } from "../route";
 import { NextRequest } from "next/server";
 import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/auth.errors";
+import * as authGuard from "@/modules/seguridad/auth.guard";
 import * as authService from "@/modules/seguridad/auth.service";
 import * as misionService from "@/modules/misiones/mision.service";
 import type { MisionDetalleCompleto } from "@/modules/misiones/mision.schema";
+
+vi.mock("@/modules/seguridad/auth.guard", () => ({
+  extraerUsuarioId: vi.fn(),
+}));
 
 vi.mock("@/modules/seguridad/auth.service", () => ({
   verificarPermiso: vi.fn(),
@@ -19,28 +24,32 @@ describe("Route Handler GET /api/misiones/[id] (HU-17)", () => {
     vi.clearAllMocks();
   });
 
-  it("debe retornar 401 si falta cabecera de autenticación X-User-Id", async () => {
+  it("BUG-H48-API-04: debe retornar 401 si falta cabecera Authorization: Bearer (incluso enviando solo X-User-Id)", async () => {
+    vi.mocked(authGuard.extraerUsuarioId).mockResolvedValueOnce(null);
     vi.mocked(authService.verificarPermiso).mockRejectedValueOnce(
-      new UnauthorizedError("Se requiere cabecera de autenticación X-User-Id.")
+      new UnauthorizedError("Se requiere cabecera de autenticación Authorization: Bearer <token>.")
     );
 
-    const req = new NextRequest("http://localhost:3000/api/misiones/60000000-0000-4000-8000-000000000001");
+    const req = new NextRequest("http://localhost:3000/api/misiones/60000000-0000-4000-8000-000000000001", {
+      headers: { "x-user-id": "00000000-0000-4000-8000-000000000010" },
+    });
     const res = await GET(req, {
       params: Promise.resolve({ id: "60000000-0000-4000-8000-000000000001" }),
     });
 
     expect(res.status).toBe(401);
     const json = await res.json();
-    expect(json.message).toContain("X-User-Id");
+    expect(json.message).toContain("Authorization: Bearer");
   });
 
   it("debe retornar 403 si el rol no posee el permiso misiones:leer", async () => {
+    vi.mocked(authGuard.extraerUsuarioId).mockResolvedValueOnce("22222222-2222-4222-8222-222222222222");
     vi.mocked(authService.verificarPermiso).mockRejectedValueOnce(
       new ForbiddenError("No cuenta con el permiso requerido: misiones:leer")
     );
 
     const req = new NextRequest("http://localhost:3000/api/misiones/60000000-0000-4000-8000-000000000001", {
-      headers: { "x-user-id": "22222222-2222-4222-8222-222222222222" },
+      headers: { authorization: "Bearer token-valido" },
     });
     const res = await GET(req, {
       params: Promise.resolve({ id: "60000000-0000-4000-8000-000000000001" }),
@@ -52,6 +61,7 @@ describe("Route Handler GET /api/misiones/[id] (HU-17)", () => {
   });
 
   it("debe retornar 400 si el parámetro id no es un UUID válido", async () => {
+    vi.mocked(authGuard.extraerUsuarioId).mockResolvedValueOnce("00000000-0000-4000-8000-000000000003");
     vi.mocked(authService.verificarPermiso).mockResolvedValueOnce({
       id: "00000000-0000-4000-8000-000000000003",
       nombre: "Encargado Operaciones",
@@ -59,7 +69,7 @@ describe("Route Handler GET /api/misiones/[id] (HU-17)", () => {
     });
 
     const req = new NextRequest("http://localhost:3000/api/misiones/id-invalido-123", {
-      headers: { "x-user-id": "00000000-0000-4000-8000-000000000003" },
+      headers: { authorization: "Bearer token-valido" },
     });
     const res = await GET(req, {
       params: Promise.resolve({ id: "id-invalido-123" }),
@@ -71,6 +81,7 @@ describe("Route Handler GET /api/misiones/[id] (HU-17)", () => {
   });
 
   it("debe retornar 404 si la misión no existe", async () => {
+    vi.mocked(authGuard.extraerUsuarioId).mockResolvedValueOnce("00000000-0000-4000-8000-000000000003");
     vi.mocked(authService.verificarPermiso).mockResolvedValueOnce({
       id: "00000000-0000-4000-8000-000000000003",
       nombre: "Encargado Operaciones",
@@ -80,7 +91,7 @@ describe("Route Handler GET /api/misiones/[id] (HU-17)", () => {
     vi.mocked(misionService.obtenerDetalleMisionService).mockResolvedValueOnce(null);
 
     const req = new NextRequest("http://localhost:3000/api/misiones/60000000-0000-4000-8000-000000000099", {
-      headers: { "x-user-id": "00000000-0000-4000-8000-000000000003" },
+      headers: { authorization: "Bearer token-valido" },
     });
     const res = await GET(req, {
       params: Promise.resolve({ id: "60000000-0000-4000-8000-000000000099" }),
@@ -92,6 +103,7 @@ describe("Route Handler GET /api/misiones/[id] (HU-17)", () => {
   });
 
   it("debe retornar 200 con el detalle exhaustivo cuando la misión existe", async () => {
+    vi.mocked(authGuard.extraerUsuarioId).mockResolvedValueOnce("00000000-0000-4000-8000-000000000003");
     vi.mocked(authService.verificarPermiso).mockResolvedValueOnce({
       id: "00000000-0000-4000-8000-000000000003",
       nombre: "Encargado Operaciones",
@@ -152,7 +164,7 @@ describe("Route Handler GET /api/misiones/[id] (HU-17)", () => {
     vi.mocked(misionService.obtenerDetalleMisionService).mockResolvedValueOnce(mockDetalle);
 
     const req = new NextRequest("http://localhost:3000/api/misiones/60000000-0000-4000-8000-000000000001", {
-      headers: { "x-user-id": "00000000-0000-4000-8000-000000000003" },
+      headers: { authorization: "Bearer token-valido" },
     });
     const res = await GET(req, {
       params: Promise.resolve({ id: "60000000-0000-4000-8000-000000000001" }),
@@ -167,10 +179,11 @@ describe("Route Handler GET /api/misiones/[id] (HU-17)", () => {
   });
 
   it("debe retornar 500 si ocurre un error inesperado", async () => {
+    vi.mocked(authGuard.extraerUsuarioId).mockResolvedValueOnce("00000000-0000-4000-8000-000000000003");
     vi.mocked(authService.verificarPermiso).mockRejectedValueOnce(new Error("Database connection lost"));
 
     const req = new NextRequest("http://localhost:3000/api/misiones/60000000-0000-4000-8000-000000000001", {
-      headers: { "x-user-id": "00000000-0000-4000-8000-000000000003" },
+      headers: { authorization: "Bearer token-valido" },
     });
     const res = await GET(req, {
       params: Promise.resolve({ id: "60000000-0000-4000-8000-000000000001" }),
@@ -182,6 +195,7 @@ describe("Route Handler GET /api/misiones/[id] (HU-17)", () => {
   });
 
   it("debe retornar 200 si un operador PATRULLA_VERIFICADORA carece de misiones:leer pero posee misiones:terreno:verificar", async () => {
+    vi.mocked(authGuard.extraerUsuarioId).mockResolvedValueOnce("d1000000-0000-4000-8000-000000000002");
     vi.mocked(authService.verificarPermiso)
       .mockRejectedValueOnce(new ForbiddenError("No cuenta con el permiso requerido: misiones:leer"))
       .mockResolvedValueOnce({
@@ -214,7 +228,7 @@ describe("Route Handler GET /api/misiones/[id] (HU-17)", () => {
     });
 
     const req = new NextRequest("http://localhost:3000/api/misiones/60000000-0000-4000-8000-000000000001", {
-      headers: { "x-user-id": "d1000000-0000-4000-8000-000000000002" },
+      headers: { authorization: "Bearer token-valido" },
     });
     const res = await GET(req, {
       params: Promise.resolve({ id: "60000000-0000-4000-8000-000000000001" }),
@@ -226,6 +240,7 @@ describe("Route Handler GET /api/misiones/[id] (HU-17)", () => {
   });
 
   it("debe retornar 200 si un DELEGADO_CUADRILLA carece de misiones:leer pero posee misiones:terreno:ejecutar", async () => {
+    vi.mocked(authGuard.extraerUsuarioId).mockResolvedValueOnce("d1000000-0000-4000-8000-000000000005");
     vi.mocked(authService.verificarPermiso)
       .mockRejectedValueOnce(new ForbiddenError("No cuenta con el permiso requerido: misiones:leer"))
       .mockRejectedValueOnce(
@@ -261,7 +276,7 @@ describe("Route Handler GET /api/misiones/[id] (HU-17)", () => {
     });
 
     const req = new NextRequest("http://localhost:3000/api/misiones/60000000-0000-4000-8000-000000000001", {
-      headers: { "x-user-id": "d1000000-0000-4000-8000-000000000005" },
+      headers: { authorization: "Bearer token-valido" },
     });
     const res = await GET(req, {
       params: Promise.resolve({ id: "60000000-0000-4000-8000-000000000001" }),

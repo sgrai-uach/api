@@ -298,6 +298,29 @@ export const PatrullaMisionDetalleSchema = z.object({
 
 export type PatrullaMisionDetalle = z.infer<typeof PatrullaMisionDetalleSchema>;
 
+export const EventoPrevencionMisionResumenSchema = z.object({
+  id: z.string().uuid().openapi({ description: "Identificador único UUID del evento de prevención" }),
+  codigo: z.string().openapi({ description: "Código oficial del evento de prevención (ej. PREV-2026-0001)" }),
+  nombre: z.string().openapi({ description: "Nombre descriptivo del evento preventivo" }),
+  descripcion: z.string().nullable().openapi({ description: "Descripción de las labores preventivas" }),
+  sector: z.string().nullable().openapi({ description: "Sector intervenido" }),
+  direccion: z.string().nullable().openapi({ description: "Dirección textual o referencia geográfica" }),
+  estado: z.string().openapi({ description: "Estado operativo del evento preventivo" }),
+  latitud: z.number().openapi({ description: "Latitud WGS84" }),
+  longitud: z.number().openapi({ description: "Longitud WGS84" }),
+  delegacionNombre: z.string().nullable().openapi({ description: "Delegación territorial asociada" }),
+});
+export type EventoPrevencionMisionResumen = z.infer<typeof EventoPrevencionMisionResumenSchema>;
+
+export const EventoAtpMisionResumenSchema = z.object({
+  id: z.string().uuid().openapi({ description: "Identificador único UUID del Evento ATP" }),
+  codigo: z.string().openapi({ description: "Código oficial del Evento ATP (ej. ATP-2026-001)" }),
+  nombre: z.string().openapi({ description: "Nombre descriptivo del Evento ATP" }),
+  nivelAlerta: z.string().openapi({ description: "Nivel de alerta (VERDE, AMARILLA, ROJA)" }),
+  estado: z.string().openapi({ description: "Estado del Evento ATP (ACTIVO, FINALIZADO, CANCELADO)" }),
+});
+export type EventoAtpMisionResumen = z.infer<typeof EventoAtpMisionResumenSchema>;
+
 // Estructura completa de la misión para el Detalle Exhaustivo
 export const MisionDetalleCompletoSchema = z.object({
   id: z.string().uuid().openapi({ description: "Identificador único UUID de la misión" }),
@@ -337,6 +360,12 @@ export const MisionDetalleCompletoSchema = z.object({
   prevencion: PrevencionMisionResumenSchema.nullable().openapi({
     description: "Punto crítico preventivo atendido (null si proviene de un incidente formal)",
   }),
+  eventoPrevencion: EventoPrevencionMisionResumenSchema.nullable().optional().openapi({
+    description: "Evento de prevención asociado (cuando tipoMision es PREVENCION y existe evento_prevencion_id)",
+  }),
+  eventoAtp: EventoAtpMisionResumenSchema.nullable().optional().openapi({
+    description: "Evento de Alerta Temprana Preventiva (ATP) vinculado a la entidad de origen",
+  }),
   cuadrilla: CuadrillaMisionDetalleSchema.nullable().openapi({
     description: "Cuadrilla operativa asignada (null si fue asignada una patrulla verificadora)",
   }),
@@ -347,6 +376,9 @@ export const MisionDetalleCompletoSchema = z.object({
     .object({
       id: z.string().uuid(),
       codigo: z.string(),
+      nombre: z.string().nullable().optional().openapi({
+        description: "Nombre descriptivo del operativo de recuperación",
+      }),
       estado: z.string(),
       sector: z.string(),
       recursos: z.array(

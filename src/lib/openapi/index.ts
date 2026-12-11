@@ -186,6 +186,7 @@ import {
 } from "@/modules/eventos-atp/recuperacion.schema";
 
 import {
+  MisionDetalleCompletoSchema,
   MisionDetalleResponseSchema,
   MisionIdParamSchema,
   AceptarMisionInputSchema,
@@ -1483,13 +1484,13 @@ registry.registerPath({
   },
 });
 
-// 20. GET /api/misiones (H34 / H60: Listado de misiones para Encargado)
+// 20. GET /api/misiones (H34 / H48 / H60: Listado de misiones para Encargado y Supervisor)
 registry.registerPath({
   method: "get",
   path: "/api/misiones",
-  summary: "Listar misiones operativas con filtros y paginación",
+  summary: "Listar misiones operativas con filtros y paginación (H34 / H48 / H60)",
   description:
-    "Retorna una lista paginada de misiones operativas del SGRAI para el Encargado. Admite filtros combinados por estado, tipo táctico, prioridad, delegación territorial (vía incidente o patrulla/cuadrilla), Evento ATP (vía incidente, prevención o recuperación asociados) y búsqueda textual libre.",
+    "Retorna una lista paginada de misiones operativas del SGRAI para Encargado (H34) y Supervisor en modo solo lectura (H48). Admite filtros combinados por estado, tipo táctico, prioridad, delegación territorial (vía incidente, evento de prevención, punto crítico, recuperación o patrulla/cuadrilla), Evento ATP (H60) y búsqueda textual libre. Requiere permiso RBAC 'misiones:leer' (habilitado para SUPERVISOR, ENCARGADO y ADMIN), o permisos de terreno ('misiones:terreno:verificar', 'misiones:terreno:ejecutar', 'reportes:crear') para sincronización móvil.",
   tags: ["Misiones"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -1506,6 +1507,7 @@ registry.registerPath({
     },
     400: { description: "Parámetros de consulta inválidos" },
     401: { description: "No autenticado o token ausente/inválido" },
+    403: { description: "Acceso denegado. No cuenta con el permiso requerido: misiones:leer" },
     500: { description: "Error interno del servidor" },
   },
 });
@@ -1710,23 +1712,18 @@ registry.registerPath({
     500: { description: "Error interno del servidor" },
   },
 });
+registry.register("MisionDetalleCompleto", MisionDetalleCompletoSchema);
+registry.register("MisionDetalleResponse", MisionDetalleResponseSchema);
+
 registry.registerPath({
   method: "get",
   path: "/api/misiones/{id}",
   description:
-    "Obtiene la información exhaustiva de una misión operativa específica, incluyendo el incidente asociado o punto de prevención, la cuadrilla o patrulla asignada con sus recursos, la bitácora de tiempos y los reportes de terreno levantados con su evidencia multimedia.",
+    "Obtiene la información exhaustiva de una misión operativa específica, incluyendo el incidente asociado, punto de prevención, evento de prevención, operativo de recuperación, Evento ATP vinculado, la cuadrilla o patrulla asignada con sus recursos, la bitácora de tiempos y los reportes de terreno levantados con su evidencia multimedia.",
   summary: "Consultar detalle completo de una misión operativa",
   tags: ["Misiones"],
   security: [{ BearerAuth: [] }],
   request: {
-    headers: z.object({
-      authorization: z.string().optional().describe("Token Bearer JWT de sesión"),
-      "x-user-id": z
-        .string()
-        .uuid()
-        .optional()
-        .openapi({ description: "ID del usuario Encargado, Administrador o Supervisor autenticado" }),
-    }),
     params: z.object({
       id: MisionIdParamSchema,
     }),
