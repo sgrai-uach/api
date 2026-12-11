@@ -122,12 +122,20 @@ export async function listarIncidentesKanbanService(
     eventoAtpId: fila.evento_atp_id ?? null,
     tieneMisionDespachada: Boolean(fila.tiene_mision_despachada),
     tieneMisionEnCurso: Boolean(fila.tiene_mision_en_curso),
+    cuadrillaAceptada: Boolean(fila.cuadrilla_aceptada),
+    cuadrillaEnTerreno: Boolean(fila.cuadrilla_en_terreno),
     ...(fila.trazabilidad_notificacion
       ? {
           trazabilidadNotificacion:
             fila.trazabilidad_notificacion as EstadoNotificacionMision,
         }
       : {}),
+    trazabilidadMisionId: fila.trazabilidad_mision_id ?? null,
+    trazabilidadTipoUnidad:
+      fila.trazabilidad_tipo_unidad === "CUADRILLA" ||
+      fila.trazabilidad_tipo_unidad === "PATRULLA"
+        ? fila.trazabilidad_tipo_unidad
+        : null,
     verificado: Boolean(fila.verificado),
     faenasCuadrillaCompletadas: Boolean(fila.faenas_cuadrilla_completadas),
     estadoTerrenoFinal: fila.estado_terreno_final ?? null,
@@ -138,6 +146,11 @@ export async function listarIncidentesKanbanService(
         : null,
     reclasificadoEnTerreno: Boolean(fila.reclasificado_en_terreno),
     justificacionReclasificacion: fila.justificacion_reclasificacion ?? null,
+    apoyoSolicitado: Boolean(fila.apoyo_solicitado),
+    requiereCuadrillaAdicional: Boolean(
+      fila.apoyo_solicitado && fila.requiere_cuadrilla_adicional
+    ),
+    detalleApoyoRequerido: fila.detalle_apoyo_requerido ?? null,
     creadoEn:
       typeof fila.creado_en === "string"
         ? fila.creado_en
@@ -286,9 +299,11 @@ export async function obtenerDetalleIncidenteService(
             : "Informe Técnico de Verificación (Cierre — Requiere Cuadrilla)"
           : tipoReporte === "REPORTE_CUADRILLA"
             ? "Informe Técnico Final de Cuadrilla (Cierre de Misión)"
-            : esRectificacion
-              ? `Reporte de Evaluación #${versionReporte} (Rectificación)`
-              : `Reporte de Evaluación #1 (Inicial)`;
+            : tipoReporte === "SOLICITUD_APOYO"
+              ? "Solicitud de Apoyo Adicional en Terreno"
+              : esRectificacion
+                ? `Reporte de Evaluación #${versionReporte} (Rectificación)`
+                : `Reporte de Evaluación #1 (Inicial)`;
 
       const esReporteCuadrilla = tipoReporte === "REPORTE_CUADRILLA";
       let materialesConsumidosMapeados:
@@ -370,6 +385,8 @@ export async function obtenerDetalleIncidenteService(
         observaciones: rep.observaciones ?? null,
         personasAfectadas: Number(rep.personas_afectadas ?? 0),
         requiereApoyoAdicional: Boolean(rep.requiere_apoyo_adicional),
+        requiereCuadrillaAdicional: Boolean(rep.requiere_cuadrilla_adicional),
+        detalleApoyoRequerido: rep.detalle_apoyo_requerido ?? null,
         ...(esReporteCuadrilla && rep.horas_hombre !== undefined
           ? {
               horasHombre:
@@ -412,6 +429,7 @@ export async function obtenerDetalleIncidenteService(
             m.trazabilidad_notificacion as EstadoNotificacionMision,
         }
       : {}),
+    notificacionId: m.notificacion_id ?? null,
     patrulla: m.patrulla_id
       ? {
           id: m.patrulla_id,
@@ -581,6 +599,10 @@ export async function obtenerDetalleIncidenteService(
         ? { horasHombre: topReporteTerreno.horasHombre }
         : {}),
       requiereApoyoAdicional: topReporteTerreno.requiereApoyoAdicional,
+      requiereCuadrillaAdicional: Boolean(
+        topReporteTerreno.requiereCuadrillaAdicional
+      ),
+      detalleApoyoRequerido: topReporteTerreno.detalleApoyoRequerido ?? null,
       ...(topReporteTerreno.tipoReporte === "REPORTE_CUADRILLA" &&
       topReporteTerreno.materialesConsumidos !== undefined
         ? { materialesConsumidos: topReporteTerreno.materialesConsumidos }
@@ -700,6 +722,65 @@ export async function obtenerDetalleIncidenteService(
         : new Date(h.creado_en).toISOString(),
   }));
 
+  const estadoIncidenteUpper = (incidente.estado ?? "").toUpperCase();
+  const esIncidenteTerminal =
+    estadoIncidenteUpper === "RESUELTO" || estadoIncidenteUpper === "NO_ABORDABLE";
+
+  const misionesPorId = new Map(misiones.map((m) => [m.id, m]));
+  const misionesCuadrillaValidas = misiones.filter(
+    (m) =>
+      Boolean(m.cuadrilla_id) &&
+      m.tipo_mision !== "VERIFICACION" &&
+      m.estado !== "RECHAZADA" &&
+      m.estado !== "CANCELADA"
+  );
+  const reportesCierreApagado = reportesMapeados.filter(
+    (r) =>
+      (r.tipoReporte === "SOLICITUD_APOYO" || r.tipoReporte === "REPORTE_CUADRILLA") &&
+      !r.requiereApoyoAdicional
+  );
+
+  const reportesConApoyo = esIncidenteTerminal
+    ? []
+    : [...reportesMapeados]
+        .filter((r) => {
+          if (!r.requiereApoyoAdicional) return false;
+          if (r.tipoReporte !== "SOLICITUD_APOYO") {
+            return false;
+          }
+          const misionAsociada = misionesPorId.get(r.misionId);
+          if (misionAsociada) {
+            if (
+              !misionAsociada.cuadrilla_id ||
+              misionAsociada.tipo_mision === "VERIFICACION" ||
+              ["COMPLETADA", "CANCELADA", "RECHAZADA"].includes(misionAsociada.estado)
+            ) {
+              return false;
+            }
+          }
+          const tsReporte = new Date(r.creadoEn).getTime();
+          const versionR = Number(r.versionReporte ?? 1);
+          const apagadoPosterior = reportesCierreApagado.some((r2) => {
+            const ts2 = new Date(r2.creadoEn).getTime();
+            if (ts2 > tsReporte) return true;
+            return r2.misionId === r.misionId && Number(r2.versionReporte ?? 1) > versionR;
+          });
+          if (apagadoPosterior) return false;
+
+          const tieneCuadrillaPosterior = misionesCuadrillaValidas.some(
+            (m2) => new Date(m2.creado_en).getTime() > tsReporte
+          );
+          return !tieneCuadrillaPosterior;
+        })
+        .sort((a, b) => new Date(b.creadoEn).getTime() - new Date(a.creadoEn).getTime());
+  const apoyoSolicitado = reportesConApoyo.length > 0;
+  const requiereCuadrillaAdicional = apoyoSolicitado
+    ? Boolean(reportesConApoyo[0]?.requiereCuadrillaAdicional)
+    : false;
+  const detalleApoyoRequerido = apoyoSolicitado
+    ? (reportesConApoyo[0]?.detalleApoyoRequerido ?? null)
+    : null;
+
   return {
     id: incidente.id,
     codigo: incidente.codigo,
@@ -774,6 +855,9 @@ export async function obtenerDetalleIncidenteService(
     dictamenTerreno,
     reclasificadoEnTerreno: esVerificado,
     justificacionReclasificacion: justificacionReclasificacion ?? null,
+    apoyoSolicitado,
+    requiereCuadrillaAdicional,
+    detalleApoyoRequerido,
     reclasificacionTipologia,
     ultimoReporte,
     bitacoraHitos: bitacoraHitosMapeada,

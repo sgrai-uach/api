@@ -33,8 +33,17 @@ export const FuenteOrigenIncidenteEnum = z.enum([
   "WEB",
 ]);
 
+export const VistaIncidentesEnum = z.enum(["kanban", "supervision"]);
+
+export const MAX_DIAS_RANGO_FECHAS_INCIDENTES = 366;
+
 // 1. Esquema de validación para parámetros de consulta (Query Params)
 export const ListarIncidentesQuerySchema = PaginationQuerySchema.extend({
+  vista: VistaIncidentesEnum.optional().openapi({
+    description:
+      "Modo de vista del listado. 'kanban' (por defecto) conserva el orden operativo del tablero del Encargado; 'supervision' (H47) prioriza activos (EN_ATENCION → VERIFICANDO → REPORTADO) antes que cerrados, ordena por fecha descendente y aplica ventana por defecto de 30 días para incidentes cerrados.",
+    example: "supervision",
+  }),
   estado: EstadoIncidenteEnum.optional().openapi({
     description: "Filtrar por columna/estado específico del Kanban",
     example: "REPORTADO",
@@ -78,7 +87,7 @@ export const ListarIncidentesQuerySchema = PaginationQuerySchema.extend({
   }),
   fechaDesde: FiltrosSupervisorBaseFields.fechaDesde.openapi({
     description:
-      "Inicio inclusivo del rango de fechas de creación en zona America/Santiago (YYYY-MM-DD)",
+      "Inicio inclusivo del rango de fechas de creación en zona America/Santiago (YYYY-MM-DD). Si se indica, prevalece sobre la ventana por defecto de 30 días de vista=supervision.",
     example: "2026-10-01",
   }),
   fechaHasta: FiltrosSupervisorBaseFields.fechaHasta.openapi({
@@ -149,8 +158,16 @@ export const IncidenteResumenSchema = z.object({
   eventoAtpId: z.string().uuid().nullable().openapi({ description: "UUID del Evento ATP vinculado, o null si no está agrupado" }),
   tieneMisionDespachada: z.boolean().optional().openapi({ description: "Indica si el incidente posee una misión en estado PLANIFICADA o DESPACHADA pendiente de confirmación en terreno" }),
   tieneMisionEnCurso: z.boolean().optional().openapi({ description: "Indica si el incidente posee una misión en estado EN_CURSO activa en terreno" }),
+  cuadrillaAceptada: z.boolean().default(false).optional().openapi({ description: "Indica si una cuadrilla operativa ya aceptó (EN_CURSO o COMPLETADA) una misión de atención para este incidente (HU-40)" }),
+  cuadrillaEnTerreno: z.boolean().optional().openapi({ description: "Indica si la cuadrilla asignada ya reportó su llegada física a terreno (LLEGADA_TERRENO)" }),
   trazabilidadNotificacion: EstadoNotificacionMisionEnum.optional().openapi({
     description: "Último estado de trazabilidad de notificación de misión asociado al incidente (HU-35)",
+  }),
+  trazabilidadMisionId: z.string().uuid().nullable().optional().openapi({
+    description: "ID de la misión correspondiente a la última trazabilidad de notificación del incidente",
+  }),
+  trazabilidadTipoUnidad: z.enum(["PATRULLA", "CUADRILLA"]).nullable().optional().openapi({
+    description: "Tipo de unidad (PATRULLA o CUADRILLA) destinataria de la última notificación de misión del incidente",
   }),
   verificado: z.boolean().default(false).openapi({ description: "Indica si la patrulla verificadora completó el diagnóstico técnico en terreno" }),
   faenasCuadrillaCompletadas: z.boolean().optional().openapi({ description: "Indica si la cuadrilla operativa finalizó sus faenas y envió el informe técnico final (HU-68)" }),
@@ -158,6 +175,9 @@ export const IncidenteResumenSchema = z.object({
   horasHombreRegistradas: z.number().nullable().optional().openapi({ description: "Horas hombre invertidas reportadas en el último cierre de cuadrilla (HU-68)" }),
   reclasificadoEnTerreno: z.boolean().optional().openapi({ description: "Indica si el incidente fue verificado o reclasificado en terreno" }),
   justificacionReclasificacion: z.string().nullable().optional().openapi({ description: "Motivo o justificación técnica de la evaluación en terreno" }),
+  apoyoSolicitado: z.boolean().default(false).optional().openapi({ description: "Indica si una unidad en terreno solicitó apoyo adicional de recursos materiales o humanos (HU-44)" }),
+  requiereCuadrillaAdicional: z.boolean().default(false).optional().openapi({ description: "Indica si la solicitud de apoyo activa requiere despachar una cuadrilla adicional (HU-44)" }),
+  detalleApoyoRequerido: z.string().nullable().optional().openapi({ description: "Detalle del último apoyo adicional solicitado desde terreno (HU-44)" }),
   creadoEn: z.string().openapi({ description: "Fecha y hora de registro en formato ISO 8601" }),
   actualizadoEn: z.string().openapi({ description: "Última fecha y hora de actualización en formato ISO 8601" }),
 });
@@ -188,6 +208,9 @@ export const MisionDetalleSchema = z.object({
   justificacionRechazo: z.string().nullable().openapi({ description: "Justificación en caso de rechazo por la cuadrilla" }),
   trazabilidadNotificacion: EstadoNotificacionMisionEnum.optional().openapi({
     description: "Estado actual de entrega y lectura de la notificación de esta misión (HU-35)",
+  }),
+  notificacionId: z.string().uuid().nullable().optional().openapi({
+    description: "ID de la notificación de misión más reciente asociada a esta misión",
   }),
   patrulla: z
     .object({
@@ -340,6 +363,8 @@ export const IncidenteDetalleSchema = z.object({
         observaciones: z.string().nullable(),
         personasAfectadas: z.number(),
         requiereApoyoAdicional: z.boolean(),
+        requiereCuadrillaAdicional: z.boolean().optional(),
+        detalleApoyoRequerido: z.string().nullable().optional(),
         horasHombre: z.number().nullable().optional(),
         materialesConsumidos: z.array(MaterialConsumidoDetalleSchema).optional(),
         evaluacion: z.record(z.string(), z.unknown()),
@@ -392,6 +417,9 @@ export const IncidenteDetalleSchema = z.object({
   dictamenTerreno: z.enum(["REQUIERE_CUADRILLA", "NO_ABORDABLE"]).nullable().optional().openapi({ description: "Último dictamen técnico emitido por la patrulla verificadora (HU-39)" }),
   reclasificadoEnTerreno: z.boolean().default(false).openapi({ description: "Indica si fue verificado o reclasificado en terreno" }),
   justificacionReclasificacion: z.string().nullable().optional().openapi({ description: "Justificación técnica en terreno" }),
+  apoyoSolicitado: z.boolean().default(false).optional().openapi({ description: "Indica si una unidad en terreno solicitó apoyo adicional (HU-44)" }),
+  requiereCuadrillaAdicional: z.boolean().default(false).optional().openapi({ description: "Indica si la solicitud de apoyo activa requiere despachar una cuadrilla adicional (HU-44)" }),
+  detalleApoyoRequerido: z.string().nullable().optional().openapi({ description: "Detalle del último apoyo adicional solicitado desde terreno (HU-44)" }),
   reclasificacionTipologia: z
     .object({
       hitoId: z.string().uuid(),
@@ -425,6 +453,8 @@ export const IncidenteDetalleSchema = z.object({
       etiquetaReporte: z.string().nullable().optional(),
       horasHombre: z.number().nullable().optional(),
       requiereApoyoAdicional: z.boolean().optional(),
+      requiereCuadrillaAdicional: z.boolean().optional(),
+      detalleApoyoRequerido: z.string().nullable().optional(),
       materialesConsumidos: z.array(MaterialConsumidoDetalleSchema).nullable().optional(),
       versionReporte: z.number().int().nullable(),
       esRectificacion: z.boolean(),

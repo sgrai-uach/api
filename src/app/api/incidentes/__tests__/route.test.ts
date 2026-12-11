@@ -13,12 +13,12 @@ vi.mock("@/modules/incidentes/incidente-kanban.service", () => ({
   listarIncidentesKanbanService: vi.fn(),
 }));
 
-describe("Route Handler GET /api/incidentes (Tablero Kanban)", () => {
+describe("Route Handler GET /api/incidentes (Tablero Kanban y Supervisión H47)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  it("debe retornar 401 Unauthorized si falta la cabecera x-user-id", async () => {
+  it("debe retornar 401 Unauthorized si falta la cabecera de autenticación", async () => {
     vi.mocked(authService.verificarAlgunPermiso).mockRejectedValueOnce(
       new UnauthorizedError("Se requiere cabecera de autenticación X-User-Id.")
     );
@@ -44,6 +44,7 @@ describe("Route Handler GET /api/incidentes (Tablero Kanban)", () => {
     expect(res.status).toBe(403);
     const json = await res.json();
     expect(json.message).toContain("incidentes:kanban");
+    expect(json.message).toContain("incidentes:leer");
   });
 
   it("debe retornar 400 Bad Request si los parámetros de paginación o filtro son inválidos", async () => {
@@ -65,7 +66,7 @@ describe("Route Handler GET /api/incidentes (Tablero Kanban)", () => {
     expect(json.message).toContain("Parámetros de consulta inválidos");
   });
 
-  it("debe retornar 200 OK con la lista paginada de incidentes", async () => {
+  it("debe retornar 200 OK con la lista paginada de incidentes para Encargado (incidentes:kanban)", async () => {
     vi.mocked(authService.verificarAlgunPermiso).mockResolvedValueOnce({
       id: "00000000-0000-4000-8000-000000000003",
       nombre: "Encargado",
@@ -178,21 +179,66 @@ describe("Route Handler GET /api/incidentes (Tablero Kanban)", () => {
     );
   });
 
-  it("debe responder 400 cuando fechaDesde > fechaHasta en GET /api/incidentes (H51)", async () => {
+  it("debe retornar 200 OK para Supervisor (incidentes:leer) con vista=supervision y rango de fechas (H47)", async () => {
     vi.mocked(authService.verificarAlgunPermiso).mockResolvedValueOnce({
       id: "00000000-0000-4000-8000-000000000010",
-      nombre: "Supervisor",
+      nombre: "Supervisor Estratégico",
+      rol: "Supervisor Estratégico",
+      permisos: ["incidentes:leer"],
+      esAdmin: false,
+    });
+    vi.mocked(kanbanService.listarIncidentesKanbanService).mockResolvedValueOnce({
+      message: "Listado de incidentes obtenido exitosamente",
+      data: [],
+      meta: {
+        total: 0,
+        page: 1,
+        limit: 20,
+        totalPages: 0,
+        hasNext: false,
+        hasPrev: false,
+      },
+    });
+
+    const req = new NextRequest(
+      "http://localhost:3001/api/incidentes?vista=supervision&fechaDesde=2026-10-01&fechaHasta=2026-10-31&page=1&limit=20",
+      { headers: { "x-user-id": "00000000-0000-4000-8000-000000000010" } }
+    );
+    const res = await GET(req);
+
+    expect(res.status).toBe(200);
+    expect(vi.mocked(authService.verificarAlgunPermiso).mock.calls[0]?.[1]).toEqual([
+      "incidentes:kanban",
+      "incidentes:leer",
+    ]);
+    expect(kanbanService.listarIncidentesKanbanService).toHaveBeenCalledWith(
+      expect.objectContaining({
+        vista: "supervision",
+        fechaDesde: "2026-10-01",
+        fechaHasta: "2026-10-31",
+        page: 1,
+        limit: 20,
+      })
+    );
+  });
+
+  it("debe responder 400 cuando fechaDesde > fechaHasta en GET /api/incidentes (H51 / H47)", async () => {
+    vi.mocked(authService.verificarAlgunPermiso).mockResolvedValueOnce({
+      id: "00000000-0000-4000-8000-000000000010",
+      nombre: "Supervisor Estratégico",
       rol: "Supervisor Estratégico",
       permisos: ["incidentes:leer"],
       esAdmin: false,
     });
     const req = new NextRequest(
-      "http://localhost:3001/api/incidentes?fechaDesde=2026-11-15&fechaHasta=2026-11-01",
-      { headers: { "x-user-id": "00000000-0000-4000-8000-000000000003" } }
+      "http://localhost:3001/api/incidentes?vista=supervision&fechaDesde=2026-11-15&fechaHasta=2026-11-01",
+      { headers: { "x-user-id": "00000000-0000-4000-8000-000000000010" } }
     );
     const res = await GET(req);
 
     expect(res.status).toBe(400);
+    const json = await res.json();
+    expect(json.message).toContain("Parámetros de consulta inválidos");
   });
 
   it("BUG-H51-API-01: permite acceso 200 OK a SUPERVISOR con incidentes:leer", async () => {
@@ -221,7 +267,7 @@ describe("Route Handler GET /api/incidentes (Tablero Kanban)", () => {
     ]);
   });
 
-  it("BUG-H51-API-03: ignora query params vacíos o con espacios y retorna 200 OK", async () => {
+  it("BUG-H51-API-03 / BUG-H47-API-02: ignora query params vacíos o con espacios y retorna 200 OK", async () => {
     vi.mocked(authService.verificarAlgunPermiso).mockResolvedValueOnce({
       id: "00000000-0000-4000-8000-000000000010",
       nombre: "Supervisor",
@@ -236,13 +282,14 @@ describe("Route Handler GET /api/incidentes (Tablero Kanban)", () => {
     });
 
     const req = new NextRequest(
-      "http://localhost:3001/api/incidentes?delegacionId=&estado=&fechaDesde=&fechaHasta=&eventoAtpId=&busqueda=%20%20",
+      "http://localhost:3001/api/incidentes?vista=supervision&delegacionId=&estado=&prioridad=&fechaDesde=&fechaHasta=&eventoAtpId=&busqueda=%20%20",
       { headers: { "x-user-id": "00000000-0000-4000-8000-000000000010" } }
     );
     const res = await GET(req);
 
     expect(res.status).toBe(200);
     expect(kanbanService.listarIncidentesKanbanService).toHaveBeenCalledWith({
+      vista: "supervision",
       page: 1,
       limit: 20,
     });

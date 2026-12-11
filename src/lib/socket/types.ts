@@ -5,6 +5,9 @@ import type {
   DetenerTelemetriaDTO,
   TelemetriaInactivaDTO,
 } from "@/modules/geolocalizacion/telemetria.schema";
+import type { MisionHitoTimelineItem } from "@/modules/misiones/mision-hito.schema";
+
+export type MisionHitoRegistradoPayload = MisionHitoTimelineItem;
 
 export interface TelemetriaAckResponse {
   ok: boolean;
@@ -12,6 +15,45 @@ export interface TelemetriaAckResponse {
   error?: string;
   omitidaPorObsoleta?: boolean;
   data?: PosicionUnidadActivaDTO;
+}
+
+export interface RoomJoinAckResponse {
+  ok: boolean;
+  error?: string;
+}
+
+export interface MisionApoyoSolicitadoPayload {
+  reporteId: string;
+  misionId: string;
+  misionCodigo: string;
+  incidenteId: string | null;
+  incidenteCodigo: string | null;
+  cuadrillaId: string | null;
+  cuadrillaNombre: string | null;
+  evaluadorId: string;
+  evaluadorNombre: string | null;
+  requiereApoyoAdicional: true;
+  requiereCuadrillaAdicional: boolean;
+  detalleApoyoRequerido: string;
+  prioridadAlerta: "ALTA";
+  solicitadoEn: string;
+}
+
+export interface MisionRechazadaPayload {
+  misionId: string;
+  codigo: string;
+  tipoMision: string;
+  motivo: string;
+  justificacionRechazo?: string;
+  cuadrillaId?: string | null;
+  cuadrillaNombre?: string | null;
+  patrullaId?: string | null;
+  patrullaNombre?: string | null;
+  incidenteId: string | null;
+  incidenteCodigo?: string | null;
+  incidenteEstado?: string | null;
+  rechazadoPorId?: string | null;
+  rechazadoEn: string;
 }
 
 export interface AdjuntoCreadoPayload {
@@ -88,6 +130,7 @@ export interface ServerToClientEvents {
     misionId: string;
     codigo: string;
     tipoMision: string;
+    tipoUnidad?: "PATRULLA" | "CUADRILLA";
     patrullaId?: string | null;
     cuadrillaId?: string | null;
     incidenteId?: string | null;
@@ -99,6 +142,7 @@ export interface ServerToClientEvents {
     asignadoEn: string;
   }) => void;
   "mision:rechazada": (payload: MisionRechazadaPayload) => void;
+  "mision:hito_registrado": (payload: MisionHitoRegistradoPayload) => void;
   "mision:reasignada": (payload: {
     recuperacionId: string;
     misionId: string;
@@ -110,7 +154,7 @@ export interface ServerToClientEvents {
     misionId: string;
     codigo: string;
     estado: string;
-    tipoMision: string;
+    tipoMision?: string;
     patrullaId?: string | null;
     patrullaNombre?: string | null;
     cuadrillaId?: string | null;
@@ -118,14 +162,16 @@ export interface ServerToClientEvents {
     incidenteId?: string | null;
     incidenteCodigo?: string | null;
     prioridad?: string | null;
-    fechaInicio: string | null;
+    fechaInicio?: string | null;
     fechaCierre?: string | null;
     hito: {
       id: string;
       hito: string;
       descripcion: string;
-      registradoPorId: string | null;
-      creadoEn: string;
+      registradoPorId?: string | null;
+      creadoEn?: string;
+      registradoEn?: string;
+      [key: string]: unknown;
     };
     reporteTerreno?: Record<string, unknown> | null;
     actualizadoEn: string;
@@ -133,7 +179,10 @@ export interface ServerToClientEvents {
   "notificacion:trazabilidad_actualizada": (payload: {
     notificacionId: string;
     misionId: string;
-    patrullaId: string;
+    incidenteId?: string | null;
+    patrullaId: string | null;
+    cuadrillaId?: string | null;
+    tipoUnidad?: "PATRULLA" | "CUADRILLA";
     estado: "PENDIENTE_ENVIO" | "ENVIADA" | "RECIBIDA" | "LEIDA";
     intentosEnvio: number;
     creadaAt: string;
@@ -143,30 +192,11 @@ export interface ServerToClientEvents {
     actualizadoEn: string;
   }) => void;
   "adjunto:creado": (payload: AdjuntoCreadoPayload) => void;
+  "mision:apoyo_solicitado": (payload: MisionApoyoSolicitadoPayload) => void;
   "telemetria:posicion": (payload: PosicionUnidadActivaDTO | TelemetriaPosicionDTO) => void;
   "telemetria:inactiva": (payload: TelemetriaInactivaDTO) => void;
 }
 
-export interface RoomJoinAckResponse {
-  ok: boolean;
-  error?: string;
-}
-
-export interface MisionRechazadaPayload {
-  misionId: string;
-  codigo: string;
-  tipoMision: string;
-  motivo: string;
-  justificacionRechazo?: string;
-  cuadrillaId?: string | null;
-  cuadrillaNombre?: string | null;
-  patrullaId?: string | null;
-  patrullaNombre?: string | null;
-  incidenteId: string | null;
-  incidenteCodigo?: string | null;
-  rechazadoPorId?: string | null;
-  rechazadoEn: string;
-}
 export interface ClientToServerEvents {
   join: (room: string, callback?: (response: RoomJoinAckResponse) => void) => void;
   leave: (room: string, callback?: (response: RoomJoinAckResponse) => void) => void;
@@ -182,7 +212,7 @@ export interface ClientToServerEvents {
   ) => void;
   "notificacion:ack": (
     payload: { notificacionId: string; estado: "RECIBIDA" | "LEIDA" },
-    callback?: (response: { ok: boolean; message?: string; error?: string }) => void
+    callback?: (response: { ok: boolean; message?: string; error?: string; data?: unknown }) => void
   ) => void;
 }
 

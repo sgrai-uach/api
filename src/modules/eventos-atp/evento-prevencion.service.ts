@@ -34,6 +34,7 @@ import {
   notificarTrazabilidadActualizada,
   tieneConexionEnSala,
 } from "@/lib/socket";
+import { emitirMisionHitoRegistrado } from "@/modules/misiones/mision-hito.service";
 
 export class PatrullaNoDisponibleError extends Error {
   constructor(message: string) {
@@ -150,6 +151,95 @@ function validarDisponibilidadRecursosPrevencion(
   }
 }
 
+function validarEdicionRecursosPrevencion(
+  recursosEnBd: Awaited<ReturnType<typeof repo.obtenerRecursosParaBloqueo>>,
+  actualesMap: Map<string, number>,
+  deseadosMap: Map<string, number>
+): void {
+  for (const recurso of recursosEnBd) {
+    const actual = actualesMap.get(recurso.id) ?? 0;
+    const deseado = deseadosMap.get(recurso.id) ?? 0;
+    const delta = deseado - actual;
+    const inventario = Number(recurso.cantidad_inventario);
+    const enUso = Number(recurso.cantidad_en_uso ?? 0);
+    const disponible = Math.max(0, inventario - enUso);
+
+    if (recurso.es_individual) {
+      if (deseado > 1) {
+        throw new BadRequestError(
+          `El activo individual o vehículo "${recurso.nombre}" solo admite una cantidad asignada de 1 unidad.`
+        );
+      }
+      if (delta > 0) {
+        if (recurso.estado === "EN_MANTENCION") {
+          throw new RecursoNoDisponibleError(
+            `El activo individual "${recurso.nombre}" se encuentra en mantención y no puede ser asignado.`
+          );
+        }
+        if (recurso.estado === "NO_DISPONIBLE") {
+          throw new RecursoNoDisponibleError(
+            `El activo individual "${recurso.nombre}" no se encuentra disponible.`
+          );
+        }
+        if (recurso.estado === "ASIGNADO" || enUso >= 1) {
+          throw new RecursoNoDisponibleError(
+            `El activo individual "${recurso.nombre}" ya se encuentra asignado a otra misión u operación activa.`
+          );
+        }
+        if (disponible < 1) {
+          throw new RecursoNoDisponibleError(
+            `El activo individual "${recurso.nombre}" no cuenta con stock disponible en inventario.`
+          );
+        }
+      }
+    } else if (delta > 0) {
+      if (recurso.estado === "EN_MANTENCION") {
+        throw new RecursoNoDisponibleError(
+          `El recurso "${recurso.nombre}" se encuentra en mantención y no puede ser asignado.`
+        );
+      }
+      if (recurso.estado === "NO_DISPONIBLE") {
+        throw new RecursoNoDisponibleError(
+          `El recurso "${recurso.nombre}" no se encuentra disponible.`
+        );
+      }
+      if (disponible < delta) {
+        throw new StockInsuficienteError(
+          `Stock insuficiente para el recurso "${recurso.nombre}". Solicitado adicional: ${delta}, Disponible: ${disponible}.`
+        );
+      }
+    }
+  }
+}
+
+function construirPayloadRecursoSocket(
+  recursoActualizado: {
+    id: string;
+    nombre: string;
+    es_individual: boolean;
+    estado: string;
+    cantidad_inventario: number;
+    cantidad_en_uso: number | null;
+    cantidad_minima: number | null;
+  },
+  actualizadoEn: string
+): Record<string, unknown> {
+  const invActual = Number(recursoActualizado.cantidad_inventario);
+  const enUsoActual = Number(recursoActualizado.cantidad_en_uso ?? 0);
+  return {
+    id: recursoActualizado.id,
+    recursoId: recursoActualizado.id,
+    nombre: recursoActualizado.nombre,
+    esIndividual: Boolean(recursoActualizado.es_individual),
+    estado: recursoActualizado.estado,
+    cantidadInventario: invActual,
+    cantidadEnUso: enUsoActual,
+    cantidadDisponible: Math.max(0, invActual - enUsoActual),
+    cantidadMinima: Number(recursoActualizado.cantidad_minima ?? 0),
+    actualizadoEn,
+  };
+}
+
 async function marcarIntegrantesPatrullaEnMision(
   trx: repo.Trx,
   patrulla: { id: string; usuario_lider_id: string | null }
@@ -222,7 +312,7 @@ export async function crearEventoPrevencionService(
   input: CrearEventoPrevencionInput,
   usuarioId: string
 ): Promise<EventoPrevencionResponse> {
-  const { eventoCreado, notificacionDespacho } = await db.transaction().execute(async (trx) => {
+  const { eventoCreado, notificacionDespacho, hitoInicial } = await db.transaction().execute(async (trx) => {
     // 1. Validar existencia y disponibilidad de la patrulla verificadora con bloqueo FOR UPDATE (solo si se despacha al crear)
     let patrulla: Awaited<ReturnType<typeof repo.buscarPatrullaParaBloqueo>> | null = null;
     if (input.patrullaId) {
@@ -330,6 +420,7 @@ export async function crearEventoPrevencionService(
     // 7. Si se indicó patrulla, generar la misión y vincular los recursos exclusivamente a esa misión
     let misionResumen: EventoPrevencionResponse["mision"] = null;
     let patrullaResumen: EventoPrevencionResponse["patrulla"] = null;
+    let hitoInicialRow: Awaited<ReturnType<typeof repo.registrarHitoMisionPrevencion>> | null = null;
     let notificacionPendiente: {
       notificacion: Awaited<ReturnType<typeof crearNotificacionMisionRepo>> | null;
       misionId: string;
@@ -382,7 +473,13 @@ export async function crearEventoPrevencionService(
       }
 
       await marcarIntegrantesPatrullaEnMision(trx, patrulla);
-      await repo.insertarHitoDespachoMisionPrevencion(trx, nuevaMision.id, patrulla.nombre, usuarioId);
+      hitoInicialRow = await repo.registrarHitoMisionPrevencion(trx, {
+        misionId: nuevaMision.id,
+        descripcion: `Misión preventiva despachada a terreno con la patrulla "${patrulla.nombre}".`,
+        registradoPorId: usuarioId,
+        latitud: input.latitud,
+        longitud: input.longitud,
+      });
       const notificacionCreada = await crearNotificacionMisionRepo(nuevaMision.id, patrulla.id, trx);
 
       notificacionPendiente = {
@@ -448,7 +545,11 @@ export async function crearEventoPrevencionService(
         : String(nuevoEvento.actualizado_en),
     };
 
-    return { eventoCreado: respuesta, notificacionDespacho: notificacionPendiente };
+    return {
+      eventoCreado: respuesta,
+      notificacionDespacho: notificacionPendiente,
+      hitoInicial: hitoInicialRow,
+    };
   });
 
   // 12. Notificar en tiempo real vía Socket.io
@@ -467,6 +568,20 @@ export async function crearEventoPrevencionService(
     }
   } catch (err) {
     console.error("Error al emitir notificación Socket.io de evento de prevención:", err);
+  }
+
+  if (hitoInicial?.id) {
+    await emitirMisionHitoRegistrado({
+      id: hitoInicial.id,
+      misionId: hitoInicial.mision_id,
+      hito: hitoInicial.hito,
+      descripcion: hitoInicial.descripcion,
+      registradoPorId: hitoInicial.registrado_por_id,
+      latitud: hitoInicial.latitud,
+      longitud: hitoInicial.longitud,
+      metadatos: hitoInicial.metadatos,
+      creadoEn: hitoInicial.creado_en,
+    });
   }
 
   return eventoCreado;
@@ -614,7 +729,7 @@ export async function editarEventoPrevencionService(
   input: EditarEventoPrevencionInput,
   usuarioId: string
 ): Promise<EventoPrevencionEditado> {
-  const eventoEditado = await db.transaction().execute(async (trx) => {
+  const { eventoEditado, recursosParaSocket } = await db.transaction().execute(async (trx) => {
     // 1. Obtener y bloquear el evento de prevención
     const eventoActual = await repo.buscarEventoPrevencionParaEdicion(trx, eventoId);
     if (!eventoActual || eventoActual.eliminado_en !== null) {
@@ -633,13 +748,85 @@ export async function editarEventoPrevencionService(
       );
     }
 
-    // 2. Obtener dotación actual de recursos asignados a las misiones del evento (solo lectura)
+    // 2. Obtener dotación actual de recursos asignados al evento y calcular diferencial si input.recursos fue enviado
     const asignacionesActuales = await repo.listarRecursosAsignadosPrevencion(trx, eventoId);
-    const recursosRespuesta = asignacionesActuales.map((r) => ({
-      recursoId: r.recursoId,
-      nombre: r.nombre,
-      cantidadAsignada: Number(r.cantidadAsignada),
-    }));
+    const misionPatrulla = await repo.obtenerMisionYPatrullaDeEventoPrevencion(trx, eventoId);
+    const recursosParaSocketTx: Record<string, unknown>[] = [];
+    let recursosRespuesta: { recursoId: string; nombre: string; cantidadAsignada: number }[];
+
+    if (input.recursos !== undefined) {
+      const actualesMap = new Map<string, number>();
+      const misionIdPorRecurso = new Map<string, string | null>();
+      for (const r of asignacionesActuales) {
+        actualesMap.set(r.recursoId, (actualesMap.get(r.recursoId) ?? 0) + Number(r.cantidadAsignada));
+        if (!misionIdPorRecurso.has(r.recursoId) || r.misionId) {
+          misionIdPorRecurso.set(r.recursoId, r.misionId ?? null);
+        }
+      }
+
+      const deseadosMap = new Map<string, number>();
+      for (const item of input.recursos) {
+        deseadosMap.set(item.recursoId, (deseadosMap.get(item.recursoId) ?? 0) + item.cantidad);
+      }
+
+      const recursoIds = Array.from(new Set([...actualesMap.keys(), ...deseadosMap.keys()])).sort();
+      const nombrePorRecurso = new Map<string, string>();
+
+      if (recursoIds.length > 0) {
+        const recursosEnBd = await repo.obtenerRecursosParaBloqueo(trx, recursoIds);
+        const encontrados = new Set(recursosEnBd.map((r) => r.id));
+        const faltantesSolicitados = Array.from(deseadosMap.keys()).filter((id) => !encontrados.has(id));
+        if (faltantesSolicitados.length > 0) {
+          throw new NotFoundError(
+            `Uno o más recursos solicitados no existen en el inventario: ${faltantesSolicitados.join(", ")}`
+          );
+        }
+
+        validarEdicionRecursosPrevencion(recursosEnBd, actualesMap, deseadosMap);
+
+        const ahoraIso = new Date().toISOString();
+        for (const recurso of recursosEnBd) {
+          nombrePorRecurso.set(recurso.id, recurso.nombre);
+          const actual = actualesMap.get(recurso.id) ?? 0;
+          const deseado = deseadosMap.get(recurso.id) ?? 0;
+          const delta = deseado - actual;
+
+          if (delta === 0) continue;
+
+          const recursoActualizado = recurso.es_individual
+            ? delta > 0
+              ? await repo.actualizarRecursoIndividualAsignado(trx, recurso.id)
+              : await repo.actualizarRecursoIndividualDisponible(trx, recurso.id)
+            : await repo.actualizarRecursoGranelUso(trx, recurso.id, delta);
+
+          recursosParaSocketTx.push(construirPayloadRecursoSocket(recursoActualizado, ahoraIso));
+        }
+      }
+
+      await repo.eliminarRecursosPrevencion(trx, eventoId);
+      const misionActivaId = misionPatrulla?.m_id ?? null;
+      const nuevasAsignaciones = Array.from(deseadosMap.entries()).map(([recursoId, cantidad]) => ({
+        eventoPrevencionId: eventoId,
+        recursoId,
+        misionId: misionIdPorRecurso.get(recursoId) ?? misionActivaId,
+        cantidad,
+      }));
+      if (nuevasAsignaciones.length > 0) {
+        await repo.insertarRecursosPrevencion(trx, nuevasAsignaciones);
+      }
+
+      recursosRespuesta = Array.from(deseadosMap.entries()).map(([recursoId, cantidadAsignada]) => ({
+        recursoId,
+        nombre: nombrePorRecurso.get(recursoId) ?? "",
+        cantidadAsignada,
+      }));
+    } else {
+      recursosRespuesta = asignacionesActuales.map((r) => ({
+        recursoId: r.recursoId,
+        nombre: r.nombre,
+        cantidadAsignada: Number(r.cantidadAsignada),
+      }));
+    }
 
     // 3. Actualizar evento_prevencion con auditoría
     const fechaEstimadaFinDate =
@@ -669,7 +856,6 @@ export async function editarEventoPrevencionService(
     const puntoCritico = actualizado.punto_critico_id
       ? await repo.buscarPuntoCriticoPorId(trx, actualizado.punto_critico_id)
       : null;
-    const misionPatrulla = await repo.obtenerMisionYPatrullaDeEventoPrevencion(trx, eventoId);
 
     const respuesta: EventoPrevencionEditado = {
       id: actualizado.id,
@@ -723,12 +909,15 @@ export async function editarEventoPrevencionService(
       actualizadoEn: toIsoString(actualizado.actualizado_en)!,
     };
 
-    return respuesta;
+    return { eventoEditado: respuesta, recursosParaSocket: recursosParaSocketTx };
   });
 
   // 6. Notificar en tiempo real vía Socket.io
   try {
     emitirEventoPrevencionActualizado(eventoEditado);
+    for (const recurso of recursosParaSocket) {
+      emitirRecursoActualizado(recurso);
+    }
   } catch (err) {
     console.error("Error al emitir notificación Socket.io de edición de evento de prevención:", err);
   }
@@ -748,7 +937,7 @@ export async function asignarRecursosPrevencionService(
   input: AsignarRecursosPrevencionInput,
   usuarioId: string
 ): Promise<AsignarRecursosPrevencionResponseData> {
-  const { resultado, recursosParaSocket, patrullaPayload, notificacionDespacho } = await db
+  const { resultado, recursosParaSocket, patrullaPayload, notificacionDespacho, hitoDespacho } = await db
     .transaction()
     .execute(async (trx) => {
       // 1. Validar existencia y estado operativo del evento de prevención con bloqueo FOR UPDATE
@@ -883,7 +1072,16 @@ export async function asignarRecursosPrevencionService(
       } else {
         await repo.marcarActualizacionEventoPrevencion(trx, evento.id, usuarioId);
       }
-      await repo.insertarHitoDespachoMisionPrevencion(trx, nuevaMision.id, patrulla.nombre, usuarioId);
+      const hitoDespachoRow = await repo.insertarHitoDespachoMisionPrevencion(
+        trx,
+        nuevaMision.id,
+        patrulla.nombre,
+        usuarioId,
+        {
+          latitud: evento.latitud != null && Number.isFinite(Number(evento.latitud)) ? Number(evento.latitud) : null,
+          longitud: evento.longitud != null && Number.isFinite(Number(evento.longitud)) ? Number(evento.longitud) : null,
+        }
+      );
       const notificacionCreada = await crearNotificacionMisionRepo(nuevaMision.id, patrulla.id, trx);
 
       const estadoEventoActualizado =
@@ -927,6 +1125,7 @@ export async function asignarRecursosPrevencionService(
         resultado,
         recursosParaSocket,
         patrullaPayload,
+        hitoDespacho: hitoDespachoRow,
         notificacionDespacho: {
           notificacion: notificacionCreada ?? null,
           misionId: nuevaMision.id,
@@ -952,6 +1151,20 @@ export async function asignarRecursosPrevencionService(
       emitirRecursoActualizado(recurso);
     }
     notificarPatrullaActualizada(patrullaPayload);
+
+    if (hitoDespacho && !Array.isArray(hitoDespacho) && "id" in hitoDespacho && hitoDespacho.id) {
+      await emitirMisionHitoRegistrado({
+        id: hitoDespacho.id,
+        misionId: hitoDespacho.mision_id,
+        hito: hitoDespacho.hito,
+        descripcion: hitoDespacho.descripcion,
+        registradoPorId: hitoDespacho.registrado_por_id,
+        latitud: hitoDespacho.latitud,
+        longitud: hitoDespacho.longitud,
+        metadatos: hitoDespacho.metadatos,
+        creadoEn: hitoDespacho.creado_en,
+      });
+    }
   } catch (err) {
     console.error(
       "Error al emitir notificaciones Socket.io tras asignación a prevención:",

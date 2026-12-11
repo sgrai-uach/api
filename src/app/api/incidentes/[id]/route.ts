@@ -17,7 +17,7 @@ interface RouteContext {
 
 export async function GET(req: NextRequest, props: RouteContext) {
   try {
-    // 1. Extraer cabecera y validar autorización RBAC (gestión Kanban o lectura supervisión)
+    // 1. Extraer cabecera y validar autorización RBAC (gestión Kanban o lectura supervisión H47)
     const usuarioId = await extraerUsuarioId(req);
     const usuarioAutenticado = await verificarAlgunPermiso(usuarioId, [
       PERMISO_KANBAN_INCIDENTES,

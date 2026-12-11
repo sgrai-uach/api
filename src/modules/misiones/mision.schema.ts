@@ -4,6 +4,7 @@ import {
   EstadoNotificacionMisionEnum,
   NotificacionMisionDetalleSchema,
 } from "./notificacion-mision.schema";
+export * from "./mision-hito.schema";
 import {
   FamiliaAfectadaInputSchema,
   validarCoherenciaFamilia,
@@ -158,6 +159,14 @@ export const ReporteTerrenoDetalleSchema = z.object({
   resumenTecnico: z.string().openapi({ description: "Diagnóstico técnico consolidado de la intervención" }),
   accionesRealizadas: z.string().nullable().openapi({ description: "Labores y maniobras ejecutadas en terreno" }),
   requiereApoyoAdicional: z.boolean().openapi({ description: "Indica si se requiere escalamiento logístico o relevo" }),
+  requiereCuadrillaAdicional: z.boolean().optional().openapi({
+    description: "Indica si el apoyo adicional solicitado requiere despachar una cuadrilla adicional con una misión distinta (HU-44)",
+    example: true,
+  }),
+  detalleApoyoRequerido: z.string().nullable().optional().openapi({
+    description: "Detalle de los recursos materiales o humanos adicionales solicitados desde terreno (HU-44)",
+    example: "Se solicita motoniveladora y cuadrilla adicional de despeje",
+  }),
   danosEstimados: z.string().nullable().openapi({ description: "Descripción o estimación preliminar de daños observados" }),
   observaciones: z.string().nullable().openapi({ description: "Observaciones de seguridad o condiciones de terreno" }),
   personasAfectadas: z.number().openapi({ description: "Cantidad estimada de personas o familias afectadas" }),
@@ -173,14 +182,20 @@ export const ReporteTerrenoDetalleSchema = z.object({
 
 export type ReporteTerrenoDetalle = z.infer<typeof ReporteTerrenoDetalleSchema>;
 
-// Bitácora de tiempos simplificada (Opción 1 - HU-17 / Hito previo a H23)
+// Bitácora de tiempos simplificada (Opción 1 - HU-17 / Enriquecida con campos opcionales HU-23)
 export const MisionBitacoraHitoSchema = z.object({
   id: z.string().uuid().optional().openapi({ description: "UUID del registro en mision_hito si aplica" }),
   hito: z.string().openapi({ description: "Hito temporal de la misión", example: "PLANIFICACION" }),
+  etiqueta: z.string().optional().openapi({ description: "Etiqueta legible en español del hito", example: "Misión Planificada" }),
   fecha: z.string().openapi({ description: "Fecha del hito en formato YYYY-MM-DD", example: "2026-10-02" }),
   hora: z.string().openapi({ description: "Hora del hito en formato HH:MM:SS", example: "14:30:00" }),
   timestamp: z.string().openapi({ description: "Timestamp completo ISO 8601" }),
+  fechaHoraChile: z.string().optional().openapi({ description: "Fecha y hora en zona horaria chilena (America/Santiago)", example: "02-10-2026 11:30:00" }),
+  zonaHoraria: z.string().optional().openapi({ description: "Zona horaria IANA aplicada", example: "America/Santiago" }),
   descripcion: z.string().openapi({ description: "Glosa descriptiva del hito operativo" }),
+  registradoPorId: z.string().uuid().nullable().optional().openapi({
+    description: "UUID del funcionario que registró el hito",
+  }),
   registradoPor: z
     .object({
       id: z.string().uuid(),
@@ -192,6 +207,12 @@ export const MisionBitacoraHitoSchema = z.object({
     .openapi({
       description: "Funcionario que registró el hito en terreno o Centro de Mando",
     }),
+  latitud: z.number().nullable().optional().openapi({
+    description: "Latitud WGS84 reportada al momento del hito",
+  }),
+  longitud: z.number().nullable().optional().openapi({
+    description: "Longitud WGS84 reportada al momento del hito",
+  }),
   metadatos: z.record(z.string(), z.unknown()).nullable().optional().openapi({
     description: "Metadatos estructurados del hito (ej. tipoAnterior y tipoNuevo en TIPOLOGIA_RECLASIFICADA)",
   }),
@@ -313,6 +334,9 @@ export const MisionDetalleCompletoSchema = z.object({
     description: "UUID del evento de prevención asociado cuando tipoMision es PREVENCION",
   }),
   justificacionRechazo: z.string().nullable().openapi({ description: "Motivo documentado en caso de rechazo por la cuadrilla" }),
+  notificacionId: z.string().uuid().nullable().optional().openapi({
+    description: "UUID de la última notificación emitida para esta misión (HU-35)",
+  }),
   trazabilidadNotificacion: EstadoNotificacionMisionEnum.optional().openapi({
     description: "Estado actual de entrega y lectura de la notificación de esta misión (HU-35)",
   }),
@@ -634,6 +658,31 @@ export type AceptarMisionResponse = z.infer<typeof AceptarMisionResponseSchema>;
 // HU-21: Asignar Cuadrilla a Incidente y Liberar Patrulla
 // ==========================================
 
+export const RecursoAdicionalDespachoInputSchema = z
+  .object({
+    recursoId: z
+      .string({ message: "El identificador del recurso adicional es obligatorio." })
+      .uuid("El identificador del recurso adicional debe ser un UUID válido.")
+      .openapi({
+        description: "UUID del recurso logístico adicional a incorporar en la cuadrilla",
+        example: "b0000000-0000-4000-8000-000000000010",
+      }),
+    cantidad: z
+      .number({ message: "La cantidad del recurso adicional debe ser un número entero." })
+      .int("La cantidad del recurso adicional debe ser un número entero.")
+      .min(1, "La cantidad del recurso adicional debe ser al menos 1.")
+      .default(1)
+      .openapi({
+        description: "Cantidad física adicional a asignar a la cuadrilla",
+        example: 1,
+      }),
+  })
+  .openapi("RecursoAdicionalDespachoInput");
+
+export type RecursoAdicionalDespachoInput = z.infer<
+  typeof RecursoAdicionalDespachoInputSchema
+>;
+
 export const AsignarCuadrillaMisionInputSchema = z
   .object({
     tipoMision: z
@@ -646,7 +695,7 @@ export const AsignarCuadrillaMisionInputSchema = z
       .string()
       .uuid("El identificador del incidente debe ser un UUID válido.")
       .openapi({
-        description: "UUID del incidente en estado REPORTADO o VERIFICANDO a atender",
+        description: "UUID del incidente en estado REPORTADO, VERIFICANDO o EN_ATENCION a atender",
         example: "30000000-0000-4000-8000-000000000001",
       }),
     cuadrillaId: z
@@ -678,6 +727,32 @@ export const AsignarCuadrillaMisionInputSchema = z
         "Nivel de prioridad. Si se omite, se hereda de la misión de verificación activa de la patrulla o del incidente.",
       example: "ALTA",
     }),
+    recursosAdicionales: z
+      .array(RecursoAdicionalDespachoInputSchema)
+      .max(50, "No se pueden asignar más de 50 recursos adicionales en un mismo despacho.")
+      .optional()
+      .openapi({
+        description:
+          "Recursos logísticos adicionales a incorporar permanentemente en la dotación activa de la cuadrilla al momento del despacho",
+      }),
+  })
+  .superRefine((data, ctx) => {
+    if (!data.recursosAdicionales || data.recursosAdicionales.length === 0) {
+      return;
+    }
+    const vistos = new Set<string>();
+    data.recursosAdicionales.forEach((item, idx) => {
+      if (vistos.has(item.recursoId)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["recursosAdicionales", idx, "recursoId"],
+          message:
+            "No se permiten recursos duplicados en el listado de recursos adicionales.",
+        });
+      } else {
+        vistos.add(item.recursoId);
+      }
+    });
   })
   .openapi("AsignarCuadrillaMisionInput");
 
@@ -732,6 +807,20 @@ export const AsignarCuadrillaMisionResponseSchema = z
           creadoEn: z.string(),
         })
         .nullable()
+        .optional(),
+      notificacion: NotificacionMisionDetalleSchema.optional().openapi({
+        description: "Registro inicial de trazabilidad de notificación para la cuadrilla destinataria (HU-35 / HU-40)",
+      }),
+      recursosAdicionalesAsignados: z
+        .array(
+          z.object({
+            id: z.string().uuid(),
+            nombre: z.string(),
+            cantidadAsignada: z.number().int().min(1),
+            cantidadEnUsoActual: z.number().int().nonnegative(),
+            estado: z.string(),
+          })
+        )
         .optional(),
     }),
   })
@@ -1747,4 +1836,214 @@ export const CerrarMisionCuadrillaResponseSchema = z
 
 export type CerrarMisionCuadrillaResponse = z.infer<
   typeof CerrarMisionCuadrillaResponseSchema
+>;
+// HU-44: Solicitar Apoyo Adicional en Terreno
+// ==========================================
+
+export const SolicitarApoyoMisionBodySchema = z
+  .object({
+    requiereApoyoAdicional: z.boolean().optional().openapi({
+      description:
+        "Indica si la cuadrilla en terreno solicita apoyo adicional (camelCase).",
+      example: true,
+    }),
+    requiere_apoyo_adicional: z.boolean().optional().openapi({
+      description:
+        "Indica si la cuadrilla en terreno solicita apoyo adicional (snake_case).",
+      example: true,
+    }),
+    requiereCuadrillaAdicional: z.boolean().optional().openapi({
+      description:
+        "Indica si el apoyo adicional solicitado requiere despachar una cuadrilla adicional con una misión distinta a la original (HU-44).",
+      example: true,
+    }),
+    requiere_cuadrilla_adicional: z.boolean().optional().openapi({
+      description:
+        "Indica si el apoyo adicional solicitado requiere despachar una cuadrilla adicional (snake_case).",
+      example: true,
+    }),
+    detalleApoyoRequerido: z
+      .string()
+      .min(5, "El detalle de apoyo requerido debe contener al menos 5 caracteres.")
+      .max(1000, "El detalle de apoyo requerido no puede exceder los 1000 caracteres.")
+      .nullable()
+      .optional()
+      .openapi({
+        description:
+          "Descripción obligatoria del apoyo requerido (5 a 1000 caracteres cuando requiereApoyoAdicional es true).",
+        example: "Se solicita motoniveladora y cuadrilla adicional de despeje.",
+      }),
+    detalle_apoyo_requerido: z
+      .string()
+      .min(5, "El detalle de apoyo requerido debe contener al menos 5 caracteres.")
+      .max(1000, "El detalle de apoyo requerido no puede exceder los 1000 caracteres.")
+      .nullable()
+      .optional()
+      .openapi({
+        description:
+          "Descripción obligatoria del apoyo requerido en snake_case (5 a 1000 caracteres).",
+        example: "Se solicita motoniveladora y cuadrilla adicional de despeje.",
+      }),
+    resumenTecnico: z
+      .string()
+      .min(5, "El resumen técnico debe contener al menos 5 caracteres.")
+      .max(1000, "El resumen técnico no puede exceder los 1000 caracteres.")
+      .nullable()
+      .optional()
+      .openapi({
+        description:
+          "Resumen técnico opcional en terreno (5 a 1000 caracteres; vacío o null usa resumen automático).",
+      }),
+    resumen_tecnico: z
+      .string()
+      .min(5, "El resumen técnico debe contener al menos 5 caracteres.")
+      .max(1000, "El resumen técnico no puede exceder los 1000 caracteres.")
+      .nullable()
+      .optional()
+      .openapi({
+        description:
+          "Resumen técnico opcional en snake_case (5 a 1000 caracteres; vacío o null usa resumen automático).",
+      }),
+    observaciones: z
+      .string()
+      .max(1000, "Las observaciones no pueden exceder los 1000 caracteres.")
+      .nullable()
+      .optional()
+      .openapi({
+        description: "Observaciones adicionales opcionales en terreno (máximo 1000 caracteres).",
+      }),
+  })
+  .openapi("SolicitarApoyoMisionInput");
+
+export const SolicitarApoyoMisionInputSchema = z
+  .object({
+    requiereApoyoAdicional: z.boolean({
+      message: "Debe indicar si requiere apoyo adicional (requiereApoyoAdicional).",
+    }),
+    requiereCuadrillaAdicional: z
+      .boolean({
+        message:
+          "El campo requiereCuadrillaAdicional debe ser un valor booleano.",
+      })
+      .optional()
+      .default(false),
+    detalleApoyoRequerido: z
+      .string()
+      .trim()
+      .max(1000, "El detalle de apoyo requerido no puede exceder los 1000 caracteres.")
+      .nullable()
+      .optional(),
+    resumenTecnico: z
+      .string()
+      .trim()
+      .min(5, "El resumen técnico debe contener al menos 5 caracteres.")
+      .max(1000, "El resumen técnico no puede exceder los 1000 caracteres.")
+      .optional(),
+    observaciones: z
+      .string()
+      .trim()
+      .max(1000, "Las observaciones no pueden exceder los 1000 caracteres.")
+      .nullable()
+      .optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.requiereApoyoAdicional) {
+      const detalle = typeof data.detalleApoyoRequerido === "string"
+        ? data.detalleApoyoRequerido.trim()
+        : "";
+      if (detalle.length < 5) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["detalleApoyoRequerido"],
+          message:
+            "Debe especificar el detalle de apoyo requerido (mínimo 5 caracteres) cuando requiereApoyoAdicional es true.",
+        });
+      }
+    }
+  })
+  .transform((data) => {
+    const obsNormalizada =
+      typeof data.observaciones === "string" && data.observaciones.trim().length > 0
+        ? data.observaciones.trim()
+        : null;
+    return {
+      requiereApoyoAdicional: data.requiereApoyoAdicional,
+      requiereCuadrillaAdicional: data.requiereApoyoAdicional
+        ? Boolean(data.requiereCuadrillaAdicional)
+        : false,
+      detalleApoyoRequerido: data.requiereApoyoAdicional
+        ? (data.detalleApoyoRequerido ?? "").trim()
+        : null,
+      ...(data.resumenTecnico !== undefined
+        ? { resumenTecnico: data.resumenTecnico }
+        : {}),
+      observaciones: obsNormalizada,
+    };
+  });
+
+export const SolicitarApoyoMisionInputNormalizedSchema = z.preprocess((raw) => {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return raw;
+  }
+  const obj = raw as Record<string, unknown>;
+  const reqApoyo =
+    obj.requiereApoyoAdicional !== undefined
+      ? obj.requiereApoyoAdicional
+      : obj.requiere_apoyo_adicional;
+  const reqCuadrilla =
+    obj.requiereCuadrillaAdicional !== undefined
+      ? obj.requiereCuadrillaAdicional
+      : obj.requiere_cuadrilla_adicional;
+  const detApoyo =
+    obj.detalleApoyoRequerido !== undefined
+      ? obj.detalleApoyoRequerido
+      : obj.detalle_apoyo_requerido;
+  const resTecRaw =
+    obj.resumenTecnico !== undefined ? obj.resumenTecnico : obj.resumen_tecnico;
+  const resTec =
+    resTecRaw === null ||
+    (typeof resTecRaw === "string" && resTecRaw.trim().length === 0)
+      ? undefined
+      : resTecRaw;
+
+  const obsRaw = obj.observaciones;
+  const obs =
+    typeof obsRaw === "string" && obsRaw.trim().length === 0 ? null : obsRaw;
+
+  return {
+    requiereApoyoAdicional: reqApoyo,
+    ...(reqCuadrilla !== undefined ? { requiereCuadrillaAdicional: reqCuadrilla } : {}),
+    detalleApoyoRequerido: detApoyo,
+    ...(resTec !== undefined ? { resumenTecnico: resTec } : {}),
+    ...(obs !== undefined ? { observaciones: obs } : {}),
+  };
+}, SolicitarApoyoMisionInputSchema);
+
+export type SolicitarApoyoMisionInput = z.infer<
+  typeof SolicitarApoyoMisionInputSchema
+>;
+
+export const SolicitarApoyoMisionResponseSchema = z
+  .object({
+    message: z.string().openapi({
+      example:
+        "Solicitud de apoyo adicional registrada y alertada al Centro de Mando exitosamente.",
+    }),
+    data: z.object({
+      reporteId: z.string().uuid(),
+      misionId: z.string().uuid(),
+      misionCodigo: z.string(),
+      incidenteId: z.string().uuid().nullable(),
+      requiereApoyoAdicional: z.boolean(),
+      requiereCuadrillaAdicional: z.boolean(),
+      detalleApoyoRequerido: z.string().nullable(),
+      hito: MisionHitoRegistradoSchema.nullable(),
+      alertaEmitida: z.boolean(),
+      creadoEn: z.string(),
+    }),
+  })
+  .openapi("SolicitarApoyoMisionResponse");
+
+export type SolicitarApoyoMisionResponse = z.infer<
+  typeof SolicitarApoyoMisionResponseSchema
 >;

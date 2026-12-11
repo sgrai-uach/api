@@ -13,6 +13,7 @@ import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/auth.erro
 const QUERY_KEYS_INCIDENTES = [
   "page",
   "limit",
+  "vista",
   "estado",
   "prioridad",
   "tipoAfectacion",
@@ -28,7 +29,7 @@ const QUERY_KEYS_INCIDENTES = [
 
 export async function GET(req: NextRequest) {
   try {
-    // 1. Extraer cabecera de autenticación y verificar permiso RBAC (gestión Kanban o lectura supervisión)
+    // 1. Extraer cabecera de autenticación y verificar permiso RBAC (gestión Kanban o lectura supervisión H47)
     const usuarioId = await extraerUsuarioId(req);
     await verificarAlgunPermiso(usuarioId, [
       PERMISO_KANBAN_INCIDENTES,

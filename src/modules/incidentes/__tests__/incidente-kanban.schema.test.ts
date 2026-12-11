@@ -122,6 +122,49 @@ describe("Esquemas de Tablero Kanban e Incidentes", () => {
       const delegacionInvalida = ListarIncidentesQuerySchema.safeParse({ delegacionId: "abc" });
       expect(delegacionInvalida.success).toBe(false);
     });
+
+    it("debe aceptar vista=supervision y vista=kanban, y rechazar valores no permitidos (H47)", () => {
+      const sup = ListarIncidentesQuerySchema.safeParse({ vista: "supervision" });
+      expect(sup.success).toBe(true);
+      if (sup.success) expect(sup.data.vista).toBe("supervision");
+
+      const kanban = ListarIncidentesQuerySchema.safeParse({ vista: "kanban" });
+      expect(kanban.success).toBe(true);
+      if (kanban.success) expect(kanban.data.vista).toBe("kanban");
+
+      const invalida = ListarIncidentesQuerySchema.safeParse({ vista: "otra" });
+      expect(invalida.success).toBe(false);
+    });
+
+    it("debe validar rango fechaDesde y fechaHasta dentro de 366 días (H47)", () => {
+      const valido = ListarIncidentesQuerySchema.safeParse({
+        vista: "supervision",
+        fechaDesde: "2026-01-01",
+        fechaHasta: "2026-12-31",
+      });
+      expect(valido.success).toBe(true);
+      if (valido.success) {
+        expect(valido.data.fechaDesde).toBe("2026-01-01");
+        expect(valido.data.fechaHasta).toBe("2026-12-31");
+      }
+
+      const invertido = ListarIncidentesQuerySchema.safeParse({
+        fechaDesde: "2026-11-10",
+        fechaHasta: "2026-11-01",
+      });
+      expect(invertido.success).toBe(false);
+
+      const excedido = ListarIncidentesQuerySchema.safeParse({
+        fechaDesde: "2025-01-01",
+        fechaHasta: "2026-06-01",
+      });
+      expect(excedido.success).toBe(false);
+
+      const calendarioInvalido = ListarIncidentesQuerySchema.safeParse({
+        fechaDesde: "2026-02-30",
+      });
+      expect(calendarioInvalido.success).toBe(false);
+    });
   });
 
   describe("IncidenteResumenSchema", () => {
