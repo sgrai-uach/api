@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { DashboardEstadisticasQuerySchema } from "@/modules/reporteria-y-analitica/dashboard-estadisticas.schema";
+import { normalizarQueryParams } from "@/lib/shared/supervisor-filters.schema";
 import { obtenerDashboardEstadisticasService } from "@/modules/reporteria-y-analitica/dashboard-estadisticas.service";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
@@ -25,7 +26,7 @@ export async function GET(request: NextRequest) {
 
     await verificarPermiso(usuarioId, PERMISO_DASHBOARD_ESTADISTICAS_LEER);
 
-    const queryRaw = Object.fromEntries(request.nextUrl.searchParams.entries());
+    const queryRaw = normalizarQueryParams(request.nextUrl.searchParams);
     const validacion = DashboardEstadisticasQuerySchema.safeParse(queryRaw);
 
     if (!validacion.success) {

@@ -74,7 +74,7 @@ function aplicarFiltrosComunesIncidente<T extends ReturnType<typeof db.selectFro
     .where(
       "incidente.creado_en",
       ">=",
-      sql<Date>`(${sql.val(filtros.fechaDesde)}::date AT TIME ZONE 'America/Santiago')`
+      sql<Date>`(${sql.val(filtros.fechaDesde)}::timestamp AT TIME ZONE 'America/Santiago')`
     )
     .where(
       "incidente.creado_en",
@@ -87,9 +87,7 @@ function aplicarFiltrosComunesIncidente<T extends ReturnType<typeof db.selectFro
   }
 
   if (filtros.estado) {
-    consulta = consulta.where(
-      sql<boolean>`UPPER(incidente.estado) = ${filtros.estado}`
-    );
+    consulta = consulta.where("incidente.estado", "=", filtros.estado);
   }
 
   if (filtros.eventoAtpId) {
@@ -101,6 +99,7 @@ function aplicarFiltrosComunesIncidente<T extends ReturnType<typeof db.selectFro
     consulta = consulta.where((eb) =>
       eb.or([
         eb("incidente.codigo", "ilike", patron),
+        eb("incidente.folio", "ilike", patron),
         eb("incidente.tipo_afectacion", "ilike", patron),
         eb("incidente.descripcion", "ilike", patron),
         eb("incidente.direccion_texto", "ilike", patron),
@@ -339,7 +338,7 @@ async function obtenerConteoMisionesDashboardRepo(
     .where(
       "mision.creado_en",
       ">=",
-      sql<Date>`(${sql.val(filtros.fechaDesde)}::date AT TIME ZONE 'America/Santiago')`
+      sql<Date>`(${sql.val(filtros.fechaDesde)}::timestamp AT TIME ZONE 'America/Santiago')`
     )
     .where(
       "mision.creado_en",
@@ -348,15 +347,8 @@ async function obtenerConteoMisionesDashboardRepo(
     );
 
   if (filtros.delegacionId) {
-    query = query.where((eb) =>
-      eb.or([
-        eb("incidente.delegacion_id", "=", filtros.delegacionId!),
-        eb("evento_prevencion.delegacion_id", "=", filtros.delegacionId!),
-        eb("prevencion.delegacion_id", "=", filtros.delegacionId!),
-        eb("recuperacion.delegacion_id", "=", filtros.delegacionId!),
-        eb("cuadrilla.delegacion_id", "=", filtros.delegacionId!),
-        eb("patrulla_verificadora.delegacion_id", "=", filtros.delegacionId!),
-      ])
+    query = query.where(
+      sql<boolean>`COALESCE(incidente.delegacion_id, evento_prevencion.delegacion_id, prevencion.delegacion_id, recuperacion.delegacion_id, cuadrilla.delegacion_id, patrulla_verificadora.delegacion_id) = ${filtros.delegacionId}`
     );
   }
 
