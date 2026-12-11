@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ListarMisionesQuerySchema } from "@/modules/misiones/mision-listado.schema";
 import { listarMisionesService } from "@/modules/misiones/mision-listado.service";
+import { normalizarQueryParams } from "@/lib/shared/supervisor-filters.schema";
 import {
   AsignarCuadrillaMisionInputSchema,
   CrearMisionVerificacionSchema,
@@ -25,17 +26,6 @@ import {
   BadRequestError,
 } from "@/modules/seguridad/errors";
 
-function extraerQueryMisiones(searchParams: URLSearchParams): Record<string, string> {
-  const queryRaw: Record<string, string> = {};
-  for (const [clave, valor] of searchParams.entries()) {
-    const valorLimpio = valor.trim();
-    if (valorLimpio.length > 0) {
-      queryRaw[clave] = valorLimpio;
-    }
-  }
-  return queryRaw;
-}
-
 /**
  * GET /api/misiones
  *
@@ -48,6 +38,8 @@ function extraerQueryMisiones(searchParams: URLSearchParams): Record<string, str
  * - incidenteId: UUID de incidente asociado
  * - cuadrillaId: UUID de cuadrilla asignada
  * - patrullaId: UUID de patrulla verificadora asignada
+ * - eventoAtpId: UUID de Evento ATP vinculado
+ * - fechaDesde / fechaHasta: Rango inclusivo de fechas (YYYY-MM-DD, America/Santiago)
  * - busqueda: Búsqueda textual sobre código, título o descripción
  * - page, limit: Paginación estándar SGRAI
  */
@@ -93,7 +85,7 @@ export async function GET(request: NextRequest) {
     }
 
     const searchParams = request.nextUrl.searchParams;
-    const queryRaw = extraerQueryMisiones(searchParams);
+    const queryRaw = normalizarQueryParams(searchParams);
 
     const validacion = ListarMisionesQuerySchema.safeParse(queryRaw);
     if (!validacion.success) {

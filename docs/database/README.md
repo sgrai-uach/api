@@ -88,7 +88,7 @@ A diferencia de un sistema administrativo tradicional, el SGRAI fue modelado des
 | **Fuente del incidente** | `fuente_incidente` | Migración 003 | Incidentes | Canales de ingreso estandarizados. |
 | **Tipo Incidente** | `tipo_incidente` | Migración 003 | Incidentes | Catálogo de tipos de emergencia. |
 | *(Triage Call Center)* | `aviso_incidente` | Migración 003 | Incidentes | Bandeja de avisos preliminares y detección de duplicados. |
-| **Incidente** | `incidente` | Migración 004 | Incidentes | Registro central formal bajo metodología ICS. |
+| **Incidente** | `incidente` | Migración 004 / 094 | Incidentes | Registro central formal bajo metodología ICS. Índices multicriterio H51 (`idx_incidente_delegacion_estado_creado_en`, `idx_incidente_evento_atp_creado_en`) en Migración `094`. |
 | **Adjunto** | `adjunto` | Migración 004 / 011 | Evidencia | Archivos y fotos vinculadas a avisos, incidentes o reportes de terreno. |
 | **Recurso** | `recurso` | Migración 005 | Recursos | Maquinaria, motobombas y vehículos. |
 | **Patrulla Verificadora** | `patrulla_verificadora`| Migración 006 | Operaciones | Unidades tácticas de evaluación preliminar. |
@@ -96,8 +96,8 @@ A diferencia de un sistema administrativo tradicional, el SGRAI fue modelado des
 | *(Asignación Logística)* | `cuadrilla_recurso` | Migración 006 / 032 | Recursos | Asignación N:M de recursos a cuadrillas con trazabilidad de desvinculación. |
 | *(Dotación de Integrantes)* | `cuadrilla_personal` (vista `cuadrilla_integrante`) | Migración 031 / 032 / 042 | Operaciones | Asignación N:M de funcionarios a cuadrillas con índice de unicidad activa y auditoría. |
 | **Prevención (Puntos Críticos)**| `prevencion` | Migración 006 / 012 / 015 / 016 | Eventos ATP | Puntos críticos, factores de riesgo, edición (HU-55) y borrado lógico (HU-56). |
-| **Misión** | `mision` | Migración 006 | Operaciones | Despacho y seguimiento táctico en terreno. |
-| **Reporte Terreno** | `reporte_terreno` | Migración 011 / 053 / 056 / 074 / 089 / 090 | Evidencia / Misiones | Informe técnico estructurado y evolución tras intervención de patrulla/cuadrilla. |
+| **Misión** | `mision` | Migración 006 / 093 / 094 | Operaciones | Despacho y seguimiento táctico en terreno. Permiso `misiones:leer` e índices multicriterio (`idx_mision_estado_creado_en`, Migración `094`). |
+| **Reporte Terreno** | `reporte_terreno` | Migración 011 / 053 / 056 / 059 / 074 / 089 / 090 | Evidencia / Misiones | Informe técnico estructurado y evolución tras intervención de patrulla/cuadrilla. |
 | **Notificaciones de Misión** | `notificaciones_mision` | Migración 061 / 091 | Misiones / Terreno | Trazabilidad de entrega y lectura en tiempo real para patrullas y cuadrillas. |
 | **Recuperación** | `recuperacion` | Migración 017 / 043 / 045 / 082 / 085 / 086 | Eventos ATP / Recuperación | Eventos e intervenciones territoriales de recuperación (HU-29), listado/drawer (HU-73), edición/auditoría (HU-74) y cierre formal con reintegro de remanentes (`cerrado_por_id`, `recuperacion_recurso.cantidad_consumida`, `cantidad_devuelta`, `devuelto_en`, `descontado_de_uso` y permiso `recuperacion:cerrar`) (HU-75). |
 | **Asistencia Social** | `evento_asistencia_social` | Migración 022 / 083 / 084 / 087 / 088 | Eventos ATP / Asistencia Social | Eventos excepcionales de vulnerabilidad social, derivaciones post-incidente resuelto (HU-25) y requerimientos para levantamiento de ficha FIBE (HU-28 / DGRD). |
@@ -835,6 +835,8 @@ La migración `081_evento_prevencion_edicion_auditoria.ts` incorpora `fecha_esti
 
 La migración `089_evento_atp_lectura.ts` incorpora el permiso `eventos_atp:leer` para Administrador, Encargado y Supervisor (H62). Las migraciones `097` a `099` registran el permiso `geolocalizacion:mapa:leer`, `delegacion.limite` y la última ubicación persistida en `cuadrilla` (HU-49).
 
+> **Índices multicriterio H51 (Migración `094_indices_filtros_homogeneos_supervisor.ts`):** Crea de forma idempotente `idx_incidente_delegacion_estado_creado_en` (`incidente (delegacion_id, estado, creado_en DESC)`), `idx_incidente_evento_atp_creado_en` (`incidente (evento_atp_id, creado_en DESC) WHERE evento_atp_id IS NOT NULL`) e `idx_mision_estado_creado_en` (`mision (estado, creado_en DESC)`). Asimismo, la migración `063_permiso_incidentes_leer.ts` registra el permiso de solo lectura `incidentes:leer` para `SUPERVISOR` y `ADMIN`.
+
 Para cargar límites territoriales oficiales desde un GeoJSON `FeatureCollection` (EPSG:4326):
 ```bash
 npm run db:limites -- <ruta-al-archivo.geojson>
@@ -877,3 +879,13 @@ npm run seed:legacy -- 5 --promover
 3. Utilizar el constructor de esquemas de Kysely (`db.schema.createTable(...)`, `db.schema.alterTable(...)`).
 4. Si se agregan columnas o tablas nuevas, actualizar obligatoriamente la interfaz correspondiente en `src/lib/db/types.ts`.
 5. Mantener la consistencia con las reglas y nombres de este documento.
+
+---
+
+## 8. Índices y Consultas Analíticas del Dashboard Estadístico (H45)
+
+La migración **`095_supervisor_permisos_estadisticas.ts`** registra el permiso `dashboard:estadisticas:leer` para el rol `SUPERVISOR` y crea tres índices analíticos para mantener tiempos de respuesta inferiores a 500 ms en `GET /api/dashboard/estadisticas`:
+
+- `idx_recurso_activos_delegacion_estado` sobre `recurso (delegacion_id, estado) WHERE eliminado_en IS NULL`: acelera el cálculo de consumo de inventario y alertas `BAJO_STOCK`.
+- `idx_incidente_creado_en_delegacion_estado` sobre `incidente (creado_en DESC, delegacion_id, estado)`: acelera las agregaciones mensuales por estado y tipología (`LEFT JOIN tipo_incidente`) en zona `America/Santiago`.
+- `idx_mision_incidente_estado_fechas` sobre `mision (incidente_id, estado, fecha_inicio, fecha_cierre) WHERE incidente_id IS NOT NULL`: acelera el cálculo por CTE (`incidente_tiempos`) de tiempos promedio de respuesta y resolución clasificados por delegación municipal.

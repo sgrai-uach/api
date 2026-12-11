@@ -109,4 +109,58 @@ describe("GET /api/incidentes/mapa (HU-49)", () => {
     const res = await GET(req);
     expect(res.status).toBe(500);
   });
+
+  it("BUG-H51-WEB-01: normaliza parámetros vacíos de URLSearchParams a 200 OK y propaga los 6 filtros H51", async () => {
+    vi.spyOn(authGuard, "extraerUsuarioId").mockResolvedValue(supervisorId);
+    vi.spyOn(authService, "verificarAlgunPermiso").mockResolvedValue({
+      id: supervisorId,
+      nombre: "Supervisor",
+      rol: "Supervisor Estratégico",
+      permisos: [PERMISO_VER_MAPA],
+    });
+    const spyListar = vi
+      .spyOn(incidenteMapaService, "listarIncidentesMapaService")
+      .mockResolvedValue({
+        message: "Capa de incidentes activos obtenida exitosamente.",
+        data: [],
+        meta: { total: 0, devueltos: 0, limite: 2000, truncado: false },
+      });
+
+    const reqVacios = new NextRequest(
+      "http://localhost:3001/api/incidentes/mapa?delegacionId=&estado=&fechaDesde=&fechaHasta=&eventoAtpId=&busqueda=%20%20"
+    );
+    const resVacios = await GET(reqVacios);
+    expect(resVacios.status).toBe(200);
+    expect(spyListar).toHaveBeenNthCalledWith(1, {});
+
+    const reqConFiltros = new NextRequest(
+      "http://localhost:3001/api/incidentes/mapa?delegacionId=30000000-0000-4000-8000-000000000001&estado=EN_ATENCION&fechaDesde=2026-10-01&fechaHasta=2026-10-31&eventoAtpId=50000000-0000-4000-8000-000000000001&busqueda=%20Picarte%20"
+    );
+    const resConFiltros = await GET(reqConFiltros);
+    expect(resConFiltros.status).toBe(200);
+    expect(spyListar).toHaveBeenNthCalledWith(2, {
+      delegacionId: "30000000-0000-4000-8000-000000000001",
+      estado: "EN_ATENCION",
+      fechaDesde: "2026-10-01",
+      fechaHasta: "2026-10-31",
+      eventoAtpId: "50000000-0000-4000-8000-000000000001",
+      busqueda: "Picarte",
+    });
+  });
+
+  it("BUG-H51-WEB-01: retorna 400 si el rango de fechas en /api/incidentes/mapa está invertido", async () => {
+    vi.spyOn(authGuard, "extraerUsuarioId").mockResolvedValueOnce(supervisorId);
+    vi.spyOn(authService, "verificarAlgunPermiso").mockResolvedValueOnce({
+      id: supervisorId,
+      nombre: "Supervisor",
+      rol: "Supervisor Estratégico",
+      permisos: [PERMISO_VER_MAPA],
+    });
+
+    const req = new NextRequest(
+      "http://localhost:3001/api/incidentes/mapa?fechaDesde=2026-11-10&fechaHasta=2026-11-01"
+    );
+    const res = await GET(req);
+    expect(res.status).toBe(400);
+  });
 });

@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { sql } from "kysely";
+import { sanitizarPatronBusquedaIlike } from "@/lib/shared/supervisor-filters.schema";
 import type { ListarIncidentesQuery } from "./incidente-kanban.schema";
 
 export interface FilaIncidenteResumen {
@@ -58,7 +59,7 @@ export const VENTANA_DIAS_CERRADOS_SUPERVISION = 30;
  * conforme al estándar H34 (§1.4).
  */
 export function sanearPatronBusqueda(termino: string): string {
-  return `%${termino.trim().replace(/[\\%_]/g, "\\$&")}%`;
+  return `%${sanitizarPatronBusquedaIlike(termino)}%`;
 }
 
 /**
@@ -74,13 +75,9 @@ export async function listarIncidentesPaginadosRepo(
     .leftJoin("informante", "informante.id", "incidente.informante_id")
     .leftJoin("delegacion", "delegacion.id", "incidente.delegacion_id");
 
-  // Filtro por Estado (case-insensitive para tolerar variantes históricas)
+  // Filtro por Estado (en mayúsculas canónicas conforme a GEMINI.md §6 para aprovechar idx_incidente_delegacion_estado_creado_en)
   if (filtros.estado) {
-    consultaBase = consultaBase.where(
-      sql`upper(incidente.estado)`,
-      "=",
-      filtros.estado.toUpperCase()
-    );
+    consultaBase = consultaBase.where("incidente.estado", "=", filtros.estado);
   }
 
   // Filtro por Prioridad
@@ -99,12 +96,13 @@ export async function listarIncidentesPaginadosRepo(
 
   // Filtro por Búsqueda de Texto (comodines saneados según estándar H34 §1.4)
   if (filtros.busqueda && filtros.busqueda.trim() !== "") {
-    const patron = sanearPatronBusqueda(filtros.busqueda);
+    const patron = `%${sanitizarPatronBusquedaIlike(filtros.busqueda)}%`;
     consultaBase = consultaBase.where((eb) =>
       eb.or([
         eb("incidente.codigo", "ilike", patron),
         eb("incidente.folio", "ilike", patron),
         eb("incidente.codigo_seguimiento", "ilike", patron),
+        eb("incidente.tipo_afectacion", "ilike", patron),
         eb("incidente.direccion_texto", "ilike", patron),
         eb("incidente.descripcion", "ilike", patron),
       ])
@@ -136,7 +134,7 @@ export async function listarIncidentesPaginadosRepo(
       .where(
         "incidente.creado_en",
         ">=",
-        sql<Date>`(${sql.val(filtros.fecha)}::date AT TIME ZONE 'America/Santiago')`
+        sql<Date>`(${sql.val(filtros.fecha)}::timestamp AT TIME ZONE 'America/Santiago')`
       )
       .where(
         "incidente.creado_en",
@@ -148,7 +146,7 @@ export async function listarIncidentesPaginadosRepo(
       .where(
         "incidente.creado_en",
         ">=",
-        sql<Date>`((CURRENT_TIMESTAMP AT TIME ZONE 'America/Santiago')::date AT TIME ZONE 'America/Santiago')`
+        sql<Date>`((CURRENT_TIMESTAMP AT TIME ZONE 'America/Santiago')::date::timestamp AT TIME ZONE 'America/Santiago')`
       )
       .where(
         "incidente.creado_en",
@@ -160,7 +158,7 @@ export async function listarIncidentesPaginadosRepo(
       consultaBase = consultaBase.where(
         "incidente.creado_en",
         ">=",
-        sql<Date>`(${sql.val(filtros.fechaDesde)}::date AT TIME ZONE 'America/Santiago')`
+        sql<Date>`(${sql.val(filtros.fechaDesde)}::timestamp AT TIME ZONE 'America/Santiago')`
       );
     }
     if (filtros.fechaHasta) {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/errors";
 import { ListarPosicionesQuerySchema } from "@/modules/geolocalizacion/telemetria.schema";
+import { normalizarQueryParams } from "@/lib/shared/supervisor-filters.schema";
 import {
   listarPosicionesActivasService,
   listarPosicionesMapaService,
@@ -25,7 +26,7 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const queryRaw = Object.fromEntries(request.nextUrl.searchParams.entries());
+    const queryRaw = normalizarQueryParams(request.nextUrl.searchParams);
     const validacionQuery = ListarPosicionesQuerySchema.safeParse(queryRaw);
     if (!validacionQuery.success) {
       return NextResponse.json(
