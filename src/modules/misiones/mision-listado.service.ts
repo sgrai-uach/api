@@ -47,6 +47,8 @@ export async function listarMisionesService(
     fechaCierre: fila.fecha_cierre
       ? new Date(fila.fecha_cierre).toISOString()
       : null,
+    evaluadorId: fila.evaluador_id ?? null,
+    evaluadorNombre: fila.evaluador_nombre ?? null,
     creadoEn:
       typeof fila.creado_en === "string"
         ? fila.creado_en

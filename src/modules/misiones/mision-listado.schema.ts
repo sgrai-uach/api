@@ -27,6 +27,21 @@ export const TipoMisionEnum = z.enum([
 
 export const PrioridadMisionEnum = z.enum(["BAJA", "MEDIA", "ALTA", "CRITICA"]);
 
+export const MAX_DIAS_RANGO_FECHAS_MISIONES = 366;
+
+function esFechaCalendarioIsoValida(valor: string): boolean {
+  const [anioStr, mesStr, diaStr] = valor.split("-");
+  const anio = Number(anioStr);
+  const mes = Number(mesStr);
+  const dia = Number(diaStr);
+  const fecha = new Date(Date.UTC(anio, mes - 1, dia));
+  return (
+    fecha.getUTCFullYear() === anio &&
+    fecha.getUTCMonth() === mes - 1 &&
+    fecha.getUTCDate() === dia
+  );
+}
+
 export const ListarMisionesQuerySchema = PaginationQuerySchema.extend({
   estado: EstadoMisionEnum.optional().openapi({
     description: "Filtrar por estado operativo de la misión",
@@ -61,14 +76,78 @@ export const ListarMisionesQuerySchema = PaginationQuerySchema.extend({
     description: "Búsqueda textual sobre código, título o descripción de la misión",
     example: "Inundación",
   }),
-  ordenarPor: z.enum(["creadoEn", "codigo", "prioridad"]).default("creadoEn").openapi({
-    description: "Campo de ordenamiento",
-    example: "creadoEn",
-  }),
+  fechaDesde: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "El formato de fechaDesde debe ser YYYY-MM-DD")
+    .optional()
+    .openapi({
+      description:
+        "Inicio inclusivo del rango de fechas de cierre de misión en zona America/Santiago (YYYY-MM-DD). Se utiliza para consultar el historial de misiones finalizadas (H24).",
+      example: "2026-11-01",
+    }),
+  fechaHasta: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "El formato de fechaHasta debe ser YYYY-MM-DD")
+    .optional()
+    .openapi({
+      description:
+        "Fin inclusivo del rango de fechas de cierre de misión en zona America/Santiago (YYYY-MM-DD). Máximo 366 días respecto a fechaDesde.",
+      example: "2026-11-30",
+    }),
+  ordenarPor: z
+    .enum(["creadoEn", "codigo", "prioridad", "fechaCierre"])
+    .default("creadoEn")
+    .openapi({
+      description: "Campo de ordenamiento. `fechaCierre` se utiliza para el historial de misiones finalizadas.",
+      example: "creadoEn",
+    }),
   orden: z.enum(["asc", "desc"]).default("desc").openapi({
     description: "Dirección de ordenamiento",
     example: "desc",
   }),
+}).superRefine((datos, ctx) => {
+  if (datos.fechaDesde && !esFechaCalendarioIsoValida(datos.fechaDesde)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["fechaDesde"],
+      message: "fechaDesde no corresponde a una fecha de calendario válida.",
+    });
+  }
+
+  if (datos.fechaHasta && !esFechaCalendarioIsoValida(datos.fechaHasta)) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["fechaHasta"],
+      message: "fechaHasta no corresponde a una fecha de calendario válida.",
+    });
+  }
+
+  if (
+    datos.fechaDesde &&
+    datos.fechaHasta &&
+    esFechaCalendarioIsoValida(datos.fechaDesde) &&
+    esFechaCalendarioIsoValida(datos.fechaHasta)
+  ) {
+    const desdeMs = Date.parse(`${datos.fechaDesde}T00:00:00Z`);
+    const hastaMs = Date.parse(`${datos.fechaHasta}T00:00:00Z`);
+
+    if (desdeMs > hastaMs) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["fechaDesde"],
+        message: "fechaDesde no puede ser posterior a fechaHasta.",
+      });
+    } else {
+      const diasDiferencia = (hastaMs - desdeMs) / 86_400_000;
+      if (diasDiferencia > MAX_DIAS_RANGO_FECHAS_MISIONES) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["fechaHasta"],
+          message: `El rango de fechas no puede superar los ${MAX_DIAS_RANGO_FECHAS_MISIONES} días.`,
+        });
+      }
+    }
+  }
 });
 
 export type ListarMisionesQuery = z.infer<typeof ListarMisionesQuerySchema>;
@@ -96,6 +175,24 @@ export const MisionItemSchema = z.object({
   delegacionNombre: z.string().nullable().optional(),
   fechaInicio: z.string().nullable().optional(),
   fechaCierre: z.string().nullable().optional(),
+  evaluadorId: z
+    .string()
+    .uuid()
+    .nullable()
+    .optional()
+    .openapi({
+      description:
+        "UUID del funcionario evaluador del último informe técnico de terreno asociado a la misión (H24)",
+    }),
+  evaluadorNombre: z
+    .string()
+    .nullable()
+    .optional()
+    .openapi({
+      description:
+        "Nombre completo del funcionario evaluador del último informe técnico de terreno asociado a la misión (H24)",
+      example: "Carlos Gómez",
+    }),
   creadoEn: z.string().openapi({ description: "Fecha de registro ISO 8601" }),
   actualizadoEn: z.string().openapi({ description: "Fecha de última modificación ISO 8601" }),
 });

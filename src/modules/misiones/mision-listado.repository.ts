@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
-import { sql } from "kysely";
+import { sql, type Kysely } from "kysely";
+import type { Database } from "@/lib/db/types";
 import type { ListarMisionesQuery } from "./mision-listado.schema";
 
 export interface FilaMisionListado {
@@ -23,17 +24,22 @@ export interface FilaMisionListado {
   delegacion_nombre: string | null;
   fecha_inicio: Date | string | null;
   fecha_cierre: Date | string | null;
+  evaluador_id?: string | null;
+  evaluador_nombre?: string | null;
   creado_en: Date | string;
   actualizado_en: Date | string;
 }
 
-export async function listarMisionesPaginadoRepo(filtros: ListarMisionesQuery) {
+export async function listarMisionesPaginadoRepo(
+  filtros: ListarMisionesQuery,
+  dbExecutor: Kysely<Database> = db
+) {
   const page = filtros.page || 1;
   const limit = filtros.limit || 20;
   const offset = (page - 1) * limit;
   const orden = filtros.orden ?? "desc";
 
-  let baseQuery = db
+  let baseQuery = dbExecutor
     .selectFrom("mision")
     .leftJoin("incidente", "incidente.id", "mision.incidente_id")
     .leftJoin("evento_prevencion", "evento_prevencion.id", "mision.evento_prevencion_id")
@@ -104,6 +110,23 @@ export async function listarMisionesPaginadoRepo(filtros: ListarMisionesQuery) {
     );
   }
 
+  // Rango de fechas de cierre (H24), evaluado en la zona horaria oficial de Chile.
+  if (filtros.fechaDesde) {
+    baseQuery = baseQuery.where(
+      "mision.fecha_cierre",
+      ">=",
+      sql<Date>`(${sql.val(filtros.fechaDesde)}::date AT TIME ZONE 'America/Santiago')`
+    );
+  }
+
+  if (filtros.fechaHasta) {
+    baseQuery = baseQuery.where(
+      "mision.fecha_cierre",
+      "<",
+      sql<Date>`((${sql.val(filtros.fechaHasta)}::date + INTERVAL '1 day') AT TIME ZONE 'America/Santiago')`
+    );
+  }
+
   // Conteo total para paginación
   const countResult = await baseQuery
     .select(sql<number>`count(mision.id)::int`.as("total"))
@@ -115,6 +138,10 @@ export async function listarMisionesPaginadoRepo(filtros: ListarMisionesQuery) {
     baseQuery = baseQuery.orderBy("mision.codigo", orden);
   } else if (filtros.ordenarPor === "prioridad") {
     baseQuery = baseQuery.orderBy("mision.prioridad", orden);
+  } else if (filtros.ordenarPor === "fechaCierre") {
+    baseQuery = baseQuery.orderBy(
+      sql`mision.fecha_cierre ${sql.raw(orden)} NULLS LAST`
+    );
   } else {
     baseQuery = baseQuery.orderBy("mision.creado_en", orden);
   }
@@ -148,6 +175,21 @@ export async function listarMisionesPaginadoRepo(filtros: ListarMisionesQuery) {
       "delegacion.nombre as delegacion_nombre",
       "mision.fecha_inicio",
       "mision.fecha_cierre",
+      sql<string | null>`(
+        SELECT u_eval.nombre
+        FROM reporte_terreno rt_eval
+        INNER JOIN usuario u_eval ON u_eval.id = rt_eval.evaluador_id
+        WHERE rt_eval.mision_id = mision.id
+        ORDER BY rt_eval.creado_en DESC, rt_eval.id DESC
+        LIMIT 1
+      )`.as("evaluador_nombre"),
+      sql<string | null>`(
+        SELECT rt_eval.evaluador_id
+        FROM reporte_terreno rt_eval
+        WHERE rt_eval.mision_id = mision.id
+        ORDER BY rt_eval.creado_en DESC, rt_eval.id DESC
+        LIMIT 1
+      )`.as("evaluador_id"),
       "mision.creado_en",
       "mision.actualizado_en",
     ])

@@ -323,6 +323,21 @@ describe("Endpoint GET /openapi.json", () => {
     expect(spec.paths["/api/misiones"].get.security).toEqual([
       { BearerAuth: [] },
     ]);
+    const paramsMisionesGet = (
+      spec.paths["/api/misiones"].get.parameters ?? []
+    ).map((p: { name?: string }) => p.name);
+    expect(paramsMisionesGet).toEqual(
+      expect.arrayContaining(["estado", "fechaDesde", "fechaHasta", "ordenarPor"])
+    );
+    expect(spec.paths["/api/misiones"].get.responses["403"].description).toContain(
+      "misiones:leer"
+    );
+    const schemaMisionesGet = JSON.stringify(
+      spec.paths["/api/misiones"].get.responses["200"].content["application/json"].schema
+    );
+    expect(schemaMisionesGet).toContain("evaluadorNombre");
+    expect(schemaMisionesGet).toContain("evaluadorId");
+    expect(schemaMisionesGet).toContain("fechaCierre");
     expect(spec.paths["/api/eventos-atp/asistencia-social"].get.security).toEqual(
       [{ BearerAuth: [] }]
     );

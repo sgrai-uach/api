@@ -160,6 +160,120 @@ describe("Mision Service - obtenerDetalleMisionService (HU-17)", () => {
     expect(detalle?.reportesTerreno[0].adjuntos[0].url).toBe("/uploads/evidencia1.jpg");
   });
 
+  it("H24: debe consolidar el informe técnico final y sus adjuntos en una misión COMPLETADA", async () => {
+    vi.mocked(misionRepo.obtenerMisionDetallePorIdRepo).mockResolvedValueOnce({
+      mision: {
+        id: "60000000-0000-4000-8000-000000000024",
+        codigo: "MIS-2026-0024",
+        titulo: "Verificación: Inundación - INC-2026-0024",
+        descripcion: "Evaluar afectación en viviendas",
+        tipo_mision: "VERIFICACION",
+        estado: "COMPLETADA",
+        prioridad: "ALTA",
+        justificacion_rechazo: null,
+        incidente_id: "a0000000-0000-4000-8000-000000000024",
+        prevencion_id: null,
+        cuadrilla_id: null,
+        patrulla_id: "f1000000-0000-4000-8000-000000000024",
+        encargado_id: "00000000-0000-4000-8000-000000000003",
+        creado_por_id: "00000000-0000-4000-8000-000000000003",
+        fecha_inicio: new Date("2026-11-02T10:00:00Z"),
+        fecha_cierre: new Date("2026-11-02T12:30:00Z"),
+        creado_en: new Date("2026-11-02T09:00:00Z"),
+        actualizado_en: new Date("2026-11-02T12:30:00Z"),
+        incidente_codigo: "INC-2026-0024",
+        incidente_codigo_seguimiento: "12345678",
+        incidente_tipo_afectacion: "Inundación",
+        incidente_descripcion: "Anegamiento de viviendas",
+        incidente_direccion: "Calle Collico 100",
+        incidente_latitud: -39.82,
+        incidente_longitud: -73.24,
+        incidente_estado: "RESUELTO",
+        incidente_prioridad: "ALTA",
+        incidente_requiere_asistencia_social: true,
+        incidente_delegacion_nombre: "Calle Calle",
+        patrulla_nombre: "Patrulla Alfa",
+        patrulla_estado: "DISPONIBLE",
+        patrulla_delegacion_nombre: "Calle Calle",
+        lider_id: "00000000-0000-4000-8000-000000000004",
+        lider_nombre: "Carlos Gómez",
+        lider_email: "carlos.gomez@valdivia.cl",
+      },
+      recursosCuadrilla: [],
+      recursosPatrulla: [],
+      hitos: [],
+      adjuntosIncidente: [],
+      reportesTerreno: [
+        {
+          id: "e0000000-0000-4000-8000-000000000024",
+          mision_id: "60000000-0000-4000-8000-000000000024",
+          evaluador_id: "00000000-0000-4000-8000-000000000004",
+          tipo_reporte: "VERIFICACION_CIERRE",
+          dictamen: "REQUIERE_CUADRILLA",
+          motivo_no_abordable: null,
+          requiere_asistencia_social: true,
+          resumen_tecnico: "Viviendas anegadas y familia con pérdida de enseres.",
+          acciones_realizadas: "Evacuación preventiva y contención de aguas.",
+          requiere_apoyo_adicional: true,
+          requiere_cuadrilla_adicional: false,
+          detalle_apoyo_requerido: "Solicitud de apoyo social para FIBE.",
+          danos_estimados: "Dos viviendas con daño moderado.",
+          observaciones: "Acceso restringido por calle anegada.",
+          personas_afectadas: 4,
+          estado_terreno: "CRITICO",
+          version_reporte: 1,
+          es_rectificacion: false,
+          creado_en: new Date("2026-11-02T12:25:00Z"),
+          actualizado_en: new Date("2026-11-02T12:25:00Z"),
+          evaluador_nombre: "Carlos Gómez",
+          evaluador_email: "carlos.gomez@valdivia.cl",
+          evaluador_rut: "12.345.678-9",
+          adjuntos: [
+            {
+              id: "f0000000-0000-4000-8000-000000000024",
+              nombre_archivo: "informe_final.jpg",
+              url: "uploads/evidencia/informe_final.jpg",
+              tipo_mime: "image/jpeg",
+              tamano_bytes: 512000,
+              creado_en: new Date("2026-11-02T12:20:00Z"),
+            },
+          ],
+        },
+      ],
+    });
+
+    const detalle = await obtenerDetalleMisionService(
+      "60000000-0000-4000-8000-000000000024"
+    );
+
+    expect(detalle?.estado).toBe("COMPLETADA");
+    expect(detalle?.fechaCierre).toBe("2026-11-02T12:30:00.000Z");
+    expect(detalle?.reportesTerreno).toHaveLength(1);
+
+    const informe = detalle?.reportesTerreno[0];
+    expect(informe?.tipoReporte).toBe("VERIFICACION_CIERRE");
+    expect(informe?.resumenTecnico).toBe(
+      "Viviendas anegadas y familia con pérdida de enseres."
+    );
+    expect(informe?.accionesRealizadas).toBe(
+      "Evacuación preventiva y contención de aguas."
+    );
+    expect(informe?.personasAfectadas).toBe(4);
+    expect(informe?.danosEstimados).toBe("Dos viviendas con daño moderado.");
+    expect(informe?.observaciones).toBe("Acceso restringido por calle anegada.");
+    expect(informe?.estadoTerreno).toBe("CRITICO");
+    expect(informe?.requiereApoyoAdicional).toBe(true);
+    expect(informe?.requiereAsistenciaSocial).toBe(true);
+    expect(informe?.evaluador.nombre).toBe("Carlos Gómez");
+    expect(informe?.adjuntos).toEqual([
+      expect.objectContaining({
+        nombreArchivo: "informe_final.jpg",
+        url: "/uploads/evidencia/informe_final.jpg",
+        tipoMime: "image/jpeg",
+      }),
+    ]);
+  });
+
   it("debe retornar arrays vacíos en reportes cuando la misión aún no tiene levantamientos", async () => {
     vi.mocked(misionRepo.obtenerMisionDetallePorIdRepo).mockResolvedValueOnce({
       mision: {

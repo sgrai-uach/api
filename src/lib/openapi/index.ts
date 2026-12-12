@@ -1487,9 +1487,9 @@ registry.registerPath({
 registry.registerPath({
   method: "get",
   path: "/api/misiones",
-  summary: "Listar misiones operativas con filtros y paginación",
+  summary: "Listar misiones operativas con filtros y paginación (H24 / H34)",
   description:
-    "Retorna una lista paginada de misiones operativas del SGRAI para el Encargado. Admite filtros combinados por estado, tipo táctico, prioridad, delegación territorial (vía incidente o patrulla/cuadrilla), Evento ATP (vía incidente, prevención o recuperación asociados) y búsqueda textual libre.",
+    "Retorna una lista paginada de misiones operativas del SGRAI. Para el historial de misiones finalizadas (H24), consultar con `estado=COMPLETADA`, ordenar por `fechaCierre` y filtrar con `fechaDesde`/`fechaHasta` sobre la fecha de cierre en zona America/Santiago. Cada ítem incluye el funcionario evaluador del último informe técnico de terreno. Admite además filtros por tipo táctico, prioridad, delegación territorial, Evento ATP y búsqueda textual libre. Requiere permiso `misiones:leer`; las consultas de sincronización de la PWA filtradas por `patrullaId` o `cuadrillaId` aceptan los permisos de terreno para compatibilidad operativa.",
   tags: ["Misiones"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -1504,8 +1504,12 @@ registry.registerPath({
         },
       },
     },
-    400: { description: "Parámetros de consulta inválidos" },
+    400: { description: "Parámetros de consulta inválidos (incluye rango fechaDesde/fechaHasta inválido)" },
     401: { description: "No autenticado o token ausente/inválido" },
+    403: {
+      description:
+        "Permisos insuficientes. El listado general e historial requieren `misiones:leer`; las consultas por unidad de terreno aceptan `misiones:terreno:verificar` o `misiones:terreno:ejecutar`.",
+    },
     500: { description: "Error interno del servidor" },
   },
 });
