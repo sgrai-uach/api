@@ -67,6 +67,7 @@ El módulo de **Misiones** articula las acciones tácticas en terreno ejecutadas
 Permite al Encargado consultar el catálogo de misiones operativas desplegadas o planificadas en la comuna, filtrando simultáneamente por múltiples criterios combinados con lógica conjuntiva (`AND`).
 
 - **Autenticación requerida:** `Authorization: Bearer <token_jwt>` (requiere sesión de usuario válida en SGRAI).
+- **Permiso RBAC requerido:** `misiones:leer` para el listado general e historial de misiones finalizadas (H24). Las consultas de sincronización de la PWA filtradas por `patrullaId` o `cuadrillaId` aceptan además `misiones:terreno:verificar` o `misiones:terreno:ejecutar` para mantener la compatibilidad operativa de terreno.
 
 #### Parámetros de Consulta (Query Params)
 
@@ -74,7 +75,7 @@ Permite al Encargado consultar el catálogo de misiones operativas desplegadas o
 |---|---|---|---|---|
 | `page` | `number` | No (default: 1) | Número de página (inicia en 1). | `1` |
 | `limit` | `number` | No (default: 20) | Cantidad de elementos por página (máximo 100). | `20` |
-| `estado` | `string` | No | Estado operativo (`PLANIFICADA`, `DESPACHADA`, `EN_CURSO`, `COMPLETADA`, `CANCELADA`, `RECHAZADA`). | `EN_CURSO` |
+| `estado` | `string` | No | Estado operativo (`PLANIFICADA`, `DESPACHADA`, `EN_CURSO`, `COMPLETADA`, `CANCELADA`, `RECHAZADA`). Para el historial H24 usar `COMPLETADA`. | `COMPLETADA` |
 | `tipoMision` | `string` | No | Tipo táctico (`VERIFICACION`, `ATENCION_CUADRILLA`, `PREVENCION`, `RECUPERACION`, `ASISTENCIA_SOCIAL`). | `ATENCION_CUADRILLA` |
 | `prioridad` | `string` | No | Severidad de la misión (`BAJA`, `MEDIA`, `ALTA`, `CRITICA`). | `ALTA` |
 | `delegacionId` | `UUID` | No | UUID de la delegación territorial asociada. | `30000000-0000-4000-8000-000000000001` |
@@ -83,7 +84,9 @@ Permite al Encargado consultar el catálogo de misiones operativas desplegadas o
 | `patrullaId` | `UUID` | No | UUID de la patrulla verificadora asignada. | `p0000000-0000-4000-8000-000000000001` |
 | `eventoAtpId` | `UUID` | No | Filtra misiones cuya entidad de origen (`incidente`, `evento_prevencion` o `recuperacion`) está vinculada al Evento ATP indicado (H60). | `50000000-0000-4000-8000-000000000001` |
 | `busqueda` | `string` | No | Búsqueda insensible a mayúsculas sobre código, título o descripción. | `Inundación` |
-| `ordenarPor` | `string` | No (default: `creadoEn`) | Atributo de ordenamiento (`creadoEn`, `codigo`, `prioridad`). | `creadoEn` |
+| `fechaDesde` | `string` | No | Inicio inclusivo del rango de **fecha de cierre** (`mision.fecha_cierre`) en zona `America/Santiago`, formato `YYYY-MM-DD`. Usado por H24. | `2026-11-01` |
+| `fechaHasta` | `string` | No | Fin inclusivo del rango de **fecha de cierre** en zona `America/Santiago`, formato `YYYY-MM-DD`. El rango máximo es de 366 días. | `2026-11-30` |
+| `ordenarPor` | `string` | No (default: `creadoEn`) | Atributo de ordenamiento (`creadoEn`, `codigo`, `prioridad`, `fechaCierre`). Para H24 usar `fechaCierre`. | `fechaCierre` |
 | `orden` | `string` | No (default: `desc`) | Dirección (`asc` o `desc`). | `desc` |
 
 #### Ejemplo de Respuesta Exitosa (`HTTP 200 OK`)
@@ -112,6 +115,8 @@ Permite al Encargado consultar el catálogo de misiones operativas desplegadas o
       "delegacionNombre": "Delegación Municipal Norte",
       "fechaInicio": "2026-10-04T12:00:00.000Z",
       "fechaCierre": null,
+      "evaluadorId": "00000000-0000-4000-8000-000000000004",
+      "evaluadorNombre": "Carlos Gómez",
       "creadoEn": "2026-10-04T11:30:00.000Z",
       "actualizadoEn": "2026-10-04T12:00:00.000Z"
     }
@@ -126,6 +131,29 @@ Permite al Encargado consultar el catálogo de misiones operativas desplegadas o
   }
 }
 ```
+
+#### Historial de misiones finalizadas (H24)
+
+Para alimentar la pestaña **Historial / Misiones Finalizadas** del Centro de Mando, el Encargado consulta:
+
+```http
+GET /api/misiones?estado=COMPLETADA&fechaDesde=2026-11-01&fechaHasta=2026-11-30&ordenarPor=fechaCierre&orden=desc&page=1&limit=10
+Authorization: Bearer <token_jwt>
+```
+
+La respuesta incluye, por cada misión completada:
+
+| Campo | Descripción |
+|---|---|
+| `codigo` | Código oficial de la misión. |
+| `tipoMision` | Tipo táctico de la misión. |
+| `incidenteCodigo` | Código del incidente asociado, si aplica. |
+| `cuadrillaNombre` / `patrullaNombre` | Unidad ejecutora de la misión. |
+| `fechaInicio` | Inicio de operaciones en terreno (ISO 8601). |
+| `fechaCierre` | Cierre formal de la misión (ISO 8601). |
+| `evaluadorId` / `evaluadorNombre` | Funcionario evaluador del último informe técnico de terreno. |
+
+El detalle completo del informe técnico y sus archivos adjuntos se obtiene con `GET /api/misiones/{id}` (ver sección 3.2).
 
 ---
 
@@ -258,6 +286,24 @@ Obtiene la información exhaustiva de una misión operativa específica, incluye
   }
 }
 ```
+
+---
+
+#### Informe técnico final y adjuntos (H24)
+
+Para una misión `COMPLETADA`, `reportesTerreno` contiene el informe final (`VERIFICACION_CIERRE` o `REPORTE_CUADRILLA`) con:
+
+- `resumenTecnico`
+- `accionesRealizadas`
+- `personasAfectadas`
+- `danosEstimados`
+- `observaciones`
+- `estadoTerreno`
+- `requiereApoyoAdicional` / `requiereAsistenciaSocial`
+- `evaluador` (funcionario que emitió el informe)
+- `adjuntos[]` (fotografías, videos o documentos vinculados al reporte)
+
+Los archivos se exponen mediante `url` relativa o absoluta y se visualizan en la galería con visor previo del Centro de Mando.
 
 ---
 

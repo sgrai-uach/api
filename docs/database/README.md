@@ -414,7 +414,11 @@ Evidencia digital (fotos, audios, documentos) vinculada a avisos o incidentes.
 | `tamano_bytes` | `BIGINT` | NO | — | Peso del archivo en bytes. |
 | `aviso_id` | `UUID` | SÍ | `NULL` | FK a `aviso_incidente.id` (ON DELETE CASCADE). |
 | `incidente_id` | `UUID` | SÍ | `NULL` | FK a `incidente.id` (ON DELETE SET NULL). |
+| `reporte_terreno_id` | `UUID` | SÍ | `NULL` | FK a `reporte_terreno.id` (ON DELETE SET NULL). Vincula fotografías, videos o documentos al informe técnico de terreno (H24 / HU-43). |
+| `sha256_hash` | `VARCHAR(64)` | SÍ | `NULL` | Huella SHA-256 del archivo para verificación de integridad (HU-43). |
 | `creado_en` | `TIMESTAMPTZ` | NO | `CURRENT_TIMESTAMP` | Fecha de subida. |
+
+*Relación H24:* un `reporte_terreno` puede tener múltiples `adjunto` (`1:N`). El Centro de Mando los consume desde `reportesTerreno[].adjuntos[]` y los muestra en la galería con visor previo.
 
 ---
 
@@ -535,6 +539,8 @@ Misiones tácticas despachadas a patrullas verificadoras o cuadrillas operativas
 | `justificacion_rechazo`| `TEXT`| SÍ | `NULL` | Justificación obligatoria si la cuadrilla rechaza la misión. |
 | `incidente_id` | `UUID` | SÍ | `NULL` | FK a `incidente.id` (ON DELETE SET NULL). Nullable si es preventiva. |
 | `prevencion_id` | `UUID` | SÍ | `NULL` | FK a `prevencion.id` (ON DELETE SET NULL). Nullable si responde a incidente. |
+| `evento_prevencion_id` | `UUID` | SÍ | `NULL` | FK a `evento_prevencion.id` (ON DELETE SET NULL). Misión asociada a un evento preventivo programado (HU-30/HU-76). |
+| `recuperacion_id` | `UUID` | SÍ | `NULL` | FK a `recuperacion.id` (ON DELETE SET NULL). Misión asociada a un operativo de recuperación (HU-29/HU-73). |
 | `cuadrilla_id` | `UUID` | SÍ | `NULL` | FK a `cuadrilla.id` (ON DELETE SET NULL). |
 | `patrulla_id` | `UUID` | SÍ | `NULL` | FK a `patrulla_verificadora.id` (ON DELETE SET NULL). |
 | `encargado_id` | `UUID` | SÍ | `NULL` | FK a `usuario.id` Encargado supervisor. |
@@ -595,6 +601,56 @@ Informes técnicos y diagnósticos estructurados levantados por patrullas verifi
 | `materiales_consumidos` | `JSONB` | NO | `'[]'` | Desglose de insumos y cantidades consumidas en la faena (`[{ recursoId, nombre, cantidad, unidad, observacion, stockAnterior, stockPosterior }]` - HU-68 / Migración 059). |
 | `creado_en` | `TIMESTAMPTZ` | NO | `CURRENT_TIMESTAMP` | Fecha y hora de emisión del informe. |
 | `actualizado_en` | `TIMESTAMPTZ` | NO | `CURRENT_TIMESTAMP` | Última modificación del informe. |
+
+##### Estructura de datos del informe técnico de terreno (H24)
+
+El contrato expuesto por `GET /api/misiones/{id}` transforma cada fila de `reporte_terreno` y sus `adjunto` al siguiente DTO:
+
+```json
+{
+  "id": "e0000000-0000-4000-8000-000000000024",
+  "misionId": "60000000-0000-4000-8000-000000000024",
+  "tipoReporte": "VERIFICACION_CIERRE",
+  "dictamen": "REQUIERE_CUADRILLA",
+  "requiereAsistenciaSocial": true,
+  "versionReporte": 1,
+  "esRectificacion": false,
+  "evaluador": {
+    "id": "00000000-0000-4000-8000-000000000004",
+    "nombre": "Carlos Gómez",
+    "email": "carlos.gomez@valdivia.cl",
+    "rut": "12.345.678-9"
+  },
+  "resumenTecnico": "Viviendas anegadas y familia con pérdida de enseres.",
+  "accionesRealizadas": "Evacuación preventiva y contención de aguas.",
+  "requiereApoyoAdicional": true,
+  "requiereCuadrillaAdicional": false,
+  "detalleApoyoRequerido": "Solicitud de apoyo social para FIBE.",
+  "danosEstimados": "Dos viviendas con daño moderado.",
+  "observaciones": "Acceso restringido por calle anegada.",
+  "personasAfectadas": 4,
+  "estadoTerreno": "CRITICO",
+  "adjuntos": [
+    {
+      "id": "f0000000-0000-4000-8000-000000000024",
+      "nombreArchivo": "informe_final.jpg",
+      "url": "/uploads/evidencia/informe_final.jpg",
+      "tipoMime": "image/jpeg",
+      "tamanoBytes": 512000,
+      "creadoEn": "2026-11-02T12:20:00.000Z"
+    }
+  ],
+  "creadoEn": "2026-11-02T12:25:00.000Z",
+  "actualizadoEn": "2026-11-02T12:25:00.000Z"
+}
+```
+
+**Reglas de lectura para H24:**
+
+- El listado `GET /api/misiones?estado=COMPLETADA` proyecta `evaluadorId` y `evaluadorNombre` desde el último `reporte_terreno` de la misión.
+- `fechaDesde` y `fechaHasta` filtran por `mision.fecha_cierre` en zona `America/Santiago`.
+- El detalle `GET /api/misiones/{id}` entrega todos los reportes (`reportesTerreno[]`) y sus adjuntos; el frontend selecciona el informe final (`VERIFICACION_CIERRE` o `REPORTE_CUADRILLA`) para la alerta de derivación social H25.
+- La galería usa `adjuntos[].url` para imágenes, videos y PDFs con visor previo (lightbox).
 
 #### Tabla: `notificaciones_mision` (Trazabilidad y ACKs de Terreno - HU-35 / Migraciones 061 y 087)
 Almacena el ciclo de vida auditable de las notificaciones de despacho táctico emitidas tanto a patrullas verificadoras (`patrulla_id`) como a cuadrillas operativas (`cuadrilla_id`), gestionando los acuses de recibo técnicos automáticos (`RECIBIDA`) y los acuses de lectura operativa (`LEIDA`) para garantizar la trazabilidad ante situaciones de pérdida de cobertura (Offline-First).
