@@ -10,6 +10,12 @@ import {
   asignarPatrullaVerificacionService,
 } from "@/modules/misiones/mision.service";
 import { extraerUsuarioId, verificarAsignarMision } from "@/modules/seguridad/auth.guard";
+import { verificarAlgunPermiso, verificarPermiso } from "@/modules/seguridad/auth.service";
+import {
+  PERMISO_LEER_MISION,
+  PERMISO_VERIFICAR_MISION_TERRENO,
+  PERMISO_EJECUTAR_MISION_TERRENO,
+} from "@/modules/seguridad/permisos.constants";
 import {
   UnauthorizedError,
   ForbiddenError,
@@ -58,6 +64,23 @@ export async function GET(request: NextRequest) {
         },
         { status: 400 }
       );
+    }
+
+    // RBAC H24: el historial y los listados generales exigen 'misiones:leer'.
+    // La PWA de terreno conserva su sincronización por unidad usando los permisos
+    // específicos de patrulla/cuadrilla cuando la consulta incluye patrullaId o cuadrillaId.
+    const esConsultaUnidadTerreno = Boolean(
+      validacion.data.patrullaId || validacion.data.cuadrillaId
+    );
+
+    if (esConsultaUnidadTerreno) {
+      await verificarAlgunPermiso(usuarioId, [
+        PERMISO_LEER_MISION,
+        PERMISO_VERIFICAR_MISION_TERRENO,
+        PERMISO_EJECUTAR_MISION_TERRENO,
+      ]);
+    } else {
+      await verificarPermiso(usuarioId, PERMISO_LEER_MISION);
     }
 
     const resultado = await listarMisionesService(validacion.data);
