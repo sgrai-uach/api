@@ -77,5 +77,25 @@ describe("dashboard-estadisticas.repository (paridad H51)", () => {
     expect(queryMision).toContain(
       "COALESCE(incidente.delegacion_id, evento_prevencion.delegacion_id, prevencion.delegacion_id, recuperacion.delegacion_id, cuadrilla.delegacion_id, patrulla_verificadora.delegacion_id) ="
     );
+    expect(queryMision).toContain('"incidente"."estado" = $');
+    expect(queryMision).toContain('"incidente"."folio" ilike');
+    expect(queryMision).toContain('"incidente"."tipo_afectacion" ilike');
+    expect(queryMision).toContain('"incidente"."descripcion" ilike');
+    expect(queryMision).toContain('"incidente"."direccion_texto" ilike');
+    expect(queryMision).toContain('"cuadrilla"."nombre" ilike');
+    expect(queryMision).toContain('"patrulla_verificadora"."nombre" ilike');
+    expect(queryMision).toContain('"evento_prevencion"."nombre" ilike');
+    expect(queryMision).toContain('"recuperacion"."nombre" ilike');
+
+    const queryTipologia = sqls.find((s) => s.includes('as "tipologia"'));
+    expect(queryTipologia).toBeDefined();
+    expect(queryTipologia).toContain("MAX(tipo_incidente.id::text)::uuid");
+    expect(queryTipologia).not.toContain('group by to_char(incidente.creado_en AT TIME ZONE \'America/Santiago\', \'YYYY-MM\'), "tipo_incidente"."id"');
+
+    const queryTiempos = compiledQueries.find((q) => q.sql.includes("tiempo_respuesta_min"));
+    expect(queryTiempos).toBeDefined();
+    expect(queryTiempos?.sql).toContain('"mision"."estado" not in');
+    expect(queryTiempos?.parameters).toContain("CANCELADA");
+    expect(queryTiempos?.parameters).toContain("RECHAZADA");
   });
 });

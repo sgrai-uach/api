@@ -202,4 +202,43 @@ describe("GET /api/dashboard/estadisticas (H45)", () => {
     expect(res.status).toBe(200);
     expect(mockObtenerDashboard).toHaveBeenCalledWith({});
   });
+
+  it("BUG-H45-API-03: retorna 400 cuando se envía fechaDesde sin fechaHasta con fecha futura o > 366 días respecto a hoy", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-14T15:00:00.000Z"));
+      mockExtraerUsuarioId.mockResolvedValue("00000000-0000-4000-8000-000000000010");
+      mockVerificarPermiso.mockResolvedValue({
+        id: "00000000-0000-4000-8000-000000000010",
+        nombre: "Supervisor",
+        rol: "Supervisor Estratégico",
+      });
+
+      const reqFutura = new NextRequest(
+        "http://localhost:3000/api/dashboard/estadisticas?fechaDesde=2026-12-20"
+      );
+      expect((await GET(reqFutura)).status).toBe(400);
+
+      const reqExcedida = new NextRequest(
+        "http://localhost:3000/api/dashboard/estadisticas?fechaDesde=2025-01-01"
+      );
+      expect((await GET(reqExcedida)).status).toBe(400);
+
+      const reqMuyAntigua = new NextRequest(
+        "http://localhost:3000/api/dashboard/estadisticas?fechaDesde=2024-01-01"
+      );
+      expect((await GET(reqMuyAntigua)).status).toBe(400);
+
+      mockObtenerDashboard.mockResolvedValueOnce({
+        message: "Estadísticas del dashboard obtenidas exitosamente.",
+        data: {} as never,
+      });
+      const reqValida = new NextRequest(
+        "http://localhost:3000/api/dashboard/estadisticas?fechaDesde=2026-11-01"
+      );
+      expect((await GET(reqValida)).status).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

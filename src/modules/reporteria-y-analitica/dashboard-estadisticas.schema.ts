@@ -2,8 +2,11 @@ import { z } from "zod";
 import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
 import {
   FiltrosSupervisorBaseFields,
+  MAX_DIAS_RANGO_FECHAS_SUPERVISOR,
+  esFechaCalendarioIsoValida,
   validarRangoFechasSupervisor,
 } from "@/lib/shared/supervisor-filters.schema";
+import { obtenerFechaActualChile } from "./dashboard-estadisticas.utils";
 
 extendZodWithOpenApi(z);
 
@@ -28,6 +31,41 @@ export const EstadoRecursoDashboardEnum = z
     example: "BAJO_STOCK",
   });
 
+/**
+ * Valida el rango efectivo [fechaDesde, hoy] en America/Santiago cuando el cliente
+ * envía fechaDesde sin fechaHasta, evitando evadir el límite de 366 días o fechas futuras.
+ */
+export function validarRangoEfectivoDashboard(
+  datos: { fechaDesde?: string; fechaHasta?: string },
+  ctx: z.RefinementCtx
+): void {
+  if (!datos.fechaDesde || datos.fechaHasta || !esFechaCalendarioIsoValida(datos.fechaDesde)) {
+    return;
+  }
+
+  const hoy = obtenerFechaActualChile();
+  const desdeMs = Date.parse(`${datos.fechaDesde}T00:00:00Z`);
+  const hastaMs = Date.parse(`${hoy}T00:00:00Z`);
+
+  if (desdeMs > hastaMs) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["fechaDesde"],
+      message: "fechaDesde no puede ser posterior a la fecha actual cuando no se especifica fechaHasta.",
+    });
+    return;
+  }
+
+  const diferenciaDias = (hastaMs - desdeMs) / 86_400_000;
+  if (diferenciaDias > MAX_DIAS_RANGO_FECHAS_SUPERVISOR) {
+    ctx.addIssue({
+      code: "custom",
+      path: ["fechaDesde"],
+      message: `El rango entre fechaDesde y la fecha actual no puede superar los ${MAX_DIAS_RANGO_FECHAS_SUPERVISOR} días.`,
+    });
+  }
+}
+
 export const DashboardEstadisticasQuerySchema = z
   .object({
     ...FiltrosSupervisorBaseFields,
@@ -35,6 +73,7 @@ export const DashboardEstadisticasQuerySchema = z
     estado: EstadoIncidenteDashboardEnum.optional(),
   })
   .superRefine(validarRangoFechasSupervisor)
+  .superRefine(validarRangoEfectivoDashboard)
   .openapi("DashboardEstadisticasQuery");
 
 export const FiltrosAplicadosDashboardSchema = z
