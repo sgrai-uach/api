@@ -95,19 +95,39 @@ describe("Endpoint GET /openapi.json", () => {
     expect(apoyoSchema?.properties?.resumenTecnico?.minLength).toBe(5);
     expect(apoyoSchema?.properties?.resumenTecnico?.maxLength).toBe(1000);
 
-    // Validar que todo esquema de seguridad referenciado exista en components.securitySchemes
-    // y que ningún endpoint declare la cabecera heredada x-user-id como obligatoria
+    // Validar que todo esquema de seguridad referenciado exista en components.securitySchemes,
+    // que ningún endpoint declare la cabecera heredada x-user-id como obligatoria,
+    // y que toda operación protegida declare explícitamente BearerAuth
+    const rutasPublicas = new Set([
+      "GET /api/health",
+      "POST /api/seguridad/login",
+      "POST /api/seguridad/recuperar-contrasena",
+      "POST /api/seguridad/restablecer-contrasena",
+      "POST /api/incidentes/avisos",
+      "GET /api/incidentes/avisos/seguimiento/{codigo}",
+      "GET /api/incidentes/tipos",
+      "GET /api/catalogos",
+    ]);
     const esquemasDefinidos = new Set(Object.keys(spec.components.securitySchemes));
-    for (const methods of Object.values(spec.paths) as Array<
-      Record<
+    for (const [pathKey, methods] of Object.entries(spec.paths) as Array<
+      [
         string,
-        {
-          security?: Array<Record<string, unknown>>;
-          parameters?: Array<{ in?: string; name?: string; required?: boolean }>;
-        }
-      >
+        Record<
+          string,
+          {
+            security?: Array<Record<string, unknown>>;
+            parameters?: Array<{ in?: string; name?: string; required?: boolean }>;
+          }
+        >,
+      ]
     >) {
-      for (const op of Object.values(methods)) {
+      for (const [method, op] of Object.entries(methods)) {
+        const opKey = `${method.toUpperCase()} ${pathKey}`;
+        if (!rutasPublicas.has(opKey)) {
+          expect(op?.security, `Operación protegida sin security BearerAuth: ${opKey}`).toEqual([
+            { BearerAuth: [] },
+          ]);
+        }
         if (op?.security) {
           for (const secObj of op.security) {
             for (const schemeName of Object.keys(secObj)) {
