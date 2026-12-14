@@ -1,7 +1,7 @@
 import { sql, type Kysely } from "kysely";
 
 /**
- * Migración 085 (HU-44):
+ * Migración 092 (HU-44):
  * Agrega la columna `detalle_apoyo_requerido` en `reporte_terreno` para especificar
  * con exactitud los recursos materiales o humanos adicionales solicitados desde terreno,
  * crea un índice parcial para acelerar la visualización en el tablero Kanban y garantiza
