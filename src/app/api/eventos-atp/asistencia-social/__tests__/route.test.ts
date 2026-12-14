@@ -55,6 +55,8 @@ describe("Route Handlers /api/eventos-atp/asistencia-social (H28)", () => {
       id: usuarioEncargadoId,
       nombre: "Encargado de Operaciones",
     },
+    asignadoPor: null,
+    asignadoEn: null,
     creadoEn: "2026-10-05T12:00:00.000Z",
     actualizadoEn: "2026-10-05T12:00:00.000Z",
   };
@@ -70,6 +72,29 @@ describe("Route Handlers /api/eventos-atp/asistencia-social (H28)", () => {
 
       const res = await POST(req);
       expect(res.status).toBe(401);
+      const body = await res.json();
+      expect(body.message).toBe("Se requiere cabecera de autenticación Authorization: Bearer <token>.");
+      expect(body.message).not.toContain("X-User-Id");
+    });
+
+    it("BUG-H31-API-05: debe responder 404 si delegacionId o incidenteId no existe", async () => {
+      vi.spyOn(authGuard, "extraerUsuarioId").mockResolvedValueOnce(usuarioEncargadoId);
+      vi.spyOn(asistenciaSocialService, "crearEventoAsistenciaSocialService").mockRejectedValueOnce(
+        new asistenciaSocialService.DelegacionNotFoundError("La delegación especificada no existe.")
+      );
+
+      const req = new NextRequest("http://localhost:3000/api/eventos-atp/asistencia-social", {
+        method: "POST",
+        body: JSON.stringify({
+          ...payloadValido,
+          delegacionId: "30000000-0000-4000-8000-999999999999",
+        }),
+      });
+
+      const res = await POST(req);
+      expect(res.status).toBe(404);
+      const body = await res.json();
+      expect(body.message).toContain("delegación");
     });
 
     it("debe responder 403 si el usuario carece del permiso asistencia_social:crear", async () => {

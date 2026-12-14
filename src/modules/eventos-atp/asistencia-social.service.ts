@@ -1,14 +1,17 @@
 import { db } from "@/lib/db";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
+import { ForbiddenError } from "@/modules/seguridad/auth.errors";
 import {
   PERMISO_CREAR_ASISTENCIA_SOCIAL,
   PERMISO_LEER_ASISTENCIA_SOCIAL,
+  PERMISO_GESTIONAR_FIBE,
 } from "@/modules/seguridad/permisos.constants";
 import {
   emitirAsistenciaSocialCreada,
   emitirAsistenciaSocialActualizada,
   notificarIncidenteActualizado,
 } from "@/lib/socket";
+import { emitirMisionHitoRegistrado } from "@/modules/misiones/mision-hito.service";
 import {
   generarSiguienteCodigoAsistenciaSocial,
   insertarEventoAsistenciaSocial,
@@ -16,6 +19,7 @@ import {
   contarEventosAsistenciaSocial,
   asignarAsistenteSocialEventoRepo,
   derivarIncidenteAAsistenciaSocialRepo,
+  registrarFichaFibeRepo,
   AsistenteSocialRepoError,
   type FilaEventoAsistenciaSocialConRelaciones,
   type DatosInsertarEventoAsistenciaSocialRepo,
@@ -26,18 +30,21 @@ import {
   ListarEventosAsistenciaSocialQuerySchema,
   AsignarAsistenteSocialInputSchema,
   DerivarAsistenciaSocialIncidenteInputSchema,
+  RegistrarFichaFibeInputSchema,
   DetallesEvaluacionSocialSchema,
   type CrearEventoAsistenciaSocialInput,
   type ListarEventosAsistenciaSocialQuery,
   type AsignarAsistenteSocialInput,
   type DerivarAsistenciaSocialIncidenteInput,
   type DerivarAsistenciaSocialIncidenteResponse,
+  type RegistrarFichaFibeInput,
   type EventoAsistenciaSocialResponse,
   type ListarEventosAsistenciaSocialResponse,
   type PrioridadEventoAsistenciaSocial,
   type EstadoEventoAsistenciaSocial,
   type DetallesEvaluacionSocial,
   type FamiliaAfectadaSocial,
+  type NivelDanoViviendaFibe,
 } from "./asistencia-social.schema";
 import { extraerContactoPrincipalDesdeFamilias } from "@/modules/shared/familia-afectada.schema";
 
@@ -69,6 +76,20 @@ export class AsistenteSocialNoDisponibleError extends Error {
   }
 }
 
+export class DelegacionNotFoundError extends Error {
+  constructor(message = "La delegación especificada no existe.") {
+    super(message);
+    this.name = "DelegacionNotFoundError";
+  }
+}
+
+export class IncidenteNotFoundError extends Error {
+  constructor(message = "El incidente especificado no existe.") {
+    super(message);
+    this.name = "IncidenteNotFoundError";
+  }
+}
+
 export class IncidenteNoEncontradoError extends Error {
   constructor(message = "El incidente especificado no existe.") {
     super(message);
@@ -94,6 +115,15 @@ export class EventoAsistenciaSocialEnProcesoError extends Error {
   }
 }
 
+export class FolioFibeDuplicadoError extends Error {
+  constructor(
+    message = "El folio oficial de Ficha FIBE ya se encuentra registrado en otro expediente."
+  ) {
+    super(message);
+    this.name = "FolioFibeDuplicadoError";
+  }
+}
+
 export class EventoAsistenciaSocialIncidenteDuplicadoError extends Error {
   constructor(
     message = "El incidente especificado ya cuenta con un evento de asistencia social activo."
@@ -114,7 +144,6 @@ function esViolacionUnicidadIncidenteAsistenciaSocial(err: unknown): boolean {
     message.includes("uq_evento_asistencia_social_incidente_activo")
   );
 }
-
 /**
  * Deserializa defensivamente la columna JSONB `detalles_evaluacion` desde PostgreSQL.
  * Retorna null cuando el evento fue registrado en modo aproximado o el objeto está vacío.
@@ -293,7 +322,8 @@ export class EventoAtpVinculacionError extends Error {
 
 /**
  * Mapea una fila de base de datos relacional al formato canónico de respuesta de la API.
- */export function mapearFilaEventoAsistenciaSocial(
+ */
+export function mapearFilaEventoAsistenciaSocial(
   fila: FilaEventoAsistenciaSocialConRelaciones
 ): EventoAsistenciaSocialResponse {
   return {
@@ -321,10 +351,47 @@ export class EventoAtpVinculacionError extends Error {
     asistenteSocialId: fila.asistente_social_id ?? null,
     asistenteSocialNombre: fila.asistente_social_nombre ?? null,
     detallesEvaluacion: parsearDetallesEvaluacionFila(fila.detalles_evaluacion),
+    ...(fila.folio_fibe !== undefined ? { folioFibe: fila.folio_fibe ?? null } : {}),
+    ...(fila.nivel_dano_vivienda !== undefined
+      ? {
+          nivelDanoVivienda:
+            fila.nivel_dano_vivienda === "GRAVE_INHABITABLE"
+              ? ("MAYOR_NO_HABITABLE" as NivelDanoViviendaFibe)
+              : fila.nivel_dano_vivienda === "SIN_DANO"
+                ? null
+                : ((fila.nivel_dano_vivienda as NivelDanoViviendaFibe | null) ?? null),
+        }
+      : {}),
+    ...(fila.observaciones_fibe !== undefined
+      ? { observacionesFibe: fila.observaciones_fibe ?? null }
+      : {}),
+    ...(fila.fibe_registrada_en !== undefined
+      ? {
+          fibeRegistradaEn: fila.fibe_registrada_en
+            ? fila.fibe_registrada_en instanceof Date
+              ? fila.fibe_registrada_en.toISOString()
+              : new Date(fila.fibe_registrada_en).toISOString()
+            : null,
+        }
+      : {}),
+    ...(fila.fibe_registrada_por_id !== undefined
+      ? { fibeRegistradaPorId: fila.fibe_registrada_por_id ?? null }
+      : {}),
     creadoPor: {
       id: fila.creado_por_id,
       nombre: fila.creado_por_nombre ?? "Encargado de Operaciones",
     },
+    asignadoPor: fila.asignado_por_id
+      ? {
+          id: fila.asignado_por_id,
+          nombre: fila.asignado_por_nombre ?? "Encargado de Operaciones",
+        }
+      : null,
+    asignadoEn: fila.asignado_en
+      ? fila.asignado_en instanceof Date
+        ? fila.asignado_en.toISOString()
+        : new Date(fila.asignado_en).toISOString()
+      : null,
     creadoEn:
       fila.creado_en instanceof Date
         ? fila.creado_en.toISOString()
@@ -362,7 +429,7 @@ export async function crearEventoAsistenciaSocialService(
     datosValidados.detallesEvaluacion
   );
 
-  // 4. Preparar datos de contacto (si hay familias, descartar contacto general aproximado y sincronizar raíz desde primera familia con contacto)
+  // 4. Preparar datos base (si hay familias, descartar contacto general aproximado y sincronizar raíz desde primera familia con contacto)
   const tieneFamiliasDesglosadas =
     (evaluacionConsolidada.detallesEvaluacion?.familias?.length ?? 0) > 0;
   const contactoDesdeFamilias = tieneFamiliasDesglosadas
@@ -436,16 +503,40 @@ export async function crearEventoAsistenciaSocialService(
       if (err.motivo === "ASISTENTE_NO_ENCONTRADO") {
         throw new AsistenteSocialNotFoundError(err.message);
       }
+      if (err.motivo === "DELEGACION_NO_ENCONTRADA") {
+        throw new DelegacionNotFoundError(err.message);
+      }
+      if (err.motivo === "INCIDENTE_NO_ENCONTRADO") {
+        throw new IncidenteNotFoundError(err.message);
+      }
       throw new AsistenteSocialNoDisponibleError(err.message);
     }
+    const pgError = err as { code?: string; constraint?: string };
+    if (pgError?.code === "23503") {
+      if (pgError.constraint === "evento_asistencia_social_delegacion_id_fkey") {
+        throw new DelegacionNotFoundError();
+      }
+      if (pgError.constraint === "evento_asistencia_social_incidente_id_fkey") {
+        throw new IncidenteNotFoundError();
+      }
+      if (pgError.constraint === "evento_asistencia_social_asistente_social_id_fkey") {
+        throw new AsistenteSocialNotFoundError();
+      }
+    }
+
     if (esViolacionUnicidadIncidenteAsistenciaSocial(err)) {
       throw new EventoAsistenciaSocialIncidenteDuplicadoError();
     }
+
     throw err;
   }
 
-  // 7. Notificar en tiempo real al panel de eventos pendientes y salas operativas
-  emitirAsistenciaSocialCreada(respuesta);
+  // 7. Notificar en tiempo real al panel de eventos pendientes y salas operativas (resiliente)
+  try {
+    emitirAsistenciaSocialCreada(respuesta);
+  } catch (socketErr) {
+    console.error("[AsistenciaSocial] Error al emitir asistencia_social:creada:", socketErr);
+  }
 
   return respuesta;
 }
@@ -493,7 +584,7 @@ export async function asignarAsistenteSocialService(
   usuarioId: string
 ): Promise<EventoAsistenciaSocialResponse> {
   // 1. Control de Acceso RBAC: Requiere permiso asistencia_social:crear
-  await verificarPermiso(usuarioId, PERMISO_CREAR_ASISTENCIA_SOCIAL);
+  const usuario = await verificarPermiso(usuarioId, PERMISO_CREAR_ASISTENCIA_SOCIAL);
 
   // 2. Validar entrada
   const datosValidados = AsignarAsistenteSocialInputSchema.parse(input);
@@ -501,7 +592,8 @@ export async function asignarAsistenteSocialService(
   // 3. Ejecutar asignación atómica en repositorio
   const resultado = await asignarAsistenteSocialEventoRepo(
     eventoId,
-    datosValidados.asistenteSocialId
+    datosValidados.asistenteSocialId,
+    usuario.id
   );
 
   if (!resultado.ok) {
@@ -519,8 +611,12 @@ export async function asignarAsistenteSocialService(
 
   const respuesta = mapearFilaEventoAsistenciaSocial(resultado.evento);
 
-  // 4. Emitir notificación WebSocket hacia sala asistente_social y Centro de Mando
-  emitirAsistenciaSocialActualizada(respuesta);
+  // 4. Emitir notificación WebSocket hacia sala asistente_social y Centro de Mando (resiliente)
+  try {
+    emitirAsistenciaSocialActualizada(respuesta);
+  } catch (socketErr) {
+    console.error("[AsistenciaSocial] Error al emitir asistencia_social:actualizada:", socketErr);
+  }
 
   return respuesta;
 }
@@ -638,6 +734,27 @@ export async function derivarIncidenteAAsistenciaSocialService(
     hitoDerivacionSocial: hitoDto,
   });
 
+  if (hitoDto && resultado.hito) {
+    try {
+      await emitirMisionHitoRegistrado({
+        id: hitoDto.id,
+        misionId: hitoDto.misionId,
+        hito: hitoDto.hito,
+        descripcion: hitoDto.descripcion,
+        registradoPorId: hitoDto.registradoPorId,
+        latitud: resultado.hito.latitud ?? null,
+        longitud: resultado.hito.longitud ?? null,
+        metadatos: hitoDto.metadatos ?? null,
+        creadoEn: hitoDto.creadoEn,
+      });
+    } catch (socketError) {
+      console.error(
+        "Error no bloqueante al emitir evento WebSocket mision:hito_registrado tras derivación FIBE:",
+        socketError
+      );
+    }
+  }
+
   const message =
     resultado.accion === "CREADO"
       ? "Incidente derivado a Asistencia Social y profesional asignado para levantamiento de ficha FIBE."
@@ -649,4 +766,62 @@ export async function derivarIncidenteAAsistenciaSocialService(
     data: eventoDto,
     hito: hitoDto,
   };
+}
+
+/**
+ * Servicio para registrar o actualizar los datos oficiales de la Ficha Básica de Emergencia (FIBE)
+ * de un caso de asistencia social (HU-71).
+ * - Exige permiso RBAC `asistencia_social:fibe:gestionar`.
+ * - Valida unicidad de `folio_fibe` y transiciona el estado a `EN_EVALUACION_FIBE`.
+ * - Emite evento WebSocket `asistencia_social:actualizada`.
+ */
+export async function registrarFichaFibeService(
+  eventoId: string,
+  input: RegistrarFichaFibeInput,
+  usuarioId: string
+): Promise<EventoAsistenciaSocialResponse> {
+  // 1. Control de Acceso RBAC: Requiere permiso asistencia_social:fibe:gestionar
+  const usuario = await verificarPermiso(usuarioId, PERMISO_GESTIONAR_FIBE);
+  const esAdmin = usuario.rol?.toLowerCase() === "administrador";
+
+  // 2. Validar payload de entrada
+  const datosValidados = RegistrarFichaFibeInputSchema.parse(input);
+
+  // 3. Ejecutar registro atómico en repositorio Kysely
+  const resultado = await registrarFichaFibeRepo({
+    eventoId,
+    folioFibe: datosValidados.folioFibe,
+    personasAfectadas: datosValidados.personasAfectadas,
+    nivelDanoVivienda: datosValidados.nivelDanoVivienda,
+    observacionesSociales: datosValidados.observacionesSociales,
+    usuarioId: usuario.id,
+    esAdmin,
+  });
+
+  if (!resultado.ok) {
+    switch (resultado.motivo) {
+      case "EVENTO_NO_ENCONTRADO":
+        throw new EventoAsistenciaSocialNotFoundError(resultado.detalle);
+      case "NO_ASIGNADO_AL_USUARIO":
+        throw new ForbiddenError(resultado.detalle);
+      case "ESTADO_INVALIDO":
+        throw new EstadoEventoAsistenciaSocialInvalidoError(resultado.detalle);
+      case "FOLIO_DUPLICADO":
+        throw new FolioFibeDuplicadoError(resultado.detalle);
+    }
+  }
+
+  const respuesta = mapearFilaEventoAsistenciaSocial(resultado.evento);
+
+  // 4. Emitir notificación WebSocket hacia salas correspondientes (resiliente)
+  try {
+    emitirAsistenciaSocialActualizada(respuesta);
+  } catch (socketErr) {
+    console.error(
+      "[AsistenciaSocial] Error al emitir asistencia_social:actualizada tras FIBE:",
+      socketErr
+    );
+  }
+
+  return respuesta;
 }

@@ -6,6 +6,7 @@ import * as socketModule from "@/lib/socket";
 vi.mock("@/lib/socket", () => ({
   notificarIncidenteActualizado: vi.fn(),
   notificarMisionActualizada: vi.fn(),
+  notificarMisionHitoRegistrado: vi.fn(),
 }));
 
 describe("PrioridadService (HU-38)", () => {
@@ -108,6 +109,9 @@ describe("PrioridadService (HU-38)", () => {
         justificacionPrioridad:
           "Riesgo inminente por colapso de muro contiguo a habitación de adulto mayor.",
         verificado: true,
+        apoyoSolicitado: false,
+        requiereCuadrillaAdicional: false,
+        detalleApoyoRequerido: null,
       })
     );
     expect(socketModule.notificarMisionActualizada).toHaveBeenCalledTimes(1);

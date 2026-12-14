@@ -220,7 +220,20 @@ describe("Módulo Eventos ATP - Asignación de Recursos a Prevención (HU-33)", 
         .spyOn(repo, "actualizarEstadoEventoPrevencionEnCurso")
         .mockResolvedValueOnce([] as any);
       vi.spyOn(repo, "marcarActualizacionEventoPrevencion").mockResolvedValueOnce([] as any);
-      vi.spyOn(repo, "insertarHitoDespachoMisionPrevencion").mockResolvedValueOnce([] as any);
+      vi.spyOn(repo, "insertarHitoDespachoMisionPrevencion").mockResolvedValueOnce({
+        id: "hito-asignar-prev-1",
+        mision_id: "60000000-0000-4000-8000-000000000099",
+        hito: "DESPACHADA",
+        descripcion: `Misión preventiva asignada y despachada a la patrulla ${mockPatrulla.nombre}.`,
+        registrado_por_id: usuarioId,
+        latitud: mockEvento.latitud,
+        longitud: mockEvento.longitud,
+        metadatos: null,
+        creado_en: new Date("2026-11-19T10:00:00.000Z"),
+        registrador_nombre: null,
+        registrador_email: null,
+        registrador_rol_nombre: null,
+      });
       vi.spyOn(notificacionRepo, "crearNotificacionMisionRepo").mockResolvedValueOnce({
         id: "notif-1",
         misionId: "60000000-0000-4000-8000-000000000099",
@@ -259,6 +272,9 @@ describe("Módulo Eventos ATP - Asignación de Recursos a Prevención (HU-33)", 
         .mockImplementation(() => {});
       const spyEmitirPatrulla = vi
         .spyOn(socketModule, "notificarPatrullaActualizada")
+        .mockImplementation(() => {});
+      const spyEmitirHito = vi
+        .spyOn(socketModule, "notificarMisionHitoRegistrado")
         .mockImplementation(() => {});
 
       const resultado = await asignarRecursosPrevencionService(eventoId, inputValido, usuarioId);
@@ -363,6 +379,13 @@ describe("Módulo Eventos ATP - Asignación de Recursos a Prevención (HU-33)", 
           patrullaId: mockPatrulla.id,
           estado: "EN_PREVENCION",
           misionActivaId: "60000000-0000-4000-8000-000000000099",
+        })
+      );
+      expect(spyEmitirHito).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: "hito-asignar-prev-1",
+          misionId: "60000000-0000-4000-8000-000000000099",
+          hito: "DESPACHADA",
         })
       );
     });

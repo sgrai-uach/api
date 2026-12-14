@@ -8,6 +8,8 @@ import {
   listarEventosAsistenciaSocialService,
   AsistenteSocialNotFoundError,
   AsistenteSocialNoDisponibleError,
+  DelegacionNotFoundError,
+  IncidenteNotFoundError,
   EventoAsistenciaSocialIncidenteDuplicadoError,
   EventoAtpVinculacionError,
 } from "@/modules/eventos-atp/asistencia-social.service";
@@ -24,7 +26,7 @@ export async function GET(req: NextRequest) {
     const usuarioId = await extraerUsuarioId(req);
     if (!usuarioId) {
       return NextResponse.json(
-        { message: "Se requiere cabecera de autenticación Authorization: Bearer <token> o X-User-Id." },
+        { message: "Se requiere cabecera de autenticación Authorization: Bearer <token>." },
         { status: 401 }
       );
     }
@@ -83,7 +85,7 @@ export async function POST(req: NextRequest) {
     const usuarioId = await extraerUsuarioId(req);
     if (!usuarioId) {
       return NextResponse.json(
-        { message: "Se requiere cabecera de autenticación Authorization: Bearer <token> o X-User-Id." },
+        { message: "Se requiere cabecera de autenticación Authorization: Bearer <token>." },
         { status: 401 }
       );
     }
@@ -133,7 +135,11 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ message: error.message }, { status: 403 });
     }
 
-    if (error instanceof AsistenteSocialNotFoundError) {
+    if (
+      error instanceof AsistenteSocialNotFoundError ||
+      error instanceof DelegacionNotFoundError ||
+      error instanceof IncidenteNotFoundError
+    ) {
       return NextResponse.json({ message: error.message }, { status: 404 });
     }
 
@@ -144,7 +150,6 @@ export async function POST(req: NextRequest) {
     if (error instanceof EventoAsistenciaSocialIncidenteDuplicadoError) {
       return NextResponse.json({ message: error.message }, { status: 409 });
     }
-
     if (error instanceof EventoAtpVinculacionError) {
       return NextResponse.json(
         { message: error.message },

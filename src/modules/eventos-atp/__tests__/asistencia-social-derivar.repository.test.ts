@@ -272,6 +272,7 @@ describe("HU-25: asistencia-social.repository - derivarIncidenteAAsistenciaSocia
         estado_operativo: "disponible",
         rol_codigo: "ASISTENTE_SOCIAL",
       }) // validarAsistenteSocialElegibleEnTrx
+      .mockResolvedValueOnce(undefined) // sin otro evento activo del asistente
       .mockResolvedValueOnce({ max_seq: 4 }) // generarSiguienteCodigoAsistenciaSocial
       .mockResolvedValueOnce({
         id: incidenteId,
@@ -309,6 +310,7 @@ describe("HU-25: asistencia-social.repository - derivarIncidenteAAsistenciaSocia
           creado_en: new Date("2026-11-21T19:00:00Z"),
         },
       ]) // SELECT reporte_terreno
+      .mockResolvedValueOnce([]) // UPDATE usuario: reserva en_mision
       .mockResolvedValueOnce([
         {
           id: misionId,
@@ -365,6 +367,73 @@ describe("HU-25: asistencia-social.repository - derivarIncidenteAAsistenciaSocia
     expect(mockTrx.insertInto).toHaveBeenCalledWith("mision_hito");
   });
 
+  it("debe permitir actualizar un evento ASIGNADO con el mismo asistente aunque ya esté en_mision", async () => {
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    mockTrx.executeTakeFirst
+      .mockResolvedValueOnce({
+        ...incidenteResueltoBase,
+        requiere_asistencia_social: false,
+      }) // incidente
+      .mockResolvedValueOnce({
+        id: eventoId,
+        codigo: "AS-2026-0001",
+        estado: "ASIGNADO",
+        asistente_social_id: asistenteId,
+        personas_afectadas: 3,
+        familias_afectadas: 1,
+        contacto_nombre: "Juan Pérez González",
+        contacto_telefono: "+56991112233",
+        contacto_rut: "12.345.678-5",
+        delegacion_id: delegacionId,
+        evento_atp_id: null,
+        detalles_evaluacion: null,
+      }) // evento existente ASIGNADO del mismo asistente
+      .mockResolvedValueOnce({
+        id: asistenteId,
+        nombre: "Claudia Rojas Vidal",
+        activo: true,
+        estado_operativo: "en_mision",
+        rol_codigo: "ASISTENTE_SOCIAL",
+      }) // asistente ya reservado
+      .mockResolvedValueOnce({ id: eventoId, codigo: "AS-2026-0001" }) // caso activo = mismo evento
+      .mockResolvedValueOnce({
+        id: incidenteId,
+        codigo: "INC-2026-0006",
+        estado: "RESUELTO",
+        prioridad: "ALTA",
+        requiere_asistencia_social: true,
+        actualizado_en: new Date("2026-11-21T20:20:00Z"),
+      }) // UPDATE incidente
+      .mockResolvedValueOnce({
+        ...eventoDetalleCompletoBase,
+        id: eventoId,
+        codigo: "AS-2026-0001",
+      }); // detalle final
+
+    mockTrx.execute
+      .mockResolvedValueOnce([]) // SELECT reporte_terreno
+      .mockResolvedValueOnce([]) // UPDATE usuario: mantiene en_mision
+      .mockResolvedValueOnce([]) // UPDATE evento_asistencia_social
+      .mockResolvedValueOnce([]); // SELECT mision
+
+    const res = await derivarIncidenteAAsistenciaSocialRepo({
+      incidenteId,
+      asistenteSocialId: asistenteId,
+      usuarioId,
+      observaciones: "Actualización de antecedentes del mismo caso.",
+    });
+
+    expect(res.ok).toBe(true);
+    if (res.ok) {
+      expect(res.accion).toBe("ACTUALIZADO");
+      expect(res.evento.asistente_social_id).toBe(asistenteId);
+    }
+    expect(mockTrx.updateTable).toHaveBeenCalledWith("usuario");
+    expect(warnSpy).toHaveBeenCalled();
+    warnSpy.mockRestore();
+  });
+
   it("debe actualizar un evento existente en estado PENDIENTE o ASIGNADO (incluso si el incidente no tenía reporte ni marca social previa) y retornar accion = ACTUALIZADO", async () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
 
@@ -394,6 +463,7 @@ describe("HU-25: asistencia-social.repository - derivarIncidenteAAsistenciaSocia
         estado_operativo: "disponible",
         rol_codigo: "ASISTENTE_SOCIAL",
       }) // asistente
+      .mockResolvedValueOnce(undefined) // sin otro evento activo del asistente
       .mockResolvedValueOnce({
         id: incidenteId,
         codigo: "INC-2026-0006",
@@ -412,6 +482,7 @@ describe("HU-25: asistencia-social.repository - derivarIncidenteAAsistenciaSocia
 
     mockTrx.execute
       .mockResolvedValueOnce([]) // SELECT reporte_terreno (sin reportes, habilitado por marca social del incidente)
+      .mockResolvedValueOnce([]) // UPDATE usuario: reserva en_mision
       .mockResolvedValueOnce([]) // UPDATE evento_asistencia_social
       .mockResolvedValueOnce([]); // SELECT mision (sin misiones)
 

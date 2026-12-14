@@ -5,6 +5,7 @@ import type {
   PrioridadEventoAsistenciaSocial,
   EstadoEventoAsistenciaSocial,
   DetallesEvaluacionSocial,
+  NivelDanoViviendaFibe,
 } from "./asistencia-social.schema";
 import {
   consolidarFamiliasCanonicas,
@@ -17,6 +18,8 @@ export class AsistenteSocialRepoError extends Error {
     public readonly motivo:
       | "ASISTENTE_NO_ENCONTRADO"
       | "ASISTENTE_NO_ELEGIBLE"
+      | "DELEGACION_NO_ENCONTRADA"
+      | "INCIDENTE_NO_ENCONTRADO"
       | "INCIDENTE_YA_TIENE_EVENTO_ACTIVO",
     message: string
   ) {
@@ -40,8 +43,8 @@ export interface DatosInsertarEventoAsistenciaSocialRepo {
   contactoRut?: string | null;
   delegacionId?: string | null;
   incidenteId?: string | null;
-  asistenteSocialId?: string | null;
   eventoAtpId?: string | null;
+  asistenteSocialId?: string | null;
   detallesEvaluacion?: DetallesEvaluacionSocial | null;
   creadoPorId: string;
 }
@@ -69,8 +72,17 @@ export interface FilaEventoAsistenciaSocialConRelaciones {
   asistente_social_id: string | null;
   asistente_social_nombre: string | null;
   detalles_evaluacion?: Record<string, unknown> | string | null;
+  folio_fibe?: string | null;
+  nivel_dano_vivienda?: string | null;
+  observaciones_fibe?: string | null;
+  fibe_registrada_en?: Date | string | null;
+  fibe_registrada_por_id?: string | null;
   creado_por_id: string;
   creado_por_nombre: string | null;
+  asignado_por_id: string | null;
+  asignado_por_nombre: string | null;
+  asignado_en: Date | null;
+  actualizado_por_id: string | null;
   creado_en: Date;
   actualizado_en: Date;
 }
@@ -98,6 +110,7 @@ function consultarEventoConRelacionesBase(executor: DbExecutor) {
     .leftJoin("delegacion", "delegacion.id", "evento_asistencia_social.delegacion_id")
     .leftJoin("incidente", "incidente.id", "evento_asistencia_social.incidente_id")
     .innerJoin("usuario as creador", "creador.id", "evento_asistencia_social.creado_por_id")
+    .leftJoin("usuario as asignador", "asignador.id", "evento_asistencia_social.asignado_por_id")
     .leftJoin("usuario as asistente", "asistente.id", "evento_asistencia_social.asistente_social_id")
     .select([
       "evento_asistencia_social.id",
@@ -117,26 +130,54 @@ function consultarEventoConRelacionesBase(executor: DbExecutor) {
       "evento_asistencia_social.delegacion_id",
       sql<string | null>`COALESCE(delegacion.nombre, delegacion.nombre_delegacion)`.as("delegacion_nombre"),
       "evento_asistencia_social.incidente_id",
+      "evento_asistencia_social.incidente_id",
       "incidente.codigo as incidente_codigo",
       "evento_asistencia_social.evento_atp_id",
       "evento_asistencia_social.asistente_social_id",
       "asistente.nombre as asistente_social_nombre",
       "evento_asistencia_social.detalles_evaluacion",
+      "evento_asistencia_social.folio_fibe",
+      "evento_asistencia_social.nivel_dano_vivienda",
+      "evento_asistencia_social.observaciones_fibe",
+      "evento_asistencia_social.fibe_registrada_en",
+      "evento_asistencia_social.fibe_registrada_por_id",
       "evento_asistencia_social.creado_por_id",
       "creador.nombre as creado_por_nombre",
+      "evento_asistencia_social.asignado_por_id",
+      "asignador.nombre as asignado_por_nombre",
+      "evento_asistencia_social.asignado_en",
+      "evento_asistencia_social.actualizado_por_id",
       "evento_asistencia_social.creado_en",
       "evento_asistencia_social.actualizado_en",
     ]);
 }
 
-async function validarAsistenteSocialElegibleEnTrx(
-  trx: Transaction<Database>,
-  asistenteSocialId: string
-): Promise<
+interface OpcionesValidacionAsistenteSocial {
+  /**
+   * Evento que ya está asignado al mismo profesional y que se está actualizando
+   * (por ejemplo, una derivación H25 con nuevas observaciones). Permite mantener
+   * la reserva vigente sin rechazar al asistente por estar en `en_mision`.
+   */
+  eventoActivoPermitidoId?: string | null;
+}
+
+type ResultadoValidacionAsistenteSocial =
   | { ok: true; asistenteNombre: string }
-  | { ok: false; motivo: "ASISTENTE_NO_ENCONTRADO" | "ASISTENTE_NO_ELEGIBLE"; detalle: string }
-> {
-  const asistente = await trx
+  | { ok: false; motivo: "ASISTENTE_NO_ENCONTRADO" | "ASISTENTE_NO_ELEGIBLE"; detalle: string };
+
+/**
+ * Valida que el usuario pueda recibir una asignación de asistencia social.
+ *
+ * La fila del usuario se bloquea con FOR UPDATE para serializar asignaciones
+ * concurrentes del mismo profesional. Además de activo/rol/estado operativo,
+ * se verifica que no exista otro evento activo asignado al mismo asistente.
+ */
+async function validarAsistenteSocialElegibleEnTrx(
+  executor: DbExecutor,
+  asistenteSocialId: string,
+  opciones?: OpcionesValidacionAsistenteSocial
+): Promise<ResultadoValidacionAsistenteSocial> {
+  const asistente = await executor
     .selectFrom("usuario")
     .innerJoin("rol", "rol.id", "usuario.rol_id")
     .select([
@@ -147,6 +188,7 @@ async function validarAsistenteSocialElegibleEnTrx(
       "rol.codigo as rol_codigo",
     ])
     .where("usuario.id", "=", asistenteSocialId)
+    .forUpdate("usuario")
     .executeTakeFirst();
 
   if (!asistente) {
@@ -165,7 +207,33 @@ async function validarAsistenteSocialElegibleEnTrx(
     };
   }
 
-  if (asistente.estado_operativo !== "disponible") {
+  const casoActivo = await executor
+    .selectFrom("evento_asistencia_social")
+    .select(["id", "codigo"])
+    .where("asistente_social_id", "=", asistenteSocialId)
+    .where("estado", "in", ["ASIGNADO", "EN_EVALUACION_FIBE"])
+    .where("eliminado_en", "is", null)
+    .executeTakeFirst();
+
+  const esMismoEvento = Boolean(
+    casoActivo &&
+      opciones?.eventoActivoPermitidoId &&
+      casoActivo.id === opciones.eventoActivoPermitidoId
+  );
+
+  if (casoActivo && !esMismoEvento) {
+    return {
+      ok: false,
+      motivo: "ASISTENTE_NO_ELEGIBLE",
+      detalle: `El asistente social seleccionado ya tiene un caso activo (${casoActivo.codigo}) y no puede recibir otra asignación simultánea.`,
+    };
+  }
+
+  const estadoPermitido = esMismoEvento
+    ? asistente.estado_operativo === "disponible" || asistente.estado_operativo === "en_mision"
+    : asistente.estado_operativo === "disponible";
+
+  if (!estadoPermitido) {
     return {
       ok: false,
       motivo: "ASISTENTE_NO_ELEGIBLE",
@@ -174,6 +242,86 @@ async function validarAsistenteSocialElegibleEnTrx(
   }
 
   return { ok: true, asistenteNombre: asistente.nombre ?? "Asistente Social" };
+}
+
+/**
+ * Valida y reserva atómicamente al asistente social, marcando su disponibilidad
+ * como `en_mision` dentro de la misma transacción de la asignación.
+ */
+async function reservarAsistenteSocialEnTrx(
+  executor: DbExecutor,
+  asistenteSocialId: string,
+  opciones?: OpcionesValidacionAsistenteSocial
+): Promise<ResultadoValidacionAsistenteSocial> {
+  const validacion = await validarAsistenteSocialElegibleEnTrx(
+    executor,
+    asistenteSocialId,
+    opciones
+  );
+
+  if (!validacion.ok) {
+    return validacion;
+  }
+
+  await executor
+    .updateTable("usuario")
+    .set({
+      estado_operativo: "en_mision",
+      actualizado_en: sql`CURRENT_TIMESTAMP`,
+    })
+    .where("id", "=", asistenteSocialId)
+    .where("estado_operativo", "in", ["disponible", "en_mision"])
+    .execute();
+
+  return validacion;
+}
+
+/**
+ * Libera al asistente social a `disponible` solo si ya no conserva otros
+ * eventos de asistencia social activos. Se usa al reasignar o cerrar casos.
+ */
+export async function liberarAsistenteSocialSiSinCasosActivosEnTrx(
+  executor: DbExecutor,
+  asistenteSocialId: string | null | undefined
+): Promise<void> {
+  if (!asistenteSocialId) {
+    return;
+  }
+
+  // Bloquear al usuario para serializar la liberación con una asignación
+  // concurrente del mismo profesional.
+  const usuario = await executor
+    .selectFrom("usuario")
+    .select("id")
+    .where("id", "=", asistenteSocialId)
+    .forUpdate("usuario")
+    .executeTakeFirst();
+
+  if (!usuario) {
+    return;
+  }
+
+  const casoActivo = await executor
+    .selectFrom("evento_asistencia_social")
+    .select("id")
+    .where("asistente_social_id", "=", asistenteSocialId)
+    .where("estado", "in", ["ASIGNADO", "EN_EVALUACION_FIBE"])
+    .where("eliminado_en", "is", null)
+    .executeTakeFirst();
+
+  if (casoActivo) {
+    return;
+  }
+
+  await executor
+    .updateTable("usuario")
+    .set({
+      estado_operativo: "disponible",
+      actualizado_en: sql`CURRENT_TIMESTAMP`,
+    })
+    .where("id", "=", asistenteSocialId)
+    .where("estado_operativo", "=", "en_mision")
+    .execute();
 }
 
 /**
@@ -230,7 +378,33 @@ export async function insertarEventoAsistenciaSocial(
   const ejecutarInsercion = async (
     trx: DbExecutor
   ): Promise<FilaEventoAsistenciaSocialConRelaciones> => {
+    if (datos.delegacionId) {
+      const delegacionExiste = await trx
+        .selectFrom("delegacion")
+        .select("id")
+        .where("id", "=", datos.delegacionId)
+        .executeTakeFirst();
+      if (!delegacionExiste) {
+        throw new AsistenteSocialRepoError(
+          "DELEGACION_NO_ENCONTRADA",
+          "La delegación especificada no existe."
+        );
+      }
+    }
+
     if (datos.incidenteId) {
+      const incidenteExiste = await trx
+        .selectFrom("incidente")
+        .select("id")
+        .where("id", "=", datos.incidenteId)
+        .executeTakeFirst();
+      if (!incidenteExiste) {
+        throw new AsistenteSocialRepoError(
+          "INCIDENTE_NO_ENCONTRADO",
+          "El incidente especificado no existe."
+        );
+      }
+
       const eventoExistente = await trx
         .selectFrom("evento_asistencia_social")
         .select(["id", "codigo", "estado"])
@@ -248,7 +422,7 @@ export async function insertarEventoAsistenciaSocial(
     }
 
     if (asistenteIdLimpio) {
-      const validacionAsistente = await validarAsistenteSocialElegibleEnTrx(
+      const validacionAsistente = await reservarAsistenteSocialEnTrx(
         trx as Transaction<Database>,
         asistenteIdLimpio
       );
@@ -283,6 +457,9 @@ export async function insertarEventoAsistenciaSocial(
         asistente_social_id: asistenteIdLimpio,
         detalles_evaluacion: detallesEvaluacionJson,
         creado_por_id: datos.creadoPorId,
+        asignado_por_id: asistenteIdLimpio ? datos.creadoPorId : null,
+        asignado_en: asistenteIdLimpio ? sql<Date>`CURRENT_TIMESTAMP` : null,
+        actualizado_por_id: datos.creadoPorId,
       })
       .returning("id")
       .execute();
@@ -483,7 +660,8 @@ export type ResultadoAsignacionAsistenciaSocial =
  */
 export async function asignarAsistenteSocialEventoRepo(
   eventoId: string,
-  asistenteSocialId: string
+  asistenteSocialId: string,
+  asignadoPorId: string
 ): Promise<ResultadoAsignacionAsistenciaSocial> {
   return db.transaction().execute(async (trx) => {
     const eventoActual = await trx
@@ -506,7 +684,7 @@ export async function asignarAsistenteSocialEventoRepo(
       };
     }
 
-    const validacionAsistente = await validarAsistenteSocialElegibleEnTrx(
+    const validacionAsistente = await reservarAsistenteSocialEnTrx(
       trx,
       asistenteSocialId
     );
@@ -523,6 +701,9 @@ export async function asignarAsistenteSocialEventoRepo(
       .set({
         asistente_social_id: asistenteSocialId,
         estado: "ASIGNADO",
+        asignado_por_id: asignadoPorId,
+        asignado_en: sql`CURRENT_TIMESTAMP`,
+        actualizado_por_id: asignadoPorId,
         actualizado_en: sql`CURRENT_TIMESTAMP`,
       })
       .where("id", "=", eventoId)
@@ -569,6 +750,8 @@ export interface FilaHitoDerivacionSocial {
   hito: string;
   descripcion: string;
   registrado_por_id: string | null;
+  latitud?: number | string | null;
+  longitud?: number | string | null;
   metadatos: Record<string, unknown> | string | null;
   creado_en: Date | string;
 }
@@ -978,10 +1161,16 @@ export async function derivarIncidenteAAsistenciaSocialRepo(
       };
     }
 
-    // 4. Validar elegibilidad del Asistente Social (activo, rol ASISTENTE_SOCIAL, disponible)
-    const validacionAsistente = await validarAsistenteSocialElegibleEnTrx(
+    // 4. Validar y reservar al Asistente Social (activo, rol ASISTENTE_SOCIAL,
+    //    sin otro caso activo y con disponibilidad operativa vigente).
+    //    Si el evento ya está asignado al mismo profesional, se permite conservar
+    //    la reserva para actualizaciones de observaciones/prioridad de H25.
+    const validacionAsistente = await reservarAsistenteSocialEnTrx(
       trx,
-      input.asistenteSocialId
+      input.asistenteSocialId,
+      eventoExistente?.asistente_social_id === input.asistenteSocialId
+        ? { eventoActivoPermitidoId: eventoExistente.id }
+        : undefined
     );
     if (!validacionAsistente.ok) {
       return {
@@ -1123,6 +1312,18 @@ export async function derivarIncidenteAAsistenciaSocialRepo(
       eventoIdObjetivo = insertado.id;
     }
 
+    // 5.b Liberar al asistente anterior cuando la derivación reasigna el evento
+    //     a otro profesional. Solo vuelve a disponible si no conserva otros casos.
+    if (
+      eventoExistente?.asistente_social_id &&
+      eventoExistente.asistente_social_id !== input.asistenteSocialId
+    ) {
+      await liberarAsistenteSocialSiSinCasosActivosEnTrx(
+        trx,
+        eventoExistente.asistente_social_id
+      );
+    }
+
     // 6. Sincronizar marca social en el incidente resuelto
     const incidenteActualizado = await trx
       .updateTable("incidente")
@@ -1185,6 +1386,8 @@ export async function derivarIncidenteAAsistenciaSocialRepo(
           "hito",
           "descripcion",
           "registrado_por_id",
+          "latitud",
+          "longitud",
           "metadatos",
           "creado_en",
         ])
@@ -1224,6 +1427,248 @@ export async function derivarIncidenteAAsistenciaSocialRepo(
         ),
         actualizado_en: incidenteActualizado?.actualizado_en ?? new Date(),
       },
+    };
+  });
+}
+
+export interface DatosRegistrarFichaFibeRepo {
+  eventoId: string;
+  folioFibe: string;
+  personasAfectadas?: number;
+  nivelDanoVivienda?: NivelDanoViviendaFibe;
+  observacionesSociales?: string | null;
+  usuarioId: string;
+  esAdmin?: boolean;
+}
+
+export type ResultadoRegistrarFichaFibeRepo =
+  | {
+      ok: true;
+      evento: FilaEventoAsistenciaSocialConRelaciones;
+    }
+  | {
+      ok: false;
+      motivo:
+        | "EVENTO_NO_ENCONTRADO"
+        | "NO_ASIGNADO_AL_USUARIO"
+        | "ESTADO_INVALIDO"
+        | "FOLIO_DUPLICADO";
+      detalle: string;
+    };
+
+function normalizarNivelDanoFibe(raw: unknown): NivelDanoViviendaFibe | null {
+  if (typeof raw !== "string") return null;
+  switch (raw) {
+    case "LEVE":
+      return "LEVE";
+    case "MODERADO":
+      return "MODERADO";
+    case "MAYOR_NO_HABITABLE":
+    case "GRAVE_INHABITABLE":
+      return "MAYOR_NO_HABITABLE";
+    case "DESTRUCCION_TOTAL":
+      return "DESTRUCCION_TOTAL";
+    default:
+      return null;
+  }
+}
+
+function extraerNivelCompromisoDesdeDetalles(
+  raw: Record<string, unknown> | string | null | undefined
+): NivelDanoViviendaFibe | null {
+  if (!raw) return null;
+  let obj: unknown = raw;
+  if (typeof raw === "string") {
+    try {
+      obj = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) {
+    return null;
+  }
+  return normalizarNivelDanoFibe((obj as Record<string, unknown>).nivelCompromisoVivienda);
+}
+
+function esErrorUnicidadFolioFibe(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const err = error as { code?: string; constraint?: string; message?: string };
+  if (err.code !== "23505") return false;
+  if (!err.constraint && !err.message) return true;
+  return (
+    err.constraint?.includes("folio_fibe") ||
+    err.message?.includes("folio_fibe") ||
+    false
+  );
+}
+
+/**
+ * Registra o actualiza los datos oficiales de la Ficha Básica de Emergencia (FIBE)
+ * sobre un evento de asistencia social en estado ASIGNADO o EN_EVALUACION_FIBE (HU-71).
+ */
+export async function registrarFichaFibeRepo(
+  input: DatosRegistrarFichaFibeRepo
+): Promise<ResultadoRegistrarFichaFibeRepo> {
+  return await db.transaction().execute(async (trx) => {
+    const evento = await trx
+      .selectFrom("evento_asistencia_social")
+      .select([
+        "id",
+        "codigo",
+        "estado",
+        "asistente_social_id",
+        "personas_afectadas",
+        "nivel_dano_vivienda",
+        "observaciones_fibe",
+        "detalles_evaluacion",
+        "incidente_id",
+        "latitud",
+        "longitud",
+        "fibe_registrada_en",
+        "fibe_registrada_por_id",
+      ])
+      .where("id", "=", input.eventoId)
+      .where("eliminado_en", "is", null)
+      .forUpdate()
+      .executeTakeFirst();
+
+    if (!evento) {
+      return {
+        ok: false,
+        motivo: "EVENTO_NO_ENCONTRADO",
+        detalle: "El evento de asistencia social especificado no existe.",
+      };
+    }
+
+    if (!input.esAdmin && evento.asistente_social_id !== input.usuarioId) {
+      return {
+        ok: false,
+        motivo: "NO_ASIGNADO_AL_USUARIO",
+        detalle:
+          "No está autorizado para registrar la Ficha FIBE de un caso asignado a otro profesional.",
+      };
+    }
+
+    if (evento.estado !== "ASIGNADO" && evento.estado !== "EN_EVALUACION_FIBE") {
+      return {
+        ok: false,
+        motivo: "ESTADO_INVALIDO",
+        detalle: `No se puede registrar la Ficha FIBE porque el evento se encuentra en estado ${evento.estado}. Debe estar en ASIGNADO o EN_EVALUACION_FIBE.`,
+      };
+    }
+
+    const folioNormalizado = input.folioFibe.trim().toUpperCase();
+
+    const duplicado = await trx
+      .selectFrom("evento_asistencia_social")
+      .select(["id", "codigo"])
+      .where(sql<boolean>`UPPER(TRIM(folio_fibe)) = ${folioNormalizado}`)
+      .where("id", "<>", input.eventoId)
+      .where("eliminado_en", "is", null)
+      .executeTakeFirst();
+
+    if (duplicado) {
+      return {
+        ok: false,
+        motivo: "FOLIO_DUPLICADO",
+        detalle: `El folio FIBE ${folioNormalizado} ya se encuentra registrado en otro expediente (${duplicado.codigo}).`,
+      };
+    }
+
+    const personasFinal =
+      input.personasAfectadas !== undefined
+        ? Math.trunc(input.personasAfectadas)
+        : Number(evento.personas_afectadas ?? 0);
+
+    const nivelDanoFinal =
+      input.nivelDanoVivienda ??
+      normalizarNivelDanoFibe(evento.nivel_dano_vivienda) ??
+      extraerNivelCompromisoDesdeDetalles(evento.detalles_evaluacion) ??
+      null;
+
+    const observacionesFinal =
+      input.observacionesSociales !== undefined
+        ? input.observacionesSociales?.trim() || null
+        : (evento.observaciones_fibe ?? null);
+
+    try {
+      await trx
+        .updateTable("evento_asistencia_social")
+        .set({
+          folio_fibe: folioNormalizado,
+          personas_afectadas: personasFinal,
+          nivel_dano_vivienda: nivelDanoFinal,
+          observaciones_fibe: observacionesFinal,
+          estado: "EN_EVALUACION_FIBE",
+          ...(evento.fibe_registrada_en
+            ? {}
+            : { fibe_registrada_en: sql`CURRENT_TIMESTAMP` as unknown as Date }),
+          ...(evento.fibe_registrada_por_id
+            ? {}
+            : { fibe_registrada_por_id: input.usuarioId }),
+          actualizado_en: sql`CURRENT_TIMESTAMP` as unknown as Date,
+          actualizado_por_id: input.usuarioId,
+        })
+        .where("id", "=", input.eventoId)
+        .execute();
+    } catch (error) {
+      if (esErrorUnicidadFolioFibe(error)) {
+        return {
+          ok: false,
+          motivo: "FOLIO_DUPLICADO",
+          detalle: `El folio FIBE ${folioNormalizado} ya se encuentra registrado en otro expediente.`,
+        };
+      }
+      throw error;
+    }
+
+    if (evento.incidente_id) {
+      const misionesIncidente = await trx
+        .selectFrom("mision")
+        .select(["id", "codigo", "tipo_mision", "estado", "fecha_cierre", "creado_en"])
+        .where("incidente_id", "=", evento.incidente_id)
+        .execute();
+
+      const misionObjetivo = seleccionarMisionParaHitoDerivacion(misionesIncidente);
+      if (misionObjetivo) {
+        const metadatosHito = {
+          eventoAsistenciaSocialId: evento.id,
+          eventoAsistenciaSocialCodigo: evento.codigo,
+          folioFibe: folioNormalizado,
+          personasAfectadas: personasFinal,
+          nivelDanoVivienda: nivelDanoFinal,
+        };
+
+        await trx
+          .insertInto("mision_hito")
+          .values({
+            mision_id: misionObjetivo.id,
+            hito: "REGISTRO_FICHA_FIBE",
+            descripcion: `Ficha FIBE ${folioNormalizado} registrada en expediente ${evento.codigo} (integrantes evaluados: ${personasFinal}).`,
+            registrado_por_id: input.usuarioId,
+            latitud: evento.latitud,
+            longitud: evento.longitud,
+            metadatos: JSON.stringify(metadatosHito),
+          })
+          .execute();
+      }
+    }
+
+    const eventoActualizado = await consultarEventoConRelacionesBase(trx)
+      .where("evento_asistencia_social.id", "=", input.eventoId)
+      .where("evento_asistencia_social.eliminado_en", "is", null)
+      .executeTakeFirst();
+
+    if (!eventoActualizado) {
+      throw new Error(
+        "No se pudo recuperar el evento de asistencia social tras registrar la Ficha FIBE."
+      );
+    }
+
+    return {
+      ok: true,
+      evento: eventoActualizado as unknown as FilaEventoAsistenciaSocialConRelaciones,
     };
   });
 }

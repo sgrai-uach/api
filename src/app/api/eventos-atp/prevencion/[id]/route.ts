@@ -4,10 +4,12 @@ import {
   EventoPrevencionIdParamSchema,
 } from "@/modules/eventos-atp/evento-prevencion.schema";
 import {
+  BadRequestError,
   editarEventoPrevencionService,
   obtenerDetalleEventoPrevencionService,
   EventoPrevencionNoEditableError,
   NotFoundError,
+  RecursoNoDisponibleError,
   StockInsuficienteError,
 } from "@/modules/eventos-atp/evento-prevencion.service";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
@@ -108,9 +110,11 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     const usuarioId = await extraerUsuarioId(req);
 
     // Validar autorización RBAC (requiere permiso prevencion:eventos:crear)
-    await seguridadService.validarAccesoRoles(usuarioId, [
-      PERMISO_CREAR_EVENTO_PREVENCION,
-    ]);
+    await seguridadService.validarAccesoRoles(
+      usuarioId,
+      [PERMISO_CREAR_EVENTO_PREVENCION],
+      "Acceso denegado. Se requiere el permiso 'prevencion:eventos:crear'."
+    );
 
     const params = await context.params;
     const paramValidacion = EventoPrevencionIdParamSchema.safeParse(params);
@@ -173,12 +177,17 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
       return NextResponse.json({ message: error.message }, { status: 403 });
     }
 
+    if (error instanceof BadRequestError) {
+      return NextResponse.json({ message: error.message }, { status: 400 });
+    }
+
     if (error instanceof NotFoundError) {
       return NextResponse.json({ message: error.message }, { status: 404 });
     }
 
     if (
       error instanceof EventoPrevencionNoEditableError ||
+      error instanceof RecursoNoDisponibleError ||
       error instanceof StockInsuficienteError
     ) {
       return NextResponse.json({ message: error.message }, { status: 409 });
