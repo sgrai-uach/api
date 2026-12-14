@@ -10,6 +10,13 @@ import {
   asignarPatrullaVerificacionService,
 } from "@/modules/misiones/mision.service";
 import { extraerUsuarioId, verificarAsignarMision } from "@/modules/seguridad/auth.guard";
+import { verificarPermiso } from "@/modules/seguridad/auth.service";
+import {
+  PERMISO_LEER_MISION,
+  PERMISO_VERIFICAR_MISION_TERRENO,
+  PERMISO_EJECUTAR_MISION_TERRENO,
+  PERMISO_CREAR_REPORTE,
+} from "@/modules/seguridad/permisos.constants";
 import {
   UnauthorizedError,
   ForbiddenError,
@@ -17,6 +24,17 @@ import {
   ConflictError,
   BadRequestError,
 } from "@/modules/seguridad/errors";
+
+function extraerQueryMisiones(searchParams: URLSearchParams): Record<string, string> {
+  const queryRaw: Record<string, string> = {};
+  for (const [clave, valor] of searchParams.entries()) {
+    const valorLimpio = valor.trim();
+    if (valorLimpio.length > 0) {
+      queryRaw[clave] = valorLimpio;
+    }
+  }
+  return queryRaw;
+}
 
 /**
  * GET /api/misiones
@@ -43,8 +61,39 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    try {
+      await verificarPermiso(usuarioId, PERMISO_LEER_MISION);
+    } catch (errorPermiso) {
+      if (!(errorPermiso instanceof ForbiddenError)) {
+        throw errorPermiso;
+      }
+
+      let autorizadoTerreno = false;
+      for (const permisoAlt of [
+        PERMISO_VERIFICAR_MISION_TERRENO,
+        PERMISO_EJECUTAR_MISION_TERRENO,
+        PERMISO_CREAR_REPORTE,
+      ]) {
+        try {
+          const usuarioAlt = await verificarPermiso(usuarioId, permisoAlt);
+          if (usuarioAlt && typeof usuarioAlt.id === "string") {
+            autorizadoTerreno = true;
+            break;
+          }
+        } catch (errAlt) {
+          if (!(errAlt instanceof ForbiddenError)) {
+            throw errAlt;
+          }
+        }
+      }
+
+      if (!autorizadoTerreno) {
+        throw errorPermiso;
+      }
+    }
+
     const searchParams = request.nextUrl.searchParams;
-    const queryRaw = Object.fromEntries(searchParams.entries());
+    const queryRaw = extraerQueryMisiones(searchParams);
 
     const validacion = ListarMisionesQuerySchema.safeParse(queryRaw);
     if (!validacion.success) {
