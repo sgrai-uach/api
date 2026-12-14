@@ -165,7 +165,7 @@ describe("Socket.io Salas Destino - mision:actualizada, incidente:actualizado y 
       actualizadoEn: "2026-11-18T19:00:00.000Z",
     });
 
-    expect(ioMock.to).toHaveBeenCalledWith("encargado");
+    expect(ioMock.to).toHaveBeenCalledWith(expect.arrayContaining(["encargado", "mapa"]));
     setSocketServer(null as any);
     expect((globalThis as { __sgraiSocketIo?: unknown }).__sgraiSocketIo).toBeNull();
   });

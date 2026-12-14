@@ -50,19 +50,32 @@ export async function listarPatrullasTerrenoMapaRepo(
       )`.as("mision_activa_id"),
       sql<number | null>`CASE
         WHEN COALESCE(pv.ubicacion, CASE WHEN pv.longitud IS NOT NULL AND pv.latitud IS NOT NULL THEN ST_SetSRID(ST_MakePoint(pv.longitud::double precision, pv.latitud::double precision), 4326) END) IS NOT NULL
-          AND (p.ultima_ubicacion IS NULL OR pv.ultima_actualizacion_ubicacion IS NULL OR pv.ultima_actualizacion_ubicacion >= COALESCE(p.ultima_actualizacion_ubicacion, to_timestamp(0)))
+          AND (
+            p.ultima_ubicacion IS NULL
+            OR (SELECT count(*) FROM patrulla_verificadora pv2 WHERE pv2.usuario_lider_id = pv.usuario_lider_id AND pv2.activo = true AND pv2.eliminado_en IS NULL) > 1
+            OR pv.ultima_actualizacion_ubicacion IS NULL
+            OR pv.ultima_actualizacion_ubicacion >= COALESCE(p.ultima_actualizacion_ubicacion, to_timestamp(0))
+          )
         THEN COALESCE(ST_X(pv.ubicacion), pv.longitud::double precision)
         ELSE ST_X(p.ultima_ubicacion)
       END`.as("lng"),
       sql<number | null>`CASE
         WHEN COALESCE(pv.ubicacion, CASE WHEN pv.longitud IS NOT NULL AND pv.latitud IS NOT NULL THEN ST_SetSRID(ST_MakePoint(pv.longitud::double precision, pv.latitud::double precision), 4326) END) IS NOT NULL
-          AND (p.ultima_ubicacion IS NULL OR pv.ultima_actualizacion_ubicacion IS NULL OR pv.ultima_actualizacion_ubicacion >= COALESCE(p.ultima_actualizacion_ubicacion, to_timestamp(0)))
+          AND (
+            p.ultima_ubicacion IS NULL
+            OR (SELECT count(*) FROM patrulla_verificadora pv2 WHERE pv2.usuario_lider_id = pv.usuario_lider_id AND pv2.activo = true AND pv2.eliminado_en IS NULL) > 1
+            OR pv.ultima_actualizacion_ubicacion IS NULL
+            OR pv.ultima_actualizacion_ubicacion >= COALESCE(p.ultima_actualizacion_ubicacion, to_timestamp(0))
+          )
         THEN COALESCE(ST_Y(pv.ubicacion), pv.latitud::double precision)
         ELSE ST_Y(p.ultima_ubicacion)
       END`.as("lat"),
-      sql<Date | null>`GREATEST(pv.ultima_actualizacion_ubicacion, p.ultima_actualizacion_ubicacion)`.as(
-        "ultima_actualizacion_ubicacion"
-      ),
+      sql<Date | null>`CASE
+        WHEN COALESCE(pv.ubicacion, CASE WHEN pv.longitud IS NOT NULL AND pv.latitud IS NOT NULL THEN ST_SetSRID(ST_MakePoint(pv.longitud::double precision, pv.latitud::double precision), 4326) END) IS NOT NULL
+          AND (SELECT count(*) FROM patrulla_verificadora pv2 WHERE pv2.usuario_lider_id = pv.usuario_lider_id AND pv2.activo = true AND pv2.eliminado_en IS NULL) > 1
+        THEN pv.ultima_actualizacion_ubicacion
+        ELSE GREATEST(pv.ultima_actualizacion_ubicacion, p.ultima_actualizacion_ubicacion)
+      END`.as("ultima_actualizacion_ubicacion"),
     ])
     .where("pv.activo", "=", true)
     .where("pv.eliminado_en", "is", null);
@@ -108,19 +121,32 @@ export async function listarCuadrillasTerrenoMapaRepo(
       )`.as("mision_activa_id"),
       sql<number | null>`CASE
         WHEN COALESCE(c.ubicacion, CASE WHEN c.longitud IS NOT NULL AND c.latitud IS NOT NULL THEN ST_SetSRID(ST_MakePoint(c.longitud::double precision, c.latitud::double precision), 4326) END) IS NOT NULL
-          AND (p.ultima_ubicacion IS NULL OR c.ultima_actualizacion_ubicacion IS NULL OR c.ultima_actualizacion_ubicacion >= COALESCE(p.ultima_actualizacion_ubicacion, to_timestamp(0)))
+          AND (
+            p.ultima_ubicacion IS NULL
+            OR (SELECT count(*) FROM cuadrilla c2 WHERE c2.usuario_delegado_id = c.usuario_delegado_id AND c2.activo = true AND c2.eliminado_en IS NULL) > 1
+            OR c.ultima_actualizacion_ubicacion IS NULL
+            OR c.ultima_actualizacion_ubicacion >= COALESCE(p.ultima_actualizacion_ubicacion, to_timestamp(0))
+          )
         THEN COALESCE(ST_X(c.ubicacion), c.longitud::double precision)
         ELSE ST_X(p.ultima_ubicacion)
       END`.as("lng"),
       sql<number | null>`CASE
         WHEN COALESCE(c.ubicacion, CASE WHEN c.longitud IS NOT NULL AND c.latitud IS NOT NULL THEN ST_SetSRID(ST_MakePoint(c.longitud::double precision, c.latitud::double precision), 4326) END) IS NOT NULL
-          AND (p.ultima_ubicacion IS NULL OR c.ultima_actualizacion_ubicacion IS NULL OR c.ultima_actualizacion_ubicacion >= COALESCE(p.ultima_actualizacion_ubicacion, to_timestamp(0)))
+          AND (
+            p.ultima_ubicacion IS NULL
+            OR (SELECT count(*) FROM cuadrilla c2 WHERE c2.usuario_delegado_id = c.usuario_delegado_id AND c2.activo = true AND c2.eliminado_en IS NULL) > 1
+            OR c.ultima_actualizacion_ubicacion IS NULL
+            OR c.ultima_actualizacion_ubicacion >= COALESCE(p.ultima_actualizacion_ubicacion, to_timestamp(0))
+          )
         THEN COALESCE(ST_Y(c.ubicacion), c.latitud::double precision)
         ELSE ST_Y(p.ultima_ubicacion)
       END`.as("lat"),
-      sql<Date | null>`GREATEST(c.ultima_actualizacion_ubicacion, p.ultima_actualizacion_ubicacion)`.as(
-        "ultima_actualizacion_ubicacion"
-      ),
+      sql<Date | null>`CASE
+        WHEN COALESCE(c.ubicacion, CASE WHEN c.longitud IS NOT NULL AND c.latitud IS NOT NULL THEN ST_SetSRID(ST_MakePoint(c.longitud::double precision, c.latitud::double precision), 4326) END) IS NOT NULL
+          AND (SELECT count(*) FROM cuadrilla c2 WHERE c2.usuario_delegado_id = c.usuario_delegado_id AND c2.activo = true AND c2.eliminado_en IS NULL) > 1
+        THEN c.ultima_actualizacion_ubicacion
+        ELSE GREATEST(c.ultima_actualizacion_ubicacion, p.ultima_actualizacion_ubicacion)
+      END`.as("ultima_actualizacion_ubicacion"),
     ])
     .where("c.activo", "=", true)
     .where("c.eliminado_en", "is", null);

@@ -1132,5 +1132,5 @@ Desactiva mediante baja lógica una cuadrilla operativa que haya sido disuelta o
 
 ## Capa Cartográfica de Unidades en Terreno (H19)
 
-- `GET /api/recursos/terreno/mapa`: Retorna un `FeatureCollection` GeoJSON (EPSG:4326) unificando patrullas verificadoras, cuadrillas operativas y asistentes sociales en terreno desde `personal.ultima_ubicacion` (y telemetría activa en Redis). Requiere permiso `incidentes:kanban`.
+- `GET /api/recursos/terreno/mapa`: Retorna un `FeatureCollection` GeoJSON (EPSG:4326) unificando patrullas verificadoras, cuadrillas operativas y asistentes sociales en terreno desde `personal.ultima_ubicacion` (y telemetría activa en Redis). Requiere permiso `geolocalizacion:mapa:leer` o `incidentes:kanban` (o rol Administrador).
 - `PATCH /api/personal/ubicacion`: Actualiza `personal.ultima_ubicacion` para el funcionario autenticado en terreno y emite la actualización a la sala WebSocket `mapa`. Ver detalle en [`docs/api/geolocalizacion.md`](./geolocalizacion.md).

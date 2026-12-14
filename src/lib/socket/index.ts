@@ -773,30 +773,7 @@ export function notificarMisionAsignada(payload: {
     rooms.push(`patrulla:${payload.patrullaId}`);
   }
 
-  const io = getSocketServer();
-  if (io) {
-    for (const room of rooms) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (io.to(room) as any).emit("mision:asignada", payload);
-    }
-    return;
-  }
-
-  const publisher = getRedisPublisher();
-  if (publisher) {
-    for (const room of rooms) {
-      publisher
-        .publish(
-          REDIS_SOCKET_CHANNEL,
-          JSON.stringify({
-            room,
-            event: "mision:asignada",
-            payload,
-          })
-        )
-        .catch(() => { });
-    }
-  }
+  emitirEventoASalas(rooms, "mision:asignada", payload);
 }
 
 export interface MisionActualizadaPayload {
@@ -838,30 +815,7 @@ export function notificarMisionActualizada(payload: MisionActualizadaPayload): v
     rooms.push(`patrulla:${payload.patrullaId}`);
   }
 
-  const io = getSocketServer();
-  if (io) {
-    for (const room of rooms) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (io.to(room) as any).emit("mision:actualizada", payload);
-    }
-    return;
-  }
-
-  const publisher = getRedisPublisher();
-  if (publisher) {
-    for (const room of rooms) {
-      publisher
-        .publish(
-          REDIS_SOCKET_CHANNEL,
-          JSON.stringify({
-            room,
-            event: "mision:actualizada",
-            payload,
-          })
-        )
-        .catch(() => { });
-    }
-  }
+  emitirEventoASalas(rooms, "mision:actualizada", payload);
 }
 
 /**

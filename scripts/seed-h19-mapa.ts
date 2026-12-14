@@ -60,7 +60,8 @@ async function upsertUbicacionPersonal(
   delegacionId: string,
   lat: number,
   lng: number,
-  cargo: string
+  cargo: string,
+  timestampSeed: Date
 ): Promise<void> {
   const existente = await db
     .selectFrom("personal")
@@ -74,7 +75,7 @@ async function upsertUbicacionPersonal(
       .set({
         disponible_terreno: true,
         ultima_ubicacion: sql`ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)` as unknown as string,
-        ultima_actualizacion_ubicacion: new Date(),
+        ultima_actualizacion_ubicacion: timestampSeed,
       })
       .where("id", "=", existente.id)
       .execute();
@@ -90,13 +91,14 @@ async function upsertUbicacionPersonal(
       especialidad: "Operaciones en terreno",
       disponible_terreno: true,
       ultima_ubicacion: sql`ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)` as unknown as string,
-      ultima_actualizacion_ubicacion: new Date(),
+      ultima_actualizacion_ubicacion: timestampSeed,
     })
     .execute();
 }
 
 export async function sembrarUbicacionesMapaH19(): Promise<void> {
   console.log("Poblando ubicaciones de mapa H19 (Valdivia, EPSG:4326)...");
+  const timestampSeed = new Date();
 
   // 1. Patrullas verificadoras
   const patrullas = await db
@@ -106,15 +108,19 @@ export async function sembrarUbicacionesMapaH19(): Promise<void> {
     .where("eliminado_en", "is", null)
     .execute();
 
-  for (const pv of patrullas) {
-    const coord = COORDS_PATRULLAS[pv.id] ?? { lat: -39.8142, lng: -73.2459 };
+  for (let i = 0; i < patrullas.length; i++) {
+    const pv = patrullas[i];
+    const coord = COORDS_PATRULLAS[pv.id] ?? {
+      lat: Number((-39.8142 - i * 0.0025).toFixed(4)),
+      lng: Number((-73.2459 + i * 0.0025).toFixed(4)),
+    };
     await db
       .updateTable("patrulla_verificadora")
       .set({
         latitud: coord.lat,
         longitud: coord.lng,
         ubicacion: sql`ST_SetSRID(ST_MakePoint(${coord.lng}, ${coord.lat}), 4326)`,
-        ultima_actualizacion_ubicacion: new Date(),
+        ultima_actualizacion_ubicacion: timestampSeed,
       })
       .where("id", "=", pv.id)
       .execute();
@@ -125,7 +131,8 @@ export async function sembrarUbicacionesMapaH19(): Promise<void> {
         pv.delegacion_id ?? "30000000-0000-4000-8000-000000000001",
         coord.lat,
         coord.lng,
-        "Líder de Patrulla Verificadora"
+        "Líder de Patrulla Verificadora",
+        timestampSeed
       );
     }
   }
@@ -138,15 +145,19 @@ export async function sembrarUbicacionesMapaH19(): Promise<void> {
     .where("eliminado_en", "is", null)
     .execute();
 
-  for (const c of cuadrillas) {
-    const coord = COORDS_CUADRILLAS[c.id] ?? { lat: -39.8215, lng: -73.241 };
+  for (let i = 0; i < cuadrillas.length; i++) {
+    const c = cuadrillas[i];
+    const coord = COORDS_CUADRILLAS[c.id] ?? {
+      lat: Number((-39.8215 - i * 0.0022).toFixed(4)),
+      lng: Number((-73.241 - i * 0.0022).toFixed(4)),
+    };
     await sql`
       UPDATE cuadrilla
       SET
         latitud = ${coord.lat},
         longitud = ${coord.lng},
         ubicacion = ST_SetSRID(ST_MakePoint(${coord.lng}, ${coord.lat}), 4326),
-        ultima_actualizacion_ubicacion = CURRENT_TIMESTAMP
+        ultima_actualizacion_ubicacion = ${timestampSeed}
       WHERE id = ${c.id}::uuid
     `.execute(db);
 
@@ -156,7 +167,8 @@ export async function sembrarUbicacionesMapaH19(): Promise<void> {
         c.delegacion_id ?? "30000000-0000-4000-8000-000000000001",
         coord.lat,
         coord.lng,
-        "Delegado de Cuadrilla"
+        "Delegado de Cuadrilla",
+        timestampSeed
       );
     }
   }
@@ -174,7 +186,8 @@ export async function sembrarUbicacionesMapaH19(): Promise<void> {
         asis.delegacionId,
         asis.lat,
         asis.lng,
-        "Asistente Social en Terreno"
+        "Asistente Social en Terreno",
+        timestampSeed
       );
     }
   }
