@@ -1,3 +1,5 @@
+import { parsearBbox } from "@/modules/geolocalizacion/mapa.schema";
+import { estaDentroDeBbox } from "@/modules/geolocalizacion/mapa.utils";
 import { obtenerTodasLasPosicionesActivas } from "@/modules/geolocalizacion/telemetria-cache.service";
 import {
   listarPatrullasTerrenoMapaRepo,
@@ -22,8 +24,8 @@ function esUbicacionReciente(fechaIso: string | null): boolean {
 
 /**
  * Construye el GeoJSON FeatureCollection (EPSG:4326) de todas las unidades en terreno
- * (patrullas verificadoras, cuadrillas operativas y asistentes sociales) combinando
- * `personal.ultima_ubicacion` con telemetría activa en Redis cuando es más reciente.
+ * (patrullas verificadoras, cuadrillas operativas y asistentes sociales) fusionando
+ * PostgreSQL y telemetría activa en Redis antes de aplicar el recorte `bbox` (BUG-H19-API-04).
  */
 export async function listarRecursosTerrenoMapaService(
   filtros: ListarRecursosTerrenoMapaQuery
@@ -32,6 +34,7 @@ export async function listarRecursosTerrenoMapaService(
   const consultCuadrillas = !filtros.tipoUnidad || filtros.tipoUnidad === "CUADRILLA";
   const consultAsistentes =
     !filtros.tipoUnidad || filtros.tipoUnidad === "ASISTENTE_SOCIAL";
+  const bbox = parsearBbox(filtros.bbox);
 
   const [patrullas, cuadrillas, asistentes, posicionesRedis] = await Promise.all([
     consultPatrullas ? listarPatrullasTerrenoMapaRepo(filtros) : Promise.resolve([]),
@@ -53,7 +56,13 @@ export async function listarRecursosTerrenoMapaService(
   const features: RecursoTerrenoMapaFeatureDTO[] = filas
     .map((fila) => {
       const claveRedis = `${fila.tipo_unidad}:${fila.id}`;
-      const vivo = mapaRedis.get(claveRedis);
+      const claveRedisUsuario =
+        fila.tipo_unidad === "ASISTENTE_SOCIAL" && fila.usuario_id
+          ? `ASISTENTE_SOCIAL:${fila.usuario_id}`
+          : null;
+      const vivo =
+        mapaRedis.get(claveRedis) ??
+        (claveRedisUsuario ? mapaRedis.get(claveRedisUsuario) : undefined);
 
       let lng = fila.lng !== null && fila.lng !== undefined ? Number(fila.lng) : NaN;
       let lat = fila.lat !== null && fila.lat !== undefined ? Number(fila.lat) : NaN;
@@ -73,6 +82,10 @@ export async function listarRecursosTerrenoMapaService(
       }
 
       if (!Number.isFinite(lng) || !Number.isFinite(lat)) {
+        return null;
+      }
+
+      if (bbox && !estaDentroDeBbox(lat, lng, bbox)) {
         return null;
       }
 

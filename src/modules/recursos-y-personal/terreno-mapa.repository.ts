@@ -19,8 +19,9 @@ export interface FilaUnidadTerrenoMapa {
 }
 
 /**
- * Consulta patrullas verificadoras activas con ubicación desde `personal.ultima_ubicacion`
- * (del líder) o fallback a `patrulla_verificadora.ubicacion`.
+ * Consulta patrullas verificadoras activas comparando por timestamp la posición propia
+ * de `patrulla_verificadora` contra `personal.ultima_ubicacion` del líder (BUG-H19-API-05).
+ * No corta por bbox en SQL para permitir superposición exacta con Redis (BUG-H19-API-04).
  */
 export async function listarPatrullasTerrenoMapaRepo(
   filtros: ListarRecursosTerrenoMapaQuery
@@ -47,13 +48,19 @@ export async function listarPatrullasTerrenoMapaRepo(
         ORDER BY m.creado_en DESC
         LIMIT 1
       )`.as("mision_activa_id"),
-      sql<number | null>`COALESCE(ST_X(p.ultima_ubicacion), ST_X(pv.ubicacion), pv.longitud::double precision)`.as(
-        "lng"
-      ),
-      sql<number | null>`COALESCE(ST_Y(p.ultima_ubicacion), ST_Y(pv.ubicacion), pv.latitud::double precision)`.as(
-        "lat"
-      ),
-      sql<Date | null>`COALESCE(p.ultima_actualizacion_ubicacion, pv.ultima_actualizacion_ubicacion)`.as(
+      sql<number | null>`CASE
+        WHEN COALESCE(pv.ubicacion, CASE WHEN pv.longitud IS NOT NULL AND pv.latitud IS NOT NULL THEN ST_SetSRID(ST_MakePoint(pv.longitud::double precision, pv.latitud::double precision), 4326) END) IS NOT NULL
+          AND (p.ultima_ubicacion IS NULL OR pv.ultima_actualizacion_ubicacion IS NULL OR pv.ultima_actualizacion_ubicacion >= COALESCE(p.ultima_actualizacion_ubicacion, to_timestamp(0)))
+        THEN COALESCE(ST_X(pv.ubicacion), pv.longitud::double precision)
+        ELSE ST_X(p.ultima_ubicacion)
+      END`.as("lng"),
+      sql<number | null>`CASE
+        WHEN COALESCE(pv.ubicacion, CASE WHEN pv.longitud IS NOT NULL AND pv.latitud IS NOT NULL THEN ST_SetSRID(ST_MakePoint(pv.longitud::double precision, pv.latitud::double precision), 4326) END) IS NOT NULL
+          AND (p.ultima_ubicacion IS NULL OR pv.ultima_actualizacion_ubicacion IS NULL OR pv.ultima_actualizacion_ubicacion >= COALESCE(p.ultima_actualizacion_ubicacion, to_timestamp(0)))
+        THEN COALESCE(ST_Y(pv.ubicacion), pv.latitud::double precision)
+        ELSE ST_Y(p.ultima_ubicacion)
+      END`.as("lat"),
+      sql<Date | null>`GREATEST(pv.ultima_actualizacion_ubicacion, p.ultima_actualizacion_ubicacion)`.as(
         "ultima_actualizacion_ubicacion"
       ),
     ])
@@ -66,19 +73,13 @@ export async function listarPatrullasTerrenoMapaRepo(
   if (filtros.estado) {
     query = query.where("pv.estado", "=", filtros.estado.toUpperCase() as never);
   }
-  if (filtros.bbox) {
-    const [minLng, minLat, maxLng, maxLat] = filtros.bbox;
-    query = query.where(
-      sql<boolean>`ST_Intersects(COALESCE(p.ultima_ubicacion, pv.ubicacion), ST_MakeEnvelope(${minLng}, ${minLat}, ${maxLng}, ${maxLat}, 4326))`
-    );
-  }
 
   return query.execute();
 }
 
 /**
- * Consulta cuadrillas operativas activas con ubicación desde `personal.ultima_ubicacion`
- * del delegado de cuadrilla.
+ * Consulta cuadrillas operativas activas (`c.activo = true` y `c.eliminado_en IS NULL`),
+ * comparando `cuadrilla.ubicacion` (migración 099) contra `personal.ultima_ubicacion` del delegado.
  */
 export async function listarCuadrillasTerrenoMapaRepo(
   filtros: ListarRecursosTerrenoMapaQuery
@@ -105,10 +106,23 @@ export async function listarCuadrillasTerrenoMapaRepo(
         ORDER BY m.creado_en DESC
         LIMIT 1
       )`.as("mision_activa_id"),
-      sql<number | null>`ST_X(p.ultima_ubicacion)`.as("lng"),
-      sql<number | null>`ST_Y(p.ultima_ubicacion)`.as("lat"),
-      "p.ultima_actualizacion_ubicacion",
+      sql<number | null>`CASE
+        WHEN COALESCE(c.ubicacion, CASE WHEN c.longitud IS NOT NULL AND c.latitud IS NOT NULL THEN ST_SetSRID(ST_MakePoint(c.longitud::double precision, c.latitud::double precision), 4326) END) IS NOT NULL
+          AND (p.ultima_ubicacion IS NULL OR c.ultima_actualizacion_ubicacion IS NULL OR c.ultima_actualizacion_ubicacion >= COALESCE(p.ultima_actualizacion_ubicacion, to_timestamp(0)))
+        THEN COALESCE(ST_X(c.ubicacion), c.longitud::double precision)
+        ELSE ST_X(p.ultima_ubicacion)
+      END`.as("lng"),
+      sql<number | null>`CASE
+        WHEN COALESCE(c.ubicacion, CASE WHEN c.longitud IS NOT NULL AND c.latitud IS NOT NULL THEN ST_SetSRID(ST_MakePoint(c.longitud::double precision, c.latitud::double precision), 4326) END) IS NOT NULL
+          AND (p.ultima_ubicacion IS NULL OR c.ultima_actualizacion_ubicacion IS NULL OR c.ultima_actualizacion_ubicacion >= COALESCE(p.ultima_actualizacion_ubicacion, to_timestamp(0)))
+        THEN COALESCE(ST_Y(c.ubicacion), c.latitud::double precision)
+        ELSE ST_Y(p.ultima_ubicacion)
+      END`.as("lat"),
+      sql<Date | null>`GREATEST(c.ultima_actualizacion_ubicacion, p.ultima_actualizacion_ubicacion)`.as(
+        "ultima_actualizacion_ubicacion"
+      ),
     ])
+    .where("c.activo", "=", true)
     .where("c.eliminado_en", "is", null);
 
   if (filtros.delegacionId) {
@@ -117,18 +131,13 @@ export async function listarCuadrillasTerrenoMapaRepo(
   if (filtros.estado) {
     query = query.where("c.estado", "=", filtros.estado.toUpperCase() as never);
   }
-  if (filtros.bbox) {
-    const [minLng, minLat, maxLng, maxLat] = filtros.bbox;
-    query = query.where(
-      sql<boolean>`p.ultima_ubicacion IS NOT NULL AND ST_Intersects(p.ultima_ubicacion, ST_MakeEnvelope(${minLng}, ${minLat}, ${maxLng}, ${maxLat}, 4326))`
-    );
-  }
 
   return query.execute();
 }
 
 /**
- * Consulta asistentes sociales habilitados en terreno desde `personal.ultima_ubicacion`.
+ * Consulta asistentes sociales habilitados en terreno (`disponible_terreno = true`).
+ * No descarta filas sin `ultima_ubicacion` en SQL para permitir superposición con Redis (BUG-H19-API-04).
  */
 export async function listarAsistentesSocialesTerrenoMapaRepo(
   filtros: ListarRecursosTerrenoMapaQuery
@@ -163,20 +172,13 @@ export async function listarAsistentesSocialesTerrenoMapaRepo(
     ])
     .where("r.codigo", "=", "ASISTENTE_SOCIAL")
     .where("u.activo", "=", true)
-    .where("p.disponible_terreno", "=", true)
-    .where("p.ultima_ubicacion", "is not", null);
+    .where("p.disponible_terreno", "=", true);
 
   if (filtros.delegacionId) {
     query = query.where("p.delegacion_id", "=", filtros.delegacionId);
   }
   if (filtros.estado) {
     query = query.where(sql`upper(u.estado_operativo::text)`, "=", filtros.estado.toUpperCase());
-  }
-  if (filtros.bbox) {
-    const [minLng, minLat, maxLng, maxLat] = filtros.bbox;
-    query = query.where(
-      sql<boolean>`ST_Intersects(p.ultima_ubicacion, ST_MakeEnvelope(${minLng}, ${minLat}, ${maxLng}, ${maxLat}, 4326))`
-    );
   }
 
   return query.execute();

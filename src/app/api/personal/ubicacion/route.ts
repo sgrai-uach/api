@@ -9,6 +9,7 @@ import { actualizarUbicacionPersonalService } from "@/modules/geolocalizacion/te
  *
  * Actualiza `personal.ultima_ubicacion` (PostGIS EPSG:4326) para el funcionario
  * autenticado en terreno (ej. Asistente Social) y retransmite a la sala WebSocket `mapa`.
+ * Valida usuario activo (401), rol operativo + aptitud en terreno (403) y monotonicidad temporal (409).
  */
 export async function PATCH(request: NextRequest) {
   try {
@@ -35,18 +36,28 @@ export async function PATCH(request: NextRequest) {
       );
     }
 
-    const data = await actualizarUbicacionPersonalService(usuarioId, validacion.data);
-    if (!data) {
+    const resultado = await actualizarUbicacionPersonalService(usuarioId, validacion.data);
+    if (!resultado.ok) {
+      if (resultado.motivo === "NO_PERSONAL") {
+        return NextResponse.json(
+          { message: "El usuario autenticado no posee una ficha operativa en personal." },
+          { status: 404 }
+        );
+      }
       return NextResponse.json(
-        { message: "El usuario autenticado no posee una ficha operativa en personal." },
-        { status: 404 }
+        {
+          message:
+            "La marca temporal recibida es anterior a la última ubicación registrada para este funcionario.",
+          ultimaActualizacionUbicacion: resultado.ultimaActualizacionUbicacion,
+        },
+        { status: 409 }
       );
     }
 
     return NextResponse.json(
       {
         message: "Ubicación personal actualizada exitosamente.",
-        data,
+        data: resultado.data,
       },
       { status: 200 }
     );

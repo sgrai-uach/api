@@ -1,5 +1,19 @@
-import { verificarPermiso } from "@/modules/seguridad/auth.service";
-import { PERMISO_LEER_MISION } from "@/modules/seguridad/permisos.constants";
+import { verificarAlgunPermiso } from "@/modules/seguridad/auth.service";
+import {
+  PERMISO_LEER_MISION,
+  PERMISO_VER_MAPA,
+} from "@/modules/seguridad/permisos.constants";
+import {
+  LIMITE_MAXIMO_MAPA,
+  parsearBbox,
+  type MapaCapaMeta,
+} from "./mapa.schema";
+import {
+  aIsoString,
+  construirMapaCapaMeta,
+  estaDentroDeBbox,
+  mapearDelegacionMapa,
+} from "./mapa.utils";
 import {
   notificarTelemetriaPosicion,
   notificarTelemetriaInactiva,
@@ -16,13 +30,16 @@ import {
   guardarPosicionUnidad,
   eliminarPosicionUnidad,
   obtenerTodasLasPosicionesActivas,
+  adquirirTurnoPersistenciaBD,
 } from "./telemetria-cache.service";
 import {
   verificarHabilitacionTelemetriaUnidadRepo,
   verificarPertenenciaUnidadRepo,
   sincronizarUbicacionPersonalRepo,
   actualizarUbicacionPersonalDirectaRepo,
-  type PersonalUbicacionActualizadaDTO,
+  persistirUltimaPosicionUnidadRepo,
+  listarUnidadesEnTerrenoMapaRepo,
+  type ResultadoActualizacionUbicacionPersonal,
 } from "./telemetria.repository";
 
 const THROTTLE_SYNC_PERSONAL_MS = 30_000;
@@ -116,7 +133,13 @@ export async function procesarTelemetriaPosicionService(
     };
   }
 
-  const { actualizada, posicion } = await guardarPosicionUnidad(dto);
+  // Normalizar clave Redis para ASISTENTE_SOCIAL siempre a `personal.id` (BUG-H19-API-04)
+  const dtoParaCache =
+    dto.tipoUnidad === "ASISTENTE_SOCIAL"
+      ? { ...dto, unidadId: habilitacion.misionActivaId }
+      : dto;
+
+  const { actualizada, posicion } = await guardarPosicionUnidad(dtoParaCache);
   if (!actualizada) {
     return {
       ok: true,
@@ -132,6 +155,27 @@ export async function procesarTelemetriaPosicionService(
     dto.lng,
     dto.timestamp
   );
+
+  try {
+    const debePersistir = await adquirirTurnoPersistenciaBD(
+      dto.tipoUnidad,
+      dto.unidadId
+    );
+    if (debePersistir) {
+      await persistirUltimaPosicionUnidadRepo({
+        tipoUnidad: dto.tipoUnidad,
+        unidadId: dto.unidadId,
+        lat: dto.lat,
+        lng: dto.lng,
+        timestamp: posicion.timestamp,
+      });
+    }
+  } catch (err) {
+    console.warn(
+      "[Socket Telemetria]: Error no bloqueante al persistir última posición en BD:",
+      err
+    );
+  }
 
   return {
     ok: true,
@@ -206,16 +250,177 @@ export async function procesarDetencionTelemetriaClienteService(
   return { ok: true };
 }
 
+function esCoordenadaPersistidaValida(
+  latRaw: number | string | null | undefined,
+  lngRaw: number | string | null | undefined
+): boolean {
+  if (
+    latRaw === null ||
+    latRaw === undefined ||
+    latRaw === "" ||
+    lngRaw === null ||
+    lngRaw === undefined ||
+    lngRaw === ""
+  ) {
+    return false;
+  }
+  const lat = Number(latRaw);
+  const lng = Number(lngRaw);
+  return (
+    Number.isFinite(lat) &&
+    Number.isFinite(lng) &&
+    lat >= -90 &&
+    lat <= 90 &&
+    lng >= -180 &&
+    lng <= 180
+  );
+}
+
 /**
  * Consulta las últimas posiciones GPS vigentes en Redis/caché aplicando verificación RBAC
- * (`misiones:leer` o perfil Administrador) y filtros opcionales.
+ * (`geolocalizacion:mapa:leer` o `misiones:leer` o perfil Administrador).
+ * Cuando `incluirUltimaPersistida` es true, fusiona unidades en terreno usando su
+ * última posición persistida en PostgreSQL si no emiten telemetría activa en Redis,
+ * retornando además los metadatos reales `meta` previos al tope de 2000 elementos.
+ */
+export async function listarPosicionesMapaService(
+  usuarioId?: string | null,
+  filtros?: ListarPosicionesQuery
+): Promise<{ data: PosicionUnidadActivaDTO[]; meta: MapaCapaMeta }> {
+  await verificarAlgunPermiso(usuarioId, [
+    PERMISO_VER_MAPA,
+    PERMISO_LEER_MISION,
+  ]);
+
+  const bbox = parsearBbox(filtros?.bbox);
+
+  if (!filtros?.incluirUltimaPersistida) {
+    let posiciones = await obtenerTodasLasPosicionesActivas(filtros);
+
+    if (filtros?.delegacionId && posiciones.length > 0) {
+      const unidadesDelegacion = await listarUnidadesEnTerrenoMapaRepo({
+        tipoUnidad: filtros.tipoUnidad,
+        unidadId: filtros.unidadId,
+        delegacionId: filtros.delegacionId,
+      });
+      const permitidas = new Set(
+        unidadesDelegacion.map((u) => `${u.tipo_unidad}:${u.unidad_id}`)
+      );
+      posiciones = posiciones.filter((p) =>
+        permitidas.has(`${p.tipoUnidad}:${p.unidadId}`)
+      );
+    }
+
+    if (bbox) {
+      posiciones = posiciones.filter((p) => estaDentroDeBbox(p.lat, p.lng, bbox));
+    }
+
+    const data = posiciones.slice(0, LIMITE_MAXIMO_MAPA);
+    return {
+      data,
+      meta: construirMapaCapaMeta(posiciones.length, data.length),
+    };
+  }
+
+  const [posicionesRedis, unidadesTerreno] = await Promise.all([
+    obtenerTodasLasPosicionesActivas({
+      tipoUnidad: filtros.tipoUnidad,
+      unidadId: filtros.unidadId,
+    }),
+    listarUnidadesEnTerrenoMapaRepo({
+      tipoUnidad: filtros.tipoUnidad,
+      unidadId: filtros.unidadId,
+      delegacionId: filtros.delegacionId,
+    }),
+  ]);
+
+  const redisPorUnidad = new Map<string, PosicionUnidadActivaDTO>();
+  for (const pos of posicionesRedis) {
+    redisPorUnidad.set(`${pos.tipoUnidad}:${pos.unidadId}`, pos);
+  }
+
+  const resultado: PosicionUnidadActivaDTO[] = [];
+
+  for (const unidad of unidadesTerreno) {
+    const clave = `${unidad.tipo_unidad}:${unidad.unidad_id}`;
+    const enVivo = redisPorUnidad.get(clave);
+    const delegacion = mapearDelegacionMapa(
+      unidad.delegacion_id,
+      unidad.delegacion_codigo,
+      unidad.delegacion_nombre
+    );
+    const misionActiva = unidad.mision_id
+      ? {
+          id: unidad.mision_id,
+          codigo: unidad.mision_codigo ?? "",
+          tipoMision: unidad.mision_tipo ?? "",
+          estado: unidad.mision_estado ?? "",
+        }
+      : null;
+
+    let item: PosicionUnidadActivaDTO | null = null;
+
+    if (enVivo) {
+      item = {
+        ...enVivo,
+        senalActiva: true,
+        codigo: unidad.codigo ?? null,
+        nombre: unidad.nombre,
+        estado: unidad.estado,
+        delegacion,
+        misionActiva,
+      };
+    } else if (esCoordenadaPersistidaValida(unidad.latitud, unidad.longitud)) {
+      const fecha = aIsoString(
+        unidad.ultima_actualizacion_ubicacion ?? unidad.actualizado_en
+      );
+      item = {
+        unidadId: unidad.unidad_id,
+        tipoUnidad: unidad.tipo_unidad,
+        lat: Number(unidad.latitud),
+        lng: Number(unidad.longitud),
+        timestamp: fecha,
+        rumbo: null,
+        precision: null,
+        velocidad: null,
+        recibidoEn: fecha,
+        senalActiva: false,
+        codigo: unidad.codigo ?? null,
+        nombre: unidad.nombre,
+        estado: unidad.estado,
+        delegacion,
+        misionActiva,
+      };
+    }
+
+    if (!item) continue;
+    if (bbox && !estaDentroDeBbox(item.lat, item.lng, bbox)) continue;
+    resultado.push(item);
+  }
+
+  resultado.sort((a, b) => {
+    if (Boolean(a.senalActiva) !== Boolean(b.senalActiva)) {
+      return a.senalActiva ? -1 : 1;
+    }
+    return new Date(b.recibidoEn).getTime() - new Date(a.recibidoEn).getTime();
+  });
+
+  const data = resultado.slice(0, LIMITE_MAXIMO_MAPA);
+  return {
+    data,
+    meta: construirMapaCapaMeta(resultado.length, data.length),
+  };
+}
+
+/**
+ * Alias retrocompatible de consulta de posiciones que retorna directamente el arreglo.
  */
 export async function listarPosicionesActivasService(
   usuarioId?: string | null,
   filtros?: ListarPosicionesQuery
 ): Promise<PosicionUnidadActivaDTO[]> {
-  await verificarPermiso(usuarioId, PERMISO_LEER_MISION);
-  return obtenerTodasLasPosicionesActivas(filtros);
+  const { data } = await listarPosicionesMapaService(usuarioId, filtros);
+  return data;
 }
 
 /**
@@ -225,7 +430,7 @@ export async function listarPosicionesActivasService(
 export async function actualizarUbicacionPersonalService(
   usuarioId: string,
   input: ActualizarUbicacionPersonalDTO
-): Promise<PersonalUbicacionActualizadaDTO | null> {
+): Promise<ResultadoActualizacionUbicacionPersonal> {
   const timestamp = input.timestamp ?? new Date().toISOString();
   const resultado = await actualizarUbicacionPersonalDirectaRepo({
     usuarioId,
@@ -234,19 +439,19 @@ export async function actualizarUbicacionPersonalService(
     timestamp,
   });
 
-  if (!resultado) {
-    return null;
+  if (!resultado.ok) {
+    return resultado;
   }
 
   ultimaSyncPersonalMap.set(usuarioId, Date.now());
 
-  if (resultado.rolCodigo === "ASISTENTE_SOCIAL") {
+  if (resultado.data.rolCodigo === "ASISTENTE_SOCIAL") {
     const { posicion } = await guardarPosicionUnidad({
-      unidadId: resultado.personalId,
+      unidadId: resultado.data.personalId,
       tipoUnidad: "ASISTENTE_SOCIAL",
-      lat: resultado.lat,
-      lng: resultado.lng,
-      timestamp: resultado.ultimaActualizacionUbicacion,
+      lat: resultado.data.lat,
+      lng: resultado.data.lng,
+      timestamp: resultado.data.ultimaActualizacionUbicacion,
     });
     notificarTelemetriaPosicion(posicion);
   }

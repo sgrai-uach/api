@@ -98,6 +98,20 @@ export async function listarPersonalPaginadoRepo(filtros: ListarPersonalQuery) {
     query = query.where("usuario.estado_operativo", "=", estadoOperativo);
   }
 
+  // H31: un asistente social con un caso activo no debe ofrecerse como disponible
+  // aunque su estado operativo haya quedado rezagado por datos históricos.
+  if (rolCodigo?.toUpperCase() === "ASISTENTE_SOCIAL" && estadoOperativo === "disponible") {
+    query = query.where(sql<boolean>`
+      NOT EXISTS (
+        SELECT 1
+        FROM evento_asistencia_social eas
+        WHERE eas.asistente_social_id = usuario.id
+          AND eas.estado IN ('ASIGNADO', 'EN_EVALUACION_FIBE')
+          AND eas.eliminado_en IS NULL
+      )
+    `);
+  }
+
   if (filtros.cargo && filtros.cargo.trim() !== "") {
     query = query.where("personal.cargo", "ilike", `%${filtros.cargo.trim()}%`);
   }

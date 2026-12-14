@@ -1,61 +1,125 @@
+import {
+  aIsoString,
+  construirMapaCapaMeta,
+  mapearDelegacionMapa,
+} from "@/modules/geolocalizacion/mapa.utils";
 import { listarIncidentesMapaRepo } from "./incidente-mapa.repository";
 import type {
+  EstadoIncidenteActivoMapa,
+  IncidenteMapaItem,
+  IncidentesMapaGeoJsonResponse,
   ListarIncidentesMapaQuery,
-  IncidentesMapaResponseDTO,
-  IncidenteMapaFeatureDTO,
+  ListarIncidentesMapaResponse,
 } from "./incidente-mapa.schema";
 
 /**
- * Construye el GeoJSON FeatureCollection (EPSG:4326) de incidentes activos
- * para el mapa interactivo del Centro de Incidentes.
+ * Normaliza variantes históricas de `incidente.estado` (ej. 'En Atención')
+ * al formato canónico en mayúsculas.
  */
+export function normalizarEstadoIncidenteActivo(
+  estado: string
+): EstadoIncidenteActivoMapa {
+  const normalizado = estado
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toUpperCase()
+    .replace(/\s+/g, "_");
+
+  if (normalizado === "VERIFICANDO") return "VERIFICANDO";
+  if (normalizado === "EN_ATENCION") return "EN_ATENCION";
+  return "REPORTADO";
+}
+
+export async function listarIncidentesMapaService(
+  filtros: Omit<ListarIncidentesMapaQuery, "formato"> & { formato: "geojson" }
+): Promise<IncidentesMapaGeoJsonResponse>;
+export async function listarIncidentesMapaService(
+  filtros: Omit<ListarIncidentesMapaQuery, "formato"> & { formato?: "estandar" }
+): Promise<ListarIncidentesMapaResponse>;
 export async function listarIncidentesMapaService(
   filtros: ListarIncidentesMapaQuery
-): Promise<IncidentesMapaResponseDTO> {
-  const filas = await listarIncidentesMapaRepo(filtros);
+): Promise<ListarIncidentesMapaResponse | IncidentesMapaGeoJsonResponse>;
+export async function listarIncidentesMapaService(
+  filtros: ListarIncidentesMapaQuery
+): Promise<ListarIncidentesMapaResponse | IncidentesMapaGeoJsonResponse> {
+  const { filas, total } = await listarIncidentesMapaRepo(filtros);
 
-  const features: IncidenteMapaFeatureDTO[] = filas
-    .map((fila) => {
-      const lng = Number(fila.lng);
-      const lat = Number(fila.lat);
-      if (!Number.isFinite(lng) || !Number.isFinite(lat)) {
-        return null;
-      }
+  if (filtros.formato === "geojson") {
+    const features = filas
+      .map((fila) => {
+        const lng = Number(fila.longitud);
+        const lat = Number(fila.latitud);
+        if (!Number.isFinite(lng) || !Number.isFinite(lat)) return null;
 
-      return {
-        type: "Feature" as const,
-        id: fila.id,
-        geometry: {
-          type: "Point" as const,
-          coordinates: [lng, lat] as [number, number],
-        },
-        properties: {
+        return {
+          type: "Feature" as const,
           id: fila.id,
-          folio: fila.folio ?? null,
-          codigo: fila.codigo,
-          tipoAfectacion: fila.tipo_afectacion,
-          prioridad: fila.prioridad,
-          estado: fila.estado,
-          direccionTexto: fila.direccion_texto,
-          requiereAsistenciaSocial: Boolean(fila.requiere_asistencia_social),
-          delegacionId: fila.delegacion_id ?? null,
-          delegacionNombre: fila.delegacion_nombre ?? null,
-          misionActivaId: fila.mision_activa_id ?? null,
-          creadoEn:
-            fila.creado_en instanceof Date
-              ? fila.creado_en.toISOString()
-              : String(fila.creado_en),
-        },
-      };
-    })
-    .filter((f): f is IncidenteMapaFeatureDTO => f !== null);
+          geometry: {
+            type: "Point" as const,
+            coordinates: [lng, lat] as [number, number],
+          },
+          properties: {
+            id: fila.id,
+            folio: fila.folio ?? null,
+            codigo: fila.codigo,
+            tipoAfectacion: fila.tipo_afectacion,
+            prioridad: fila.prioridad,
+            estado: normalizarEstadoIncidenteActivo(fila.estado),
+            direccionTexto: fila.direccion_texto,
+            requiereAsistenciaSocial: Boolean(fila.requiere_asistencia_social),
+            delegacionId: fila.delegacion_id ?? null,
+            delegacionNombre: fila.delegacion_nombre ?? null,
+            misionActivaId: fila.mision_id ?? null,
+            creadoEn: aIsoString(fila.creado_en),
+          },
+        };
+      })
+      .filter((f): f is NonNullable<typeof f> => f !== null);
+
+    return {
+      type: "FeatureCollection",
+      features,
+      metadata: {
+        total,
+        srid: 4326,
+      },
+    };
+  }
+
+  const data: IncidenteMapaItem[] = filas.map((fila) => ({
+    id: fila.id,
+    codigo: fila.codigo,
+    folio: fila.folio,
+    tipoIncidenteNombre: fila.tipo_incidente_nombre ?? null,
+    tipoAfectacion: fila.tipo_afectacion,
+    descripcion: fila.descripcion ?? null,
+    direccion: fila.direccion_texto,
+    latitud: Number(fila.latitud),
+    longitud: Number(fila.longitud),
+    estado: normalizarEstadoIncidenteActivo(fila.estado),
+    prioridad: fila.prioridad as IncidenteMapaItem["prioridad"],
+    requiereAsistenciaSocial: Boolean(fila.requiere_asistencia_social),
+    delegacion: mapearDelegacionMapa(
+      fila.delegacion_id,
+      fila.delegacion_codigo,
+      fila.delegacion_nombre
+    ),
+    misionActiva: fila.mision_id
+      ? {
+          id: fila.mision_id,
+          codigo: fila.mision_codigo ?? "",
+          tipoMision: fila.mision_tipo ?? "",
+          estado: fila.mision_estado ?? "",
+        }
+      : null,
+    creadoEn: aIsoString(fila.creado_en),
+    actualizadoEn: aIsoString(fila.actualizado_en),
+  }));
 
   return {
-    type: "FeatureCollection",
-    features,
-    metadata: {
-      total: features.length,
-      srid: 4326,
-    },
+    message: "Capa de incidentes activos obtenida exitosamente.",
+    data,
+    meta: construirMapaCapaMeta(total, data.length),
   };
 }

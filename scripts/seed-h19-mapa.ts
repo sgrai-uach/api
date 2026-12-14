@@ -8,32 +8,33 @@ loadEnvConfig(process.cwd());
  * Seed idempotente para poblar ubicaciones georreferenciadas de prueba (EPSG:4326)
  * en Valdivia para todas las capas del mapa interactivo (H19):
  * - Patrullas verificadoras (`patrulla_verificadora` + `personal` del líder)
- * - Cuadrillas operativas (`personal` del delegado)
- * - Asistentes sociales en terreno (`personal` con `disponible_terreno = true`)
+ * - Cuadrillas operativas (`cuadrilla` + `personal` del delegado)
+ * - Asistentes sociales en terreno (`personal` con `disponible_terreno = true`, usando usuarios canónicos h25)
  */
 
 const COORDS_PATRULLAS: Record<string, { lat: number; lng: number }> = {
-  "f1000000-0000-4000-8000-000000000001": { lat: -39.8585, lng: -73.3945 }, // Costa - Niebla
-  "f1000000-0000-4000-8000-000000000002": { lat: -39.8261, lng: -73.2355 }, // Centro-Sur
-  "f1000000-0000-4000-8000-000000000010": { lat: -39.7975, lng: -73.2265 }, // Las Ánimas (Norte)
-  "f1000000-0000-4000-8000-000000000020": { lat: -39.8442, lng: -73.2295 }, // Angachilla (Sur)
-  "f1000000-0000-4000-8000-000000000030": { lat: -39.8655, lng: -73.3892 }, // Niebla-Costa
-  "f1000000-0000-4000-8000-000000000040": { lat: -39.8112, lng: -73.2145 }, // Collico-Corvi
-  "f1000000-0000-4000-8000-000000000050": { lat: -39.8058, lng: -73.2582 }, // Isla Teja
-  "74500000-0000-4000-8000-000000000001": { lat: -39.8512, lng: -73.3721 }, // Costa H74
-  "74500000-0000-4000-8000-000000000002": { lat: -39.7921, lng: -73.2315 }, // Norte H74
+  "f1000000-0000-4000-8000-000000000001": { lat: -39.8585, lng: -73.3945 },
+  "f1000000-0000-4000-8000-000000000002": { lat: -39.8261, lng: -73.2355 },
+  "f1000000-0000-4000-8000-000000000010": { lat: -39.7975, lng: -73.2265 },
+  "f1000000-0000-4000-8000-000000000020": { lat: -39.8442, lng: -73.2295 },
+  "f1000000-0000-4000-8000-000000000030": { lat: -39.8655, lng: -73.3892 },
+  "f1000000-0000-4000-8000-000000000040": { lat: -39.8112, lng: -73.2145 },
+  "f1000000-0000-4000-8000-000000000050": { lat: -39.8058, lng: -73.2582 },
+  "74500000-0000-4000-8000-000000000001": { lat: -39.8512, lng: -73.3721 },
+  "74500000-0000-4000-8000-000000000002": { lat: -39.7921, lng: -73.2315 },
 };
 
 const COORDS_CUADRILLAS: Record<string, { lat: number; lng: number }> = {
-  "c1000000-0000-4000-8000-000000000001": { lat: -39.8192, lng: -73.2412 }, // Aguas Lluvias Alfa
-  "c1000000-0000-4000-8000-000000000002": { lat: -39.8135, lng: -73.2485 }, // Vías y Despeje Urbano
-  "c1000000-0000-4000-8000-000000000003": { lat: -39.8395, lng: -73.2255 }, // Operativa Sur
-  "c1000000-0000-4000-8000-000000000004": { lat: -39.8168, lng: -73.2085 }, // Cuenca Calle Calle
-  "c1000000-0000-4000-8000-000000000005": { lat: -39.8691, lng: -73.3965 }, // Mitigación Costera Niebla
-  "50000000-0000-4000-8000-000000000001": { lat: -39.7998, lng: -73.2215 }, // Vías Urbano Norte
-  "50000000-0000-4000-8000-000000000003": { lat: -39.8089, lng: -73.1952 }, // Bombeo Calle Calle
+  "c1000000-0000-4000-8000-000000000001": { lat: -39.8192, lng: -73.2412 },
+  "c1000000-0000-4000-8000-000000000002": { lat: -39.8135, lng: -73.2485 },
+  "c1000000-0000-4000-8000-000000000003": { lat: -39.8395, lng: -73.2255 },
+  "c1000000-0000-4000-8000-000000000004": { lat: -39.8168, lng: -73.2085 },
+  "c1000000-0000-4000-8000-000000000005": { lat: -39.8691, lng: -73.3965 },
+  "50000000-0000-4000-8000-000000000001": { lat: -39.7998, lng: -73.2215 },
+  "50000000-0000-4000-8000-000000000003": { lat: -39.8089, lng: -73.1952 },
 };
 
+// Usuarios canónicos ASISTENTE_SOCIAL definidos en scripts/seed/h25.ts
 const COORDS_ASISTENTES: Array<{
   usuarioId: string;
   delegacionId: string;
@@ -41,16 +42,16 @@ const COORDS_ASISTENTES: Array<{
   lng: number;
 }> = [
   {
-    usuarioId: "00000000-0000-4000-8000-000000000019", // Claudia Rojas Vidal
+    usuarioId: "00000000-0000-4000-8000-000000000019", // Claudia Rojas Vidal (h25)
     delegacionId: "30000000-0000-4000-8000-000000000001",
     lat: -39.8025,
     lng: -73.2355,
   },
   {
-    usuarioId: "06b3cf5b-a07b-4891-9ede-4d0ed4fa0c19", // Cristóbal Veas
-    delegacionId: "30000000-0000-4000-8000-000000000003",
-    lat: -39.8615,
-    lng: -73.3855,
+    usuarioId: "00000000-0000-4000-8000-000000000020", // Marcos Valdés Muñoz (h25)
+    delegacionId: "30000000-0000-4000-8000-000000000002",
+    lat: -39.8415,
+    lng: -73.2315,
   },
 ];
 
@@ -94,7 +95,7 @@ async function upsertUbicacionPersonal(
     .execute();
 }
 
-async function main() {
+export async function sembrarUbicacionesMapaH19(): Promise<void> {
   console.log("Poblando ubicaciones de mapa H19 (Valdivia, EPSG:4326)...");
 
   // 1. Patrullas verificadoras
@@ -133,11 +134,22 @@ async function main() {
   const cuadrillas = await db
     .selectFrom("cuadrilla")
     .select(["id", "delegacion_id", "usuario_delegado_id"])
+    .where("activo", "=", true)
     .where("eliminado_en", "is", null)
     .execute();
 
   for (const c of cuadrillas) {
     const coord = COORDS_CUADRILLAS[c.id] ?? { lat: -39.8215, lng: -73.241 };
+    await sql`
+      UPDATE cuadrilla
+      SET
+        latitud = ${coord.lat},
+        longitud = ${coord.lng},
+        ubicacion = ST_SetSRID(ST_MakePoint(${coord.lng}, ${coord.lat}), 4326),
+        ultima_actualizacion_ubicacion = CURRENT_TIMESTAMP
+      WHERE id = ${c.id}::uuid
+    `.execute(db);
+
     if (c.usuario_delegado_id) {
       await upsertUbicacionPersonal(
         c.usuario_delegado_id,
@@ -149,7 +161,7 @@ async function main() {
     }
   }
 
-  // 3. Asistentes sociales en terreno
+  // 3. Asistentes sociales en terreno (usuarios canónicos h25)
   for (const asis of COORDS_ASISTENTES) {
     const usuario = await db
       .selectFrom("usuario")
@@ -168,10 +180,18 @@ async function main() {
   }
 
   console.log("Seed de ubicaciones H19 completado exitosamente.");
-  process.exit(0);
 }
 
-main().catch((err) => {
-  console.error("Error ejecutando seed H19:", err);
-  process.exit(1);
-});
+const ejecutadoDirectamente =
+  typeof process !== "undefined" &&
+  Array.isArray(process.argv) &&
+  process.argv[1]?.includes("seed-h19-mapa");
+
+if (ejecutadoDirectamente) {
+  sembrarUbicacionesMapaH19()
+    .then(() => process.exit(0))
+    .catch((err) => {
+      console.error("Error ejecutando seed H19:", err);
+      process.exit(1);
+    });
+}

@@ -1,11 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 import { GET } from "../route";
-import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/auth.errors";
+import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/errors";
 import * as authGuard from "@/modules/seguridad/auth.guard";
 import * as authService from "@/modules/seguridad/auth.service";
 import * as terrenoMapaRepo from "@/modules/recursos-y-personal/terreno-mapa.repository";
 import * as telemetriaCache from "@/modules/geolocalizacion/telemetria-cache.service";
+import {
+  PERMISO_KANBAN_INCIDENTES,
+  PERMISO_VER_MAPA,
+} from "@/modules/seguridad/permisos.constants";
 
 vi.mock("@/modules/seguridad/auth.guard");
 vi.mock("@/modules/seguridad/auth.service");
@@ -18,7 +22,8 @@ describe("GET /api/recursos/terreno/mapa", () => {
   });
 
   it("retorna 401 si el usuario no está autenticado", async () => {
-    vi.mocked(authGuard.extraerUsuarioId).mockRejectedValue(
+    vi.mocked(authGuard.extraerUsuarioId).mockResolvedValue(null);
+    vi.mocked(authService.verificarAlgunPermiso).mockRejectedValue(
       new UnauthorizedError("No autenticado.")
     );
 
@@ -28,11 +33,11 @@ describe("GET /api/recursos/terreno/mapa", () => {
     expect(res.status).toBe(401);
   });
 
-  it("retorna 403 si carece del permiso incidentes:kanban", async () => {
+  it("retorna 403 si carece de geolocalizacion:mapa:leer o incidentes:kanban", async () => {
     vi.mocked(authGuard.extraerUsuarioId).mockResolvedValue(
       "00000000-0000-4000-8000-000000000002"
     );
-    vi.mocked(authService.verificarPermiso).mockRejectedValue(
+    vi.mocked(authService.verificarAlgunPermiso).mockRejectedValue(
       new ForbiddenError("Acceso denegado.")
     );
 
@@ -40,29 +45,43 @@ describe("GET /api/recursos/terreno/mapa", () => {
     const res = await GET(req);
 
     expect(res.status).toBe(403);
+    expect(authService.verificarAlgunPermiso).toHaveBeenCalledWith(
+      "00000000-0000-4000-8000-000000000002",
+      [PERMISO_VER_MAPA, PERMISO_KANBAN_INCIDENTES]
+    );
   });
 
-  it("retorna 400 si tipoUnidad es inválido", async () => {
+  it("retorna 400 si tipoUnidad o bbox es inválido", async () => {
     vi.mocked(authGuard.extraerUsuarioId).mockResolvedValue(
       "00000000-0000-4000-8000-000000000001"
     );
-    vi.mocked(authService.verificarPermiso).mockResolvedValue(undefined as never);
+    vi.mocked(authService.verificarAlgunPermiso).mockResolvedValue({
+      id: "00000000-0000-4000-8000-000000000001",
+      nombre: "Encargado",
+      rol: "ENCARGADO",
+      permisos: [PERMISO_KANBAN_INCIDENTES],
+    });
 
     const req = new NextRequest(
-      "http://localhost:3000/api/recursos/terreno/mapa?tipoUnidad=DRON"
+      "http://localhost:3000/api/recursos/terreno/mapa?tipoUnidad=DRON&bbox=-73.30,,-73.18,10"
     );
     const res = await GET(req);
 
     expect(res.status).toBe(400);
   });
 
-  it("retorna 200 con GeoJSON unificando patrullas, cuadrillas y asistentes sociales", async () => {
+  it("retorna 200 con GeoJSON unificando patrullas, cuadrillas y asistentes sociales e incluye unidades solo en Redis con bbox (BUG-H19-API-04)", async () => {
     const ahoraIso = new Date().toISOString();
 
     vi.mocked(authGuard.extraerUsuarioId).mockResolvedValue(
       "00000000-0000-4000-8000-000000000001"
     );
-    vi.mocked(authService.verificarPermiso).mockResolvedValue(undefined as never);
+    vi.mocked(authService.verificarAlgunPermiso).mockResolvedValue({
+      id: "00000000-0000-4000-8000-000000000001",
+      nombre: "Encargado",
+      rol: "ENCARGADO",
+      permisos: [PERMISO_KANBAN_INCIDENTES],
+    });
 
     vi.mocked(terrenoMapaRepo.listarPatrullasTerrenoMapaRepo).mockResolvedValue([
       {
@@ -82,6 +101,7 @@ describe("GET /api/recursos/terreno/mapa", () => {
       },
     ]);
 
+    // Cuadrilla con ubicación NULL en BD, pero activa en Redis dentro del bbox
     vi.mocked(terrenoMapaRepo.listarCuadrillasTerrenoMapaRepo).mockResolvedValue([
       {
         id: "c1000000-0000-4000-8000-000000000001",
@@ -90,13 +110,13 @@ describe("GET /api/recursos/terreno/mapa", () => {
         tipo_unidad: "CUADRILLA",
         nombre: "Cuadrilla Sur",
         codigo: null,
-        estado: "DISPONIBLE",
+        estado: "EN_MISION",
         delegacion_id: "30000000-0000-4000-8000-000000000002",
         delegacion_nombre: "Sur",
         mision_activa_id: null,
-        lng: -73.25,
-        lat: -39.83,
-        ultima_actualizacion_ubicacion: new Date(ahoraIso),
+        lng: null,
+        lat: null,
+        ultima_actualizacion_ubicacion: null,
       },
     ]);
 
@@ -109,11 +129,11 @@ describe("GET /api/recursos/terreno/mapa", () => {
         nombre: "María Pérez",
         codigo: null,
         estado: "en_mision",
-        delegacion_id: "3000000-0000-4000-8000-000000000003",
+        delegacion_id: "30000000-0000-4000-8000-000000000003",
         delegacion_nombre: "Costa",
         mision_activa_id: "a1000000-0000-4000-8000-000000000001",
-        lng: -73.39,
-        lat: -39.86,
+        lng: -73.26,
+        lat: -39.83,
         ultima_actualizacion_ubicacion: new Date(ahoraIso),
       },
     ]);
@@ -127,9 +147,19 @@ describe("GET /api/recursos/terreno/mapa", () => {
         timestamp: new Date(Date.now() + 5000).toISOString(),
         recibidoEn: new Date(Date.now() + 5000).toISOString(),
       },
+      {
+        unidadId: "c1000000-0000-4000-8000-000000000001",
+        tipoUnidad: "CUADRILLA",
+        lat: -39.8192,
+        lng: -73.2412,
+        timestamp: new Date(Date.now() + 5000).toISOString(),
+        recibidoEn: new Date(Date.now() + 5000).toISOString(),
+      },
     ]);
 
-    const req = new NextRequest("http://localhost:3000/api/recursos/terreno/mapa");
+    const req = new NextRequest(
+      "http://localhost:3000/api/recursos/terreno/mapa?bbox=-73.30,-39.88,-73.18,-39.76"
+    );
     const res = await GET(req);
     const body = await res.json();
 
@@ -137,7 +167,7 @@ describe("GET /api/recursos/terreno/mapa", () => {
     expect(body.type).toBe("FeatureCollection");
     expect(body.metadata).toEqual({ total: 3, srid: 4326 });
     expect(body.features[0].geometry.coordinates).toEqual([-73.2444, -39.8111]);
-    expect(body.features[0].properties.tipoUnidad).toBe("PATRULLA");
+    expect(body.features[1].geometry.coordinates).toEqual([-73.2412, -39.8192]);
     expect(body.features[1].properties.tipoUnidad).toBe("CUADRILLA");
     expect(body.features[2].properties.tipoUnidad).toBe("ASISTENTE_SOCIAL");
     expect(body.features[2].properties.ubicacionReciente).toBe(true);

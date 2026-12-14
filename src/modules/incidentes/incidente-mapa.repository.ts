@@ -1,110 +1,157 @@
-import { sql } from "kysely";
-import { db } from "@/lib/db";
+import { sql, type Kysely } from "kysely";
+import { db, type Database } from "@/lib/db";
 import {
-  ESTADOS_INCIDENTE_ACTIVOS,
-  type ListarIncidentesMapaQuery,
-} from "./incidente-mapa.schema";
+  LIMITE_MAXIMO_MAPA,
+  parsearBbox,
+} from "@/modules/geolocalizacion/mapa.schema";
+import { construirExpresionBboxSql } from "@/modules/geolocalizacion/mapa.utils";
+import type { ListarIncidentesMapaQuery } from "./incidente-mapa.schema";
 
 export interface FilaIncidenteMapa {
   id: string;
-  folio: string | null;
   codigo: string;
+  folio: string;
+  tipo_incidente_nombre: string | null;
   tipo_afectacion: string;
-  prioridad: string;
-  estado: string;
+  descripcion: string | null;
   direccion_texto: string;
+  latitud: number | string;
+  longitud: number | string;
+  estado: string;
+  prioridad: string;
   requiere_asistencia_social: boolean;
   delegacion_id: string | null;
+  delegacion_codigo: string | null;
   delegacion_nombre: string | null;
-  mision_activa_id: string | null;
-  lng: number | string;
-  lat: number | string;
+  mision_id: string | null;
+  mision_codigo: string | null;
+  mision_tipo: string | null;
+  mision_estado: string | null;
   creado_en: Date | string;
+  actualizado_en: Date | string;
 }
 
+const ESTADOS_SQL_POR_FILTRO: Record<string, string[]> = {
+  REPORTADO: ["REPORTADO"],
+  VERIFICANDO: ["VERIFICANDO"],
+  EN_ATENCION: ["EN_ATENCION", "EN ATENCIÓN", "EN ATENCION"],
+};
+
+const TODOS_ESTADOS_ACTIVOS_SQL = [
+  "REPORTADO",
+  "VERIFICANDO",
+  "EN_ATENCION",
+  "EN ATENCIÓN",
+  "EN ATENCION",
+];
+
 /**
- * Consulta geoespacial de incidentes activos en formato PostGIS EPSG:4326
- * aprovechando el índice GiST `idx_incidente_ubicacion`.
+ * Consulta en una sola query (sin N+1 y sin PII del informante) los incidentes
+ * activos georreferenciados, aprovechando el índice espacial GIST sobre `ubicacion`.
  */
 export async function listarIncidentesMapaRepo(
-  filtros: ListarIncidentesMapaQuery
-): Promise<FilaIncidenteMapa[]> {
-  let query = db
-    .selectFrom("incidente")
-    .leftJoin("aviso_incidente", "aviso_incidente.id", "incidente.aviso_id")
-    .leftJoin("delegacion", (join) =>
-      join.onRef(
-        "delegacion.id",
+  filtros: ListarIncidentesMapaQuery,
+  executor: Kysely<Database> = db
+): Promise<{ filas: FilaIncidenteMapa[]; total: number }> {
+  const bbox = parsearBbox(filtros.bbox);
+  const estadosPermitidos = filtros.estado
+    ? ESTADOS_SQL_POR_FILTRO[filtros.estado] ?? [filtros.estado]
+    : TODOS_ESTADOS_ACTIVOS_SQL;
+
+  const aplicarFiltros = <T extends ReturnType<typeof executor.selectFrom<"incidente">>>(
+    q: T
+  ) => {
+    let query = q
+      .where("incidente.latitud", "is not", null)
+      .where("incidente.longitud", "is not", null)
+      .where(
+        sql<boolean>`upper(incidente.estado) = ANY(${sql`ARRAY[${sql.join(
+          estadosPermitidos.map((e) => sql`${e}`)
+        )}]::text[]`})`
+      );
+
+    if (filtros.delegacionId) {
+      query = query.where("incidente.delegacion_id", "=", filtros.delegacionId);
+    }
+    if (filtros.prioridad) {
+      query = query.where("incidente.prioridad", "=", filtros.prioridad);
+    }
+    if (typeof filtros.requiereAsistenciaSocial === "boolean") {
+      query = query.where(
+        "incidente.requiere_asistencia_social",
         "=",
-        sql<string>`COALESCE(incidente.delegacion_id, aviso_incidente.delegacion_id)`
-      )
+        filtros.requiereAsistenciaSocial
+      );
+    }
+    if (bbox) {
+      query = query.where(construirExpresionBboxSql("incidente.ubicacion", bbox));
+    }
+    return query;
+  };
+
+  const baseConteo = aplicarFiltros(executor.selectFrom("incidente"));
+  const baseFilas = aplicarFiltros(executor.selectFrom("incidente"))
+    .leftJoin("delegacion", "delegacion.id", "incidente.delegacion_id")
+    .leftJoin("tipo_incidente", "tipo_incidente.id", "incidente.tipo_incidente_id")
+    .leftJoinLateral(
+      (eb) =>
+        eb
+          .selectFrom("mision")
+          .select([
+            "mision.id as mision_id",
+            "mision.codigo as mision_codigo",
+            "mision.tipo_mision as mision_tipo",
+            "mision.estado as mision_estado",
+          ])
+          .whereRef("mision.incidente_id", "=", "incidente.id")
+          .where("mision.estado", "in", ["PLANIFICADA", "DESPACHADA", "EN_CURSO"])
+          .orderBy(
+            sql`CASE mision.estado WHEN 'EN_CURSO' THEN 1 WHEN 'DESPACHADA' THEN 2 ELSE 3 END`
+          )
+          .orderBy("mision.creado_en", "desc")
+          .limit(1)
+          .as("mision_activa"),
+      (join) => join.onTrue()
     )
     .select([
       "incidente.id",
-      "incidente.folio",
       "incidente.codigo",
+      "incidente.folio",
+      "tipo_incidente.nombre as tipo_incidente_nombre",
       "incidente.tipo_afectacion",
-      "incidente.prioridad",
-      "incidente.estado",
+      "incidente.descripcion",
       "incidente.direccion_texto",
+      "incidente.latitud",
+      "incidente.longitud",
+      "incidente.estado",
+      "incidente.prioridad",
       "incidente.requiere_asistencia_social",
-      sql<string | null>`COALESCE(incidente.delegacion_id, aviso_incidente.delegacion_id)`.as(
-        "delegacion_id"
-      ),
+      "delegacion.id as delegacion_id",
+      "delegacion.codigo as delegacion_codigo",
       "delegacion.nombre as delegacion_nombre",
-      sql<string | null>`(
-        SELECT m.id
-        FROM mision m
-        WHERE m.incidente_id = incidente.id
-          AND m.estado IN ('PLANIFICADA', 'DESPACHADA', 'EN_CURSO')
-        ORDER BY m.creado_en DESC
-        LIMIT 1
-      )`.as("mision_activa_id"),
-      sql<number>`COALESCE(ST_X(incidente.ubicacion), incidente.longitud::double precision)`.as(
-        "lng"
-      ),
-      sql<number>`COALESCE(ST_Y(incidente.ubicacion), incidente.latitud::double precision)`.as(
-        "lat"
-      ),
+      "mision_activa.mision_id",
+      "mision_activa.mision_codigo",
+      "mision_activa.mision_tipo",
+      "mision_activa.mision_estado",
       "incidente.creado_en",
-    ]);
+      "incidente.actualizado_en",
+    ])
+    .orderBy(
+      sql`CASE incidente.prioridad WHEN 'CRITICA' THEN 4 WHEN 'ALTA' THEN 3 WHEN 'MEDIA' THEN 2 WHEN 'BAJA' THEN 1 ELSE 0 END`,
+      "desc"
+    )
+    .orderBy("incidente.creado_en", "desc")
+    .limit(LIMITE_MAXIMO_MAPA);
 
-  if (filtros.estado) {
-    query = query.where(sql`upper(incidente.estado)`, "=", filtros.estado.toUpperCase());
-  } else {
-    query = query.where(
-      sql`upper(incidente.estado)`,
-      "in",
-      [...ESTADOS_INCIDENTE_ACTIVOS]
-    );
-  }
+  const [resConteo, filas] = await Promise.all([
+    baseConteo
+      .select(sql<number>`count(incidente.id)::int`.as("total"))
+      .executeTakeFirst(),
+    baseFilas.execute(),
+  ]);
 
-  if (filtros.prioridad) {
-    query = query.where("incidente.prioridad", "=", filtros.prioridad);
-  }
-
-  if (filtros.delegacionId) {
-    query = query.where(
-      sql`COALESCE(incidente.delegacion_id, aviso_incidente.delegacion_id)`,
-      "=",
-      filtros.delegacionId
-    );
-  }
-
-  if (typeof filtros.requiereAsistenciaSocial === "boolean") {
-    query = query.where(
-      "incidente.requiere_asistencia_social",
-      "=",
-      filtros.requiereAsistenciaSocial
-    );
-  }
-
-  if (filtros.bbox) {
-    const [minLng, minLat, maxLng, maxLat] = filtros.bbox;
-    query = query.where(
-      sql<boolean>`ST_Intersects(incidente.ubicacion, ST_MakeEnvelope(${minLng}, ${minLat}, ${maxLng}, ${maxLat}, 4326))`
-    );
-  }
-
-  return query.orderBy("incidente.creado_en", "desc").execute();
+  return {
+    filas: filas as unknown as FilaIncidenteMapa[],
+    total: Number(resConteo?.total ?? 0),
+  };
 }
