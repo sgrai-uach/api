@@ -10,7 +10,7 @@ import {
   type Driver,
   type QueryResult,
 } from "kysely";
-import { up, down } from "../089_reporte_terreno_detalle_apoyo";
+import { up, down } from "../092_reporte_terreno_detalle_apoyo";
 
 class CapturingConnection implements DatabaseConnection {
   constructor(public queries: CompiledQuery[]) {}
@@ -55,7 +55,7 @@ function crearDbDePruebas() {
   return { db, sql: () => driver.queries.map((q) => q.sql).join("\n") };
 }
 
-describe("Migración 089 - Detalle de apoyo requerido en reporte_terreno (HU-44)", () => {
+describe("Migración 092 - Detalle de apoyo requerido en reporte_terreno (HU-44)", () => {
   it("debe agregar la columna detalle_apoyo_requerido, crear el índice parcial y asegurar el permiso reportes:crear", async () => {
     const { db, sql } = crearDbDePruebas();
     await up(db);

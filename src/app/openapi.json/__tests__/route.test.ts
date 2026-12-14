@@ -95,19 +95,39 @@ describe("Endpoint GET /openapi.json", () => {
     expect(apoyoSchema?.properties?.resumenTecnico?.minLength).toBe(5);
     expect(apoyoSchema?.properties?.resumenTecnico?.maxLength).toBe(1000);
 
-    // Validar que todo esquema de seguridad referenciado exista en components.securitySchemes
-    // y que ningún endpoint declare la cabecera heredada x-user-id como obligatoria
+    // Validar que todo esquema de seguridad referenciado exista en components.securitySchemes,
+    // que ningún endpoint declare la cabecera heredada x-user-id como obligatoria,
+    // y que toda operación protegida declare explícitamente BearerAuth
+    const rutasPublicas = new Set([
+      "GET /api/health",
+      "POST /api/seguridad/login",
+      "POST /api/seguridad/recuperar-contrasena",
+      "POST /api/seguridad/restablecer-contrasena",
+      "POST /api/incidentes/avisos",
+      "GET /api/incidentes/avisos/seguimiento/{codigo}",
+      "GET /api/incidentes/tipos",
+      "GET /api/catalogos",
+    ]);
     const esquemasDefinidos = new Set(Object.keys(spec.components.securitySchemes));
-    for (const methods of Object.values(spec.paths) as Array<
-      Record<
+    for (const [pathKey, methods] of Object.entries(spec.paths) as Array<
+      [
         string,
-        {
-          security?: Array<Record<string, unknown>>;
-          parameters?: Array<{ in?: string; name?: string; required?: boolean }>;
-        }
-      >
+        Record<
+          string,
+          {
+            security?: Array<Record<string, unknown>>;
+            parameters?: Array<{ in?: string; name?: string; required?: boolean }>;
+          }
+        >,
+      ]
     >) {
-      for (const op of Object.values(methods)) {
+      for (const [method, op] of Object.entries(methods)) {
+        const opKey = `${method.toUpperCase()} ${pathKey}`;
+        if (!rutasPublicas.has(opKey)) {
+          expect(op?.security, `Operación protegida sin security BearerAuth: ${opKey}`).toEqual([
+            { BearerAuth: [] },
+          ]);
+        }
         if (op?.security) {
           for (const secObj of op.security) {
             for (const schemeName of Object.keys(secObj)) {
@@ -374,6 +394,21 @@ describe("Endpoint GET /openapi.json", () => {
     expect(spec.paths["/api/misiones/{id}"].get.responses["403"].description).toContain(
       "reportes:crear"
     );
+    // BUG-H48-API-04 y BUG-H48-API-03: sin cabecera fantasma x-user-id/authorization y schemas registrados
+    const misionDetalleParams = spec.paths["/api/misiones/{id}"].get.parameters ?? [];
+    expect(
+      misionDetalleParams.some(
+        (p: { in?: string; name?: string }) =>
+          p.in === "header" && ["x-user-id", "authorization"].includes((p.name ?? "").toLowerCase())
+      )
+    ).toBe(false);
+    expect(spec.components.schemas.MisionDetalleCompleto).toBeDefined();
+    expect(spec.components.schemas.MisionDetalleResponse).toBeDefined();
+    expect(spec.components.schemas.MisionDetalleCompleto.properties.eventoPrevencion).toBeDefined();
+    expect(spec.components.schemas.MisionDetalleCompleto.properties.eventoAtp).toBeDefined();
+    expect(
+      spec.components.schemas.MisionDetalleCompleto.properties.recuperacion.properties.nombre
+    ).toBeDefined();
     expect(spec.paths["/api/misiones/{id}/reporte"]).toBeDefined();
     expect(spec.paths["/api/misiones/{id}/reporte"].post).toBeDefined();
     expect(spec.paths["/api/misiones/{id}/reporte"].post.security).toEqual([
