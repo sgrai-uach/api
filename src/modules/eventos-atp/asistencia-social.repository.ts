@@ -739,6 +739,8 @@ export interface FilaHitoDerivacionSocial {
   hito: string;
   descripcion: string;
   registrado_por_id: string | null;
+  latitud?: number | string | null;
+  longitud?: number | string | null;
   metadatos: Record<string, unknown> | string | null;
   creado_en: Date | string;
 }
@@ -1373,6 +1375,8 @@ export async function derivarIncidenteAAsistenciaSocialRepo(
           "hito",
           "descripcion",
           "registrado_por_id",
+          "latitud",
+          "longitud",
           "metadatos",
           "creado_en",
         ])

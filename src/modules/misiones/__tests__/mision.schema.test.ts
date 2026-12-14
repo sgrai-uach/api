@@ -245,6 +245,63 @@ describe("Mision Schemas (HU-17)", () => {
       const resultado = MisionDetalleResponseSchema.safeParse(respuesta);
       expect(resultado.success).toBe(true);
     });
+
+    it("BUG-H48-API-03: debe validar eventoPrevencion, eventoAtp y recuperacion.nombre en MisionDetalleCompletoSchema", () => {
+      const payloadConEventos = {
+        id: "82000000-0000-4000-8000-000000000005",
+        codigo: "MIS-2026-9005",
+        titulo: "Mitigación preventiva",
+        descripcion: null,
+        tipoMision: "PREVENCION",
+        estado: "EN_CURSO",
+        prioridad: "ALTA",
+        eventoPrevencionId: "81000000-0000-4000-8000-000000000005",
+        justificacionRechazo: null,
+        fechaInicio: "2026-12-01T10:00:00.000Z",
+        fechaCierre: null,
+        creadoEn: "2026-12-01T09:00:00.000Z",
+        actualizadoEn: "2026-12-01T10:00:00.000Z",
+        creadoPor: null,
+        encargado: null,
+        incidente: null,
+        prevencion: null,
+        eventoPrevencion: {
+          id: "81000000-0000-4000-8000-000000000005",
+          codigo: "PREV-2026-9005",
+          nombre: "Limpieza Sumideros Norte",
+          descripcion: "Mantención de colectores",
+          sector: "Las Ánimas",
+          direccion: "Av. Pedro Aguirre Cerda 400",
+          estado: "EN_EJECUCION",
+          latitud: -39.805,
+          longitud: -73.235,
+          delegacionNombre: "Delegación Municipal Norte",
+        },
+        eventoAtp: {
+          id: "50000000-0000-4000-8000-000000000001",
+          codigo: "ATP-2026-001",
+          nombre: "Sistema Frontal Invierno",
+          nivelAlerta: "AMARILLA",
+          estado: "ACTIVO",
+        },
+        recuperacion: {
+          id: "91000000-0000-4000-8000-000000000001",
+          codigo: "REC-2026-0001",
+          nombre: "Rehabilitación Pasarela Collico",
+          estado: "EN_EJECUCION",
+          sector: "Collico",
+          recursos: [],
+          reportePatrulla: null,
+        },
+        cuadrilla: null,
+        patrulla: null,
+        bitacoraTiempos: [],
+        reportesTerreno: [],
+      };
+
+      const resultado = MisionDetalleCompletoSchema.safeParse(payloadConEventos);
+      expect(resultado.success).toBe(true);
+    });
   });
   describe("CrearMisionVerificacionSchema (HU-20)", () => {
     it("debe validar un payload correcto de despacho de patrulla", () => {

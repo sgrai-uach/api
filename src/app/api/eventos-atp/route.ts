@@ -17,10 +17,10 @@ import {
 
 /**
  * GET /api/eventos-atp
- * Lista los Eventos ATP con filtros y paginación (H60).
+ * Lista los Eventos ATP con filtros y paginación (H60 / H62).
  *
- * Requiere el permiso eventos_atp:vincular. Es el catálogo que alimenta los
- * selectores de vinculación y el listado administrativo.
+ * Requiere el permiso eventos_atp:leer o el rol Administrador. Devuelve
+ * HTTP 200 con `data: []` y `total: 0` cuando no hay coincidencias.
  */
 export async function GET(req: NextRequest) {
   try {

@@ -3,6 +3,7 @@ import {
   FiltrosSupervisorQuerySchema,
   MAX_DIAS_RANGO_FECHAS_SUPERVISOR,
   esFechaCalendarioIsoValida,
+  normalizarQueryParams,
   sanitizarPatronBusquedaIlike,
 } from "../supervisor-filters.schema";
 
@@ -76,5 +77,18 @@ describe("supervisor-filters.schema (H51)", () => {
       expect(campos).toContain("delegacionId");
       expect(campos).toContain("eventoAtpId");
     }
+  });
+
+  it("BUG-H51-API-03: normalizarQueryParams omite vacíos o espacios y recorta valores", () => {
+    const sp = new URLSearchParams(
+      "delegacionId=&estado=%20%20&fechaDesde=&fechaHasta=&eventoAtpId=&busqueda=%20Picarte%20&extra=1"
+    );
+    expect(normalizarQueryParams(sp)).toEqual({
+      busqueda: "Picarte",
+      extra: "1",
+    });
+    expect(normalizarQueryParams(sp, ["delegacionId", "busqueda"])).toEqual({
+      busqueda: "Picarte",
+    });
   });
 });
