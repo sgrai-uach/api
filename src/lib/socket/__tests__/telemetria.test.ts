@@ -6,6 +6,9 @@ import type Redis from "ioredis";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { setRedisClientForTesting } from "@/lib/redis";
 import { generarTokenJwt } from "@/modules/seguridad/jwt";
+import * as authService from "@/modules/seguridad/auth.service";
+import { ForbiddenError } from "@/modules/seguridad/errors";
+import { PERMISO_VER_MAPA } from "@/modules/seguridad/permisos.constants";
 import * as telemetriaRepo from "@/modules/geolocalizacion/telemetria.repository";
 import { limpiarCacheTelemetria } from "@/modules/geolocalizacion/telemetria-cache.service";
 import type { PosicionUnidadActivaDTO } from "@/modules/geolocalizacion/telemetria.schema";
@@ -344,10 +347,45 @@ describe("Socket.io Telemetría — Unitarias Broker Redis e Integración Real (
       expect(resSpoof.ok).toBe(false);
       expect(resSpoof.codigo).toBe("NO_AUTENTICADO");
 
+      // Usuario autenticado SIN permiso geolocalizacion:mapa:leer debe ser rechazado en sala 'mapa' (HU-49)
+      vi.spyOn(authService, "verificarPermiso").mockRejectedValueOnce(
+        new ForbiddenError(`No cuenta con el permiso requerido: ${PERMISO_VER_MAPA}`)
+      );
+      const sinPermisoClient = await SimuladorSocketIOClient.conectar(port, tokenPatrulla);
+      const resSinPermiso = await sinPermisoClient.emitConAck<{ ok: boolean; error?: string }>(
+        "join",
+        "mapa"
+      );
+      expect(resSinPermiso.ok).toBe(false);
+      expect(resSinPermiso.error).toContain(PERMISO_VER_MAPA);
+
+      // BUG-H49-API-03: revalidar permiso en re-join si fue revocado tras una suscripción previa
+      const spyPerm = vi
+        .spyOn(authService, "verificarPermiso")
+        .mockResolvedValueOnce({
+          id: "d1000000-0000-4000-8000-000000000001",
+          nombre: "Patrulla",
+          rol: "Patrulla",
+        })
+        .mockRejectedValueOnce(
+          new ForbiddenError(`No cuenta con el permiso requerido: ${PERMISO_VER_MAPA}`)
+        );
+      expect((await sinPermisoClient.emitConAck<{ ok: boolean }>("join", "mapa")).ok).toBe(true);
+      await sinPermisoClient.emitConAck("leave", "mapa");
+      expect((await sinPermisoClient.emitConAck<{ ok: boolean }>("join", "mapa")).ok).toBe(false);
+      expect(spyPerm).toHaveBeenCalledTimes(2);
+
+      await sinPermisoClient.cerrar();
+
       await anonimo.cerrar();
     });
 
     it("debe retransmitir coordenadas simuladas desde patrulla en misión EN_CURSO hacia cliente en sala 'mapa' y pausar con telemetria:detener", async () => {
+      vi.spyOn(authService, "verificarPermiso").mockResolvedValue({
+        id: "00000000-0000-4000-8000-000000000003",
+        nombre: "Encargado",
+        rol: "Encargado",
+      });
       vi.spyOn(telemetriaRepo, "verificarHabilitacionTelemetriaUnidadRepo").mockResolvedValue({
         habilitada: true,
         misionActivaId: "60000000-0000-4000-8000-000000000001",
@@ -357,6 +395,7 @@ describe("Socket.io Telemetría — Unitarias Broker Redis e Integración Real (
         autorizada: true,
         unidadNombre: "Patrulla Rápida Las Ánimas",
       });
+      vi.spyOn(telemetriaRepo, "persistirUltimaPosicionUnidadRepo").mockResolvedValue(undefined);
 
       const mapaClient = await SimuladorSocketIOClient.conectar(port, tokenEncargado);
       const joinAck = await mapaClient.emitConAck<{ ok: boolean }>("join", "mapa");

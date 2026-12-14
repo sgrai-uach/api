@@ -36,6 +36,34 @@ export function sanitizarPatronBusquedaIlike(valor: string): string {
   return valor.trim().replace(/[\\%_]/g, "\\$&");
 }
 
+/**
+ * Extrae parámetros de consulta no vacíos desde URLSearchParams,
+ * aplicando `.trim()` y omitiendo cadenas vacías o solo espacios.
+ */
+export function normalizarQueryParams(
+  searchParams: URLSearchParams,
+  clavesPermitidas?: readonly string[]
+): Record<string, string> {
+  const queryRaw: Record<string, string> = {};
+  if (clavesPermitidas && clavesPermitidas.length > 0) {
+    for (const clave of clavesPermitidas) {
+      const valor = searchParams.get(clave)?.trim();
+      if (valor && valor.length > 0) {
+        queryRaw[clave] = valor;
+      }
+    }
+    return queryRaw;
+  }
+
+  for (const [clave, valor] of searchParams.entries()) {
+    const valorLimpio = valor.trim();
+    if (valorLimpio.length > 0) {
+      queryRaw[clave] = valorLimpio;
+    }
+  }
+  return queryRaw;
+}
+
 export const FechaIsoCortaSchema = z
   .string()
   .regex(FECHA_ISO_CORTA_REGEX, "El formato de fecha debe ser YYYY-MM-DD")

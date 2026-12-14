@@ -181,4 +181,25 @@ describe("GET /api/dashboard/estadisticas (H45)", () => {
       delegacionId: "30000000-0000-4000-8000-000000000001",
     });
   });
+
+  it("H51: ignora query params vacíos o con espacios sin retornar 400", async () => {
+    mockExtraerUsuarioId.mockResolvedValueOnce("20000000-0000-4000-8000-000000000010");
+    mockVerificarPermiso.mockResolvedValueOnce({
+      id: "20000000-0000-4000-8000-000000000010",
+      nombre: "Supervisor",
+      rol: "SUPERVISOR",
+    });
+    mockObtenerDashboard.mockResolvedValueOnce({
+      message: "Estadísticas obtenidas",
+      data: {} as never,
+    });
+
+    const req = new NextRequest(
+      "http://localhost:3000/api/dashboard/estadisticas?delegacionId=&estado=&fechaDesde=&fechaHasta=&eventoAtpId=&busqueda=%20%20"
+    );
+    const res = await GET(req);
+
+    expect(res.status).toBe(200);
+    expect(mockObtenerDashboard).toHaveBeenCalledWith({});
+  });
 });

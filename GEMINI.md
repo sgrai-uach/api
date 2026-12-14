@@ -69,13 +69,13 @@ La arquitectura de datos de SGRAI se fundamenta en un **Modelo Entidad-Relación
 - **Organización y Seguridad:** `delegacion` (Norte, Sur, Costa, Calle Calle), `usuario`, `personal`, `rol`, `permiso`, `rol_permiso`, `log_cambios_usuarios`.
 - **Comunicaciones y Alertas:** `notificaciones` (Alertas a usuarios y personal operativo).
 
-### Estado actual de persistencia en Kysely (Migraciones 001 a 022):
+### Estado actual de persistencia en Kysely (Migraciones 001 a 077):
 
-Las tablas del modelo se encuentran implementadas físicamente en la base de datos relacional a través de 22 migraciones Kysely (`001_initial_schema.ts` a `022_asistencia_social_casos.ts`):
-- **Seguridad y Organización:** `rol`, `permiso`, `rol_permiso`, `delegacion`, `usuario`, `personal`, `log_cambios_usuarios`.
+Las tablas del modelo se encuentran implementadas físicamente en la base de datos relacional a través de las migraciones Kysely (`001_seguridad_y_organizacion_base.ts` a `099_cuadrilla_ultima_ubicacion.ts`):
+- **Seguridad y Organización:** `rol`, `permiso`, `rol_permiso`, `delegacion` (con columna geométrica `limite` en 076), `usuario`, `personal`, `log_cambios_usuarios`, `token_recuperacion_contrasena`.
 - **Incidentes y Evidencia:** `informante`, `fuente_incidente`, `tipo_incidente`, `aviso_incidente`, `incidente`, `adjunto`.
-- **Operaciones, Terreno y Logística:** `recurso`, `patrulla_verificadora`, `cuadrilla`, `cuadrilla_recurso`, `mision`, `mision_hito`, `reporte_terreno`, `prevencion`, `evento_prevencion`, `evento_prevencion_recurso`, `evento_recuperacion`, `evento_recuperacion_recurso`.
-- **Eventos ATP y Asistencia Social:** `evento_atp`, `evento_asistencia_social`.
+- **Operaciones, Terreno y Logística:** `recurso`, `patrulla_verificadora`, `patrulla_personal`, `cuadrilla` (con última ubicación persistida en 077), `cuadrilla_recurso`, `cuadrilla_personal`, `mision`, `mision_hito`, `notificaciones_mision`, `reporte_terreno`, `prevencion`, `evento_prevencion`, `evento_prevencion_recurso`, `recuperacion`, `recuperacion_recurso`.
+- **Eventos ATP y Asistencia Social:** `evento_atp`, `evento_atp_delegacion`, `evento_asistencia_social`.
 
 
 ## 6. Reglas de negocio críticas a respetar en la lógica de dominio

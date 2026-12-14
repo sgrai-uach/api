@@ -6,10 +6,12 @@ import type {
 } from "./telemetria.schema";
 
 export const TTL_SEGUNDOS_TELEMETRIA = 300; // 5 minutos de vigencia
+export const TTL_SEGUNDOS_PERSISTENCIA_BD = 60; // Mínimo 60s entre escrituras a PostgreSQL
 export const REDIS_SET_UNIDADES_ACTIVAS = "telemetria:unidades_activas";
 
 // Fallback en memoria si Redis no está disponible o durante pruebas locales
 const memoriaPosiciones = new Map<string, { data: PosicionUnidadActivaDTO; expiresAt: number }>();
+const memoriaPersistenciaBD = new Map<string, number>();
 
 export interface GuardarPosicionResult {
   actualizada: boolean;
@@ -240,10 +242,56 @@ export async function obtenerTodasLasPosicionesActivas(filtros?: {
 }
 
 /**
+ * Controla mediante un bloqueo con TTL (60s) que la última posición de una unidad
+ * se persista en PostgreSQL como máximo una vez por minuto, evitando saturar la BD.
+ */
+export async function adquirirTurnoPersistenciaBD(
+  tipoUnidad: TipoUnidadTelemetria,
+  unidadId: string
+): Promise<boolean> {
+  const identificadorUnidad = `${tipoUnidad}:${unidadId}`;
+  const clave = `telemetria:persistida:${identificadorUnidad}`;
+  const ahora = Date.now();
+  const redis = getRedisClient();
+
+  if (redis) {
+    try {
+      await asegurarConexionRedis(redis);
+      const res = await redis.set(
+        clave,
+        "1",
+        "EX",
+        TTL_SEGUNDOS_PERSISTENCIA_BD,
+        "NX"
+      );
+      memoriaPersistenciaBD.delete(identificadorUnidad);
+      return res === "OK";
+    } catch (err) {
+      console.warn(
+        "[Telemetria Redis Error]: Error en throttle de persistencia BD:",
+        err
+      );
+    }
+  }
+
+  const expiraEn = memoriaPersistenciaBD.get(identificadorUnidad);
+  if (expiraEn && ahora < expiraEn) {
+    return false;
+  }
+
+  memoriaPersistenciaBD.set(
+    identificadorUnidad,
+    ahora + TTL_SEGUNDOS_PERSISTENCIA_BD * 1000
+  );
+  return true;
+}
+
+/**
  * Limpia la caché en memoria y en Redis (útil para suites de pruebas).
  */
 export async function limpiarCacheTelemetria(): Promise<void> {
   memoriaPosiciones.clear();
+  memoriaPersistenciaBD.clear();
   const redis = getRedisClient();
   if (redis) {
     try {
@@ -252,6 +300,10 @@ export async function limpiarCacheTelemetria(): Promise<void> {
       if (identificadores && identificadores.length > 0) {
         const claves = identificadores.map((id) => `telemetria:posicion:${id}`);
         await redis.del(...claves, REDIS_SET_UNIDADES_ACTIVAS);
+      }
+      const clavesThrottle = await redis.keys("telemetria:persistida:*");
+      if (clavesThrottle.length > 0) {
+        await redis.del(...clavesThrottle);
       }
     } catch {
       // Ignorar si Redis no está disponible durante pruebas aisladas

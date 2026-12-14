@@ -13,6 +13,7 @@ vi.mock("../mision.repository", () => ({
 vi.mock("@/lib/socket", () => ({
   notificarMisionActualizada: vi.fn(),
   notificarIncidenteActualizado: vi.fn(),
+  notificarMisionHitoRegistrado: vi.fn(),
   emitirCuadrillaActualizada: vi.fn(),
   emitirRecursoActualizado: vi.fn(),
 }));
@@ -108,6 +109,14 @@ describe("Mision Service - aceptarMisionService (HU-36)", () => {
       },
       actualizadoEn: fechaInicio,
     });
+    expect(socketLib.notificarMisionHitoRegistrado).toHaveBeenCalledWith(
+      expect.objectContaining({
+        misionId,
+        hito: "MISION_ACEPTADA",
+        etiqueta: "Misión Aceptada",
+        tieneCoordenadas: true,
+      })
+    );
   });
 
   it("debe propagar ConflictError (409) si la misión ya fue aceptada o no está en estado DESPACHADA (control de concurrencia)", async () => {
@@ -240,6 +249,7 @@ describe("Mision Service - aceptarMisionService para Cuadrilla (HU-40)", () => {
       codigo: "INC-2026-0001",
       nuevoEstado: "EN_ATENCION",
       prioridad: "ALTA",
+      cuadrillaAceptada: true,
       actualizadoEn: "2026-11-22T14:00:00.000Z",
     });
 

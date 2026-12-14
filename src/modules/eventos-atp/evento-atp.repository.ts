@@ -7,9 +7,12 @@ import type {
   NivelAlertaEventoAtp,
   TipoAmenazaEventoAtp,
 } from "@/lib/db/types";
-import type {
-  EntidadVinculadaEventoAtp,
-  VinculosEventoAtp,
+import {
+  normalizarFechaDesdeEventoAtp,
+  normalizarFechaHastaEventoAtp,
+  type ContadoresEntidadesEventoAtp,
+  type EntidadVinculadaEventoAtp,
+  type VinculosEventoAtp,
 } from "./evento-atp.schema";
 
 export interface DatosCrearEventoAtpRepo {
@@ -308,9 +311,19 @@ export async function obtenerEventoAtpPorId(
    ========================================================================== */
 
 export interface FiltrosListarEventosAtp {
-  estado?: EstadoEventoAtp;
+  estado?: EstadoEventoAtp | "TODOS";
+  tipoAmenaza?: TipoAmenazaEventoAtp;
+  fechaDesde?: string;
+  fechaHasta?: string;
   delegacionId?: string;
   busqueda?: string;
+}
+
+/**
+ * Escapa comodines de LIKE/ILIKE para evitar búsquedas desmedidas.
+ */
+function escaparPatronBusqueda(valor: string): string {
+  return valor.replace(/[%_\\]/g, "\\$&");
 }
 
 export interface OpcionesPaginacionAtp {
@@ -363,8 +376,31 @@ export async function listarEventosAtpPaginadosRepo(
   const construirBase = () => {
     let query = db.selectFrom("evento_atp");
 
-    if (filtros.estado) {
+    if (filtros.estado && filtros.estado !== "TODOS") {
       query = query.where("evento_atp.estado", "=", filtros.estado);
+    }
+
+    if (filtros.tipoAmenaza) {
+      query = query.where("evento_atp.tipo_amenaza", "=", filtros.tipoAmenaza);
+    }
+
+    // Filtro de vigencia por superposición:
+    // el evento intersecta el rango si su inicio es anterior o igual al fin
+    // del rango y su término es posterior o igual al inicio del rango.
+    if (filtros.fechaDesde) {
+      query = query.where(
+        "evento_atp.fecha_termino",
+        ">=",
+        normalizarFechaDesdeEventoAtp(filtros.fechaDesde)
+      );
+    }
+
+    if (filtros.fechaHasta) {
+      query = query.where(
+        "evento_atp.fecha_inicio",
+        "<=",
+        normalizarFechaHastaEventoAtp(filtros.fechaHasta)
+      );
     }
 
     if (filtros.delegacionId) {
@@ -380,7 +416,7 @@ export async function listarEventosAtpPaginadosRepo(
     }
 
     if (filtros.busqueda && filtros.busqueda.trim() !== "") {
-      const patron = `%${filtros.busqueda.trim()}%`;
+      const patron = `%${escaparPatronBusqueda(filtros.busqueda.trim())}%`;
       query = query.where((eb) =>
         eb.or([
           eb("evento_atp.codigo", "ilike", patron),
@@ -401,6 +437,7 @@ export async function listarEventosAtpPaginadosRepo(
   const eventos = await construirBase()
     .selectAll()
     .orderBy("evento_atp.fecha_inicio", "desc")
+    .orderBy("evento_atp.codigo", "desc")
     .limit(paginacion.limit)
     .offset((paginacion.page - 1) * paginacion.limit)
     .execute();
@@ -496,6 +533,62 @@ export async function contarVinculosEventoAtp(
 ): Promise<number> {
   const conteos = await contarVinculosPorEventoAtp([eventoAtpId]);
   return conteos.get(eventoAtpId) ?? 0;
+}
+
+/**
+ * Obtiene los contadores desglosados por tipo para el resumen H62.
+ *
+ * Se ejecutan cuatro consultas de agregación fijas en paralelo. No se consulta
+ * una vez por entidad: la cantidad de consultas no depende del volumen de
+ * registros vinculados.
+ */
+export async function contarEntidadesEventoAtp(
+  eventoAtpId: string
+): Promise<ContadoresEntidadesEventoAtp> {
+  const [incidentes, eventosPrevencion, recuperaciones, eventosAsistenciaSocial] =
+    await Promise.all([
+      db
+        .selectFrom("incidente")
+        .select(sql<number>`count(*)::int`.as("total"))
+        .where("evento_atp_id", "=", eventoAtpId)
+        .executeTakeFirst(),
+      db
+        .selectFrom("evento_prevencion")
+        .select(sql<number>`count(*)::int`.as("total"))
+        .where("evento_atp_id", "=", eventoAtpId)
+        .where("activo", "=", true)
+        .where("eliminado_en", "is", null)
+        .executeTakeFirst(),
+      db
+        .selectFrom("recuperacion")
+        .select(sql<number>`count(*)::int`.as("total"))
+        .where("evento_atp_id", "=", eventoAtpId)
+        .where("eliminado_en", "is", null)
+        .executeTakeFirst(),
+      db
+        .selectFrom("evento_asistencia_social")
+        .select(sql<number>`count(*)::int`.as("total"))
+        .where("evento_atp_id", "=", eventoAtpId)
+        .where("eliminado_en", "is", null)
+        .executeTakeFirst(),
+    ]);
+
+  const totalIncidentes = Number(incidentes?.total ?? 0);
+  const totalPrevencion = Number(eventosPrevencion?.total ?? 0);
+  const totalRecuperaciones = Number(recuperaciones?.total ?? 0);
+  const totalAsistencia = Number(eventosAsistenciaSocial?.total ?? 0);
+
+  return {
+    incidentes: totalIncidentes,
+    eventosPrevencion: totalPrevencion,
+    recuperaciones: totalRecuperaciones,
+    eventosAsistenciaSocial: totalAsistencia,
+    total:
+      totalIncidentes +
+      totalPrevencion +
+      totalRecuperaciones +
+      totalAsistencia,
+  };
 }
 
 /**

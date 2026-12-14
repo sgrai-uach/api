@@ -193,6 +193,7 @@ describe("Módulo Eventos ATP - Asignación de Recursos a Recuperación (HU-32)"
           descripcion: "Misión despachada",
           latitud: null,
           longitud: null,
+          ubicacion: null,
           registrado_por_id: usuarioId,
           metadatos: null,
           creado_en: new Date(),

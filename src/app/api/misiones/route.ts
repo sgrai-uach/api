@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ListarMisionesQuerySchema } from "@/modules/misiones/mision-listado.schema";
 import { listarMisionesService } from "@/modules/misiones/mision-listado.service";
+import { normalizarQueryParams } from "@/lib/shared/supervisor-filters.schema";
 import {
   AsignarCuadrillaMisionInputSchema,
   CrearMisionVerificacionSchema,
@@ -84,7 +85,7 @@ export async function GET(request: NextRequest) {
     }
 
     const searchParams = request.nextUrl.searchParams;
-    const queryRaw = Object.fromEntries(searchParams.entries());
+    const queryRaw = normalizarQueryParams(searchParams);
 
     const validacion = ListarMisionesQuerySchema.safeParse(queryRaw);
     if (!validacion.success) {

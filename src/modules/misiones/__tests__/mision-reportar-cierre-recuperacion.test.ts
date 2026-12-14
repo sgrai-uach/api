@@ -92,6 +92,9 @@ describe("HU-75: Reporte de cierre de recuperación desde terreno (Schema + Serv
       const spyNotifMis = vi
         .spyOn(socketModule, "notificarMisionActualizada")
         .mockImplementation(() => {});
+      const spyNotifHito = vi
+        .spyOn(socketModule, "notificarMisionHitoRegistrado")
+        .mockImplementation(() => {});
 
       const res = await reportarCierreRecuperacionService(misionId, usuarioId, false, {
         resumenCierre: "Entrega completa en Niebla.",
@@ -107,6 +110,12 @@ describe("HU-75: Reporte de cierre de recuperación desde terreno (Schema + Serv
           misionId,
           estado: "EN_CURSO",
           fechaInicio: fechaInicioReal,
+        })
+      );
+      expect(spyNotifHito).toHaveBeenCalledWith(
+        expect.objectContaining({
+          misionId,
+          hito: "REPORTE_CIERRE_RECUPERACION",
         })
       );
     });
