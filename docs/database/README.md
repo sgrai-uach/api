@@ -8,7 +8,7 @@ Este documento es la **fuente de verdad técnica y arquitectónica** de la base 
 
 ---
 
-- **Auditoría de Exportaciones SENAPRED (H46 — Migración `096_supervisor_permiso_senapred_y_auditoria.ts`):** Tabla `auditoria_exportacion_reporte` que registra cada generación de Informe Alfa 37G (`tipo_reporte`, `formato` `PDF`/`CSV`, `usuario_id`, `fecha_desde`, `fecha_hasta`, `delegacion_id`, `evento_atp_id`, `filtros_aplicados`, `resumen_metricas`, `nombre_archivo`, `creado_en`), junto con el permiso RBAC `reportes:senapred:exportar` asignado a `SUPERVISOR`.
+- **Auditoría de Exportaciones SENAPRED (H46 — Migración `100_supervisor_permiso_senapred_y_auditoria.ts`):** Tabla `auditoria_exportacion_reporte` que registra cada generación de Informe Alfa 37G (`tipo_reporte`, `formato` `PDF`/`CSV`, `usuario_id`, `fecha_desde`, `fecha_hasta`, `delegacion_id`, `evento_atp_id`, `filtros_aplicados`, `resumen_metricas`, `nombre_archivo`, `creado_en`), junto con el permiso RBAC `reportes:senapred:exportar` asignado a `SUPERVISOR` y `ADMIN`.
 
 ## 1. Arquitectura y Stack de Persistencia
 

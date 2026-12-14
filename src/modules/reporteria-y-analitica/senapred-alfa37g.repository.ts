@@ -111,6 +111,7 @@ export interface FilaRecursoAsignadoAlfa37g {
   delegacion_nombre: string | null;
   estado: string;
   cantidad: number;
+  cantidad_consumida?: number;
 }
 
 export interface FilaRecursoCatalogoAlfa37g {
@@ -248,8 +249,8 @@ export async function obtenerDatosCrudosAlfa37gRepo(
       sql<number>`coalesce(reporte_terreno.version_reporte, 1)::int`.as("version_reporte"),
       "reporte_terreno.creado_en",
     ])
-    .orderBy("reporte_terreno.version_reporte", "desc")
-    .orderBy("reporte_terreno.creado_en", "desc");
+    .orderBy("reporte_terreno.creado_en", "desc")
+    .orderBy("reporte_terreno.version_reporte", "desc");
 
   if (filtros.delegacionId) {
     qReportesTerreno = qReportesTerreno.where("incidente.delegacion_id", "=", filtros.delegacionId);
@@ -297,6 +298,7 @@ export async function obtenerDatosCrudosAlfa37gRepo(
   let qPrevencion = db
     .selectFrom("evento_prevencion")
     .where("evento_prevencion.eliminado_en", "is", null)
+    .where("evento_prevencion.estado", "<>", "CANCELADA")
     .where("evento_prevencion.creado_en", ">=", inicio)
     .where("evento_prevencion.creado_en", "<", fin)
     .select(sql<number>`count(evento_prevencion.id)::int`.as("total"));
@@ -311,6 +313,7 @@ export async function obtenerDatosCrudosAlfa37gRepo(
   let qRecuperacion = db
     .selectFrom("recuperacion")
     .where("recuperacion.eliminado_en", "is", null)
+    .where("recuperacion.estado", "<>", "CANCELADA")
     .where("recuperacion.creado_en", ">=", inicio)
     .where("recuperacion.creado_en", "<", fin)
     .select(sql<number>`count(recuperacion.id)::int`.as("total"));
@@ -333,6 +336,18 @@ export async function obtenerDatosCrudosAlfa37gRepo(
     .leftJoin("patrulla_verificadora", "patrulla_verificadora.id", "mision.patrulla_id")
     .where("mision.creado_en", ">=", inicio)
     .where("mision.creado_en", "<", fin)
+    .where((eb) =>
+      eb.or([
+        eb("mision.evento_prevencion_id", "is", null),
+        eb("evento_prevencion.eliminado_en", "is", null),
+      ])
+    )
+    .where((eb) =>
+      eb.or([
+        eb("mision.recuperacion_id", "is", null),
+        eb("recuperacion.eliminado_en", "is", null),
+      ])
+    )
     .select([
       "mision.id",
       "mision.tipo_mision",
@@ -372,6 +387,7 @@ export async function obtenerDatosCrudosAlfa37gRepo(
     .innerJoin("recurso", "recurso.id", "recuperacion_recurso.recurso_id")
     .leftJoin("delegacion", "delegacion.id", "recurso.delegacion_id")
     .where("recuperacion.eliminado_en", "is", null)
+    .where("recuperacion.estado", "<>", "CANCELADA")
     .where("recuperacion.creado_en", ">=", inicio)
     .where("recuperacion.creado_en", "<", fin)
     .select([
@@ -380,6 +396,9 @@ export async function obtenerDatosCrudosAlfa37gRepo(
       "delegacion.nombre as delegacion_nombre",
       "recurso.estado",
       "recuperacion_recurso.cantidad_asignada as cantidad",
+      sql<number>`coalesce(recuperacion_recurso.cantidad_consumida, 0)::int`.as(
+        "cantidad_consumida"
+      ),
     ]);
 
   if (filtros.delegacionId) {
@@ -407,6 +426,7 @@ export async function obtenerDatosCrudosAlfa37gRepo(
     .innerJoin("recurso", "recurso.id", "evento_prevencion_recurso.recurso_id")
     .leftJoin("delegacion", "delegacion.id", "recurso.delegacion_id")
     .where("evento_prevencion.eliminado_en", "is", null)
+    .where("evento_prevencion.estado", "<>", "CANCELADA")
     .where("evento_prevencion.creado_en", ">=", inicio)
     .where("evento_prevencion.creado_en", "<", fin)
     .select([
@@ -465,9 +485,15 @@ export async function obtenerDatosCrudosAlfa37gRepo(
     qCatalogoRecursos.execute(),
   ]);
 
+  const ESTADOS_MISION_DESPLEGADA = new Set(["DESPACHADA", "EN_CURSO", "COMPLETADA"]);
+
+  const misionesDesplegadasRaw = misionesRaw.filter((m) =>
+    ESTADOS_MISION_DESPLEGADA.has(String(m.estado ?? "").trim().toUpperCase())
+  );
+
   const misionIds = Array.from(
     new Set(
-      misionesRaw
+      misionesDesplegadasRaw
         .map((m) => m.id)
         .filter((id): id is string => typeof id === "string" && id.length > 0)
     )
@@ -475,7 +501,7 @@ export async function obtenerDatosCrudosAlfa37gRepo(
 
   const cuadrillaIds = Array.from(
     new Set(
-      misionesRaw
+      misionesDesplegadasRaw
         .map((m) => m.cuadrilla_id)
         .filter((id): id is string => typeof id === "string" && id.length > 0)
     )
@@ -492,6 +518,11 @@ export async function obtenerDatosCrudosAlfa37gRepo(
             eb.or([
               eb("cuadrilla_recurso.activo", "is", null),
               eb("cuadrilla_recurso.activo", "=", true),
+              eb.and([
+                eb("cuadrilla_recurso.activo", "=", false),
+                eb("cuadrilla_recurso.desvinculado_en", ">=", inicio),
+                eb("cuadrilla_recurso.desvinculado_en", "<", fin),
+              ]),
             ])
           )
           .select([
@@ -605,6 +636,7 @@ export async function obtenerDatosCrudosAlfa37gRepo(
       delegacion_nombre: r.delegacion_nombre ?? null,
       estado: r.estado,
       cantidad: Number(r.cantidad ?? 0),
+      cantidad_consumida: Number(r.cantidad_consumida ?? 0),
     })),
     recursosPrevencion: recPrevencionRaw.map((r) => ({
       recurso_id: r.recurso_id,

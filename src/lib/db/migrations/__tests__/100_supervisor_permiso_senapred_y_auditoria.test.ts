@@ -10,7 +10,7 @@ import {
   type Driver,
   type QueryResult,
 } from "kysely";
-import { up, down } from "../096_supervisor_permiso_senapred_y_auditoria";
+import { up, down } from "../100_supervisor_permiso_senapred_y_auditoria";
 
 class CapturingConnection implements DatabaseConnection {
   constructor(public queries: CompiledQuery[]) {}
@@ -59,8 +59,8 @@ function crearDbDePruebas() {
   return { db, sql: () => driver.queries.map((q) => q.sql).join("\n") };
 }
 
-describe("Migración 096 - Permiso reportes:senapred:exportar y auditoría (H46)", () => {
-  it("up() debe asegurar reportes:senapred:exportar y asignarlo a SUPERVISOR de forma idempotente", async () => {
+describe("Migración 100 - Permiso reportes:senapred:exportar y auditoría (H46)", () => {
+  it("up() debe asegurar reportes:senapred:exportar y asignarlo a SUPERVISOR y ADMIN de forma idempotente", async () => {
     const { db, sql } = crearDbDePruebas();
 
     await up(db);
@@ -69,6 +69,7 @@ describe("Migración 096 - Permiso reportes:senapred:exportar y auditoría (H46)
 
     expect(sqlEjecutado).toContain("reportes:senapred:exportar");
     expect(sqlEjecutado).toContain("supervisor");
+    expect(sqlEjecutado).toContain("admin");
     expect(sqlEjecutado).toContain("rol_permiso");
     expect(sqlEjecutado).toContain("on conflict");
   });

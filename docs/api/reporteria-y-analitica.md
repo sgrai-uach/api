@@ -37,7 +37,7 @@ El detalle completo de parámetros de consulta (`periodo`, `delegacionId`, `esta
 
 - **`400 Bad Request`**: `delegacionId` o `eventoAtpId` con formato UUID inválido, fecha inexistente (ej. `2026-02-30`), `fechaDesde > fechaHasta` o rango mayor a 366 días.
 - **`401 Unauthorized`**: Token JWT ausente, inválido o expirado.
-- **`403 Forbidden`**: El usuario autenticado no posee el permiso `dashboard:estadisticas:leer`.
+- **`403 Forbidden`**: El usuario autenticado no posee el permiso requerido para el endpoint (`dashboard:estadisticas:leer` para `/api/dashboard/estadisticas` o `reportes:senapred:exportar` para `/api/reportes/senapred/alfa37g`).
 
 ---
 

@@ -11,6 +11,12 @@ import type {
   InformeAlfa37gConsolidado,
 } from "./senapred-alfa37g.schema";
 
+export const ESTADOS_MISION_DESPLEGADA = new Set([
+  "DESPACHADA",
+  "EN_CURSO",
+  "COMPLETADA",
+]);
+
 export interface DesgloseAfectacionExtraida {
   personasAfectadas: number;
   familiasAfectadas: number;
@@ -101,6 +107,45 @@ export function extraerAfectacionDesdeDetalles(
   const obj = parsearObjetoJsonSeguro(detallesEvaluacion);
   const familiasRaw = Array.isArray(obj.familias) ? obj.familias : null;
 
+  if ((!familiasRaw || familiasRaw.length === 0) && obj.evaluacionPrioridadPrevia) {
+    const previaObj = parsearObjetoJsonSeguro(obj.evaluacionPrioridadPrevia);
+    const tienePreviaConFamilias =
+      Array.isArray(previaObj.familias) && previaObj.familias.length > 0;
+    const tienePreviaConCampos =
+      tienePreviaConFamilias ||
+      previaObj.nivelCompromisoVivienda !== undefined ||
+      previaObj.nivel_compromiso_vivienda !== undefined ||
+      previaObj.cantidadNinos !== undefined ||
+      previaObj.cantidad_ninos !== undefined ||
+      previaObj.cantidadAdultosMayores !== undefined ||
+      previaObj.cantidad_adultos_mayores !== undefined ||
+      previaObj.familiasAfectadas !== undefined ||
+      previaObj.familias_afectadas !== undefined;
+
+    if (tienePreviaConCampos) {
+      const desglosePrevio = extraerAfectacionDesdeDetalles(
+        { ...previaObj, evaluacionPrioridadPrevia: undefined },
+        personasFallback,
+        familiasFallback
+      );
+
+      if (
+        obj.personasAfectadasModificadas === true &&
+        (obj.personasAfectadas !== undefined || obj.personas_afectadas !== undefined)
+      ) {
+        desglosePrevio.personasAfectadas = enteroNoNegativo(
+          obj.personasAfectadas ?? obj.personas_afectadas,
+          desglosePrevio.personasAfectadas
+        );
+        if (desglosePrevio.personasAfectadas > 0 && desglosePrevio.familiasAfectadas === 0) {
+          desglosePrevio.familiasAfectadas = 1;
+        }
+      }
+
+      return desglosePrevio;
+    }
+  }
+
   const resultado: DesgloseAfectacionExtraida = {
     personasAfectadas: 0,
     familiasAfectadas: 0,
@@ -167,10 +212,19 @@ export function extraerAfectacionDesdeDetalles(
       obj.personas_afectadas,
     enteroNoNegativo(personasFallback, 0)
   );
-  const familias = enteroNoNegativo(
-    obj.familiasAfectadas ?? obj.familias_afectadas,
-    enteroNoNegativo(familiasFallback, personas > 0 ? 1 : 0)
-  );
+  const familiasFallbackPositivo = enteroNoNegativo(familiasFallback, 0);
+  const familiasPorDefecto =
+    familiasFallbackPositivo > 0
+      ? familiasFallbackPositivo
+      : personas > 0
+        ? 1
+        : 0;
+  const familiasRawCampo = obj.familiasAfectadas ?? obj.familias_afectadas;
+  const familiasParsed = enteroNoNegativo(familiasRawCampo, familiasPorDefecto);
+  const familias =
+    familiasParsed === 0 && familiasRawCampo === undefined && personas > 0
+      ? 1
+      : familiasParsed;
   const viviendas = enteroNoNegativo(
     obj.viviendasAfectadas ?? obj.viviendas_afectadas,
     familias > 0 ? familias : personas > 0 ? 1 : 0
@@ -359,11 +413,12 @@ export function consolidarInformeAlfa37g(
   >();
   for (const rep of crudos.reportesTerrenoPorIncidente) {
     const previo = ultimoReportePorIncidente.get(rep.incidente_id);
+    const tiempoRep = rep.creado_en.getTime();
+    const tiempoPrevio = previo ? previo.creado_en.getTime() : -Infinity;
     if (
       !previo ||
-      rep.version_reporte > previo.version_reporte ||
-      (rep.version_reporte === previo.version_reporte &&
-        rep.creado_en.getTime() > previo.creado_en.getTime())
+      tiempoRep > tiempoPrevio ||
+      (tiempoRep === tiempoPrevio && rep.version_reporte > previo.version_reporte)
     ) {
       ultimoReportePorIncidente.set(rep.incidente_id, rep);
     }
@@ -504,9 +559,13 @@ export function consolidarInformeAlfa37g(
     crudos.catalogoRecursos.map((r) => [r.id, r])
   );
 
+  const misionesDesplegadas = crudos.misiones.filter((m) =>
+    ESTADOS_MISION_DESPLEGADA.has(m.estado.trim().toUpperCase())
+  );
+
   let totalHorasHombre = 0;
 
-  for (const mis of crudos.misiones) {
+  for (const mis of misionesDesplegadas) {
     mapaMisionesTipo.set(
       mis.tipo_mision,
       (mapaMisionesTipo.get(mis.tipo_mision) ?? 0) + 1
@@ -534,18 +593,27 @@ export function consolidarInformeAlfa37g(
       mapaCuadrillas.set(mis.cuadrilla_id, actual);
     }
 
-    // Materiales consumidos desde reporte_terreno
+    // Materiales consumidos desde reporte_terreno (soporta camelCase recursoId y snake_case recurso_id)
     if (Array.isArray(mis.materiales_consumidos)) {
       for (const item of mis.materiales_consumidos) {
         const mat = parsearObjetoJsonSeguro(item);
-        const recId = typeof mat.recurso_id === "string" ? mat.recurso_id : "";
+        const recId =
+          typeof mat.recursoId === "string"
+            ? mat.recursoId
+            : typeof mat.recurso_id === "string"
+              ? mat.recurso_id
+              : "";
         const cant = enteroNoNegativo(mat.cantidad, 0);
         if (!recId || cant <= 0) continue;
 
         const info = catalogoRecursosMap.get(recId);
+        const nombreFallback =
+          typeof mat.nombre === "string" && mat.nombre.trim()
+            ? mat.nombre.trim()
+            : `Recurso ${recId.slice(0, 8)}`;
         const actual = mapaRecursos.get(recId) ?? {
           recursoId: recId,
-          nombre: info?.nombre || `Recurso ${recId.slice(0, 8)}`,
+          nombre: info?.nombre || nombreFallback,
           delegacionNombre: info?.delegacion_nombre?.trim() || "Sin delegación",
           cantidadMovilizada: 0,
           cantidadConsumida: 0,
@@ -571,7 +639,14 @@ export function consolidarInformeAlfa37g(
       estadoActual: rec.estado,
     };
     actual.cantidadMovilizada += Math.max(0, rec.cantidad);
+    actual.cantidadConsumida += Math.max(0, rec.cantidad_consumida ?? 0);
     mapaRecursos.set(rec.recurso_id, actual);
+  }
+
+  for (const rec of mapaRecursos.values()) {
+    if (rec.cantidadMovilizada < rec.cantidadConsumida) {
+      rec.cantidadMovilizada = rec.cantidadConsumida;
+    }
   }
 
   totalHorasHombre = redondearDecimal(totalHorasHombre, 2);
@@ -609,7 +684,7 @@ export function consolidarInformeAlfa37g(
   };
 
   const despliegueRecursos = {
-    totalMisiones: crudos.misiones.length,
+    totalMisiones: misionesDesplegadas.length,
     misionesPorTipo: Array.from(mapaMisionesTipo.entries())
       .map(([tipoMision, cantidad]) => ({ tipoMision, cantidad }))
       .sort((a, b) => b.cantidad - a.cantidad),

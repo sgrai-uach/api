@@ -74,6 +74,46 @@ describe("senapred-alfa37g.utils", () => {
       expect(desglose.familiasAfectadas).toBe(2);
       expect(desglose.viviendasDanoMayor).toBe(2);
     });
+
+    it("considera al menos 1 familia cuando personas > 0 y familiasFallback = 0 sin familias[] (BUG-H46-API-03)", () => {
+      const desglose = extraerAfectacionDesdeDetalles(
+        { nivelCompromisoVivienda: "MODERADO" },
+        6,
+        0
+      );
+
+      expect(desglose.personasAfectadas).toBe(6);
+      expect(desglose.familiasAfectadas).toBe(1);
+      expect(desglose.viviendasDanoMayor).toBe(1);
+    });
+
+    it("hereda desglose de evaluacionPrioridadPrevia en VERIFICACION_CIERRE sin familias[] (BUG-H46-API-03)", () => {
+      const desglose = extraerAfectacionDesdeDetalles(
+        {
+          tipoReporte: "VERIFICACION_CIERRE",
+          personasAfectadas: 4,
+          personasAfectadasModificadas: false,
+          evaluacionPrioridadPrevia: {
+            familias: [
+              {
+                nucleoFamiliarTotal: 4,
+                cantidadNinos: 2,
+                cantidadAdultosMayores: 1,
+                nivelCompromisoVivienda: "GRAVE_INHABITABLE",
+              },
+            ],
+          },
+        },
+        4,
+        0
+      );
+
+      expect(desglose.personasAfectadas).toBe(4);
+      expect(desglose.familiasAfectadas).toBe(1);
+      expect(desglose.ninos).toBe(2);
+      expect(desglose.adultosMayores).toBe(1);
+      expect(desglose.viviendasDestruidasInhabitables).toBe(1);
+    });
   });
 
   describe("consolidarInformeAlfa37g", () => {
@@ -266,6 +306,203 @@ describe("senapred-alfa37g.utils", () => {
         cantidadMovilizada: 20,
         cantidadConsumida: 4,
       });
+    });
+
+    it("consolida materiales_consumidos en camelCase (recursoId), consumos 100% y cantidad_consumida de recuperación (BUG-H46-API-02)", () => {
+      const crudos: DatosCrudosAlfa37g = {
+        incidentes: [],
+        reportesTerrenoPorIncidente: [],
+        casosAsistenciaSocial: [],
+        operativosPrevencion: 0,
+        operativosRecuperacion: 1,
+        misiones: [
+          {
+            id: "mis-cuad-1",
+            tipo_mision: "ATENCION_CUADRILLA",
+            estado: "COMPLETADA",
+            cuadrilla_id: "cua-1",
+            cuadrilla_nombre: "Cuadrilla Sur",
+            cuadrilla_delegacion_nombre: "Delegación Sur",
+            patrulla_id: null,
+            horas_hombre: 3,
+            materiales_consumidos: [
+              {
+                recursoId: "rec-100",
+                nombre: "Planchas Zinc",
+                cantidad: 10,
+              },
+            ],
+          },
+        ],
+        recursosCuadrillas: [],
+        recursosRecuperacion: [
+          {
+            recurso_id: "rec-200",
+            nombre: "Kit Habitabilidad",
+            delegacion_nombre: "Delegación Norte",
+            estado: "ASIGNADO",
+            cantidad: 10,
+            cantidad_consumida: 4,
+          },
+        ],
+        recursosPrevencion: [],
+        catalogoRecursos: [],
+      };
+
+      const informe = consolidarInformeAlfa37g(crudos, {
+        fechaDesde: "2026-10-01",
+        fechaHasta: "2026-10-31",
+        formato: "csv",
+        nombreArchivo: "informe.csv",
+        auditoriaId: "aud-123",
+        emitidoEn: new Date("2026-10-31T15:00:00Z"),
+        solicitante: { id: "usr-1", nombre: "Supervisor", rol: "Supervisor Estratégico" },
+        delegacion: null,
+        eventoAtp: null,
+      });
+
+      const zinc = informe.despliegueRecursos.recursosMovilizados.find(
+        (r) => r.recursoId === "rec-100"
+      );
+      const kit = informe.despliegueRecursos.recursosMovilizados.find(
+        (r) => r.recursoId === "rec-200"
+      );
+
+      expect(zinc).toMatchObject({
+        nombre: "Planchas Zinc",
+        cantidadMovilizada: 10,
+        cantidadConsumida: 10,
+      });
+      expect(kit).toMatchObject({
+        nombre: "Kit Habitabilidad",
+        cantidadMovilizada: 10,
+        cantidadConsumida: 4,
+      });
+    });
+
+    it("prioriza creado_en sobre version_reporte entre misiones y excluye misiones CANCELADA/RECHAZADA/PLANIFICADA (BUG-H46-API-03, BUG-H46-API-04)", () => {
+      const crudos: DatosCrudosAlfa37g = {
+        incidentes: [
+          {
+            id: "inc-9",
+            codigo: "INC-009",
+            estado: "RESUELTO",
+            prioridad: "ALTA",
+            tipologia: "Deslizamiento",
+            delegacion_id: "del-1",
+            delegacion_nombre: "Delegación Costa",
+            requiere_asistencia_social: false,
+            evento_atp_id: null,
+            creado_en: new Date("2026-10-10T10:00:00Z"),
+          },
+        ],
+        reportesTerrenoPorIncidente: [
+          {
+            incidente_id: "inc-9",
+            mision_id: "mis-verif",
+            personas_afectadas: 2,
+            detalles_evaluacion: {
+              tipoReporte: "VERIFICACION_CIERRE",
+              familias: [{ nucleoFamiliarTotal: 2, nivelCompromisoVivienda: "SIN_DANO" }],
+            },
+            version_reporte: 2,
+            creado_en: new Date("2026-10-10T11:00:00Z"),
+          },
+          {
+            incidente_id: "inc-9",
+            mision_id: "mis-cuad",
+            personas_afectadas: 5,
+            detalles_evaluacion: {
+              tipoReporte: "REPORTE_CUADRILLA",
+              familias: [
+                {
+                  nucleoFamiliarTotal: 5,
+                  cantidadNinos: 2,
+                  nivelCompromisoVivienda: "MODERADO",
+                },
+              ],
+            },
+            version_reporte: 1,
+            creado_en: new Date("2026-10-10T15:00:00Z"),
+          },
+        ],
+        casosAsistenciaSocial: [],
+        operativosPrevencion: 0,
+        operativosRecuperacion: 0,
+        misiones: [
+          {
+            id: "mis-cancelada",
+            tipo_mision: "VERIFICACION",
+            estado: "CANCELADA",
+            cuadrilla_id: null,
+            cuadrilla_nombre: null,
+            cuadrilla_delegacion_nombre: null,
+            patrulla_id: "pat-cancelada",
+            horas_hombre: 2,
+            materiales_consumidos: [{ recursoId: "rec-x", cantidad: 9 }],
+          },
+          {
+            id: "mis-rechazada",
+            tipo_mision: "ATENCION_CUADRILLA",
+            estado: "RECHAZADA",
+            cuadrilla_id: "cua-rechazada",
+            cuadrilla_nombre: "Cuadrilla Rechazada",
+            cuadrilla_delegacion_nombre: "Delegación Sur",
+            patrulla_id: null,
+            horas_hombre: 4,
+            materiales_consumidos: [{ recursoId: "rec-x", cantidad: 5 }],
+          },
+          {
+            id: "mis-planificada",
+            tipo_mision: "ATENCION_CUADRILLA",
+            estado: "PLANIFICADA",
+            cuadrilla_id: "cua-planificada",
+            cuadrilla_nombre: "Cuadrilla Planificada",
+            cuadrilla_delegacion_nombre: "Delegación Sur",
+            patrulla_id: null,
+            horas_hombre: 0,
+            materiales_consumidos: [],
+          },
+          {
+            id: "mis-activa",
+            tipo_mision: "ATENCION_CUADRILLA",
+            estado: "COMPLETADA",
+            cuadrilla_id: "cua-activa",
+            cuadrilla_nombre: "Cuadrilla Activa",
+            cuadrilla_delegacion_nombre: "Delegación Costa",
+            patrulla_id: null,
+            horas_hombre: 3.5,
+            materiales_consumidos: [],
+          },
+        ],
+        recursosCuadrillas: [],
+        recursosRecuperacion: [],
+        recursosPrevencion: [],
+        catalogoRecursos: [],
+      };
+
+      const informe = consolidarInformeAlfa37g(crudos, {
+        fechaDesde: "2026-10-01",
+        fechaHasta: "2026-10-31",
+        formato: "pdf",
+        nombreArchivo: "informe.pdf",
+        auditoriaId: "aud-123",
+        emitidoEn: new Date("2026-10-31T15:00:00Z"),
+        solicitante: { id: "usr-1", nombre: "Supervisor", rol: "Supervisor Estratégico" },
+        delegacion: null,
+        eventoAtp: null,
+      });
+
+      expect(informe.catastroPersonas.personasAfectadas).toBe(5);
+      expect(informe.catastroPersonas.ninos).toBe(2);
+      expect(informe.evaluacionHabitacional.viviendasDanoMayor).toBe(1);
+      expect(informe.evaluacionHabitacional.viviendasSinDano).toBe(0);
+
+      expect(informe.despliegueRecursos.totalMisiones).toBe(1);
+      expect(informe.despliegueRecursos.totalPatrullasMovilizadas).toBe(0);
+      expect(informe.despliegueRecursos.totalCuadrillasMovilizadas).toBe(1);
+      expect(informe.despliegueRecursos.totalHorasHombre).toBe(3.5);
+      expect(informe.despliegueRecursos.recursosMovilizados).toEqual([]);
     });
   });
 

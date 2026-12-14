@@ -1,11 +1,11 @@
 import { sql, type Kysely } from "kysely";
 
 /**
- * Migración 096 — H46: Permiso RBAC `reportes:senapred:exportar` para Supervisor
+ * Migración 100 — H46: Permiso RBAC `reportes:senapred:exportar` para Supervisor y Administrador
  * y tabla de auditoría `auditoria_exportacion_reporte`.
  *
  * 1. Registra de forma idempotente el permiso `reportes:senapred:exportar` en `permiso`.
- * 2. Asigna `reportes:senapred:exportar` al rol `SUPERVISOR` en `rol_permiso`.
+ * 2. Asigna `reportes:senapred:exportar` a los roles `SUPERVISOR` y `ADMIN` en `rol_permiso`.
  * 3. Crea la tabla `auditoria_exportacion_reporte` e índices de consulta por fecha y usuario.
  */
 export async function up(db: Kysely<unknown>): Promise<void> {
@@ -29,7 +29,13 @@ export async function up(db: Kysely<unknown>): Promise<void> {
       '00000000-0000-4000-8000-000000000001'::uuid
     FROM rol r
     CROSS JOIN permiso p
-    WHERE (r.codigo = 'SUPERVISOR' OR r.id = '20000000-0000-4000-8000-000000000010'::uuid)
+    WHERE (
+      r.codigo IN ('SUPERVISOR', 'ADMIN')
+      OR r.id IN (
+        '20000000-0000-4000-8000-000000000010'::uuid,
+        '20000000-0000-4000-8000-000000000001'::uuid
+      )
+    )
       AND p.codigo = 'reportes:senapred:exportar'
     ON CONFLICT DO NOTHING;
   `.execute(db);

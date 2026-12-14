@@ -644,6 +644,7 @@ describe("Endpoint GET /openapi.json", () => {
     expect(spec.paths["/api/reportes/senapred/alfa37g"].get.responses["404"]).toBeDefined();
     expect(spec.paths["/api/reportes/senapred/alfa37g"].get.responses["500"]).toBeDefined();
     expect(spec.components.schemas.FormatoSenapred).toBeDefined();
+    expect(spec.components.schemas.FormatoSenapred.enum).toEqual(["pdf", "csv"]);
     expect(spec.components.schemas.ExportarSenapredAlfa37gQuery).toBeDefined();
   });
 });

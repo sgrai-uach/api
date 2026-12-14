@@ -23,6 +23,8 @@ export const FormatoSenapredSchema = z
     })
   )
   .openapi("FormatoSenapred", {
+    type: "string",
+    enum: [...FORMATOS_SENAPRED_PERMITIDOS],
     description: "Formato de archivo descargable del Informe Alfa 37G (por defecto 'pdf')",
     example: "pdf",
   });

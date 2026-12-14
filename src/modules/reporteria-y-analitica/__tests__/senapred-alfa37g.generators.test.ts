@@ -241,6 +241,7 @@ describe("Generadores Informe Alfa 37G (PDF y CSV)", () => {
 
     expect(texto.startsWith("\uFEFF")).toBe(true);
     expect(texto).toContain("Fecha y Hora de Emision (Chile);31-10-2026, 12:00");
+    expect(texto).not.toContain("Fecha Emision (Chile);");
     expect(texto).toContain(
       "Camioneta Doble Cabina Cuadrilla Beta Valdivia;Delegación Municipal Norte;1;0;Asignado"
     );

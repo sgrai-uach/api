@@ -126,15 +126,26 @@ describe("senapred-alfa37g.repository — Regresión SQL Kysely (H46)", () => {
   });
 
   it("compila todas las consultas sin doble alias ni LATERAL y agrega horas_hombre/materiales_consumidos por mision_id", async () => {
-    mockMisionesRows.push({
-      id: "11111111-1111-4111-8111-111111111111",
-      tipo_mision: "ATENCION_CUADRILLA",
-      estado: "COMPLETADA",
-      cuadrilla_id: "22222222-2222-4222-8222-222222222222",
-      cuadrilla_nombre: "Cuadrilla Alfa",
-      cuadrilla_delegacion_nombre: "Delegación Norte",
-      patrulla_id: null,
-    });
+    mockMisionesRows.push(
+      {
+        id: "11111111-1111-4111-8111-111111111111",
+        tipo_mision: "ATENCION_CUADRILLA",
+        estado: "COMPLETADA",
+        cuadrilla_id: "22222222-2222-4222-8222-222222222222",
+        cuadrilla_nombre: "Cuadrilla Alfa",
+        cuadrilla_delegacion_nombre: "Delegación Norte",
+        patrulla_id: null,
+      },
+      {
+        id: "33333333-3333-4333-8333-333333333333",
+        tipo_mision: "ATENCION_CUADRILLA",
+        estado: "RECHAZADA",
+        cuadrilla_id: "44444444-4444-4444-8444-444444444444",
+        cuadrilla_nombre: "Cuadrilla Rechazada",
+        cuadrilla_delegacion_nombre: "Delegación Sur",
+        patrulla_id: null,
+      }
+    );
 
     mockReportesMisionRows.push(
       {
@@ -164,7 +175,43 @@ describe("senapred-alfa37g.repository — Regresión SQL Kysely (H46)", () => {
       expect(q.sql.toUpperCase()).not.toContain("LATERAL");
     }
 
-    expect(resultado.misiones).toHaveLength(1);
+    const sqlReportes = capturedQueries.find(
+      (q) => q.sql.includes('from "reporte_terreno"') && q.sql.includes('inner join "mision"')
+    )?.sql;
+    expect(sqlReportes).toContain('order by "reporte_terreno"."creado_en" desc');
+
+    const sqlPrev = capturedQueries.find(
+      (q) => q.sql.includes('from "evento_prevencion"') && !q.sql.includes("evento_prevencion_recurso")
+    );
+    expect(sqlPrev?.sql).toContain('"evento_prevencion"."estado" <>');
+    expect(sqlPrev?.parameters).toContain("CANCELADA");
+
+    const sqlRecup = capturedQueries.find(
+      (q) => q.sql.includes('from "recuperacion"') && !q.sql.includes("recuperacion_recurso")
+    );
+    expect(sqlRecup?.sql).toContain('"recuperacion"."estado" <>');
+    expect(sqlRecup?.parameters).toContain("CANCELADA");
+
+    const sqlRecRecup = capturedQueries.find((q) =>
+      q.sql.includes('from "recuperacion_recurso"')
+    );
+    expect(sqlRecRecup?.sql).toContain("cantidad_consumida");
+    expect(sqlRecRecup?.sql).toContain('"recuperacion"."estado" <>');
+
+    const sqlMisiones = capturedQueries.find(
+      (q) => q.sql.includes('from "mision"') && q.sql.includes('"mision"."cuadrilla_id"')
+    );
+    expect(sqlMisiones?.sql).toContain('"evento_prevencion"."eliminado_en" is null');
+    expect(sqlMisiones?.sql).toContain('"recuperacion"."eliminado_en" is null');
+
+    const sqlCuadrillaRec = capturedQueries.find((q) =>
+      q.sql.includes('from "cuadrilla_recurso"')
+    );
+    expect(sqlCuadrillaRec?.sql).toContain('"cuadrilla_recurso"."desvinculado_en" >=');
+    expect(sqlCuadrillaRec?.parameters).toContain("22222222-2222-4222-8222-222222222222");
+    expect(sqlCuadrillaRec?.parameters).not.toContain("44444444-4444-4444-8444-444444444444");
+
+    expect(resultado.misiones).toHaveLength(2);
     expect(resultado.misiones[0]).toMatchObject({
       id: "11111111-1111-4111-8111-111111111111",
       horas_hombre: 4,

@@ -73,7 +73,6 @@ export function generarCsvInformeAlfa37g(
   lineas.push(
     filaCsv(["Solicitante", `${metadatos.solicitante.nombre} (${metadatos.solicitante.rol})`])
   );
-  lineas.push(filaCsv(["Fecha Emision (Chile)", metadatos.emitidoEnTextoChile]));
   lineas.push(filaCsv(["Folio Auditoria", metadatos.auditoriaId]));
   lineas.push("");
 
