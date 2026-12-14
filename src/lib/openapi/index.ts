@@ -518,6 +518,7 @@ registry.registerPath({
   description:
     "Retorna una lista paginada de los recursos registrados en el inventario, incluyendo estado de disponibilidad operativa, cantidades y delegación territorial asociada. Accesible por perfiles con permiso recursos:leer (Administrador, Encargado, Supervisor - HU-50).",
   tags: ["Recursos y Personal"],
+  security: [{ BearerAuth: [] }],
   request: {
     headers: z.object({
       "x-user-id": z.string().uuid().optional().describe("UUID del usuario autenticado (opcional si se envía Authorization: Bearer <token>)"),
@@ -792,6 +793,7 @@ registry.registerPath({
   description:
     "Retorna una lista paginada de avisos ordenados por mayor tiempo de espera calculando minutosEnEspera. Admite filtros combinados por delegación territorial, estado operativo, canal de origen y búsqueda textual libre. Requiere permiso incidentes:avisos:leer.",
   tags: ["Incidentes / Avisos"],
+  security: [{ BearerAuth: [] }],
   request: {
     headers: z.object({
       authorization: z.string().describe("Token Bearer JWT de sesión"),
@@ -822,6 +824,7 @@ registry.registerPath({
   description:
     "Retorna información detallada de un aviso incluyendo coordenadas, informante y evidencia multimedia adjunta.",
   tags: ["Incidentes / Avisos"],
+  security: [{ BearerAuth: [] }],
   request: {
     params: z.object({
       id: z.string().uuid().describe("UUID del aviso"),
@@ -848,6 +851,7 @@ registry.registerPath({
   description:
     "Transforma atómicamente un aviso preliminar en un incidente formal ICS con bloqueo pesimista. Requiere permiso incidentes:avisos:verificar. Admite POST y PATCH.",
   tags: ["Incidentes / Avisos"],
+  security: [{ BearerAuth: [] }],
   request: {
     params: z.object({
       id: z.string().uuid().describe("UUID del aviso a verificar"),
@@ -882,6 +886,7 @@ registry.registerPath({
   description:
     "Descarta un aviso no procedente registrando la justificación obligatoria del operador. Requiere permiso incidentes:avisos:descartar. Admite POST y PATCH.",
   tags: ["Incidentes / Avisos"],
+  security: [{ BearerAuth: [] }],
   request: {
     params: z.object({
       id: z.string().uuid().describe("UUID del aviso"),
@@ -1214,6 +1219,7 @@ registry.registerPath({
     "Lista y busca empleados y personal del SGRAI con filtros territoriales (delegacionId), estado operativo (disponibilidad actual), cargo, especialidad, rol (rolId o rolCodigo, ej. ASISTENTE_SOCIAL) y búsqueda textual, con paginación estándar y cómputo de casos FIBE asignados (H26). La disponibilidad se expone siempre presente (reside en `usuario.estado_operativo`); `disponible_terreno` es `null` cuando el usuario no possui ficha de terreno.",
   summary: "Listar empleados y personal",
   tags: ["Recursos y Personal"],
+  security: [{ BearerAuth: [] }],
   request: {
     headers: z.object({
       authorization: z.string().describe("Token Bearer JWT de sesión con permiso personal:leer, personal:gestionar o personal:crear"),
@@ -1247,6 +1253,7 @@ registry.registerPath({
     "Registra a un nuevo funcionario o empleado municipal en el sistema SGRAI, aprovisionando su cuenta institucional con su disponibilidad inicial (`usuario.estado_operativo`) y opcionalmente su ficha de terreno si su rol o funciones lo requieren.",
   summary: "Registrar nuevo funcionario",
   tags: ["Recursos y Personal"],
+  security: [{ BearerAuth: [] }],
   request: {
     headers: z.object({
       authorization: z.string().describe("Token Bearer JWT de sesión con rol Administrador"),
@@ -1286,6 +1293,7 @@ registry.registerPath({
     "Modifica los datos de un empleado, actualizando concurrentemente la información general de usuario y la ficha operativa de personal.",
   summary: "Modificar empleado y ficha operativa",
   tags: ["Recursos y Personal"],
+  security: [{ BearerAuth: [] }],
   request: {
     headers: z.object({
       "x-user-id": z.string().optional().describe("UUID del administrador que realiza la modificación"),
@@ -1327,6 +1335,7 @@ registry.registerPath({
     "Consulta los datos detallados de un empleado por ID (usuario_id o personal_id). La disponibilidad (estado operativo) se obtiene de `usuario.estado_operativo`.",
   summary: "Obtener detalle de empleado",
   tags: ["Recursos y Personal"],
+  security: [{ BearerAuth: [] }],
   request: {
     headers: z.object({
       authorization: z.string().describe("Token Bearer JWT de sesión con permiso personal:leer, personal:gestionar o personal:crear"),
@@ -1361,6 +1370,7 @@ registry.registerPath({
     "Ejecuta la baja lógica (soft-delete) de un empleado o funcionario en SGRAI, desactivando al usuario y marcando personal inactivo.",
   summary: "Baja lógica de empleado",
   tags: ["Recursos y Personal"],
+  security: [{ BearerAuth: [] }],
   request: {
     headers: z.object({
       "x-user-id": z.string().optional().describe("UUID del administrador autenticado que ejecuta la baja lógica"),
@@ -2088,6 +2098,7 @@ registry.registerPath({
   description:
     "Aplica un borrado lógico (soft delete) a un punto crítico comunal registrando la fecha, hora y el identificador del usuario Administrador responsable. Impide la eliminación con código 409 Conflict si existen misiones preventivas activas (PLANIFICADA, DESPACHADA, EN_CURSO) o patrullas asignadas. Emite un evento en tiempo real vía Socket.io ('punto_critico:eliminado') para la actualización reactiva del mapa interactivo y la tabla.",
   tags: ["Eventos ATP"],
+  security: [{ BearerAuth: [] }],
   request: {
     params: PuntoCriticoIdParamSchema,
     headers: z.object({
