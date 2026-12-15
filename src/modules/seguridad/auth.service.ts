@@ -10,6 +10,7 @@ export interface UsuarioAutenticado {
 
 export interface UsuarioAutenticadoConPermisos extends UsuarioAutenticado {
   permisos: string[];
+  esAdmin?: boolean;
 }
 
 async function obtenerUsuarioActivoYPermisos(
@@ -103,6 +104,7 @@ export async function verificarAlgunPermiso(
       nombre: usuario.nombre,
       rol: usuario.rol,
       permisos: [...permisosRequeridos],
+      esAdmin: true,
     };
   }
 
@@ -118,5 +120,6 @@ export async function verificarAlgunPermiso(
     nombre: usuario.nombre,
     rol: usuario.rol,
     permisos: usuario.permisos,
+    esAdmin: false,
   };
 }

@@ -69,6 +69,18 @@ describe("Módulo Misiones - Listado de Misiones (H34)", () => {
       expect(invalido.success).toBe(false);
     });
 
+    it("debe aceptar todos los estados y tipos de misión ICS definidos para supervisión (H48)", () => {
+      const estados = ["PLANIFICADA", "DESPACHADA", "EN_CURSO", "COMPLETADA", "CANCELADA", "RECHAZADA"] as const;
+      const tipos = ["VERIFICACION", "ATENCION_CUADRILLA", "PREVENCION", "RECUPERACION", "ASISTENCIA_SOCIAL"] as const;
+
+      for (const estado of estados) {
+        expect(ListarMisionesQuerySchema.safeParse({ estado }).success).toBe(true);
+      }
+      for (const tipoMision of tipos) {
+        expect(ListarMisionesQuerySchema.safeParse({ tipoMision }).success).toBe(true);
+      }
+    });
+
     it("debe rechazar delegacionId que no sea UUID", () => {
       const res = ListarMisionesQuerySchema.safeParse({ delegacionId: "123-no-uuid" });
       expect(res.success).toBe(false);
@@ -91,6 +103,18 @@ describe("Módulo Misiones - Listado de Misiones (H34)", () => {
             trazabilidad_notificacion: "ENVIADA",
             incidente_id: "a0000000-0000-4000-8000-000000000001",
             incidente_codigo: "INC-0001",
+            prevencion_id: null,
+            prevencion_codigo: null,
+            prevencion_nombre: null,
+            evento_prevencion_id: null,
+            evento_prevencion_codigo: null,
+            evento_prevencion_nombre: null,
+            recuperacion_id: null,
+            recuperacion_codigo: null,
+            recuperacion_nombre: null,
+            evento_atp_id: "50000000-0000-4000-8000-000000000001",
+            evento_atp_codigo: "ATP-2026-001",
+            evento_atp_nombre: "Temporal Invierno",
             cuadrilla_id: null,
             cuadrilla_nombre: null,
             patrulla_id: "p0000000-0000-4000-8000-000000000001",
@@ -126,7 +150,62 @@ describe("Módulo Misiones - Listado de Misiones (H34)", () => {
       expect(res.data[0].codigo).toBe("MIS-0001");
       expect(res.data[0].delegacionNombre).toBe("Norte");
       expect(res.data[0].trazabilidadNotificacion).toBe("ENVIADA");
+      expect(res.data[0].eventoAtpCodigo).toBe("ATP-2026-001");
       expect(res.data[0].fechaInicio).toBe("2026-10-04T12:00:00.000Z");
+    });
+
+    it("debe mapear entidades de prevención, recuperación y Evento ATP en el listado", async () => {
+      vi.mocked(repo.listarMisionesPaginadoRepo).mockResolvedValueOnce({
+        filas: [
+          {
+            id: "m0000000-0000-4000-8000-000000000002",
+            codigo: "MIS-0002",
+            titulo: "Mitigación punto crítico",
+            descripcion: null,
+            tipo_mision: "PREVENCION",
+            estado: "COMPLETADA",
+            prioridad: "MEDIA",
+            justificacion_rechazo: null,
+            incidente_id: null,
+            incidente_codigo: null,
+            prevencion_id: "70000000-0000-4000-8000-000000000001",
+            prevencion_codigo: "PREV-001",
+            prevencion_nombre: "Canal Las Ánimas",
+            evento_prevencion_id: "80000000-0000-4000-8000-000000000001",
+            evento_prevencion_codigo: "EPREV-2026-001",
+            evento_prevencion_nombre: "Limpieza Preventiva",
+            recuperacion_id: null,
+            recuperacion_codigo: null,
+            recuperacion_nombre: null,
+            evento_atp_id: null,
+            evento_atp_codigo: null,
+            evento_atp_nombre: null,
+            cuadrilla_id: null,
+            cuadrilla_nombre: null,
+            patrulla_id: "p0000000-0000-4000-8000-000000000001",
+            patrulla_nombre: "Patrulla Norte",
+            delegacion_id: "30000000-0000-4000-8000-000000000001",
+            delegacion_nombre: "Norte",
+            fecha_inicio: new Date("2026-10-05T09:00:00Z"),
+            fecha_cierre: new Date("2026-10-05T11:00:00Z"),
+            creado_en: new Date("2026-10-05T08:00:00Z"),
+            actualizado_en: new Date("2026-10-05T11:00:00Z"),
+          },
+        ] as repo.FilaMisionListado[],
+        total: 1,
+      });
+
+      const res = await listarMisionesService({
+        page: 1,
+        limit: 20,
+        ordenarPor: "creadoEn",
+        orden: "desc",
+      });
+
+      expect(res.data[0].prevencionCodigo).toBe("PREV-001");
+      expect(res.data[0].eventoPrevencionCodigo).toBe("EPREV-2026-001");
+      expect(res.data[0].eventoPrevencionNombre).toBe("Limpieza Preventiva");
+      expect(res.data[0].fechaCierre).toBe("2026-10-05T11:00:00.000Z");
     });
 
     it("debe propagar múltiples filtros combinados AND (delegacionId, estado, tipoMision, prioridad, busqueda) al repositorio", async () => {

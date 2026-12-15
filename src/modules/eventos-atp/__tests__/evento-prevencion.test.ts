@@ -2,6 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
   CrearEventoPrevencionInputSchema,
+  EditarEventoPrevencionInputSchema,
   EventoPrevencionResponseSchema,
   ListarEventosPrevencionQuerySchema,
 } from "../evento-prevencion.schema";
@@ -10,9 +11,11 @@ import {
   listarEventosPrevencionService,
   PatrullaNoDisponibleError,
   NotFoundError,
+  RecursoNoDisponibleError,
   StockInsuficienteError,
 } from "../evento-prevencion.service";
 import * as repo from "../evento-prevencion.repository";
+import * as notificacionRepo from "@/modules/misiones/notificacion-mision.repository";
 import * as socketModule from "@/lib/socket";
 import { seguridadService } from "@/modules/seguridad/service";
 import { db } from "@/lib/db";
@@ -183,7 +186,7 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
         }),
       } as any);
 
-      vi.spyOn(repo, "buscarPatrullaPorId").mockResolvedValue(undefined);
+      vi.spyOn(repo, "buscarPatrullaParaBloqueo").mockResolvedValue(undefined);
 
       await expect(
         crearEventoPrevencionService(inputValido, usuarioId)
@@ -197,7 +200,7 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
         }),
       } as any);
 
-      vi.spyOn(repo, "buscarPatrullaPorId").mockResolvedValue({
+      vi.spyOn(repo, "buscarPatrullaParaBloqueo").mockResolvedValue({
         id: inputValido.patrullaId,
         nombre: "Patrulla Alfa",
         estado: "EN_VERIFICACION" as any,
@@ -217,7 +220,7 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
         }),
       } as any);
 
-      vi.spyOn(repo, "buscarPatrullaPorId").mockResolvedValue({
+      vi.spyOn(repo, "buscarPatrullaParaBloqueo").mockResolvedValue({
         id: inputValido.patrullaId,
         nombre: "Patrulla Alfa",
         estado: "DISPONIBLE" as any,
@@ -239,7 +242,7 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
         }),
       } as any);
 
-      vi.spyOn(repo, "buscarPatrullaPorId").mockResolvedValue({
+      vi.spyOn(repo, "buscarPatrullaParaBloqueo").mockResolvedValue({
         id: inputValido.patrullaId,
         nombre: "Patrulla Alfa",
         estado: "DISPONIBLE" as any,
@@ -267,7 +270,7 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
         }),
       } as any);
 
-      vi.spyOn(repo, "buscarPatrullaPorId").mockResolvedValue({
+      vi.spyOn(repo, "buscarPatrullaParaBloqueo").mockResolvedValue({
         id: inputValido.patrullaId,
         nombre: "Patrulla Alfa",
         estado: "DISPONIBLE" as any,
@@ -310,7 +313,7 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
         }),
       } as any);
 
-      vi.spyOn(repo, "buscarPatrullaPorId").mockResolvedValue({
+      vi.spyOn(repo, "buscarPatrullaParaBloqueo").mockResolvedValue({
         id: inputValido.patrullaId,
         nombre: "Patrulla Alfa",
         estado: "DISPONIBLE" as any,
@@ -370,22 +373,58 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
         estado: "DESPACHADA",
         tipo_mision: "PREVENCION",
       });
+      vi.spyOn(repo, "registrarHitoMisionPrevencion").mockResolvedValue({
+        id: "hito-prev-1",
+        mision_id: "mision-uuid-1",
+        hito: "DESPACHADA",
+        descripcion: 'Misión preventiva despachada a terreno con la patrulla "Patrulla Alfa".',
+        registrado_por_id: usuarioId,
+        latitud: inputValido.latitud,
+        longitud: inputValido.longitud,
+        metadatos: null,
+        creado_en: new Date("2026-11-30T18:00:00.000Z"),
+        registrador_nombre: null,
+        registrador_email: null,
+        registrador_rol_nombre: null,
+      });
 
-      vi.spyOn(repo, "insertarRecursosPrevencion").mockResolvedValue(undefined as any);
-      vi.spyOn(repo, "descontarStockRecurso").mockResolvedValue(undefined as any);
-      vi.spyOn(repo, "actualizarEstadoPatrulla").mockResolvedValue(undefined as any);
+      vi.spyOn(repo, "insertarRecursosPrevencionConMision").mockResolvedValue(undefined as any);
+      vi.spyOn(repo, "actualizarRecursoGranelUso").mockResolvedValue({} as any);
+      vi.spyOn(repo, "actualizarEstadoPatrulla").mockResolvedValue({
+        id: inputValido.patrullaId!,
+      } as any);
+      vi.spyOn(repo, "listarIntegrantesPatrullaIds").mockResolvedValue([]);
       vi.spyOn(repo, "actualizarEstadoPersonalLider").mockResolvedValue(undefined as any);
+      vi.spyOn(repo, "insertarHitoDespachoMisionPrevencion").mockResolvedValue(undefined as any);
+      vi.spyOn(notificacionRepo, "crearNotificacionMisionRepo").mockResolvedValue({
+        id: "notif-creacion-1",
+        misionId: "mision-uuid-1",
+        patrullaId: inputValido.patrullaId!,
+        estado: "PENDIENTE_ENVIO",
+        intentosEnvio: 0,
+        creadaAt: "2026-11-19T10:00:00.000Z",
+        enviadaAt: null,
+        recibidaAt: null,
+        leidaAt: null,
+      });
+      vi.spyOn(socketModule, "tieneConexionEnSala").mockResolvedValue(false);
+      const spyNotificarAsignada = vi
+        .spyOn(socketModule, "notificarMisionAsignada")
+        .mockImplementation(() => {});
 
       const spyEmitirSocket = vi
         .spyOn(socketModule, "emitirEventoPrevencionCreado")
+        .mockImplementation(() => {});
+      const spyEmitirHito = vi
+        .spyOn(socketModule, "notificarMisionHitoRegistrado")
         .mockImplementation(() => {});
 
       const resultado = await crearEventoPrevencionService(inputValido, usuarioId);
 
       expect(resultado).toBeDefined();
       expect(resultado.codigo).toBe("PREV-2026-0001");
-      expect(resultado.mision.codigo).toBe("MIS-2026-0001");
-      expect(resultado.patrulla.estado).toBe("EN_PREVENCION");
+      expect(resultado.mision?.codigo).toBe("MIS-2026-0001");
+      expect(resultado.patrulla?.estado).toBe("EN_PREVENCION");
       expect(resultado.recursos).toHaveLength(1);
       expect(resultado.puntoCritico?.codigo).toBe("PC-COL-01");
 
@@ -399,7 +438,125 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
         "user-lider-uuid",
         "en_mision"
       );
+      expect(repo.registrarHitoMisionPrevencion).toHaveBeenCalledTimes(1);
       expect(spyEmitirSocket).toHaveBeenCalledWith(resultado);
+      expect(spyEmitirHito).toHaveBeenCalledTimes(1);
+      expect(spyNotificarAsignada).toHaveBeenCalledWith(
+        expect.objectContaining({
+          notificacionId: "notif-creacion-1",
+          misionId: "mision-uuid-1",
+          patrullaId: inputValido.patrullaId,
+          tipoMision: "PREVENCION",
+        })
+      );
+    });
+
+    it("debe lanzar RecursoNoDisponibleError si se intenta crear evento con activo individual EN_MANTENCION (BUG-H33-API-01)", async () => {
+      vi.spyOn(db, "transaction").mockReturnValue({
+        execute: vi.fn().mockImplementation(async (callback) => {
+          return await callback({} as any);
+        }),
+      } as any);
+
+      vi.spyOn(repo, "buscarPatrullaParaBloqueo").mockResolvedValue({
+        id: inputValido.patrullaId,
+        nombre: "Patrulla Alfa",
+        estado: "DISPONIBLE" as any,
+        delegacion_id: inputValido.delegacionId,
+        usuario_lider_id: null,
+      });
+
+      vi.spyOn(repo, "buscarDelegacionPorId").mockResolvedValue({
+        id: inputValido.delegacionId,
+        codigo_delegacion: "DEL-SUR",
+        nombre_delegacion: "Delegación Sur",
+      } as any);
+
+      vi.spyOn(repo, "buscarPuntoCriticoPorId").mockResolvedValue({
+        id: inputValido.puntoCriticoId!,
+        codigo: "PC-COL-01",
+        nombre: "Punto Crítico Collico",
+        activo: true,
+      } as any);
+
+      vi.spyOn(repo, "obtenerRecursosParaBloqueo").mockResolvedValue([
+        {
+          id: inputValido.recursos[0].recursoId,
+          nombre: "Motobomba 4 pulgadas",
+          cantidad_inventario: 1,
+          cantidad_en_uso: 0,
+          es_individual: true,
+          estado: "EN_MANTENCION",
+          activo: true,
+        } as any,
+      ]);
+
+      await expect(
+        crearEventoPrevencionService(
+          {
+            ...inputValido,
+            recursos: [{ recursoId: inputValido.recursos[0].recursoId, cantidad: 1 }],
+          },
+          usuarioId
+        )
+      ).rejects.toThrow(RecursoNoDisponibleError);
+    });
+
+    it("debe permitir crear evento preventivo en estado PLANIFICADA sin patrulla ni emitir hito de despacho (HU-33)", async () => {
+      vi.spyOn(db, "transaction").mockReturnValue({
+        execute: vi.fn().mockImplementation(async (callback) => {
+          return await callback({} as any);
+        }),
+      } as any);
+
+      vi.spyOn(repo, "buscarDelegacionPorId").mockResolvedValue({
+        id: inputValido.delegacionId,
+        codigo_delegacion: "DEL-SUR",
+        nombre_delegacion: "Delegación Sur",
+      } as any);
+      vi.spyOn(repo, "buscarPuntoCriticoPorId").mockResolvedValue({
+        id: inputValido.puntoCriticoId!,
+        codigo: "PC-COL-01",
+        nombre: "Punto Crítico Collico",
+        activo: true,
+      } as any);
+      vi.spyOn(repo, "generarSiguienteCodigoPrevencion").mockResolvedValue("PREV-2026-0002");
+      vi.spyOn(repo, "insertarEventoPrevencion").mockResolvedValue({
+        id: "evento-uuid-2",
+        codigo: "PREV-2026-0002",
+        nombre: inputValido.nombre,
+        descripcion: inputValido.descripcion,
+        prioridad: inputValido.prioridad,
+        estado: "PLANIFICADA",
+        sector: inputValido.sector,
+        direccion_texto: inputValido.direccionTexto,
+        punto_critico_id: inputValido.puntoCriticoId!,
+        delegacion_id: inputValido.delegacionId,
+        latitud: inputValido.latitud,
+        longitud: inputValido.longitud,
+        evento_atp_id: null,
+        creado_por_id: usuarioId,
+        creado_en: new Date(),
+        actualizado_en: new Date(),
+      });
+
+      const spyEmitirHito = vi
+        .spyOn(socketModule, "notificarMisionHitoRegistrado")
+        .mockImplementation(() => {});
+      vi.spyOn(socketModule, "emitirEventoPrevencionCreado").mockImplementation(() => {});
+
+      const resultado = await crearEventoPrevencionService(
+        {
+          ...inputValido,
+          patrullaId: undefined,
+          recursos: [],
+        },
+        usuarioId
+      );
+
+      expect(resultado.mision).toBeNull();
+      expect(resultado.patrulla).toBeNull();
+      expect(spyEmitirHito).not.toHaveBeenCalled();
     });
   });
 
@@ -530,6 +687,24 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
         hasNext: false,
         hasPrev: false,
       });
+    });
+  });
+
+  describe("EditarEventoPrevencionInputSchema (H77)", () => {
+    it("debe aceptar fechaEstimadaFin en formato ISO 8601 con offset regional (-03:00)", () => {
+      const parsed = EditarEventoPrevencionInputSchema.safeParse({
+        fechaEstimadaFin: "2026-11-26T20:00:00-03:00",
+      });
+
+      expect(parsed.success).toBe(true);
+    });
+
+    it("debe aceptar actualización aislada de recursos (CA-2)", () => {
+      const parsed = EditarEventoPrevencionInputSchema.safeParse({
+        recursos: [{ recursoId: "00000000-0000-4000-8000-000000000011", cantidad: 8 }],
+      });
+
+      expect(parsed.success).toBe(true);
     });
   });
 });
