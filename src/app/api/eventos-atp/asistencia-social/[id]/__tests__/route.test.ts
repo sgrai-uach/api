@@ -216,6 +216,7 @@ describe("Route Handler PATCH /api/eventos-atp/asistencia-social/[id] (H31)", ()
     delegacionId: "30000000-0000-4000-8000-000000000001",
     delegacionNombre: "Delegación Municipal Costa",
     incidenteId: null,
+    eventoAtpId: null,
     asistenteSocialId,
     asistenteSocialNombre: "Claudia Rojas",
     detallesEvaluacion: null,
@@ -223,6 +224,11 @@ describe("Route Handler PATCH /api/eventos-atp/asistencia-social/[id] (H31)", ()
       id: usuarioEncargadoId,
       nombre: "Encargado de Operaciones",
     },
+    asignadoPor: {
+      id: usuarioEncargadoId,
+      nombre: "Encargado de Operaciones",
+    },
+    asignadoEn: "2026-10-05T12:30:00.000Z",
     creadoEn: "2026-10-05T12:00:00.000Z",
     actualizadoEn: "2026-10-05T12:30:00.000Z",
   };
@@ -236,7 +242,7 @@ describe("Route Handler PATCH /api/eventos-atp/asistencia-social/[id] (H31)", ()
       "Content-Type": "application/json",
     };
     if (withAuth) {
-      headers["X-User-Id"] = usuarioEncargadoId;
+      headers["Authorization"] = "Bearer mock-jwt-token";
     }
 
     return new NextRequest(
@@ -257,6 +263,9 @@ describe("Route Handler PATCH /api/eventos-atp/asistencia-social/[id] (H31)", ()
     });
 
     expect(res.status).toBe(401);
+    const body = await res.json();
+    expect(body.message).toBe("Se requiere cabecera de autenticación Authorization: Bearer <token>.");
+    expect(body.message).not.toContain("X-User-Id");
   });
 
   it("debe responder 400 si el id de la ruta no es un UUID válido", async () => {

@@ -2,6 +2,7 @@ import {
   notificarIncidenteActualizado,
   notificarMisionActualizada,
 } from "@/lib/socket";
+import { emitirMisionHitoRegistrado } from "@/modules/misiones/mision-hito.service";
 import {
   prioridadRepository,
   PrioridadRepository,
@@ -71,6 +72,13 @@ export class PrioridadService {
         justificacionPrioridad: resultado.incidente.justificacionPrioridad,
         requiereAsistenciaSocial: resultado.incidente.requiereAsistenciaSocial,
         verificado: true,
+        ...(resultado.incidente.estado !== "EN_ATENCION"
+          ? {
+              apoyoSolicitado: false,
+              requiereCuadrillaAdicional: false,
+              detalleApoyoRequerido: null,
+            }
+          : {}),
         tipoIncidenteId: resultado.incidente.tipoIncidenteId,
         tipoAfectacion: resultado.incidente.tipoAfectacion ?? undefined,
         justificacion: resultado.incidente.justificacionPrioridad,
@@ -96,6 +104,17 @@ export class PrioridadService {
         },
         actualizadoEn: resultado.incidente.actualizadoEn,
       });
+
+      if (resultado.hito?.id) {
+        await emitirMisionHitoRegistrado({
+          id: resultado.hito.id,
+          misionId: resultado.hito.misionId,
+          hito: resultado.hito.hito,
+          descripcion: resultado.hito.descripcion,
+          registradoPorId: resultado.hito.registradoPorId,
+          creadoEn: resultado.hito.creadoEn,
+        });
+      }
     } catch (socketError) {
       console.error(
         "Error no bloqueante al emitir notificación WebSocket tras actualizar prioridad:",

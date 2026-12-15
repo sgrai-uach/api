@@ -44,6 +44,10 @@ describe("asistencia-social.service - Cierre de caso social (H72)", () => {
     asistente_social_nombre: "Asistente Social",
     creado_por_id: "00000000-0000-4000-8000-000000000003",
     creado_por_nombre: "Encargado de Operaciones",
+    asignado_por_id: null,
+    asignado_por_nombre: null,
+    asignado_en: null,
+    actualizado_por_id: null,
     creado_en: new Date("2026-11-01T10:00:00.000Z"),
     actualizado_en: new Date("2026-11-20T15:30:00.000Z"),
   };

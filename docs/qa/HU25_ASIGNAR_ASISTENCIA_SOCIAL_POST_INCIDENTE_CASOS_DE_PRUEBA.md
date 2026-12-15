@@ -366,3 +366,35 @@ DERIVACION_ASISTENCIA_SOCIAL|MIS-QA-H25-01|Incidente INC-QA-H25-01 derivado a As
 | **CA-5:** Emisión en tiempo real `asistencia_social:creada` a salas `asistente_social` y `encargado` | `emitirAsistenciaSocialCreada` y `emitirAsistenciaSocialActualizada` con emisión única multi-sala `(io.to(salas) as any).emit(...)` sin broadcast global | `BUG-H25-API-01` | **CUMPLIDO** |
 | **CA-6:** Registro en bitácora del incidente (`mision_hito`) con evento de derivación y profesional asignado | Inserción atómica en `mision_hito` (`DERIVACION_ASISTENCIA_SOCIAL`), exposición en `bitacoraHitos` y manejo seguro `hito: null` sin misiones | `CP-H25-API-19`, `CP-H25-API-20`, `CP-H25-API-22`, `CP-H25-API-23` | **CUMPLIDO** |
 | **CA-7:** Permiso RBAC `asistencia_social:crear` requerido en endpoint | Verificación `BearerAuth` + `verificarPermiso(usuarioId, "asistencia_social:crear")` (`401`/`403`) y contrato OpenAPI/`docs/api` alineados | `CP-H25-API-01` a `CP-H25-API-05`, `BUG-H25-API-04` | **CUMPLIDO** |
+
+---
+
+## 7. Fixture de Seed (`npm run seed:h25`)
+
+El módulo `h25` es idempotente y **resetea** el escenario en cada ejecución. Restaura `INC-2026-0006` a `RESUELTO`, elimina su evento social activo y sus hitos de derivación, y vuelve a sembrar los casos de apoyo.
+
+```bash
+npm run db:migrate
+npm run seed:h25
+```
+
+**Credenciales de desarrollo:**
+
+- `encargado@valdivia.cl` / `Valdivia2026!`
+- `admin@valdivia.cl` / `Valdivia2026!`
+
+**Datos sembrados:**
+
+| Dato | Código / ID | Uso |
+|---|---|---|
+| Incidente happy path | `INC-2026-0006` (`a1000000-0000-4000-8000-000000000006`) | Derivación a Asistencia Social sin evento previo |
+| Caso PENDIENTE independiente | `AS-QA-H25-01` (`a2500000-0000-4000-8000-000000000011`) | Asignación directa H31 desde el panel |
+| Incidente con evento PENDIENTE | `INC-QA-H25-02` → `AS-QA-H25-02` | Banner “FIBE Pendiente” y asignación desde tarjeta/drawer |
+| Incidente no elegible por estado | `INC-QA-H25-03` (`EN_ATENCION`) | Rechazo de derivación |
+| Incidente no elegible por afectación | `INC-QA-H25-04` (`RESUELTO`, sin marca social) | Rechazo de derivación |
+| Asistente disponible | Claudia Rojas Vidal (`...019`) / Marcos Araya Muñoz (`...020`) | Happy path y asignación |
+| Asistente en descanso | `...021` | Validación de disponibilidad |
+| Asistente inactivo | `...022` | Validación de usuario activo |
+
+> Reejecutar `npm run seed:h25` después de una prueba restaura el estado inicial y elimina los eventos generados para los incidentes fixture.
+

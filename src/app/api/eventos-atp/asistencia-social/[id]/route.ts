@@ -42,10 +42,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
 
     if (!usuarioId) {
       return NextResponse.json(
-        {
-          message:
-            "Se requiere cabecera de autenticación Authorization: Bearer <token> o X-User-Id.",
-        },
+        { message: "Se requiere cabecera de autenticación Authorization: Bearer <token>." },
         { status: 401 }
       );
     }
