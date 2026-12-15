@@ -19,6 +19,10 @@ describe("ResolucionIncidenteService (HU-86)", () => {
     prioridad: "ALTA",
     fechaCierre: "2026-12-01T17:25:00.000Z",
     actualizadoEn: "2026-12-01T17:25:00.000Z",
+    salasUnidad: [
+      "cuadrilla:50000000-0000-4000-8000-000000000001",
+      "patrulla:40000000-0000-4000-8000-000000000001",
+    ],
   };
 
   let mockRepo: ResolverIncidenteRepoFn;
@@ -35,14 +39,17 @@ describe("ResolucionIncidenteService (HU-86)", () => {
 
     expect(mockRepo).toHaveBeenCalledWith(incidenteId);
     expect(socketModule.notificarIncidenteActualizado).toHaveBeenCalledOnce();
-    expect(socketModule.notificarIncidenteActualizado).toHaveBeenCalledWith({
-      id: incidenteId,
-      codigo: "INC-EST-0004",
-      nuevoEstado: "RESUELTO",
-      prioridad: "ALTA",
-      fechaCierre: "2026-12-01T17:25:00.000Z",
-      actualizadoEn: "2026-12-01T17:25:00.000Z",
-    });
+    expect(socketModule.notificarIncidenteActualizado).toHaveBeenCalledWith(
+      {
+        id: incidenteId,
+        codigo: "INC-EST-0004",
+        nuevoEstado: "RESUELTO",
+        prioridad: "ALTA",
+        fechaCierre: "2026-12-01T17:25:00.000Z",
+        actualizadoEn: "2026-12-01T17:25:00.000Z",
+      },
+      resultadoRepo.salasUnidad
+    );
 
     expect(resultado).toEqual({
       message: "Incidente declarado RESUELTO exitosamente.",

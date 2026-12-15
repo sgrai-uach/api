@@ -1174,7 +1174,7 @@ registry.registerPath({
   path: "/api/incidentes/{id}",
   summary: "Declarar formalmente un incidente como RESUELTO (HU-86)",
   description:
-    "Permite al Encargado del Centro de Mando declarar formalmente un incidente como RESUELTO, cerrando su ciclo operativo. Requiere que el incidente se encuentre en estado EN_ATENCION, que tenga al menos una misión táctica registrada y que todas sus misiones (patrullas y cuadrillas) estén en estado COMPLETADA o CANCELADA. Si no tiene misiones registradas o existe alguna misión abierta (PLANIFICADA, DESPACHADA, EN_CURSO o RECHAZADA), responde 409 Conflict con el detalle correspondiente. Persiste atómicamente incidente.estado = 'RESUELTO' y fecha_cierre = CURRENT_TIMESTAMP, y emite el evento WebSocket 'incidente:actualizado' con nuevoEstado = 'RESUELTO' a las salas operativas del Centro de Mando. Requiere el permiso RBAC 'incidentes:kanban'.",
+    "Permite al Encargado del Centro de Mando declarar formalmente un incidente como RESUELTO, cerrando su ciclo operativo. Requiere que el incidente se encuentre en estado EN_ATENCION, que tenga al menos una misión táctica registrada, que no mantenga misiones activas (PLANIFICADA, DESPACHADA, EN_CURSO) y que exista al menos una misión efectiva en estado COMPLETADA o CANCELADA. Las misiones históricas en estado terminal RECHAZADA no bloquean la resolución. Si no tiene misiones (INCIDENTE_SIN_MISIONES), existe alguna misión abierta (MISIONES_ABIERTAS) o todas sus misiones fueron rechazadas sin una efectiva cerrada (INCIDENTE_SIN_MISIONES_EFECTIVAS), responde 409 Conflict con el detalle correspondiente. Persiste atómicamente incidente.estado = 'RESUELTO' y fecha_cierre = CURRENT_TIMESTAMP, y emite el evento WebSocket 'incidente:actualizado' con nuevoEstado = 'RESUELTO' a las salas operativas del Centro de Mando y a las salas de las unidades asociadas. Requiere el permiso RBAC 'incidentes:kanban'.",
   tags: ["Incidentes"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -1182,6 +1182,7 @@ registry.registerPath({
       id: z.string().uuid().describe("Identificador UUID del incidente"),
     }),
     body: {
+      required: true,
       description: "Estado terminal al que se desea transicionar el incidente",
       content: {
         "application/json": {
@@ -1205,7 +1206,7 @@ registry.registerPath({
     404: { description: "Incidente no encontrado" },
     409: {
       description:
-        "Conflicto: el incidente no está EN_ATENCION, ya fue resuelto, no tiene misiones tácticas registradas, o existen misiones tácticas abiertas",
+        "Conflicto: el incidente no está EN_ATENCION, ya fue resuelto, no tiene misiones tácticas registradas, no registra misiones efectivas COMPLETADA/CANCELADA o existen misiones tácticas abiertas",
       content: {
         "application/json": {
           schema: ResolverIncidenteConflictoSchema,

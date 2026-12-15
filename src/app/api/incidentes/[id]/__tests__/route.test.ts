@@ -9,6 +9,7 @@ import * as resolucionServiceModule from "@/modules/incidentes/resolucion-incide
 
 vi.mock("@/modules/seguridad/auth.service", () => ({
   verificarAlgunPermiso: vi.fn(),
+  verificarPermiso: vi.fn(),
 }));
 
 vi.mock("@/modules/incidentes/incidente-kanban.service", () => ({

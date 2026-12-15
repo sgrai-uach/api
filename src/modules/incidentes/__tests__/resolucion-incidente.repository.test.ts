@@ -38,12 +38,16 @@ describe("HU-86: resolucion-incidente.repository - resolverIncidenteRepo", () =>
       codigo: "MIS-EST-0002",
       estado: "COMPLETADA",
       tipo_mision: "ATENCION_CUADRILLA",
+      patrulla_id: null,
+      cuadrilla_id: "50000000-0000-4000-8000-000000000001",
     },
     {
       id: "d1e10000-0000-4000-8000-000000000001",
       codigo: "MIS-EST-0001",
       estado: "CANCELADA",
       tipo_mision: "VERIFICACION",
+      patrulla_id: "40000000-0000-4000-8000-000000000001",
+      cuadrilla_id: null,
     },
   ];
 
@@ -167,6 +171,10 @@ describe("HU-86: resolucion-incidente.repository - resolverIncidenteRepo", () =>
       prioridad: "ALTA",
       fechaCierre: "2026-12-01T17:25:00.000Z",
       actualizadoEn: "2026-12-01T17:25:00.000Z",
+      salasUnidad: [
+        "cuadrilla:50000000-0000-4000-8000-000000000001",
+        "patrulla:40000000-0000-4000-8000-000000000001",
+      ],
     });
 
     expect(mockTrx.set).toHaveBeenCalledWith(
@@ -189,6 +197,103 @@ describe("HU-86: resolucion-incidente.repository - resolverIncidenteRepo", () =>
     });
 
     expect(mockTrx.updateTable).not.toHaveBeenCalled();
+  });
+
+  it("debe resolver y emitir a salas de unidades cuando existen misiones RECHAZADAS históricas y una COMPLETADA", async () => {
+    mockTrx.executeTakeFirst
+      .mockResolvedValueOnce(incidenteBase)
+      .mockResolvedValueOnce({
+        id: incidenteId,
+        codigo: "INC-EST-0004",
+        estado: "RESUELTO",
+        fecha_cierre: new Date("2026-12-01T17:25:00.000Z"),
+        actualizado_en: new Date("2026-12-01T17:25:00.000Z"),
+      });
+    mockTrx.execute.mockResolvedValueOnce([
+      {
+        id: "m-rechazada",
+        codigo: "MIS-EST-0001",
+        estado: "RECHAZADA",
+        tipo_mision: "ATENCION_CUADRILLA",
+        patrulla_id: null,
+        cuadrilla_id: "50000000-0000-4000-8000-000000000009",
+      },
+      {
+        id: "m-completada",
+        codigo: "MIS-EST-0002",
+        estado: "COMPLETADA",
+        tipo_mision: "ATENCION_CUADRILLA",
+        patrulla_id: null,
+        cuadrilla_id: "50000000-0000-4000-8000-000000000001",
+      },
+    ]);
+
+    const resultado = await resolverIncidenteRepo(incidenteId);
+
+    expect(resultado.estado).toBe("RESUELTO");
+    expect(resultado.salasUnidad).toEqual([
+      "cuadrilla:50000000-0000-4000-8000-000000000009",
+      "cuadrilla:50000000-0000-4000-8000-000000000001",
+    ]);
+  });
+
+  it("debe rechazar con 409 cuando todas las misiones son RECHAZADAS sin misión efectiva", async () => {
+    mockTrx.executeTakeFirst.mockResolvedValueOnce(incidenteBase);
+    mockTrx.execute.mockResolvedValueOnce([
+      {
+        id: "m-rechazada-1",
+        codigo: "MIS-EST-0001",
+        estado: "RECHAZADA",
+        tipo_mision: "ATENCION_CUADRILLA",
+        patrulla_id: null,
+        cuadrilla_id: "50000000-0000-4000-8000-000000000009",
+      },
+    ]);
+
+    await expect(resolverIncidenteRepo(incidenteId)).rejects.toMatchObject({
+      name: "ConflictError",
+      codigo: "INCIDENTE_SIN_MISIONES_EFECTIVAS",
+    });
+
+    expect(mockTrx.updateTable).not.toHaveBeenCalled();
+  });
+
+  it("debe listar solo misiones abiertas cuando coexisten con RECHAZADAS y no incluir las rechazadas", async () => {
+    mockTrx.executeTakeFirst.mockResolvedValueOnce(incidenteBase);
+    mockTrx.execute.mockResolvedValueOnce([
+      {
+        id: "m-rechazada",
+        codigo: "MIS-EST-0001",
+        estado: "RECHAZADA",
+        tipo_mision: "ATENCION_CUADRILLA",
+        patrulla_id: null,
+        cuadrilla_id: null,
+      },
+      {
+        id: "m-abierta",
+        codigo: "MIS-EST-0003",
+        estado: "DESPACHADA",
+        tipo_mision: "ATENCION_CUADRILLA",
+        patrulla_id: null,
+        cuadrilla_id: "50000000-0000-4000-8000-000000000001",
+      },
+    ]);
+
+    const error = await resolverIncidenteRepo(incidenteId).catch((e) => e);
+
+    expect(error).toMatchObject({
+      name: "ConflictError",
+      codigo: "MISIONES_ABIERTAS",
+      detalles: {
+        misionesAbiertas: [
+          expect.objectContaining({
+            codigo: "MIS-EST-0003",
+            estado: "DESPACHADA",
+          }),
+        ],
+      },
+    });
+    expect(error.detalles.misionesAbiertas).toHaveLength(1);
   });
 
   it("debe rechazar con 409 si otro proceso resolvió el incidente concurrentemente", async () => {

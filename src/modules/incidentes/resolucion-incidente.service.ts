@@ -23,14 +23,17 @@ export class ResolucionIncidenteService {
     const resultado = await this.repo(incidenteId);
 
     try {
-      notificarIncidenteActualizado({
-        id: resultado.id,
-        codigo: resultado.codigo,
-        nuevoEstado: "RESUELTO",
-        prioridad: resultado.prioridad,
-        fechaCierre: resultado.fechaCierre,
-        actualizadoEn: resultado.actualizadoEn,
-      });
+      notificarIncidenteActualizado(
+        {
+          id: resultado.id,
+          codigo: resultado.codigo,
+          nuevoEstado: "RESUELTO",
+          prioridad: resultado.prioridad,
+          fechaCierre: resultado.fechaCierre,
+          actualizadoEn: resultado.actualizadoEn,
+        },
+        resultado.salasUnidad
+      );
     } catch (socketError) {
       console.error(
         "Error no bloqueante al emitir notificación WebSocket incidente:actualizado:",

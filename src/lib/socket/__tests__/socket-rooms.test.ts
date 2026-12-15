@@ -137,6 +137,47 @@ describe("Socket.io Salas Destino - mision:actualizada, incidente:actualizado y 
     expect(roomsEmitidos).toContain("supervisor");
   });
 
+  it("HU-86: debe emitir incidente:actualizado también a las salas de unidades asociadas sin duplicados", () => {
+    const roomsEmitidos: string[] = [];
+    const emitMock = vi.fn();
+
+    const ioMock: any = {
+      to: vi.fn((room: string) => {
+        roomsEmitidos.push(room);
+        return { emit: emitMock };
+      }),
+    };
+
+    setSocketServer(ioMock);
+
+    notificarIncidenteActualizado(
+      {
+        id: "30000000-0000-4000-8000-000000000001",
+        codigo: "INC-2026-0042",
+        nuevoEstado: "RESUELTO",
+        prioridad: "ALTA",
+        fechaCierre: "2026-12-13T23:40:23.522Z",
+        actualizadoEn: "2026-12-13T23:40:23.522Z",
+      },
+      [
+        "cuadrilla:50000000-0000-4000-8000-000000000001",
+        "patrulla:40000000-0000-4000-8000-000000000001",
+        "cuadrilla:50000000-0000-4000-8000-000000000001",
+        "sala:no-permitida",
+      ]
+    );
+
+    expect(roomsEmitidos).toContain("sala:encargados");
+    expect(roomsEmitidos).toContain("encargado");
+    expect(roomsEmitidos).toContain("mapa");
+    expect(roomsEmitidos).toContain("cuadrilla:50000000-0000-4000-8000-000000000001");
+    expect(roomsEmitidos).toContain("patrulla:40000000-0000-4000-8000-000000000001");
+    expect(roomsEmitidos).not.toContain("sala:no-permitida");
+    expect(
+      roomsEmitidos.filter((room) => room === "cuadrilla:50000000-0000-4000-8000-000000000001")
+    ).toHaveLength(1);
+  });
+
   it("comparte ioInstance vía globalThis aunque se importe getSocketServer tras setSocketServer", () => {
     const ioMock: any = { to: vi.fn(() => ({ emit: vi.fn() })) };
     setSocketServer(ioMock);

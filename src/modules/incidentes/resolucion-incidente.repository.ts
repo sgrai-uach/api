@@ -10,15 +10,22 @@ export interface ResolverIncidenteRepoResult {
   prioridad: string;
   fechaCierre: string;
   actualizadoEn: string;
+  salasUnidad: string[];
 }
 
 function normalizarEstado(estado: string | null | undefined): string {
   return (estado ?? "").trim().toUpperCase();
 }
 
+const ESTADOS_MISION_TERMINALES = new Set(["COMPLETADA", "CANCELADA", "RECHAZADA"]);
+const ESTADOS_MISION_EFECTIVOS = new Set(["COMPLETADA", "CANCELADA"]);
+
 function misionEstaCerrada(estado: string | null | undefined): boolean {
-  const estadoNormalizado = normalizarEstado(estado);
-  return estadoNormalizado === "COMPLETADA" || estadoNormalizado === "CANCELADA";
+  return ESTADOS_MISION_TERMINALES.has(normalizarEstado(estado));
+}
+
+function misionEsEfectiva(estado: string | null | undefined): boolean {
+  return ESTADOS_MISION_EFECTIVOS.has(normalizarEstado(estado));
 }
 
 function aIso(fecha: Date | string | null | undefined): string {
@@ -82,7 +89,7 @@ export async function resolverIncidenteRepo(
 
     const misiones = await trx
       .selectFrom("mision")
-      .select(["id", "codigo", "estado", "tipo_mision"])
+      .select(["id", "codigo", "estado", "tipo_mision", "patrulla_id", "cuadrilla_id"])
       .where("incidente_id", "=", incidenteId)
       .execute();
 
@@ -110,11 +117,31 @@ export async function resolverIncidenteRepo(
         .join(", ");
 
       throw new ConflictError(
-        `No es posible declarar el incidente como RESUELTO: existen misiones tácticas abiertas (${detalleMisiones}). Todas las misiones deben estar COMPLETADA o CANCELADA.`,
+        `No es posible declarar el incidente como RESUELTO: existen misiones tácticas abiertas (${detalleMisiones}). Todas las misiones activas deben estar COMPLETADA o CANCELADA.`,
         "MISIONES_ABIERTAS",
         { misionesAbiertas }
       );
     }
+
+    // Las misiones RECHAZADA son terminales, pero por sí solas no acreditan
+    // que la atención se haya completado: se exige al menos una misión efectiva.
+    if (!misiones.some((mision) => misionEsEfectiva(mision.estado))) {
+      throw new ConflictError(
+        "No es posible declarar el incidente como RESUELTO: no registra misiones efectivas en estado COMPLETADA o CANCELADA.",
+        "INCIDENTE_SIN_MISIONES_EFECTIVAS"
+      );
+    }
+
+    const salasUnidad = Array.from(
+      new Set(
+        misiones.flatMap((mision) => {
+          const salas: string[] = [];
+          if (mision.patrulla_id) salas.push(`patrulla:${mision.patrulla_id}`);
+          if (mision.cuadrilla_id) salas.push(`cuadrilla:${mision.cuadrilla_id}`);
+          return salas;
+        })
+      )
+    );
 
     const incidenteActualizado = await trx
       .updateTable("incidente")
@@ -142,6 +169,7 @@ export async function resolverIncidenteRepo(
       prioridad: incidente.prioridad,
       fechaCierre: aIso(incidenteActualizado.fecha_cierre),
       actualizadoEn: aIso(incidenteActualizado.actualizado_en),
+      salasUnidad,
     };
   });
 }
