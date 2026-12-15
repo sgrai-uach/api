@@ -12,6 +12,136 @@ export const NivelCompromisoViviendaSchema = z.enum([
 
 export type NivelCompromisoVivienda = z.infer<typeof NivelCompromisoViviendaSchema>;
 
+export const SEXO_PERSONA_VALUES = ["H", "M"] as const;
+
+export const SexoPersonaSchema = z.enum(SEXO_PERSONA_VALUES).openapi("SexoPersona", {
+  description: "Sexo de la persona según desagregación SENAPRED (H: Hombre, M: Mujer)",
+});
+
+export type SexoPersona = z.infer<typeof SexoPersonaSchema>;
+
+export const CLASIFICACIONES_AFECTACION_PERSONA_SENAPRED = [
+  "AFECTADAS",
+  "AISLADAS",
+  "ALBERGADAS",
+  "DAMNIFICADAS",
+  "DAMNIFICADAS_LABORALES",
+  "DESAPARECIDAS",
+  "EVACUADAS",
+  "EXTRAVIADAS",
+  "FALLECIDAS",
+  "LESIONADAS",
+] as const;
+
+export const ClasificacionAfectacionPersonaSenapredSchema = z
+  .enum(CLASIFICACIONES_AFECTACION_PERSONA_SENAPRED)
+  .openapi("ClasificacionAfectacionPersonaSenapred", {
+    description: "Clasificación excluyente de afectación a personas según Informe ALFA SENAPRED",
+  });
+
+export type ClasificacionAfectacionPersonaSenapred = z.infer<
+  typeof ClasificacionAfectacionPersonaSenapredSchema
+>;
+
+export const IntegranteFamiliaSchema = z
+  .object({
+    id: z.string().trim().max(100).optional(),
+    sexo: SexoPersonaSchema,
+    edad: z.coerce
+      .number()
+      .int("La edad debe ser un número entero.")
+      .min(0, "La edad no puede ser negativa.")
+      .max(120, "La edad no puede superar 120 años."),
+    clasificacionSenapred: ClasificacionAfectacionPersonaSenapredSchema.optional(),
+  })
+  .openapi("IntegranteFamilia");
+
+export type IntegranteFamilia = z.infer<typeof IntegranteFamiliaSchema>;
+
+export interface ResumenIntegrantesFamilia {
+  total: number;
+  ninos: number;
+  adultosMayores: number;
+  adultasH: number;
+  adultasM: number;
+  nnaH: number;
+  nnaM: number;
+}
+
+export function normalizarIntegrantesFamilia(raw: unknown): IntegranteFamilia[] {
+  if (!Array.isArray(raw)) {
+    return [];
+  }
+
+  const normalizados: IntegranteFamilia[] = [];
+
+  for (let i = 0; i < raw.length; i++) {
+    const item = raw[i];
+    if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+    const obj = item as Record<string, unknown>;
+    const sexoRaw = String(obj.sexo ?? "").trim().toUpperCase();
+    const sexo: SexoPersona | null =
+      sexoRaw === "H" || sexoRaw === "M" ? (sexoRaw as SexoPersona) : null;
+    const edadNum = Number(obj.edad);
+    if (!sexo || !Number.isFinite(edadNum) || edadNum < 0 || edadNum > 120) {
+      continue;
+    }
+
+    const edad = Math.trunc(edadNum);
+    const id = typeof obj.id === "string" && obj.id.trim() ? obj.id.trim() : undefined;
+    const clasifRaw = String(
+      obj.clasificacionSenapred ?? obj.clasificacion_senapred ?? ""
+    )
+      .trim()
+      .toUpperCase();
+    const clasificacionSenapred = (
+      CLASIFICACIONES_AFECTACION_PERSONA_SENAPRED as readonly string[]
+    ).includes(clasifRaw)
+      ? (clasifRaw as ClasificacionAfectacionPersonaSenapred)
+      : undefined;
+
+    normalizados.push({
+      ...(id ? { id } : {}),
+      sexo,
+      edad,
+      ...(clasificacionSenapred ? { clasificacionSenapred } : {}),
+    });
+  }
+
+  return normalizados;
+}
+
+export function resumirIntegrantesFamilia(
+  integrantes: IntegranteFamilia[]
+): ResumenIntegrantesFamilia {
+  const res: ResumenIntegrantesFamilia = {
+    total: integrantes.length,
+    ninos: 0,
+    adultosMayores: 0,
+    adultasH: 0,
+    adultasM: 0,
+    nnaH: 0,
+    nnaM: 0,
+  };
+
+  for (const intg of integrantes) {
+    const esNna = intg.edad < 18;
+    if (esNna) {
+      res.ninos += 1;
+      if (intg.sexo === "H") res.nnaH += 1;
+      else res.nnaM += 1;
+    } else {
+      if (intg.edad >= 65) {
+        res.adultosMayores += 1;
+      }
+      if (intg.sexo === "H") res.adultasH += 1;
+      else res.adultasM += 1;
+    }
+  }
+
+  return res;
+}
+
 /**
  * Valida dígito verificador chileno (Módulo 11).
  * Acepta formatos con o sin puntos/guiones y dígito 'k'/'K'.
@@ -117,6 +247,7 @@ export const FamiliaAfectadaInputSchema = z
       .nullable()
       .optional(),
     contacto_rut: z.string().trim().max(20).nullable().optional(),
+    integrantes: z.array(IntegranteFamiliaSchema).max(500).optional(),
   })
   .openapi("FamiliaAfectadaInput");
 
@@ -135,6 +266,7 @@ export const FamiliaAfectadaCanonicaSchema = z.object({
   contactoNombre: z.string().nullable().optional(),
   contactoTelefono: z.string().nullable().optional(),
   contactoRut: z.string().nullable().optional(),
+  integrantes: z.array(IntegranteFamiliaSchema).optional(),
 });
 
 export type FamiliaAfectadaCanonica = z.infer<typeof FamiliaAfectadaCanonicaSchema>;
@@ -181,15 +313,27 @@ export function validarCoherenciaFamilia(
   const minimoIntegrantes = opciones.minimoIntegrantes ?? 0;
   const validarRutSiExiste = opciones.validarRutSiExiste ?? true;
 
-  const total = leerEntero(
-    familia.nucleoFamiliarTotal ?? familia.nucleo_familiar_total,
-    0
-  );
-  const ninos = leerEntero(familia.cantidadNinos ?? familia.cantidad_ninos, 0);
-  const adultosMayores = leerEntero(
-    familia.cantidadAdultosMayores ?? familia.cantidad_adultos_mayores,
-    0
-  );
+  const integrantesRaw = normalizarIntegrantesFamilia(familia.integrantes);
+  const tieneIntegrantes = integrantesRaw.length > 0;
+  const resumenInt = tieneIntegrantes
+    ? resumirIntegrantesFamilia(integrantesRaw)
+    : null;
+
+  const total = resumenInt
+    ? resumenInt.total
+    : leerEntero(
+        familia.nucleoFamiliarTotal ?? familia.nucleo_familiar_total,
+        0
+      );
+  const ninos = resumenInt
+    ? resumenInt.ninos
+    : leerEntero(familia.cantidadNinos ?? familia.cantidad_ninos, 0);
+  const adultosMayores = resumenInt
+    ? resumenInt.adultosMayores
+    : leerEntero(
+        familia.cantidadAdultosMayores ?? familia.cantidad_adultos_mayores,
+        0
+      );
   const discapacitadas = leerEntero(
     familia.personasDiscapacitadas ?? familia.personas_discapacitadas,
     0
@@ -333,12 +477,22 @@ export function consolidarFamiliasCanonicas(
   let nivelCompromisoVivienda: NivelCompromisoVivienda = "SIN_DANO";
 
   const familias: FamiliaAfectadaCanonica[] = familiasRaw.map((f, idx) => {
-    const fTotal = leerEntero(f.nucleoFamiliarTotal ?? f.nucleo_familiar_total, 0);
-    const fNinos = leerEntero(f.cantidadNinos ?? f.cantidad_ninos, 0);
-    const fAdultos = leerEntero(
-      f.cantidadAdultosMayores ?? f.cantidad_adultos_mayores,
-      0
-    );
+    const integrantes = normalizarIntegrantesFamilia(f.integrantes);
+    const resumenInt =
+      integrantes.length > 0 ? resumirIntegrantesFamilia(integrantes) : null;
+
+    const fTotal = resumenInt
+      ? resumenInt.total
+      : leerEntero(f.nucleoFamiliarTotal ?? f.nucleo_familiar_total, 0);
+    const fNinos = resumenInt
+      ? resumenInt.ninos
+      : leerEntero(f.cantidadNinos ?? f.cantidad_ninos, 0);
+    const fAdultos = resumenInt
+      ? resumenInt.adultosMayores
+      : leerEntero(
+          f.cantidadAdultosMayores ?? f.cantidad_adultos_mayores,
+          0
+        );
     const fDiscap = leerEntero(
       f.personasDiscapacitadas ?? f.personas_discapacitadas,
       0
@@ -394,6 +548,7 @@ export function consolidarFamiliasCanonicas(
       contactoNombre,
       contactoTelefono,
       contactoRut,
+      ...(integrantes.length > 0 ? { integrantes } : {}),
     };
   });
 

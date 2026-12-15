@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
 import {
+  IntegranteFamiliaSchema,
   NivelCompromisoViviendaSchema,
   validarCoherenciaFamilia,
 } from "@/modules/shared/familia-afectada.schema";
@@ -94,6 +95,7 @@ export const FamiliaAfectadaSocialSchema = z
       .max(20, "El RUT de contacto preliminar de la familia no puede superar 20 caracteres")
       .nullable()
       .optional(),
+    integrantes: z.array(IntegranteFamiliaSchema).max(500).optional(),
   })
   .superRefine((f, ctx) => {
     validarCoherenciaFamilia(f as Record<string, unknown>, ctx, [], {
@@ -674,6 +676,14 @@ export const RegistrarFichaFibeInputSchema = z
       .openapi({
         description: "Observaciones sociales de la emergencia recopiladas en terreno (opcional)",
         example: "Vivienda con filtración severa en techumbre; se coordina entrega de kit básico.",
+      }),
+    integrantes: z
+      .array(IntegranteFamiliaSchema)
+      .max(500, "No puede registrar más de 500 integrantes en un expediente FIBE")
+      .optional()
+      .openapi({
+        description:
+          "Desglose de integrantes del hogar con sexo (H/M), edad y clasificación SENAPRED opcional para alimentar el Informe ALFA",
       }),
   })
   .openapi("RegistrarFichaFibeInput");

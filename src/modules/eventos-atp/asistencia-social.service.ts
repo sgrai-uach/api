@@ -46,7 +46,11 @@ import {
   type FamiliaAfectadaSocial,
   type NivelDanoViviendaFibe,
 } from "./asistencia-social.schema";
-import { extraerContactoPrincipalDesdeFamilias } from "@/modules/shared/familia-afectada.schema";
+import {
+  extraerContactoPrincipalDesdeFamilias,
+  normalizarIntegrantesFamilia,
+  resumirIntegrantesFamilia,
+} from "@/modules/shared/familia-afectada.schema";
 
 export class EventoAsistenciaSocialNotFoundError extends Error {
   constructor(message = "El evento de asistencia social solicitado no existe.") {
@@ -225,20 +229,29 @@ export function consolidarEvaluacionSocialParaPersistencia(
   const familiasEntrada = Array.isArray(detalles.familias) ? detalles.familias : [];
 
   if (familiasEntrada.length > 0) {
-    const familiasLimpias: FamiliaAfectadaSocial[] = familiasEntrada.map((f) => ({
-      ...(f.id?.trim() ? { id: f.id.trim() } : {}),
-      ...(f.referencia?.trim() ? { referencia: f.referencia.trim() } : {}),
-      nucleoFamiliarTotal: Math.trunc(f.nucleoFamiliarTotal),
-      cantidadNinos: Math.trunc(f.cantidadNinos ?? 0),
-      cantidadAdultosMayores: Math.trunc(f.cantidadAdultosMayores ?? 0),
-      personasDiscapacitadas: Math.trunc(f.personasDiscapacitadas ?? 0),
-      personasElectrodependientes: Math.trunc(f.personasElectrodependientes ?? 0),
-      mascotasAfectadas: Math.trunc(f.mascotasAfectadas ?? 0),
-      ...(f.nivelCompromisoVivienda ? { nivelCompromisoVivienda: f.nivelCompromisoVivienda } : {}),
-      ...(f.contactoNombre?.trim() ? { contactoNombre: f.contactoNombre.trim() } : {}),
-      ...(f.contactoTelefono?.trim() ? { contactoTelefono: f.contactoTelefono.trim() } : {}),
-      ...(f.contactoRut?.trim() ? { contactoRut: f.contactoRut.trim() } : {}),
-    }));
+    const familiasLimpias: FamiliaAfectadaSocial[] = familiasEntrada.map((f) => {
+      const integrantes = normalizarIntegrantesFamilia(f.integrantes);
+      const resumenInt =
+        integrantes.length > 0 ? resumirIntegrantesFamilia(integrantes) : null;
+
+      return {
+        ...(f.id?.trim() ? { id: f.id.trim() } : {}),
+        ...(f.referencia?.trim() ? { referencia: f.referencia.trim() } : {}),
+        nucleoFamiliarTotal: resumenInt ? resumenInt.total : Math.trunc(f.nucleoFamiliarTotal),
+        cantidadNinos: resumenInt ? resumenInt.ninos : Math.trunc(f.cantidadNinos ?? 0),
+        cantidadAdultosMayores: resumenInt
+          ? resumenInt.adultosMayores
+          : Math.trunc(f.cantidadAdultosMayores ?? 0),
+        personasDiscapacitadas: Math.trunc(f.personasDiscapacitadas ?? 0),
+        personasElectrodependientes: Math.trunc(f.personasElectrodependientes ?? 0),
+        mascotasAfectadas: Math.trunc(f.mascotasAfectadas ?? 0),
+        ...(f.nivelCompromisoVivienda ? { nivelCompromisoVivienda: f.nivelCompromisoVivienda } : {}),
+        ...(f.contactoNombre?.trim() ? { contactoNombre: f.contactoNombre.trim() } : {}),
+        ...(f.contactoTelefono?.trim() ? { contactoTelefono: f.contactoTelefono.trim() } : {}),
+        ...(f.contactoRut?.trim() ? { contactoRut: f.contactoRut.trim() } : {}),
+        ...(integrantes.length > 0 ? { integrantes } : {}),
+      };
+    });
 
     const totales = familiasLimpias.reduce(
       (acc, fam) => ({
@@ -794,6 +807,7 @@ export async function registrarFichaFibeService(
     personasAfectadas: datosValidados.personasAfectadas,
     nivelDanoVivienda: datosValidados.nivelDanoVivienda,
     observacionesSociales: datosValidados.observacionesSociales,
+    integrantes: datosValidados.integrantes,
     usuarioId: usuario.id,
     esAdmin,
   });

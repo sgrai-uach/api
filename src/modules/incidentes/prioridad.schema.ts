@@ -3,6 +3,7 @@ import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
 import { calcularPrioridadSugerida } from "./prioridad.utils";
 import {
   FamiliaAfectadaInputSchema,
+  IntegranteFamiliaSchema,
   NivelCompromisoViviendaSchema,
   validarCoherenciaFamilia,
 } from "@/modules/shared/familia-afectada.schema";
@@ -274,6 +275,7 @@ export const CalcularPrioridadResponseSchema = z
               mascotasAfectadas: z.number(),
               nivelCompromisoVivienda: NivelCompromisoViviendaEnum,
               requiereAsistenciaSocial: z.boolean().optional(),
+              integrantes: z.array(IntegranteFamiliaSchema).optional(),
             })
           )
           .optional(),

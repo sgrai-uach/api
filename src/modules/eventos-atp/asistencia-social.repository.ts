@@ -10,6 +10,9 @@ import type {
 import {
   consolidarFamiliasCanonicas,
   extraerContactoPrincipalDesdeFamilias,
+  normalizarIntegrantesFamilia,
+  resumirIntegrantesFamilia,
+  type IntegranteFamilia,
   type NivelCompromisoVivienda,
 } from "@/modules/shared/familia-afectada.schema";
 
@@ -1437,6 +1440,7 @@ export interface DatosRegistrarFichaFibeRepo {
   personasAfectadas?: number;
   nivelDanoVivienda?: NivelDanoViviendaFibe;
   observacionesSociales?: string | null;
+  integrantes?: IntegranteFamilia[];
   usuarioId: string;
   esAdmin?: boolean;
 }
@@ -1576,10 +1580,17 @@ export async function registrarFichaFibeRepo(
       };
     }
 
+    const integrantesNormalizados =
+      input.integrantes !== undefined
+        ? normalizarIntegrantesFamilia(input.integrantes)
+        : undefined;
+
     const personasFinal =
       input.personasAfectadas !== undefined
         ? Math.trunc(input.personasAfectadas)
-        : Number(evento.personas_afectadas ?? 0);
+        : integrantesNormalizados && integrantesNormalizados.length > 0
+          ? integrantesNormalizados.length
+          : Number(evento.personas_afectadas ?? 0);
 
     const nivelDanoFinal =
       input.nivelDanoVivienda ??
@@ -1592,6 +1603,66 @@ export async function registrarFichaFibeRepo(
         ? input.observacionesSociales?.trim() || null
         : (evento.observaciones_fibe ?? null);
 
+    let detallesEvaluacionActualizado: Record<string, unknown> | undefined = undefined;
+    if (integrantesNormalizados !== undefined) {
+      let baseDetalles: Record<string, unknown> = {};
+      if (typeof evento.detalles_evaluacion === "string") {
+        try {
+          const parsed = JSON.parse(evento.detalles_evaluacion) as unknown;
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            baseDetalles = { ...(parsed as Record<string, unknown>) };
+          }
+        } catch {
+          baseDetalles = {};
+        }
+      } else if (
+        evento.detalles_evaluacion &&
+        typeof evento.detalles_evaluacion === "object" &&
+        !Array.isArray(evento.detalles_evaluacion)
+      ) {
+        baseDetalles = { ...(evento.detalles_evaluacion as Record<string, unknown>) };
+      }
+
+      const resumenInt = resumirIntegrantesFamilia(integrantesNormalizados);
+      const familiasPrevias = Array.isArray(baseDetalles.familias)
+        ? (baseDetalles.familias as Array<Record<string, unknown>>)
+        : [];
+      const primeraFamilia: Record<string, unknown> =
+        familiasPrevias.length > 0 &&
+        familiasPrevias[0] &&
+        typeof familiasPrevias[0] === "object"
+          ? { ...familiasPrevias[0] }
+          : { id: "fam-fibe-1" };
+
+      if (integrantesNormalizados.length > 0) {
+        primeraFamilia.integrantes = integrantesNormalizados;
+        primeraFamilia.nucleoFamiliarTotal = resumenInt.total;
+        primeraFamilia.cantidadNinos = resumenInt.ninos;
+        primeraFamilia.cantidadAdultosMayores = resumenInt.adultosMayores;
+      } else {
+        delete primeraFamilia.integrantes;
+      }
+
+      const nuevasFamilias =
+        familiasPrevias.length > 0
+          ? [primeraFamilia, ...familiasPrevias.slice(1)]
+          : integrantesNormalizados.length > 0
+            ? [primeraFamilia]
+            : [];
+
+      detallesEvaluacionActualizado = {
+        ...baseDetalles,
+        ...(nuevasFamilias.length > 0 ? { familias: nuevasFamilias } : {}),
+        ...(integrantesNormalizados.length > 0
+          ? {
+              nucleoFamiliarTotal: resumenInt.total,
+              cantidadNinos: resumenInt.ninos,
+              cantidadAdultosMayores: resumenInt.adultosMayores,
+            }
+          : {}),
+      };
+    }
+
     try {
       await trx
         .updateTable("evento_asistencia_social")
@@ -1600,6 +1671,9 @@ export async function registrarFichaFibeRepo(
           personas_afectadas: personasFinal,
           nivel_dano_vivienda: nivelDanoFinal,
           observaciones_fibe: observacionesFinal,
+          ...(detallesEvaluacionActualizado !== undefined
+            ? { detalles_evaluacion: JSON.stringify(detallesEvaluacionActualizado) }
+            : {}),
           estado: "EN_EVALUACION_FIBE",
           ...(evento.fibe_registrada_en
             ? {}
