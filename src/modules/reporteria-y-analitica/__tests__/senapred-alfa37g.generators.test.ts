@@ -1,263 +1,136 @@
-import { describe, it, expect } from "vitest";
-import {
-  envolverTextoLineas,
-  generarPdfInformeAlfa37g,
-  medirAnchoTextoPt,
-} from "../senapred-alfa37g.pdf";
-import { escaparCeldaCsv, generarCsvInformeAlfa37g } from "../senapred-alfa37g.csv";
-import type { InformeAlfa37gConsolidado } from "../senapred-alfa37g.schema";
+import { describe, it, expect, vi } from "vitest";
+import type { InformeAlfaOficialConsolidado } from "../senapred-alfa37g.schema";
+import { crearMatrizAfectacionVacia } from "../senapred-alfa37g.utils";
+import { generarPdfInformeAlfaOficial } from "../senapred-alfa37g.pdf";
+import { escaparCeldaCsv, generarCsvInformeAlfaOficial } from "../senapred-alfa37g.csv";
 
-function crearInformeEjemplo(): InformeAlfa37gConsolidado {
+function crearInformeEjemplo(): InformeAlfaOficialConsolidado {
+  const matriz = crearMatrizAfectacionVacia();
+  matriz.AFECTADAS = {
+    adultasH: 32,
+    adultasM: 43,
+    nnaH: 12,
+    nnaM: 16,
+    total: 103,
+  };
+  matriz.DAMNIFICADAS = {
+    adultasH: 4,
+    adultasM: 5,
+    nnaH: 0,
+    nnaM: 0,
+    total: 9,
+  };
+
   return {
-    metadatos: {
-      tipoReporte: "SENAPRED_ALFA_37G",
-      formato: "pdf",
-      auditoriaId: "11111111-2222-4333-8444-555555555555",
-      emitidoEnIso: "2026-10-31T15:00:00.000Z",
-      emitidoEnTextoChile: "31-10-2026, 12:00",
-      nombreArchivo: "informe-alfa-37g-comuna-valdivia-2026-10-01_a_2026-10-31.pdf",
-      solicitante: {
-        id: "usr-sup",
-        nombre: "María José Ñanco",
-        rol: "Supervisor Estratégico",
-        rut: "12345678-9",
-        email: "maria.nanco@valdivia.cl",
-        delegacionNombre: "Delegación Municipal Sur",
-      },
-      jurisdiccion: {
-        region: "Región de Los Ríos",
-        provincia: "Provincia de Valdivia",
-        comuna: "Valdivia",
-        organismo: "Ilustre Municipalidad de Valdivia — DGRD",
-      },
-      filtros: {
-        fechaDesde: "2026-10-01",
-        fechaHasta: "2026-10-31",
-        delegacionId: null,
-        delegacionNombre: "Todas las delegaciones comunales",
-        eventoAtpId: null,
-        eventoAtpCodigo: null,
-        eventoAtpNombre: null,
-        eventoAtpTipoAmenaza: null,
-        eventoAtpNivelAlerta: null,
-      },
+    auditoriaId: "99999999-0000-4000-8000-000000000001",
+    formato: "pdf",
+    nombreArchivo: "informe-alfa-36-a-2026-atp-2026-0001.pdf",
+    emitidoEnIso: "2026-07-09T16:43:00.000Z",
+    emitidoEnTextoChile: "09-07-2026 12:43",
+    numeroInforme: "36 A/2026",
+    anioInforme: 2026,
+    correlativoAnual: 36,
+    eventoAtp: {
+      id: "50000000-0000-4000-8000-000000000001",
+      codigo: "ATP-2026-0001",
+      nombre: "Lluvias intensas y vientos moderados",
+      tipoAmenaza: "METEOROLOGICA",
+      nivelAlerta: "AMARILLA",
     },
-    resumenEventos: {
-      totalIncidentes: 7,
-      porEstadoIcs: {
-        reportado: 0,
-        verificando: 0,
-        enAtencion: 1,
-        resuelto: 6,
-        noAbordable: 0,
-      },
-      porPrioridad: {
-        critica: 0,
-        alta: 4,
-        media: 2,
-        baja: 1,
-      },
-      porTipologia: [
-        { tipologia: "=Inundación;Sector Sur", cantidad: 5 },
-        { tipologia: "Anegamiento de calzada", cantidad: 1 },
-        { tipologia: "Caída de árbol", cantidad: 1 },
-      ],
-      porDelegacion: [
-        {
-          delegacionId: "del-1",
-          delegacionNombre: "Delegación Municipal Sur",
-          totalIncidentes: 3,
-          resueltos: 3,
-          activos: 0,
-        },
-        {
-          delegacionId: "del-2",
-          delegacionNombre: "Delegación Municipal Norte",
-          totalIncidentes: 2,
-          resueltos: 1,
-          activos: 1,
-        },
-      ],
-      operativosPrevencion: 0,
-      operativosRecuperacion: 0,
+    identificacion: {
+      region: "De Los Ríos",
+      provincia: "Valdivia",
+      comuna: "Valdivia",
+      fuente: "Dirección de Gestión de Riesgos de Desastres - Municipalidad de Valdivia",
+      contacto: "Rodrigo Gutiérrez Reyes - 63288600",
     },
-    catastroPersonas: {
-      personasAfectadas: 23,
-      familiasAfectadas: 6,
-      ninos: 0,
-      adultosMayores: 0,
-      personasDiscapacitadas: 0,
-      personasElectrodependientes: 0,
-      mascotasAfectadas: 0,
-      casosAsistenciaSocialFibe: 3,
-      incidentesConEvaluacionTerreno: 3,
+    ocurrencia: {
+      fecha: "7/7/2026",
+      hora: "5:00 AM",
     },
-    evaluacionHabitacional: {
-      viviendasSinDano: 7,
-      viviendasDanoMenor: 0,
-      viviendasDanoMayor: 0,
-      viviendasDestruidasInhabitables: 0,
-      totalViviendasEvaluadas: 7,
-      totalViviendasConDano: 0,
-      porDelegacion: [
-        {
-          delegacionNombre: "Delegación Municipal Norte",
-          sinDano: 3,
-          danoMenor: 0,
-          danoMayor: 0,
-          destruidaInhabitable: 0,
-          totalEvaluadas: 3,
-        },
-        {
-          delegacionNombre: "Delegación Municipal Sur",
-          sinDano: 2,
-          danoMenor: 0,
-          danoMayor: 0,
-          destruidaInhabitable: 0,
-          totalEvaluadas: 2,
-        },
-      ],
+    tipoEvento: "METEOROLOGICO",
+    tipoEventoOtro: null,
+    afectacionPersonas: matriz,
+    danoViviendas: {
+      danoMenor: 36,
+      danoMayor: 4,
+      destruida: 1,
     },
-    despliegueRecursos: {
-      totalMisiones: 5,
-      misionesPorTipo: [{ tipoMision: "ATENCION_CUADRILLA", cantidad: 5 }],
-      misionesPorEstado: [{ estado: "COMPLETADA", cantidad: 5 }],
-      totalPatrullasMovilizadas: 2,
-      totalCuadrillasMovilizadas: 2,
-      totalHorasHombre: 1,
-      cuadrillas: [
-        {
-          cuadrillaId: "cua-1",
-          nombre: "Cuadrilla Alfa — Delegación Sur",
-          delegacionNombre: "Delegación Municipal Sur",
-          misionesAsignadas: 1,
-          horasHombre: 1,
-        },
-        {
-          cuadrillaId: "cua-2",
-          nombre: "Cuadrilla Beta — Delegación Norte",
-          delegacionNombre: "Delegación Municipal Norte",
-          misionesAsignadas: 1,
-          horasHombre: 0,
-        },
-      ],
-      recursosMovilizados: [
-        {
-          recursoId: "rec-1",
-          nombre: "Camioneta Doble Cabina Cuadrilla Beta Valdivia",
-          delegacionNombre: "Delegación Municipal Norte",
-          cantidadMovilizada: 1,
-          cantidadConsumida: 0,
-          estadoActual: "ASIGNADO",
-        },
-        {
-          recursoId: "rec-2",
-          nombre: "Motobomba Alta Presión Honda WT30X",
-          delegacionNombre: "Delegación Municipal Sur",
-          cantidadMovilizada: 1,
-          cantidadConsumida: 0,
-          estadoActual: "DISPONIBLE",
-        },
-      ],
+    decisiones:
+      "Despliegue de equipos en terreno atendiendo puntos críticos viales por anegamiento, acciones de evacuación de aguas lluvias de viviendas afectadas, coordinación, despliegue de trabajadoras sociales para levantamiento de ficha FIBE.",
+    recursosInvolucrados:
+      "Cuadrillas de funcionarios/as municipales operarios en terreno, asistentes sociales, equipamiento motobombas, maquinaria pesada (Retroexcavadora), camiones, camionetas municipales, dependencias municipales.",
+    evaluacionNecesidades:
+      "41 kit de aseo y desinfección - 41 cajas de alimento - 36 kit hombre - 48 kit mujer - 28 kit infantil - 5 Kit de habitabilidad",
+    observaciones:
+      "Alerta Amarilla lluvias intensas y vientos moderados en la comuna de Valdivia viviendas afectadas 41, el presente informe ALFA es conforme a información FIBE días 08/07/26 al 09/07/26, quedando FIBE pendiente del día 9/7/26.",
+    responsable: {
+      identificacion: "Rodrigo A. Gutiérrez Reyes",
+      fecha: "7/9/2026",
+      hora: "12:43 hr",
+    },
+    filtros: {
+      fechaDesde: null,
+      fechaHasta: null,
+      delegacionId: null,
+      delegacionNombre: "Todas las delegaciones comunales",
     },
     resumenMetricas: {
-      totalIncidentes: 7,
-      operativosPrevencion: 0,
-      operativosRecuperacion: 0,
-      personasAfectadas: 23,
-      familiasAfectadas: 6,
-      viviendasConDano: 0,
-      viviendasDanoMenor: 0,
-      viviendasDanoMayor: 0,
-      viviendasDestruidasInhabitables: 0,
-      totalMisiones: 5,
-      totalCuadrillasMovilizadas: 2,
-      totalPatrullasMovilizadas: 2,
-      totalHorasHombre: 1,
+      numeroInforme: "36 A/2026",
+      totalPersonasAfectadas: 112,
+      totalNnaAfectados: 28,
+      viviendasDanoMenor: 36,
+      viviendasDanoMayor: 4,
+      viviendasDestruidas: 1,
+      totalViviendasAfectadas: 41,
+      tipoEvento: "METEOROLOGICO",
     },
   };
 }
 
-describe("Generadores Informe Alfa 37G (PDF y CSV)", () => {
-  it("medirAnchoTextoPt y envolverTextoLineas envuelven texto largo sin truncar con '...'", () => {
-    expect(medirAnchoTextoPt("Operativos Recuperación:", 8.5, "F2")).toBeGreaterThan(100);
+describe("senapred-alfa37g generators (PDF Landscape + CSV oficial)", () => {
+  it("genera PDF oficial A4 Landscape de 1 página con logo SENAPRED e imagen DCTDecode", () => {
+    const informe = crearInformeEjemplo();
+    const pdfBuf = generarPdfInformeAlfaOficial(informe);
+    const pdfStr = pdfBuf.toString("latin1");
 
-    const lineas = envolverTextoLineas(
-      "Camioneta Doble Cabina Cuadrilla Beta Valdivia",
-      170,
-      8.5,
-      "F1"
-    );
-    expect(lineas.length).toBeGreaterThanOrEqual(2);
-    expect(lineas.join(" ")).toBe("Camioneta Doble Cabina Cuadrilla Beta Valdivia");
-    expect(lineas.join(" ")).not.toContain("...");
+    expect(pdfBuf.subarray(0, 8).toString("latin1")).toContain("%PDF-1.4");
+    expect(pdfStr).toContain("/MediaBox [0 0 842 595]");
+    expect(pdfStr).toContain("/Count 1");
+    expect(pdfStr).toContain("/Subtype /Image");
+    expect(pdfStr).toContain("/Filter /DCTDecode");
+    expect(pdfStr).toContain("INFORME ALFA");
+    expect(pdfStr).toContain("36 A/2026");
+    expect(pdfStr).toContain("103");
+    expect(pdfStr).toContain("36");
+    expect(pdfStr).toContain("12:43 hr");
+    expect(pdfStr).toContain("%%EOF");
   });
 
-  it("generarPdfInformeAlfa37g produce PDF 1.4 con fecha destacada, sin truncamientos y Sección VI de Datos de Emisión", () => {
-    const buffer = generarPdfInformeAlfa37g(crearInformeEjemplo());
-    const contenido = buffer.toString("latin1");
+  it("tolera fallback sin archivo de logo cuando no está en disco", () => {
+    const spy = vi.spyOn(process, "cwd").mockReturnValue("/tmp/inexistente-sgrai");
+    const pdfBuf = generarPdfInformeAlfaOficial(crearInformeEjemplo());
+    spy.mockRestore();
 
-    expect(buffer.byteLength).toBeGreaterThan(1500);
-    expect(contenido.startsWith("%PDF-1.4")).toBe(true);
-    expect(contenido).toContain("xref");
-    expect(contenido).toContain("%%EOF");
-
-    // Banda destacada de fecha de emisión en portada y cabecera de continuación
-    expect(contenido).toContain("FECHA DE EMISI");
-    expect(contenido).toContain("31-10-2026, 12:00");
-    expect(contenido).toContain("Emitido: 31-10-2026, 12:00");
-
-    // Secciones I a VI (con Sección VI reemplazada por Datos de Emisión y Trazabilidad)
-    expect(contenido).toContain("IDENTIFICACI");
-    expect(contenido).toContain("RESUMEN COMUNAL DE EVENTOS");
-    expect(contenido).toContain("CATASTRO DE PERSONAS Y FAMILIAS AFECTADAS");
-    expect(contenido).toContain("EVALUACI");
-    expect(contenido).toContain("DESPLIEGUE DE RECURSOS");
-    expect(contenido).toContain("DATOS DE EMISI");
-
-    // Datos completos del emisor en Sección VI
-    expect(contenido).toContain("12345678-9");
-    expect(contenido).toContain("maria.nanco@valdivia.cl");
-    expect(contenido).toContain("11111111-2222-4333-8444-555555555555");
-
-    // Bloque antiguo eliminado
-    expect(contenido).not.toContain("Timbre y Recepcion SENAPRED");
-    expect(contenido).not.toContain("VALIDACION Y FIRMA INSTITUCIONAL");
-
-    // Sin truncamientos '...' en nombres largos o nota metodológica
-    expect(contenido).not.toContain("...");
-    expect(contenido).toContain("prevalecen");
-    expect(contenido).toContain("doble conteo");
-
-    // Estados legibles sin enum crudo en la tabla de recursos
-    expect(contenido).toContain("(Asignado)");
-    expect(contenido).toContain("(Disponible)");
-    expect(contenido).not.toContain("(ASIGNADO)");
+    expect(pdfBuf.toString("latin1")).toContain("/MediaBox [0 0 842 595]");
+    expect(pdfBuf.toString("latin1")).toContain("SENAPRED");
   });
 
-  it("generarCsvInformeAlfa37g incluye Fecha de Emision en Seccion I, estado legible y Seccion VI con datos del emisor", () => {
-    const buffer = generarCsvInformeAlfa37g(crearInformeEjemplo());
-    const texto = buffer.toString("utf8");
+  it("genera CSV UTF-8 con BOM, las 10 secciones y protección CSV Formula Injection", () => {
+    const informe = crearInformeEjemplo();
+    informe.decisiones = "=CMD('calc')";
+
+    const csvBuf = generarCsvInformeAlfaOficial(informe);
+    const texto = csvBuf.toString("utf8");
 
     expect(texto.startsWith("\uFEFF")).toBe(true);
-    expect(texto).toContain("Fecha y Hora de Emision (Chile);31-10-2026, 12:00");
-    expect(texto).not.toContain("Fecha Emision (Chile);");
-    expect(texto).toContain(
-      "Camioneta Doble Cabina Cuadrilla Beta Valdivia;Delegación Municipal Norte;1;0;Asignado"
-    );
-    expect(texto).toContain(
-      "Motobomba Alta Presión Honda WT30X;Delegación Municipal Sur;1;0;Disponible"
-    );
-    expect(texto).toContain("SECCION VI - DATOS DE EMISION Y TRAZABILIDAD");
-    expect(texto).toContain("RUT Emisor;12345678-9");
-    expect(texto).toContain("Correo Institucional;maria.nanco@valdivia.cl");
-    expect(texto).toContain("\"'=Inundación;Sector Sur\";5");
-  });
-
-  it("escaparCeldaCsv protege fórmulas maliciosas y comillas RFC 4180", () => {
-    expect(escaparCeldaCsv("=SUM(A1:A2)")).toBe("'=SUM(A1:A2)");
-    expect(escaparCeldaCsv("+cmd|' /C calc'!A0")).toBe("'+cmd|' /C calc'!A0");
-    expect(escaparCeldaCsv('@IMPORTXML("a","b")')).toBe('"\'@IMPORTXML(""a"",""b"")"');
-    expect(escaparCeldaCsv('Texto; con "comillas"')).toBe('"Texto; con ""comillas"""');
+    expect(texto).toContain("INFORME ALFA - SISTEMA DE EVALUACION DE DANOS Y NECESIDADES");
+    expect(texto).toContain("N Informe;36 A/2026");
+    expect(texto).toContain("METEOROLOGICO;X");
+    expect(texto).toContain("AFECTADAS;32;43;12;16;103");
+    expect(texto).toContain("DAMNIFICADAS;4;5;0;0;9");
+    expect(texto).toContain("Dano Menor;36");
+    expect(texto).toContain("'=CMD('calc')");
+    expect(escaparCeldaCsv("+SUM(A1)")).toBe("'+SUM(A1)");
   });
 });

@@ -13,9 +13,12 @@ export interface EventoAtpFiltroRepo {
   id: string;
   codigo: string;
   nombre: string;
+  descripcion: string;
   tipo_amenaza: string;
   nivel_alerta: string;
   estado: string;
+  fecha_inicio: Date;
+  fecha_termino: Date;
 }
 
 export interface PerfilEmisorRepo {
@@ -23,6 +26,7 @@ export interface PerfilEmisorRepo {
   nombre: string;
   rut: string | null;
   email: string | null;
+  telefono: string | null;
   rol_nombre: string | null;
   delegacion_nombre: string | null;
 }
@@ -39,6 +43,7 @@ export async function obtenerPerfilEmisorPorIdRepo(
       "usuario.nombre",
       "usuario.rut",
       "usuario.email",
+      "usuario.telefono",
       "rol.nombre as rol_nombre",
       "delegacion.nombre as delegacion_nombre",
     ])
@@ -54,6 +59,7 @@ export async function obtenerPerfilEmisorPorIdRepo(
     nombre: fila.nombre,
     rut: fila.rut ?? null,
     email: fila.email ?? null,
+    telefono: fila.telefono ?? null,
     rol_nombre: fila.rol_nombre ?? null,
     delegacion_nombre: fila.delegacion_nombre ?? null,
   };
@@ -77,6 +83,11 @@ export interface FilaReporteTerrenoAlfa37g {
   mision_id: string;
   personas_afectadas: number;
   detalles_evaluacion: unknown;
+  acciones_realizadas: string | null;
+  resumen_tecnico: string | null;
+  requiere_apoyo_adicional: boolean;
+  detalle_apoyo_requerido: string | null;
+  observaciones: string | null;
   version_reporte: number;
   creado_en: Date;
 }
@@ -91,6 +102,19 @@ export interface FilaAsistenciaSocialAlfa37g {
   personas_afectadas: number;
   familias_afectadas: number;
   detalles_evaluacion: unknown;
+  nivel_dano_vivienda: string | null;
+  folio_fibe: string | null;
+  observaciones_fibe: string | null;
+  fibe_registrada_en: Date | null;
+  asistente_social_id: string | null;
+  creado_en: Date;
+}
+
+export interface FilaOperativoAtpAlfa {
+  id: string;
+  nombre: string;
+  sector: string | null;
+  estado: string;
 }
 
 export interface FilaMisionAlfa37g {
@@ -127,6 +151,8 @@ export interface DatosCrudosAlfa37g {
   casosAsistenciaSocial: FilaAsistenciaSocialAlfa37g[];
   operativosPrevencion: number;
   operativosRecuperacion: number;
+  detalleOperativosPrevencion: FilaOperativoAtpAlfa[];
+  detalleOperativosRecuperacion: FilaOperativoAtpAlfa[];
   misiones: FilaMisionAlfa37g[];
   recursosCuadrillas: FilaRecursoAsignadoAlfa37g[];
   recursosRecuperacion: FilaRecursoAsignadoAlfa37g[];
@@ -135,10 +161,10 @@ export interface DatosCrudosAlfa37g {
 }
 
 export interface FiltrosRepoAlfa37g {
-  fechaDesde: string;
-  fechaHasta: string;
+  eventoAtpId: string;
+  fechaDesde?: string;
+  fechaHasta?: string;
   delegacionId?: string;
-  eventoAtpId?: string;
 }
 
 export async function obtenerDelegacionPorIdRepo(
@@ -170,9 +196,12 @@ export async function obtenerEventoAtpPorIdRepo(
       "id",
       "codigo",
       "nombre",
+      "descripcion",
       "tipo_amenaza",
       "nivel_alerta",
       "estado",
+      "fecha_inicio",
+      "fecha_termino",
     ])
     .where("id", "=", id)
     .executeTakeFirst();
@@ -185,10 +214,30 @@ export async function obtenerEventoAtpPorIdRepo(
     id: fila.id,
     codigo: fila.codigo,
     nombre: fila.nombre,
+    descripcion: fila.descripcion,
     tipo_amenaza: fila.tipo_amenaza,
     nivel_alerta: fila.nivel_alerta,
     estado: fila.estado,
+    fecha_inicio:
+      fila.fecha_inicio instanceof Date ? fila.fecha_inicio : new Date(fila.fecha_inicio),
+    fecha_termino:
+      fila.fecha_termino instanceof Date
+        ? fila.fecha_termino
+        : new Date(fila.fecha_termino),
   };
+}
+
+export async function obtenerSiguienteCorrelativoAnualRepo(
+  anio: number
+): Promise<number> {
+  const fila = await db
+    .selectFrom("auditoria_exportacion_reporte")
+    .select(sql<number>`coalesce(max(correlativo_anual), 0)::int`.as("max_correlativo"))
+    .where("anio_informe", "=", anio)
+    .executeTakeFirst();
+
+  const maxActual = Number(fila?.max_correlativo ?? 0);
+  return Number.isFinite(maxActual) && maxActual >= 0 ? maxActual + 1 : 1;
 }
 
 function rangoFechaInicioChile(fechaDesde: string) {
@@ -202,16 +251,15 @@ function rangoFechaFinExclusivoChile(fechaHasta: string) {
 export async function obtenerDatosCrudosAlfa37gRepo(
   filtros: FiltrosRepoAlfa37g
 ): Promise<DatosCrudosAlfa37g> {
-  const inicio = rangoFechaInicioChile(filtros.fechaDesde);
-  const fin = rangoFechaFinExclusivoChile(filtros.fechaHasta);
+  const inicio = filtros.fechaDesde ? rangoFechaInicioChile(filtros.fechaDesde) : null;
+  const fin = filtros.fechaHasta ? rangoFechaFinExclusivoChile(filtros.fechaHasta) : null;
 
-  // 1. Incidentes del período
+  // 1. Incidentes vinculados al Evento ATP
   let qIncidentes = db
     .selectFrom("incidente")
     .leftJoin("tipo_incidente", "tipo_incidente.id", "incidente.tipo_incidente_id")
     .leftJoin("delegacion", "delegacion.id", "incidente.delegacion_id")
-    .where("incidente.creado_en", ">=", inicio)
-    .where("incidente.creado_en", "<", fin)
+    .where("incidente.evento_atp_id", "=", filtros.eventoAtpId)
     .select([
       "incidente.id",
       "incidente.codigo",
@@ -227,46 +275,51 @@ export async function obtenerDatosCrudosAlfa37gRepo(
       "incidente.creado_en",
     ]);
 
+  if (inicio) qIncidentes = qIncidentes.where("incidente.creado_en", ">=", inicio);
+  if (fin) qIncidentes = qIncidentes.where("incidente.creado_en", "<", fin);
   if (filtros.delegacionId) {
     qIncidentes = qIncidentes.where("incidente.delegacion_id", "=", filtros.delegacionId);
   }
-  if (filtros.eventoAtpId) {
-    qIncidentes = qIncidentes.where("incidente.evento_atp_id", "=", filtros.eventoAtpId);
-  }
 
-  // 2. Reportes de terreno asociados a incidentes del período
+  // 2. Reportes de terreno asociados a incidentes del Evento ATP
   let qReportesTerreno = db
     .selectFrom("reporte_terreno")
     .innerJoin("mision", "mision.id", "reporte_terreno.mision_id")
     .innerJoin("incidente", "incidente.id", "mision.incidente_id")
-    .where("incidente.creado_en", ">=", inicio)
-    .where("incidente.creado_en", "<", fin)
+    .where("incidente.evento_atp_id", "=", filtros.eventoAtpId)
     .select([
       "incidente.id as incidente_id",
       "reporte_terreno.mision_id",
       "reporte_terreno.personas_afectadas",
       "reporte_terreno.detalles_evaluacion",
+      "reporte_terreno.acciones_realizadas",
+      "reporte_terreno.resumen_tecnico",
+      "reporte_terreno.requiere_apoyo_adicional",
+      "reporte_terreno.detalle_apoyo_requerido",
+      "reporte_terreno.observaciones",
       sql<number>`coalesce(reporte_terreno.version_reporte, 1)::int`.as("version_reporte"),
       "reporte_terreno.creado_en",
     ])
     .orderBy("reporte_terreno.creado_en", "desc")
     .orderBy("reporte_terreno.version_reporte", "desc");
 
+  if (inicio) qReportesTerreno = qReportesTerreno.where("incidente.creado_en", ">=", inicio);
+  if (fin) qReportesTerreno = qReportesTerreno.where("incidente.creado_en", "<", fin);
   if (filtros.delegacionId) {
-    qReportesTerreno = qReportesTerreno.where("incidente.delegacion_id", "=", filtros.delegacionId);
-  }
-  if (filtros.eventoAtpId) {
-    qReportesTerreno = qReportesTerreno.where("incidente.evento_atp_id", "=", filtros.eventoAtpId);
+    qReportesTerreno = qReportesTerreno.where(
+      "incidente.delegacion_id",
+      "=",
+      filtros.delegacionId
+    );
   }
 
-  // 3. Casos de asistencia social / FIBE
+  // 3. Casos de asistencia social / FIBE (H71) vinculados al Evento ATP
   let qAsistencia = db
     .selectFrom("evento_asistencia_social")
     .leftJoin("delegacion", "delegacion.id", "evento_asistencia_social.delegacion_id")
     .where("evento_asistencia_social.eliminado_en", "is", null)
     .where("evento_asistencia_social.estado", "<>", "DESCARTADO")
-    .where("evento_asistencia_social.creado_en", ">=", inicio)
-    .where("evento_asistencia_social.creado_en", "<", fin)
+    .where("evento_asistencia_social.evento_atp_id", "=", filtros.eventoAtpId)
     .select([
       "evento_asistencia_social.id",
       "evento_asistencia_social.codigo",
@@ -277,8 +330,16 @@ export async function obtenerDatosCrudosAlfa37gRepo(
       "evento_asistencia_social.personas_afectadas",
       "evento_asistencia_social.familias_afectadas",
       "evento_asistencia_social.detalles_evaluacion",
+      "evento_asistencia_social.nivel_dano_vivienda",
+      "evento_asistencia_social.folio_fibe",
+      "evento_asistencia_social.observaciones_fibe",
+      "evento_asistencia_social.fibe_registrada_en",
+      "evento_asistencia_social.asistente_social_id",
+      "evento_asistencia_social.creado_en",
     ]);
 
+  if (inicio) qAsistencia = qAsistencia.where("evento_asistencia_social.creado_en", ">=", inicio);
+  if (fin) qAsistencia = qAsistencia.where("evento_asistencia_social.creado_en", "<", fin);
   if (filtros.delegacionId) {
     qAsistencia = qAsistencia.where(
       "evento_asistencia_social.delegacion_id",
@@ -286,46 +347,49 @@ export async function obtenerDatosCrudosAlfa37gRepo(
       filtros.delegacionId
     );
   }
-  if (filtros.eventoAtpId) {
-    qAsistencia = qAsistencia.where(
-      "evento_asistencia_social.evento_atp_id",
-      "=",
-      filtros.eventoAtpId
-    );
-  }
 
-  // 4. Operativos de prevención y recuperación
+  // 4. Operativos de prevención y recuperación vinculados al Evento ATP
   let qPrevencion = db
     .selectFrom("evento_prevencion")
     .where("evento_prevencion.eliminado_en", "is", null)
     .where("evento_prevencion.estado", "<>", "CANCELADA")
-    .where("evento_prevencion.creado_en", ">=", inicio)
-    .where("evento_prevencion.creado_en", "<", fin)
-    .select(sql<number>`count(evento_prevencion.id)::int`.as("total"));
+    .where("evento_prevencion.evento_atp_id", "=", filtros.eventoAtpId)
+    .select([
+      "evento_prevencion.id",
+      "evento_prevencion.nombre",
+      "evento_prevencion.sector",
+      "evento_prevencion.estado",
+    ]);
 
+  if (inicio) qPrevencion = qPrevencion.where("evento_prevencion.creado_en", ">=", inicio);
+  if (fin) qPrevencion = qPrevencion.where("evento_prevencion.creado_en", "<", fin);
   if (filtros.delegacionId) {
-    qPrevencion = qPrevencion.where("evento_prevencion.delegacion_id", "=", filtros.delegacionId);
-  }
-  if (filtros.eventoAtpId) {
-    qPrevencion = qPrevencion.where("evento_prevencion.evento_atp_id", "=", filtros.eventoAtpId);
+    qPrevencion = qPrevencion.where(
+      "evento_prevencion.delegacion_id",
+      "=",
+      filtros.delegacionId
+    );
   }
 
   let qRecuperacion = db
     .selectFrom("recuperacion")
     .where("recuperacion.eliminado_en", "is", null)
     .where("recuperacion.estado", "<>", "CANCELADA")
-    .where("recuperacion.creado_en", ">=", inicio)
-    .where("recuperacion.creado_en", "<", fin)
-    .select(sql<number>`count(recuperacion.id)::int`.as("total"));
+    .where("recuperacion.evento_atp_id", "=", filtros.eventoAtpId)
+    .select([
+      "recuperacion.id",
+      "recuperacion.nombre",
+      "recuperacion.sector",
+      "recuperacion.estado",
+    ]);
 
+  if (inicio) qRecuperacion = qRecuperacion.where("recuperacion.creado_en", ">=", inicio);
+  if (fin) qRecuperacion = qRecuperacion.where("recuperacion.creado_en", "<", fin);
   if (filtros.delegacionId) {
     qRecuperacion = qRecuperacion.where("recuperacion.delegacion_id", "=", filtros.delegacionId);
   }
-  if (filtros.eventoAtpId) {
-    qRecuperacion = qRecuperacion.where("recuperacion.evento_atp_id", "=", filtros.eventoAtpId);
-  }
 
-  // 5. Misiones desplegadas (sin LATERAL crudo; horas_hombre y materiales_consumidos se consultan por lote)
+  // 5. Misiones desplegadas vinculadas al Evento ATP
   let qMisiones = db
     .selectFrom("mision")
     .leftJoin("incidente", "incidente.id", "mision.incidente_id")
@@ -334,8 +398,13 @@ export async function obtenerDatosCrudosAlfa37gRepo(
     .leftJoin("cuadrilla", "cuadrilla.id", "mision.cuadrilla_id")
     .leftJoin("delegacion as del_cuad", "del_cuad.id", "cuadrilla.delegacion_id")
     .leftJoin("patrulla_verificadora", "patrulla_verificadora.id", "mision.patrulla_id")
-    .where("mision.creado_en", ">=", inicio)
-    .where("mision.creado_en", "<", fin)
+    .where((eb) =>
+      eb.or([
+        eb("incidente.evento_atp_id", "=", filtros.eventoAtpId),
+        eb("evento_prevencion.evento_atp_id", "=", filtros.eventoAtpId),
+        eb("recuperacion.evento_atp_id", "=", filtros.eventoAtpId),
+      ])
+    )
     .where((eb) =>
       eb.or([
         eb("mision.evento_prevencion_id", "is", null),
@@ -358,6 +427,8 @@ export async function obtenerDatosCrudosAlfa37gRepo(
       "mision.patrulla_id",
     ]);
 
+  if (inicio) qMisiones = qMisiones.where("mision.creado_en", ">=", inicio);
+  if (fin) qMisiones = qMisiones.where("mision.creado_en", "<", fin);
   if (filtros.delegacionId) {
     qMisiones = qMisiones.where((eb) =>
       eb.or([
@@ -370,17 +441,7 @@ export async function obtenerDatosCrudosAlfa37gRepo(
     );
   }
 
-  if (filtros.eventoAtpId) {
-    qMisiones = qMisiones.where((eb) =>
-      eb.or([
-        eb("incidente.evento_atp_id", "=", filtros.eventoAtpId!),
-        eb("evento_prevencion.evento_atp_id", "=", filtros.eventoAtpId!),
-        eb("recuperacion.evento_atp_id", "=", filtros.eventoAtpId!),
-      ])
-    );
-  }
-
-  // 6. Recursos asignados a cuadrillas, recuperación y prevención
+  // 6. Recursos asignados a recuperación y prevención
   let qRecRecuperacion = db
     .selectFrom("recuperacion_recurso")
     .innerJoin("recuperacion", "recuperacion.id", "recuperacion_recurso.recuperacion_id")
@@ -388,8 +449,7 @@ export async function obtenerDatosCrudosAlfa37gRepo(
     .leftJoin("delegacion", "delegacion.id", "recurso.delegacion_id")
     .where("recuperacion.eliminado_en", "is", null)
     .where("recuperacion.estado", "<>", "CANCELADA")
-    .where("recuperacion.creado_en", ">=", inicio)
-    .where("recuperacion.creado_en", "<", fin)
+    .where("recuperacion.evento_atp_id", "=", filtros.eventoAtpId)
     .select([
       "recurso.id as recurso_id",
       "recurso.nombre",
@@ -401,18 +461,13 @@ export async function obtenerDatosCrudosAlfa37gRepo(
       ),
     ]);
 
+  if (inicio) qRecRecuperacion = qRecRecuperacion.where("recuperacion.creado_en", ">=", inicio);
+  if (fin) qRecRecuperacion = qRecRecuperacion.where("recuperacion.creado_en", "<", fin);
   if (filtros.delegacionId) {
     qRecRecuperacion = qRecRecuperacion.where(
       "recuperacion.delegacion_id",
       "=",
       filtros.delegacionId
-    );
-  }
-  if (filtros.eventoAtpId) {
-    qRecRecuperacion = qRecRecuperacion.where(
-      "recuperacion.evento_atp_id",
-      "=",
-      filtros.eventoAtpId
     );
   }
 
@@ -427,8 +482,7 @@ export async function obtenerDatosCrudosAlfa37gRepo(
     .leftJoin("delegacion", "delegacion.id", "recurso.delegacion_id")
     .where("evento_prevencion.eliminado_en", "is", null)
     .where("evento_prevencion.estado", "<>", "CANCELADA")
-    .where("evento_prevencion.creado_en", ">=", inicio)
-    .where("evento_prevencion.creado_en", "<", fin)
+    .where("evento_prevencion.evento_atp_id", "=", filtros.eventoAtpId)
     .select([
       "recurso.id as recurso_id",
       "recurso.nombre",
@@ -437,18 +491,13 @@ export async function obtenerDatosCrudosAlfa37gRepo(
       "evento_prevencion_recurso.cantidad_asignada as cantidad",
     ]);
 
+  if (inicio) qRecPrevencion = qRecPrevencion.where("evento_prevencion.creado_en", ">=", inicio);
+  if (fin) qRecPrevencion = qRecPrevencion.where("evento_prevencion.creado_en", "<", fin);
   if (filtros.delegacionId) {
     qRecPrevencion = qRecPrevencion.where(
       "evento_prevencion.delegacion_id",
       "=",
       filtros.delegacionId
-    );
-  }
-  if (filtros.eventoAtpId) {
-    qRecPrevencion = qRecPrevencion.where(
-      "evento_prevencion.evento_atp_id",
-      "=",
-      filtros.eventoAtpId
     );
   }
 
@@ -467,8 +516,8 @@ export async function obtenerDatosCrudosAlfa37gRepo(
     incidentesRaw,
     reportesRaw,
     asistenciaRaw,
-    prevencionRes,
-    recuperacionRes,
+    prevencionRaw,
+    recuperacionRaw,
     misionesRaw,
     recRecuperacionRaw,
     recPrevencionRaw,
@@ -477,8 +526,8 @@ export async function obtenerDatosCrudosAlfa37gRepo(
     qIncidentes.execute(),
     qReportesTerreno.execute(),
     qAsistencia.execute(),
-    qPrevencion.executeTakeFirst(),
-    qRecuperacion.executeTakeFirst(),
+    qPrevencion.execute(),
+    qRecuperacion.execute(),
     qMisiones.execute(),
     qRecRecuperacion.execute(),
     qRecPrevencion.execute(),
@@ -515,15 +564,20 @@ export async function obtenerDatosCrudosAlfa37gRepo(
           .leftJoin("delegacion", "delegacion.id", "recurso.delegacion_id")
           .where("cuadrilla_recurso.cuadrilla_id", "in", cuadrillaIds)
           .where((eb) =>
-            eb.or([
-              eb("cuadrilla_recurso.activo", "is", null),
-              eb("cuadrilla_recurso.activo", "=", true),
-              eb.and([
-                eb("cuadrilla_recurso.activo", "=", false),
-                eb("cuadrilla_recurso.desvinculado_en", ">=", inicio),
-                eb("cuadrilla_recurso.desvinculado_en", "<", fin),
-              ]),
-            ])
+            inicio && fin
+              ? eb.or([
+                  eb("cuadrilla_recurso.activo", "is", null),
+                  eb("cuadrilla_recurso.activo", "=", true),
+                  eb.and([
+                    eb("cuadrilla_recurso.activo", "=", false),
+                    eb("cuadrilla_recurso.desvinculado_en", ">=", inicio),
+                    eb("cuadrilla_recurso.desvinculado_en", "<", fin),
+                  ]),
+                ])
+              : eb.or([
+                  eb("cuadrilla_recurso.activo", "is", null),
+                  eb("cuadrilla_recurso.activo", "=", true),
+                ])
           )
           .select([
             "recurso.id as recurso_id",
@@ -599,6 +653,11 @@ export async function obtenerDatosCrudosAlfa37gRepo(
       mision_id: r.mision_id,
       personas_afectadas: Number(r.personas_afectadas ?? 0),
       detalles_evaluacion: r.detalles_evaluacion,
+      acciones_realizadas: r.acciones_realizadas ?? null,
+      resumen_tecnico: r.resumen_tecnico ?? null,
+      requiere_apoyo_adicional: Boolean(r.requiere_apoyo_adicional),
+      detalle_apoyo_requerido: r.detalle_apoyo_requerido ?? null,
+      observaciones: r.observaciones ?? null,
       version_reporte: Number(r.version_reporte ?? 1),
       creado_en: r.creado_en instanceof Date ? r.creado_en : new Date(r.creado_en),
     })),
@@ -612,9 +671,31 @@ export async function obtenerDatosCrudosAlfa37gRepo(
       personas_afectadas: Number(a.personas_afectadas ?? 0),
       familias_afectadas: Number(a.familias_afectadas ?? 0),
       detalles_evaluacion: a.detalles_evaluacion,
+      nivel_dano_vivienda: a.nivel_dano_vivienda ?? null,
+      folio_fibe: a.folio_fibe ?? null,
+      observaciones_fibe: a.observaciones_fibe ?? null,
+      fibe_registrada_en: a.fibe_registrada_en
+        ? a.fibe_registrada_en instanceof Date
+          ? a.fibe_registrada_en
+          : new Date(a.fibe_registrada_en)
+        : null,
+      asistente_social_id: a.asistente_social_id ?? null,
+      creado_en: a.creado_en instanceof Date ? a.creado_en : new Date(a.creado_en),
     })),
-    operativosPrevencion: Number(prevencionRes?.total ?? 0),
-    operativosRecuperacion: Number(recuperacionRes?.total ?? 0),
+    operativosPrevencion: prevencionRaw.length,
+    operativosRecuperacion: recuperacionRaw.length,
+    detalleOperativosPrevencion: prevencionRaw.map((p) => ({
+      id: p.id,
+      nombre: p.nombre,
+      sector: p.sector ?? null,
+      estado: p.estado,
+    })),
+    detalleOperativosRecuperacion: recuperacionRaw.map((r) => ({
+      id: r.id,
+      nombre: r.nombre,
+      sector: r.sector ?? null,
+      estado: r.estado,
+    })),
     misiones: misionesRaw.map((m) => {
       const agg = agregadoPorMision.get(m.id);
       return {
@@ -657,10 +738,14 @@ export async function obtenerDatosCrudosAlfa37gRepo(
 export interface RegistrarAuditoriaInput {
   formato: FormatoExportacionReporte;
   usuarioId: string;
-  fechaDesde: string;
-  fechaHasta: string;
+  fechaDesde: string | null;
+  fechaHasta: string | null;
   delegacionId: string | null;
-  eventoAtpId: string | null;
+  eventoAtpId: string;
+  numeroInforme: string;
+  anioInforme: number;
+  correlativoAnual: number | null;
+  payloadInforme: Record<string, unknown>;
   filtrosAplicados: Record<string, unknown>;
   resumenMetricas: ResumenMetricasAuditoriaAlfa37g;
   nombreArchivo: string;
@@ -679,6 +764,10 @@ export async function registrarAuditoriaExportacionRepo(
       fecha_hasta: input.fechaHasta,
       delegacion_id: input.delegacionId,
       evento_atp_id: input.eventoAtpId,
+      numero_informe: input.numeroInforme,
+      anio_informe: input.anioInforme,
+      correlativo_anual: input.correlativoAnual,
+      payload_informe: JSON.stringify(input.payloadInforme),
       filtros_aplicados: JSON.stringify(input.filtrosAplicados),
       resumen_metricas: JSON.stringify(input.resumenMetricas),
       nombre_archivo: input.nombreArchivo,

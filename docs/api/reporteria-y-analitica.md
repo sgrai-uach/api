@@ -9,7 +9,9 @@ Este documento describe el módulo de **Reportería y Analítica** de `sgrai-api
 | Método | Ruta | Propósito | Permiso RBAC Requerido |
 |---|---|---|---|
 | `GET` | `/api/dashboard/estadisticas` | Retorna KPIs consolidados, nivel de consumo de inventario y alertas `BAJO_STOCK`, incidentes mensuales por estado y tipología, y tiempos promedio de respuesta/resolución por delegación municipal. | `dashboard:estadisticas:leer` |
-| `GET` | `/api/reportes/senapred/alfa37g` | Genera y descarga el Informe Alfa 37G oficial para SENAPRED en formato PDF (`formato=pdf`) o CSV (`formato=csv`), registrando auditoría persistente en `auditoria_exportacion_reporte`. | `reportes:senapred:exportar` |
+| `GET` | `/api/reportes/senapred/alfa37g/borrador` | Consolida un Evento ATP y retorna el borrador prellenado de las 10 secciones del Informe ALFA oficial SENAPRED. | `reportes:senapred:exportar` |
+| `POST` | `/api/reportes/senapred/alfa37g` | Emite y descarga el Informe ALFA oficial (PDF 1 página horizontal con logo SENAPRED o CSV UTF-8) con datos revisados y auditoría persistente. | `reportes:senapred:exportar` |
+| `GET` | `/api/reportes/senapred/alfa37g` | Emite directamente el Informe ALFA oficial consolidando automáticamente el Evento ATP especificado. | `reportes:senapred:exportar` |
 
 El detalle completo de parámetros de consulta (`periodo`, `delegacionId`, `estado`, `fechaDesde`, `fechaHasta`, `eventoAtpId`, `busqueda`) y estructura de respuesta vive en la especificación OpenAPI generada (`GET /openapi.json`).
 
@@ -48,30 +50,31 @@ El detalle completo de parámetros de consulta (`periodo`, `delegacionId`, `esta
 
 ---
 
-## 5. Exportación Informe Alfa 37G (SENAPRED — H46)
+## 5. Exportación Informe ALFA Oficial (SENAPRED — H46)
 
-### 5.1 Parámetros y Cabeceras de Respuesta (`GET /api/reportes/senapred/alfa37g`)
+### 5.1 Flujo y Parámetros (`borrador` + `alfa37g`)
 
-- **Query params:**
-  - `fechaDesde` (**obligatorio**, `YYYY-MM-DD`, zona `America/Santiago`).
-  - `fechaHasta` (**obligatorio**, `YYYY-MM-DD`, zona `America/Santiago`, máximo **366 días**).
+- **`GET /api/reportes/senapred/alfa37g/borrador`:**
+  - `eventoAtpId` (**obligatorio**, UUID v4).
+  - `fechaDesde` / `fechaHasta` (opcionales, `YYYY-MM-DD`, corte parcial en zona `America/Santiago`, máximo **366 días** si se envían ambos).
   - `delegacionId` (opcional, UUID v4).
-  - `eventoAtpId` (opcional, UUID v4).
-  - `formato` (opcional, `'pdf' | 'csv'`, por defecto `'pdf'`).
+- **`POST /api/reportes/senapred/alfa37g`:**
+  - Recibe las 10 secciones del Informe ALFA oficial revisadas por el Supervisor (`numeroInforme`, `contacto`, `fechaOcurrencia`, `horaOcurrencia`, `tipoEvento`, `afectacionPersonas`, `danoViviendas`, `decisiones`, `recursosInvolucrados`, `evaluacionNecesidades`, `observaciones`, `responsableNombre`, `formato`).
 - **Cabeceras de descarga (`200 OK`):**
-  - `Content-Type`: `application/pdf` o `text/csv; charset=utf-8` (con BOM UTF-8 y delimitador `;`).
-  - `Content-Disposition`: `attachment; filename="informe-alfa-37g-<alcance>-<fechaDesde>_a_<fechaHasta>.<pdf|csv>"`.
+  - `Content-Type`: `application/pdf` (1 página A4 Horizontal con logo oficial SENAPRED) o `text/csv; charset=utf-8` (con BOM UTF-8 y delimitador `;`).
+  - `Content-Disposition`: `attachment; filename="informe-alfa-<numero>-<eventoAtpCodigo>.<pdf|csv>"`.
   - `X-Reporte-Auditoria-Id`: UUID del registro persistente en `auditoria_exportacion_reporte`.
+  - `X-Reporte-Numero-Informe`: Correlativo anual emitido (ej. `36 A/2026`).
   - `Cache-Control: no-store, max-age=0` y `X-Content-Type-Options: nosniff`.
 - **Errores esperables adicionales:**
-  - `404 Not Found`: `delegacionId` o `eventoAtpId` indicado no existe en base de datos.
+  - `404 Not Found`: `eventoAtpId` o `delegacionId` indicado no existe en base de datos.
 
-### 5.2 Mapeo Oficial SGRAI → Taxonomía SENAPRED Informe Alfa 37G
+### 5.2 Mapeo Oficial SGRAI → Formato Informe ALFA SENAPRED
 
-| Sección Alfa 37G | Fuente en SGRAI (`PostgreSQL`) | Regla de Consolidación / Mapeo |
+| Sección Informe ALFA | Fuente en SGRAI (`PostgreSQL`) | Regla de Consolidación / Mapeo |
 |---|---|---|
-| **I. Identificación y Alcance** | `delegacion`, `evento_atp`, `usuario`, `auditoria_exportacion_reporte` | Región de Los Ríos, Provincia de Valdivia, Comuna de Valdivia, rango en `America/Santiago`, solicitante y Folio de Auditoría. |
-| **II. Resumen Comunal de Eventos** | `incidente`, `tipo_incidente`, `evento_prevencion`, `recuperacion` | Conteo por estado ICS (`REPORTADO`, `VERIFICANDO`, `EN_ATENCION`, `RESUELTO`, `NO_ABORDABLE`), prioridad, tipología (`COALESCE(tipo_incidente.nombre, tipo_afectacion)`), delegación y operativos de prevención/recuperación activos. |
-| **III. Catastro de Personas y Familias** | `evento_asistencia_social` y `reporte_terreno` (`detalles_evaluacion`) | **Regla anti-doble conteo:** Si un `incidente_id` posee ficha en `evento_asistencia_social` (`estado <> 'DESCARTADO'`), sus cifras prevalecen sobre el último `reporte_terreno`. Consolida personas, familias, niños (`<14`), adultos mayores (`>=65`), discapacidad, electrodependientes y mascotas. |
-| **IV. Evaluación Habitacional** | `detalles_evaluacion.familias[].nivelCompromisoVivienda` o campo raíz `nivelCompromisoVivienda` | `SIN_DANO` → Sin daño · `LEVE` → **Daño Menor (habitable)** · `MODERADO` → **Daño Mayor (no habitable)** · `GRAVE_INHABITABLE` → **Destruida / Inhabitable**. |
-| **V. Despliegue de Recursos y Cuadrillas** | `mision`, `cuadrilla`, `patrulla_verificadora`, `cuadrilla_recurso`, `recuperacion_recurso`, `evento_prevencion_recurso`, `reporte_terreno` | Misiones por tipo/estado, cuadrillas movilizadas con suma de `horas_hombre`, patrullas movilizadas y recursos logísticos movilizados/consumidos (`materiales_consumidos`). |
+| **Encabezado (`N°`) y 1. Identificación** | `auditoria_exportacion_reporte`, `usuario` | Correlativo anual `<N> A/<AÑO>` autogenerado (editable), Región de Los Ríos, Provincia Valdivia, Comuna Valdivia, Fuente DGRD y Contacto (`nombre - teléfono`). |
+| **2. Ocurrencia y 3. Tipo de Evento** | `evento_atp` | Fecha/hora de `evento_atp.fecha_inicio` en `America/Santiago`; mapeo de `tipo_amenaza` a las 19 casillas oficiales (ej. `METEOROLOGICA` → `METEOROLÓGICO`). |
+| **4. Afectación a Personas** | `evento_asistencia_social` y `reporte_terreno` (`detalles_evaluacion.familias[].integrantes[]`) | **Regla anti-doble conteo:** `evento_asistencia_social` (`estado <> 'DESCARTADO'`) prevalece sobre `reporte_terreno`. Desagrega `ADULTAS (>=18)` y `NNA* (<18)` por sexo (`H`/`M`) en las 10 clasificaciones excluyentes. |
+| **5. Daño a Viviendas** | `evento_asistencia_social.nivel_dano_vivienda` (H71) y `detalles_evaluacion` | `LEVE` → **Daño Menor** · `MODERADO` / `MAYOR_NO_HABITABLE` → **Daño Mayor** · `DESTRUCCION_TOTAL` / `GRAVE_INHABITABLE` → **Destruida**. |
+| **6–10. Decisiones, Recursos, Necesidades, Observaciones y Responsable** | `reporte_terreno`, `mision`, `cuadrilla`, `patrulla_verificadora`, `evento_prevencion`, `recuperacion`, `usuario` | Redacción automática editable de acciones inmediatas, personal/maquinaria desplegados, necesidades de apoyo y corte FIBE. |

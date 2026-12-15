@@ -1,19 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
-import {
-  ForbiddenError,
-  NotFoundError,
-  UnauthorizedError,
-} from "@/modules/seguridad/errors";
 
 const {
   mockExtraerUsuarioId,
   mockVerificarPermiso,
-  mockExportarInformeAlfa37gService,
+  mockObtenerBorradorService,
+  mockEmitirInformeService,
+  mockExportarService,
 } = vi.hoisted(() => ({
   mockExtraerUsuarioId: vi.fn(),
   mockVerificarPermiso: vi.fn(),
-  mockExportarInformeAlfa37gService: vi.fn(),
+  mockObtenerBorradorService: vi.fn(),
+  mockEmitirInformeService: vi.fn(),
+  mockExportarService: vi.fn(),
 }));
 
 vi.mock("@/modules/seguridad/auth.guard", () => ({
@@ -25,128 +24,156 @@ vi.mock("@/modules/seguridad/auth.service", () => ({
 }));
 
 vi.mock("@/modules/reporteria-y-analitica/senapred-alfa37g.service", () => ({
-  exportarInformeAlfa37gService: mockExportarInformeAlfa37gService,
+  obtenerBorradorInformeAlfaService: mockObtenerBorradorService,
+  emitirInformeAlfaSenapredService: mockEmitirInformeService,
+  exportarInformeAlfa37gService: mockExportarService,
 }));
 
-import { GET } from "../route";
+import { ForbiddenError, NotFoundError } from "@/modules/seguridad/errors";
+import { GET, POST } from "../route";
+import { GET as GET_BORRADOR } from "../borrador/route";
 
-describe("GET /api/reportes/senapred/alfa37g", () => {
+const ATP_ID = "50000000-0000-4000-8000-000000000001";
+
+describe("Rutas /api/reportes/senapred/alfa37g y /borrador (H46)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockExtraerUsuarioId.mockResolvedValue("00000000-0000-4000-8000-000000000010");
     mockVerificarPermiso.mockResolvedValue({
       id: "00000000-0000-4000-8000-000000000010",
-      nombre: "Supervisor Estratégico",
-      rol: "Supervisor Estratégico",
+      nombre: "Supervisor DGRD",
+      rol: "SUPERVISOR",
     });
   });
 
-  it("retorna 401 si no hay usuario autenticado", async () => {
-    mockExtraerUsuarioId.mockResolvedValue(null);
-    const req = new NextRequest(
-      "http://localhost:3001/api/reportes/senapred/alfa37g?fechaDesde=2026-10-01&fechaHasta=2026-10-31"
+  it("GET /borrador responde 401 sin token, 403 sin permiso, 400 sin eventoAtpId y 200 OK", async () => {
+    mockExtraerUsuarioId.mockResolvedValueOnce(null);
+    const res401 = await GET_BORRADOR(
+      new NextRequest(`http://localhost:3001/api/reportes/senapred/alfa37g/borrador?eventoAtpId=${ATP_ID}`)
     );
+    expect(res401.status).toBe(401);
 
-    const res = await GET(req);
-    expect(res.status).toBe(401);
+    mockVerificarPermiso.mockRejectedValueOnce(new ForbiddenError("Sin permiso"));
+    const res403 = await GET_BORRADOR(
+      new NextRequest(`http://localhost:3001/api/reportes/senapred/alfa37g/borrador?eventoAtpId=${ATP_ID}`)
+    );
+    expect(res403.status).toBe(403);
+
+    const res400 = await GET_BORRADOR(
+      new NextRequest("http://localhost:3001/api/reportes/senapred/alfa37g/borrador")
+    );
+    expect(res400.status).toBe(400);
+
+    mockObtenerBorradorService.mockResolvedValueOnce({ numeroInformeSugerido: "36 A/2026" });
+    const res200 = await GET_BORRADOR(
+      new NextRequest(`http://localhost:3001/api/reportes/senapred/alfa37g/borrador?eventoAtpId=${ATP_ID}`)
+    );
+    expect(res200.status).toBe(200);
+    const body = await res200.json();
+    expect(body.data.numeroInformeSugerido).toBe("36 A/2026");
   });
 
-  it("retorna 401 si verificarPermiso lanza UnauthorizedError", async () => {
-    mockVerificarPermiso.mockRejectedValue(new UnauthorizedError("Token expirado."));
-    const req = new NextRequest(
-      "http://localhost:3001/api/reportes/senapred/alfa37g?fechaDesde=2026-10-01&fechaHasta=2026-10-31"
+  it("GET /alfa37g exige eventoAtpId y retorna 200 con cabeceras oficiales", async () => {
+    const res400 = await GET(
+      new NextRequest("http://localhost:3001/api/reportes/senapred/alfa37g")
     );
+    expect(res400.status).toBe(400);
 
-    const res = await GET(req);
-    expect(res.status).toBe(401);
-  });
-
-  it("retorna 403 si el usuario carece de reportes:senapred:exportar", async () => {
-    mockVerificarPermiso.mockRejectedValue(
-      new ForbiddenError("No cuenta con el permiso requerido: reportes:senapred:exportar")
-    );
-    const req = new NextRequest(
-      "http://localhost:3001/api/reportes/senapred/alfa37g?fechaDesde=2026-10-01&fechaHasta=2026-10-31"
-    );
-
-    const res = await GET(req);
-    expect(res.status).toBe(403);
-    expect(mockVerificarPermiso).toHaveBeenCalledWith(
-      "00000000-0000-4000-8000-000000000010",
-      "reportes:senapred:exportar"
-    );
-  });
-
-  it("retorna 400 si faltan fechas obligatorias, hay fecha inválida o rango > 366 días", async () => {
-    const reqSinFechas = new NextRequest(
-      "http://localhost:3001/api/reportes/senapred/alfa37g"
-    );
-    expect((await GET(reqSinFechas)).status).toBe(400);
-
-    const reqInexistente = new NextRequest(
-      "http://localhost:3001/api/reportes/senapred/alfa37g?fechaDesde=2026-02-30&fechaHasta=2026-03-01"
-    );
-    expect((await GET(reqInexistente)).status).toBe(400);
-
-    const reqLargo = new NextRequest(
-      "http://localhost:3001/api/reportes/senapred/alfa37g?fechaDesde=2025-01-01&fechaHasta=2026-06-01"
-    );
-    expect((await GET(reqLargo)).status).toBe(400);
-
-    const reqFormato = new NextRequest(
-      "http://localhost:3001/api/reportes/senapred/alfa37g?fechaDesde=2026-10-01&fechaHasta=2026-10-31&formato=xlsx"
-    );
-    expect((await GET(reqFormato)).status).toBe(400);
-  });
-
-  it("retorna 404 cuando delegación o evento ATP no existe", async () => {
-    mockExportarInformeAlfa37gService.mockRejectedValue(
-      new NotFoundError("Delegación no encontrada.")
-    );
-
-    const req = new NextRequest(
-      "http://localhost:3001/api/reportes/senapred/alfa37g?fechaDesde=2026-10-01&fechaHasta=2026-10-31&delegacionId=30000000-0000-4000-8000-000000000099"
-    );
-
-    const res = await GET(req);
-    expect(res.status).toBe(404);
-  });
-
-  it("retorna 200 con cabeceras de descarga PDF y X-Reporte-Auditoria-Id", async () => {
-    const pdfBuffer = Buffer.from("%PDF-1.4\n%%EOF", "latin1");
-    mockExportarInformeAlfa37gService.mockResolvedValue({
-      buffer: pdfBuffer,
+    mockExportarService.mockResolvedValueOnce({
+      buffer: Buffer.from("%PDF-1.4\n", "latin1"),
       contentType: "application/pdf",
-      nombreArchivo: "informe-alfa-37g-comuna-valdivia-2026-10-01_a_2026-10-31.pdf",
-      auditoriaId: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee",
+      nombreArchivo: "informe-alfa-36-a-2026-atp-2026-0001.pdf",
+      auditoriaId: "99999999-0000-4000-8000-000000000001",
+      numeroInforme: "36 A/2026",
       formato: "pdf",
-      resumenMetricas: {},
     });
 
-    const req = new NextRequest(
-      "http://localhost:3001/api/reportes/senapred/alfa37g?fechaDesde=2026-10-01&fechaHasta=2026-10-31"
+    const res200 = await GET(
+      new NextRequest(`http://localhost:3001/api/reportes/senapred/alfa37g?eventoAtpId=${ATP_ID}`)
     );
-
-    const res = await GET(req);
-    expect(res.status).toBe(200);
-    expect(res.headers.get("content-type")).toBe("application/pdf");
-    expect(res.headers.get("content-disposition")).toBe(
-      'attachment; filename="informe-alfa-37g-comuna-valdivia-2026-10-01_a_2026-10-31.pdf"'
+    expect(res200.status).toBe(200);
+    expect(res200.headers.get("X-Reporte-Numero-Informe")).toBe("36 A/2026");
+    expect(res200.headers.get("X-Reporte-Auditoria-Id")).toBe(
+      "99999999-0000-4000-8000-000000000001"
     );
-    expect(res.headers.get("x-reporte-auditoria-id")).toBe(
-      "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee"
-    );
-    expect(res.headers.get("cache-control")).toBe("no-store, max-age=0");
   });
 
-  it("retorna 500 ante error inesperado", async () => {
-    mockExportarInformeAlfa37gService.mockRejectedValue(new Error("DB caída"));
+  it("POST /alfa37g valida body (400 si OTRO sin texto), propaga 404 y retorna 200 PDF", async () => {
+    const filaCero = { adultasH: 0, adultasM: 0, nnaH: 0, nnaM: 0 };
+    const matrizBase = {
+      AFECTADAS: filaCero,
+      AISLADAS: filaCero,
+      ALBERGADAS: filaCero,
+      DAMNIFICADAS: filaCero,
+      DAMNIFICADAS_LABORALES: filaCero,
+      DESAPARECIDAS: filaCero,
+      EVACUADAS: filaCero,
+      EXTRAVIADAS: filaCero,
+      FALLECIDAS: filaCero,
+      LESIONADAS: filaCero,
+    };
 
-    const req = new NextRequest(
-      "http://localhost:3001/api/reportes/senapred/alfa37g?fechaDesde=2026-10-01&fechaHasta=2026-10-31"
+    const res400 = await POST(
+      new NextRequest("http://localhost:3001/api/reportes/senapred/alfa37g", {
+        method: "POST",
+        body: JSON.stringify({
+          eventoAtpId: ATP_ID,
+          numeroInforme: "36 A/2026",
+          fechaOcurrencia: "7/7/2026",
+          horaOcurrencia: "5:00 AM",
+          tipoEvento: "OTRO",
+          tipoEventoOtro: "",
+          afectacionPersonas: matrizBase,
+          danoViviendas: { danoMenor: 1, danoMayor: 0, destruida: 0 },
+          responsableNombre: "Rodrigo Gutiérrez",
+        }),
+      })
     );
+    expect(res400.status).toBe(400);
 
-    const res = await GET(req);
-    expect(res.status).toBe(500);
+    mockEmitirInformeService.mockRejectedValueOnce(new NotFoundError("ATP no existe"));
+    const res404 = await POST(
+      new NextRequest("http://localhost:3001/api/reportes/senapred/alfa37g", {
+        method: "POST",
+        body: JSON.stringify({
+          eventoAtpId: ATP_ID,
+          numeroInforme: "36 A/2026",
+          fechaOcurrencia: "7/7/2026",
+          horaOcurrencia: "5:00 AM",
+          tipoEvento: "METEOROLOGICO",
+          afectacionPersonas: matrizBase,
+          danoViviendas: { danoMenor: 1, danoMayor: 0, destruida: 0 },
+          responsableNombre: "Rodrigo Gutiérrez",
+        }),
+      })
+    );
+    expect(res404.status).toBe(404);
+
+    mockEmitirInformeService.mockResolvedValueOnce({
+      buffer: Buffer.from("%PDF-1.4\n", "latin1"),
+      contentType: "application/pdf",
+      nombreArchivo: "informe-alfa-36-a-2026-atp-2026-0001.pdf",
+      auditoriaId: "99999999-0000-4000-8000-000000000001",
+      numeroInforme: "36 A/2026",
+      formato: "pdf",
+    });
+
+    const res200 = await POST(
+      new NextRequest("http://localhost:3001/api/reportes/senapred/alfa37g", {
+        method: "POST",
+        body: JSON.stringify({
+          eventoAtpId: ATP_ID,
+          numeroInforme: "36 A/2026",
+          fechaOcurrencia: "7/7/2026",
+          horaOcurrencia: "5:00 AM",
+          tipoEvento: "METEOROLOGICO",
+          afectacionPersonas: matrizBase,
+          danoViviendas: { danoMenor: 1, danoMayor: 0, destruida: 0 },
+          responsableNombre: "Rodrigo Gutiérrez",
+        }),
+      })
+    );
+    expect(res200.status).toBe(200);
+    expect(res200.headers.get("X-Reporte-Numero-Informe")).toBe("36 A/2026");
   });
 });

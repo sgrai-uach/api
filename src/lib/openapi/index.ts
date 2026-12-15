@@ -227,8 +227,19 @@ import {
   DashboardEstadisticasResponseSchema,
 } from "@/modules/reporteria-y-analitica/dashboard-estadisticas.schema";
 import {
+  BorradorInformeAlfaDataSchema,
+  BorradorInformeAlfaQuerySchema,
+  BorradorInformeAlfaResponseSchema,
+  DanoViviendasSenapredSchema,
+  EmitirInformeAlfaBodySchema,
   ExportarSenapredAlfa37gQuerySchema,
+  FilaAfectacionPersonasInputSchema,
+  FilaAfectacionPersonasSchema,
   FormatoSenapredSchema,
+  MatrizAfectacionPersonasInputSchema,
+  MatrizAfectacionPersonasSchema,
+  ReferenciaSgraiBorradorSchema,
+  TipoEventoSenapredSchema,
 } from "@/modules/reporteria-y-analitica/senapred-alfa37g.schema";
 
 import {
@@ -4381,14 +4392,63 @@ registry.registerPath({
 // RUTAS REPORTERÍA SENAPRED ALFA 37G (H46)
 // ==========================================
 registry.register("FormatoSenapred", FormatoSenapredSchema);
+registry.register("TipoEventoSenapred", TipoEventoSenapredSchema);
+registry.register("FilaAfectacionPersonasInput", FilaAfectacionPersonasInputSchema);
+registry.register("FilaAfectacionPersonas", FilaAfectacionPersonasSchema);
+registry.register("MatrizAfectacionPersonasInput", MatrizAfectacionPersonasInputSchema);
+registry.register("MatrizAfectacionPersonas", MatrizAfectacionPersonasSchema);
+registry.register("DanoViviendasSenapred", DanoViviendasSenapredSchema);
+registry.register("ReferenciaSgraiBorrador", ReferenciaSgraiBorradorSchema);
+registry.register("BorradorInformeAlfaQuery", BorradorInformeAlfaQuerySchema);
+registry.register("BorradorInformeAlfaData", BorradorInformeAlfaDataSchema);
+registry.register("BorradorInformeAlfaResponse", BorradorInformeAlfaResponseSchema);
+registry.register("EmitirInformeAlfaBody", EmitirInformeAlfaBodySchema);
 registry.register("ExportarSenapredAlfa37gQuery", ExportarSenapredAlfa37gQuerySchema);
 
 registry.registerPath({
   method: "get",
-  path: "/api/reportes/senapred/alfa37g",
-  summary: "Exportar Informe Alfa 37G consolidado para SENAPRED (H46)",
+  path: "/api/reportes/senapred/alfa37g/borrador",
+  summary: "Obtener borrador prellenado del Informe ALFA oficial vinculado a Evento ATP (H46)",
   description:
-    "Genera y descarga el reporte oficial consolidado en estándar Informe Alfa 37G (PDF formal o CSV UTF-8) con resumen comunal de eventos, catastro de personas y familias, evaluación habitacional y despliegue de recursos/cuadrillas. Registra auditoría persistente de cada descarga. Requiere permiso 'reportes:senapred:exportar'.",
+    "Consolida los datos de un Evento ATP (incidentes, reportes de terreno, fichas FIBE H71, desglose sexo/edad, cuadrillas y recursos) y retorna el borrador editable de las 10 secciones del Informe ALFA oficial SENAPRED. Requiere permiso 'reportes:senapred:exportar'.",
+  tags: ["Reportería y Analítica"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    query: BorradorInformeAlfaQuerySchema,
+  },
+  responses: {
+    200: {
+      description: "Borrador del Informe ALFA consolidado exitosamente",
+      content: {
+        "application/json": {
+          schema: BorradorInformeAlfaResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Parámetros inválidos (falta eventoAtpId o rango de fechas inválido)",
+    },
+    401: {
+      description: "No autenticado / token Bearer ausente o inválido",
+    },
+    403: {
+      description: "Acceso denegado. Se requiere el permiso 'reportes:senapred:exportar'.",
+    },
+    404: {
+      description: "Evento ATP o delegación municipal no encontrada",
+    },
+    500: {
+      description: "Error interno del servidor al consolidar el borrador del Informe ALFA",
+    },
+  },
+});
+
+registry.registerPath({
+  method: "get",
+  path: "/api/reportes/senapred/alfa37g",
+  summary: "Exportar Informe ALFA oficial SENAPRED vinculado a Evento ATP (H46)",
+  description:
+    "Genera y descarga el Informe ALFA oficial (PDF 1 página horizontal o CSV UTF-8) consolidando automáticamente el Evento ATP especificado. Registra auditoría persistente con correlativo anual. Requiere permiso 'reportes:senapred:exportar'.",
   tags: ["Reportería y Analítica"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -4396,20 +4456,23 @@ registry.registerPath({
   },
   responses: {
     200: {
-      description: "Informe Alfa 37G generado y descargado exitosamente",
+      description: "Informe ALFA oficial generado y descargado exitosamente",
       headers: z.object({
         "Content-Disposition": z.string().openapi({
-          example: 'attachment; filename="informe-alfa-37g-comuna-valdivia-2026-10-01_a_2026-10-31.pdf"',
+          example: 'attachment; filename="informe-alfa-36-a-2026-atp-2026-0001.pdf"',
         }),
         "X-Reporte-Auditoria-Id": z.string().uuid().openapi({
           description: "UUID del registro persistente en auditoria_exportacion_reporte",
+        }),
+        "X-Reporte-Numero-Informe": z.string().openapi({
+          description: "Número oficial correlativo emitido (ej. 36 A/2026)",
         }),
       }),
       content: {
         "application/pdf": {
           schema: z.string().openapi({
             format: "binary",
-            description: "Documento PDF formal del Informe Alfa 37G",
+            description: "Documento PDF oficial del Informe ALFA (A4 Horizontal, 1 página)",
           }),
         },
         "text/csv": {
@@ -4420,7 +4483,7 @@ registry.registerPath({
       },
     },
     400: {
-      description: "Parámetros inválidos (fechas obligatorias ausentes, rango > 366 días o formato inválido)",
+      description: "Parámetros inválidos (eventoAtpId ausente, fechas inválidas o formato inválido)",
     },
     401: {
       description: "No autenticado / token Bearer ausente o inválido",
@@ -4429,10 +4492,73 @@ registry.registerPath({
       description: "Acceso denegado. Se requiere el permiso 'reportes:senapred:exportar'.",
     },
     404: {
-      description: "Delegación municipal o Evento ATP especificado no encontrado",
+      description: "Evento ATP o delegación municipal no encontrada",
     },
     500: {
-      description: "Error interno del servidor al generar el Informe Alfa 37G",
+      description: "Error interno del servidor al generar el Informe ALFA oficial",
+    },
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/api/reportes/senapred/alfa37g",
+  summary: "Emitir y descargar Informe ALFA oficial SENAPRED con datos revisados (H46)",
+  description:
+    "Emite y descarga el Informe ALFA oficial (PDF 1 página Landscape con logo SENAPRED o CSV UTF-8) utilizando las 10 secciones revisadas/completadas por el Supervisor, registrando auditoría persistente y correlativo anual. Requiere permiso 'reportes:senapred:exportar'.",
+  tags: ["Reportería y Analítica"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    body: {
+      content: {
+        "application/json": {
+          schema: EmitirInformeAlfaBodySchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Informe ALFA oficial emitido y descargado exitosamente",
+      headers: z.object({
+        "Content-Disposition": z.string().openapi({
+          example: 'attachment; filename="informe-alfa-36-a-2026-atp-2026-0001.pdf"',
+        }),
+        "X-Reporte-Auditoria-Id": z.string().uuid().openapi({
+          description: "UUID del registro persistente en auditoria_exportacion_reporte",
+        }),
+        "X-Reporte-Numero-Informe": z.string().openapi({
+          description: "Número oficial correlativo emitido (ej. 36 A/2026)",
+        }),
+      }),
+      content: {
+        "application/pdf": {
+          schema: z.string().openapi({
+            format: "binary",
+            description: "Documento PDF oficial del Informe ALFA (A4 Horizontal, 1 página)",
+          }),
+        },
+        "text/csv": {
+          schema: z.string().openapi({
+            description: "Archivo CSV UTF-8 con BOM delimitado por punto y coma",
+          }),
+        },
+      },
+    },
+    400: {
+      description: "Datos del Informe ALFA inválidos",
+    },
+    401: {
+      description: "No autenticado / token Bearer ausente o inválido",
+    },
+    403: {
+      description: "Acceso denegado. Se requiere el permiso 'reportes:senapred:exportar'.",
+    },
+    404: {
+      description: "Evento ATP o delegación municipal no encontrada",
+    },
+    500: {
+      description: "Error interno del servidor al emitir el Informe ALFA oficial",
     },
   },
 });

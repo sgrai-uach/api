@@ -224,6 +224,7 @@ describe("senapred-alfa37g.repository — Regresión SQL Kysely (H46)", () => {
 
   it("no ejecuta consultas IN sobre cuadrilla_recurso ni reporte_terreno cuando no hay misiones", async () => {
     const resultado = await obtenerDatosCrudosAlfa37gRepo({
+      eventoAtpId: "50000000-0000-4000-8000-000000000001",
       fechaDesde: "2026-10-01",
       fechaHasta: "2026-10-31",
     });
@@ -242,25 +243,24 @@ describe("senapred-alfa37g.repository — Regresión SQL Kysely (H46)", () => {
     const res = await registrarAuditoriaExportacionRepo({
       formato: "PDF",
       usuarioId: "00000000-0000-4000-8000-000000000010",
-      fechaDesde: "2026-10-01",
-      fechaHasta: "2026-10-31",
+      fechaDesde: null,
+      fechaHasta: null,
       delegacionId: null,
-      eventoAtpId: null,
+      eventoAtpId: "50000000-0000-4000-8000-000000000001",
+      numeroInforme: "36 A/2026",
+      anioInforme: 2026,
+      correlativoAnual: 36,
+      payloadInforme: { numeroInforme: "36 A/2026" },
       filtrosAplicados: { formato: "pdf" },
       resumenMetricas: {
-        totalIncidentes: 0,
-        operativosPrevencion: 0,
-        operativosRecuperacion: 0,
-        personasAfectadas: 0,
-        familiasAfectadas: 0,
-        viviendasConDano: 0,
+        numeroInforme: "36 A/2026",
+        totalPersonasAfectadas: 0,
+        totalNnaAfectados: 0,
         viviendasDanoMenor: 0,
         viviendasDanoMayor: 0,
-        viviendasDestruidasInhabitables: 0,
-        totalMisiones: 0,
-        totalCuadrillasMovilizadas: 0,
-        totalPatrullasMovilizadas: 0,
-        totalHorasHombre: 0,
+        viviendasDestruidas: 0,
+        totalViviendasAfectadas: 0,
+        tipoEvento: "METEOROLOGICO",
       },
       nombreArchivo: "informe.pdf",
     });
@@ -281,6 +281,7 @@ describe("senapred-alfa37g.repository — Regresión SQL Kysely (H46)", () => {
       nombre: "Supervisor Estratégico",
       rut: "12345678-9",
       email: "supervisor@valdivia.cl",
+      telefono: null,
       rol_nombre: "Supervisor Estratégico",
       delegacion_nombre: "Delegación Norte",
     });

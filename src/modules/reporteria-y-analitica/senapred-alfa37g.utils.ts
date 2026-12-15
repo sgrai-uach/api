@@ -1,14 +1,23 @@
-import type { NivelCompromisoVivienda } from "@/modules/shared/familia-afectada.schema";
-import { ZONA_HORARIA_CHILE, redondearDecimal } from "./dashboard-estadisticas.utils";
+import {
+  normalizarIntegrantesFamilia,
+  type ClasificacionAfectacionPersonaSenapred,
+} from "@/modules/shared/familia-afectada.schema";
+import { ZONA_HORARIA_CHILE } from "./dashboard-estadisticas.utils";
 import type {
   DatosCrudosAlfa37g,
   DelegacionFiltroRepo,
   EventoAtpFiltroRepo,
 } from "./senapred-alfa37g.repository";
-import type {
-  EvaluacionHabitacionalDelegacionItem,
-  FormatoSenapred,
-  InformeAlfa37gConsolidado,
+import {
+  CATEGORIAS_AFECTACION_PERSONAS_SENAPRED,
+  type BorradorInformeAlfaData,
+  type CategoriaAfectacionPersonasSenapred,
+  type DanoViviendasSenapred,
+  type FilaAfectacionPersonas,
+  type FormatoSenapred,
+  type MatrizAfectacionPersonas,
+  type MatrizAfectacionPersonasInput,
+  type TipoEventoSenapred,
 } from "./senapred-alfa37g.schema";
 
 export const ESTADOS_MISION_DESPLEGADA = new Set([
@@ -16,20 +25,6 @@ export const ESTADOS_MISION_DESPLEGADA = new Set([
   "EN_CURSO",
   "COMPLETADA",
 ]);
-
-export interface DesgloseAfectacionExtraida {
-  personasAfectadas: number;
-  familiasAfectadas: number;
-  ninos: number;
-  adultosMayores: number;
-  personasDiscapacitadas: number;
-  personasElectrodependientes: number;
-  mascotasAfectadas: number;
-  viviendasSinDano: number;
-  viviendasDanoMenor: number;
-  viviendasDanoMayor: number;
-  viviendasDestruidasInhabitables: number;
-}
 
 function enteroNoNegativo(val: unknown, fallback = 0): number {
   if (typeof val === "number" && Number.isFinite(val)) {
@@ -62,147 +57,271 @@ function parsearObjetoJsonSeguro(valor: unknown): Record<string, unknown> {
   return {};
 }
 
-function normalizarNivelCompromiso(raw: unknown): NivelCompromisoVivienda {
-  const texto = String(raw ?? "SIN_DANO").trim().toUpperCase();
-  if (texto === "LEVE" || texto === "DANO_MENOR") return "LEVE";
-  if (texto === "MODERADO" || texto === "DANO_MAYOR") return "MODERADO";
-  if (texto === "GRAVE_INHABITABLE" || texto === "DESTRUIDA" || texto === "INHABITABLE") {
-    return "GRAVE_INHABITABLE";
+export type NivelViviendaSenapredInterno =
+  | "SIN_DANO"
+  | "DANO_MENOR"
+  | "DANO_MAYOR"
+  | "DESTRUIDA";
+
+export function normalizarNivelDanoViviendaSenapred(
+  nivelFibe: string | null | undefined,
+  nivelCompromiso: unknown
+): NivelViviendaSenapredInterno {
+  const fibeNorm = String(nivelFibe ?? "").trim().toUpperCase();
+  if (fibeNorm === "LEVE" || fibeNorm === "DANO_MENOR") return "DANO_MENOR";
+  if (
+    fibeNorm === "MODERADO" ||
+    fibeNorm === "MAYOR_NO_HABITABLE" ||
+    fibeNorm === "DANO_MAYOR"
+  ) {
+    return "DANO_MAYOR";
+  }
+  if (
+    fibeNorm === "DESTRUCCION_TOTAL" ||
+    fibeNorm === "GRAVE_INHABITABLE" ||
+    fibeNorm === "DESTRUIDA"
+  ) {
+    return "DESTRUIDA";
+  }
+
+  const compNorm = String(nivelCompromiso ?? "SIN_DANO").trim().toUpperCase();
+  if (compNorm === "LEVE" || compNorm === "DANO_MENOR") return "DANO_MENOR";
+  if (
+    compNorm === "MODERADO" ||
+    compNorm === "MAYOR_NO_HABITABLE" ||
+    compNorm === "DANO_MAYOR"
+  ) {
+    return "DANO_MAYOR";
+  }
+  if (
+    compNorm === "GRAVE_INHABITABLE" ||
+    compNorm === "DESTRUCCION_TOTAL" ||
+    compNorm === "DESTRUIDA" ||
+    compNorm === "INHABITABLE"
+  ) {
+    return "DESTRUIDA";
   }
   return "SIN_DANO";
 }
 
-function sumarViviendaPorNivel(
-  acum: Pick<
-    DesgloseAfectacionExtraida,
-    | "viviendasSinDano"
-    | "viviendasDanoMenor"
-    | "viviendasDanoMayor"
-    | "viviendasDestruidasInhabitables"
-  >,
-  nivel: NivelCompromisoVivienda,
+export function mapearTipoAmenazaAtpASenapred(
+  tipoAmenaza: string | null | undefined
+): TipoEventoSenapred {
+  const norm = String(tipoAmenaza ?? "").trim().toUpperCase();
+  if (norm === "METEOROLOGICA" || norm === "INUNDACION" || norm === "MAREJADAS") {
+    return "METEOROLOGICO";
+  }
+  if (norm === "REMOCION_EN_MASA") {
+    return "REMOCION_EN_MASA";
+  }
+  if (norm === "INCENDIO_FORESTAL") {
+    return "INCENDIO_FORESTAL";
+  }
+  if (norm === "SISMICA") {
+    return "SISMO";
+  }
+  return "OTRO";
+}
+
+export function crearMatrizAfectacionVacia(): MatrizAfectacionPersonas {
+  const filaVacia = (): FilaAfectacionPersonas => ({
+    adultasH: 0,
+    adultasM: 0,
+    nnaH: 0,
+    nnaM: 0,
+    total: 0,
+  });
+
+  return {
+    AFECTADAS: filaVacia(),
+    AISLADAS: filaVacia(),
+    ALBERGADAS: filaVacia(),
+    DAMNIFICADAS: filaVacia(),
+    DAMNIFICADAS_LABORALES: filaVacia(),
+    DESAPARECIDAS: filaVacia(),
+    EVACUADAS: filaVacia(),
+    EXTRAVIADAS: filaVacia(),
+    FALLECIDAS: filaVacia(),
+    LESIONADAS: filaVacia(),
+  };
+}
+
+export function normalizarMatrizAfectacionPersonas(
+  input: MatrizAfectacionPersonasInput
+): MatrizAfectacionPersonas {
+  const matriz = crearMatrizAfectacionVacia();
+
+  for (const cat of CATEGORIAS_AFECTACION_PERSONAS_SENAPRED) {
+    const f = input[cat];
+    const adultasH = enteroNoNegativo(f?.adultasH, 0);
+    const adultasM = enteroNoNegativo(f?.adultasM, 0);
+    const nnaH = enteroNoNegativo(f?.nnaH, 0);
+    const nnaM = enteroNoNegativo(f?.nnaM, 0);
+    matriz[cat] = {
+      adultasH,
+      adultasM,
+      nnaH,
+      nnaM,
+      total: adultasH + adultasM + nnaH + nnaM,
+    };
+  }
+
+  return matriz;
+}
+
+export interface ExtraccionAfectacionAlfa {
+  matriz: MatrizAfectacionPersonas;
+  danoViviendas: DanoViviendasSenapred;
+  personasTotal: number;
+  personasDesagregadasAuto: number;
+  personasSinDesgloseSexoEdad: number;
+  ninosTotal: number;
+  personasEnViviendaDanoMenor: number;
+  personasEnViviendaDanoMayorODestruida: number;
+}
+
+function sumarViviendaSenapred(
+  dano: DanoViviendasSenapred,
+  nivel: NivelViviendaSenapredInterno,
   cantidad: number
 ): void {
   if (cantidad <= 0) return;
-  if (nivel === "LEVE") {
-    acum.viviendasDanoMenor += cantidad;
-  } else if (nivel === "MODERADO") {
-    acum.viviendasDanoMayor += cantidad;
-  } else if (nivel === "GRAVE_INHABITABLE") {
-    acum.viviendasDestruidasInhabitables += cantidad;
-  } else {
-    acum.viviendasSinDano += cantidad;
-  }
+  if (nivel === "DANO_MENOR") dano.danoMenor += cantidad;
+  else if (nivel === "DANO_MAYOR") dano.danoMayor += cantidad;
+  else if (nivel === "DESTRUIDA") dano.destruida += cantidad;
 }
 
-/**
- * Extrae cifras demográficas y habitacionales normalizadas desde `detalles_evaluacion`
- * aplicando el mapeo SGRAI -> Taxonomía SENAPRED Informe Alfa 37G.
- */
-export function extraerAfectacionDesdeDetalles(
+function categoriaPorDefectoSegunVivienda(
+  nivel: NivelViviendaSenapredInterno
+): CategoriaAfectacionPersonasSenapred {
+  return nivel === "DANO_MAYOR" || nivel === "DESTRUIDA"
+    ? "DAMNIFICADAS"
+    : "AFECTADAS";
+}
+
+export function extraerAfectacionInformeAlfa(
   detallesEvaluacion: unknown,
+  nivelDanoFibe: string | null | undefined,
   personasFallback = 0,
   familiasFallback = 0
-): DesgloseAfectacionExtraida {
+): ExtraccionAfectacionAlfa {
   const obj = parsearObjetoJsonSeguro(detallesEvaluacion);
   const familiasRaw = Array.isArray(obj.familias) ? obj.familias : null;
 
-  if ((!familiasRaw || familiasRaw.length === 0) && obj.evaluacionPrioridadPrevia) {
+  if (
+    (!familiasRaw || familiasRaw.length === 0) &&
+    obj.evaluacionPrioridadPrevia &&
+    !nivelDanoFibe
+  ) {
     const previaObj = parsearObjetoJsonSeguro(obj.evaluacionPrioridadPrevia);
-    const tienePreviaConFamilias =
-      Array.isArray(previaObj.familias) && previaObj.familias.length > 0;
-    const tienePreviaConCampos =
-      tienePreviaConFamilias ||
+    if (
+      (Array.isArray(previaObj.familias) && previaObj.familias.length > 0) ||
       previaObj.nivelCompromisoVivienda !== undefined ||
-      previaObj.nivel_compromiso_vivienda !== undefined ||
-      previaObj.cantidadNinos !== undefined ||
-      previaObj.cantidad_ninos !== undefined ||
-      previaObj.cantidadAdultosMayores !== undefined ||
-      previaObj.cantidad_adultos_mayores !== undefined ||
-      previaObj.familiasAfectadas !== undefined ||
-      previaObj.familias_afectadas !== undefined;
-
-    if (tienePreviaConCampos) {
-      const desglosePrevio = extraerAfectacionDesdeDetalles(
+      previaObj.nivel_compromiso_vivienda !== undefined
+    ) {
+      return extraerAfectacionInformeAlfa(
         { ...previaObj, evaluacionPrioridadPrevia: undefined },
+        nivelDanoFibe,
         personasFallback,
         familiasFallback
       );
-
-      if (
-        obj.personasAfectadasModificadas === true &&
-        (obj.personasAfectadas !== undefined || obj.personas_afectadas !== undefined)
-      ) {
-        desglosePrevio.personasAfectadas = enteroNoNegativo(
-          obj.personasAfectadas ?? obj.personas_afectadas,
-          desglosePrevio.personasAfectadas
-        );
-        if (desglosePrevio.personasAfectadas > 0 && desglosePrevio.familiasAfectadas === 0) {
-          desglosePrevio.familiasAfectadas = 1;
-        }
-      }
-
-      return desglosePrevio;
     }
   }
 
-  const resultado: DesgloseAfectacionExtraida = {
-    personasAfectadas: 0,
-    familiasAfectadas: 0,
-    ninos: 0,
-    adultosMayores: 0,
-    personasDiscapacitadas: 0,
-    personasElectrodependientes: 0,
-    mascotasAfectadas: 0,
-    viviendasSinDano: 0,
-    viviendasDanoMenor: 0,
-    viviendasDanoMayor: 0,
-    viviendasDestruidasInhabitables: 0,
+  const matriz = crearMatrizAfectacionVacia();
+  const danoViviendas: DanoViviendasSenapred = {
+    danoMenor: 0,
+    danoMayor: 0,
+    destruida: 0,
   };
+  let personasTotal = 0;
+  let personasDesagregadasAuto = 0;
+  let personasSinDesgloseSexoEdad = 0;
+  let ninosTotal = 0;
+  let personasEnViviendaDanoMenor = 0;
+  let personasEnViviendaDanoMayorODestruida = 0;
 
   if (familiasRaw && familiasRaw.length > 0) {
-    const nivelRaiz = normalizarNivelCompromiso(
+    const nivelRaiz = normalizarNivelDanoViviendaSenapred(
+      nivelDanoFibe,
       obj.nivelCompromisoVivienda ?? obj.nivel_compromiso_vivienda
     );
 
     for (const item of familiasRaw) {
       const fam = parsearObjetoJsonSeguro(item);
-      resultado.familiasAfectadas += 1;
-      resultado.personasAfectadas += enteroNoNegativo(
-        fam.nucleoFamiliarTotal ?? fam.nucleo_familiar_total,
-        0
-      );
-      resultado.ninos += enteroNoNegativo(fam.cantidadNinos ?? fam.cantidad_ninos, 0);
-      resultado.adultosMayores += enteroNoNegativo(
-        fam.cantidadAdultosMayores ?? fam.cantidad_adultos_mayores,
-        0
-      );
-      resultado.personasDiscapacitadas += enteroNoNegativo(
-        fam.personasDiscapacitadas ?? fam.personas_discapacitadas,
-        0
-      );
-      resultado.personasElectrodependientes += enteroNoNegativo(
-        fam.personasElectrodependientes ?? fam.personas_electrodependientes,
-        0
-      );
-      resultado.mascotasAfectadas += enteroNoNegativo(
-        fam.mascotasAfectadas ?? fam.mascotas_afectadas,
-        0
-      );
-
-      const nivelFam =
-        fam.nivelCompromisoVivienda ?? fam.nivel_compromiso_vivienda
-          ? normalizarNivelCompromiso(
+      const nivelFam = nivelDanoFibe
+        ? normalizarNivelDanoViviendaSenapred(nivelDanoFibe, null)
+        : fam.nivelCompromisoVivienda ?? fam.nivel_compromiso_vivienda
+          ? normalizarNivelDanoViviendaSenapred(
+              null,
               fam.nivelCompromisoVivienda ?? fam.nivel_compromiso_vivienda
             )
           : nivelRaiz;
-      sumarViviendaPorNivel(resultado, nivelFam, 1);
+
+      sumarViviendaSenapred(danoViviendas, nivelFam, 1);
+
+      const integrantes = normalizarIntegrantesFamilia(fam.integrantes);
+      if (integrantes.length > 0) {
+        const catDefault = categoriaPorDefectoSegunVivienda(nivelFam);
+        for (const intg of integrantes) {
+          const cat: ClasificacionAfectacionPersonaSenapred =
+            intg.clasificacionSenapred ?? catDefault;
+          const esNna = intg.edad < 18;
+          if (esNna) {
+            ninosTotal += 1;
+            if (intg.sexo === "H") matriz[cat].nnaH += 1;
+            else matriz[cat].nnaM += 1;
+          } else {
+            if (intg.sexo === "H") matriz[cat].adultasH += 1;
+            else matriz[cat].adultasM += 1;
+          }
+          matriz[cat].total += 1;
+          personasTotal += 1;
+          personasDesagregadasAuto += 1;
+          if (nivelFam === "DANO_MAYOR" || nivelFam === "DESTRUIDA") {
+            personasEnViviendaDanoMayorODestruida += 1;
+          } else {
+            personasEnViviendaDanoMenor += 1;
+          }
+        }
+      } else {
+        const persFam = enteroNoNegativo(
+          fam.nucleoFamiliarTotal ?? fam.nucleo_familiar_total,
+          0
+        );
+        const ninosFam = enteroNoNegativo(fam.cantidadNinos ?? fam.cantidad_ninos, 0);
+        personasTotal += persFam;
+        personasSinDesgloseSexoEdad += persFam;
+        ninosTotal += ninosFam;
+        if (nivelFam === "DANO_MAYOR" || nivelFam === "DESTRUIDA") {
+          personasEnViviendaDanoMayorODestruida += persFam;
+        } else {
+          personasEnViviendaDanoMenor += persFam;
+        }
+      }
     }
 
-    if (resultado.personasAfectadas === 0 && personasFallback > 0) {
-      resultado.personasAfectadas = enteroNoNegativo(personasFallback, 0);
+    if (personasTotal === 0 && personasFallback > 0) {
+      const fb = enteroNoNegativo(personasFallback, 0);
+      personasTotal = fb;
+      personasSinDesgloseSexoEdad = fb;
+      if (nivelRaiz === "DANO_MAYOR" || nivelRaiz === "DESTRUIDA") {
+        personasEnViviendaDanoMayorODestruida = fb;
+      } else {
+        personasEnViviendaDanoMenor = fb;
+      }
     }
-    return resultado;
+
+    return {
+      matriz,
+      danoViviendas,
+      personasTotal,
+      personasDesagregadasAuto,
+      personasSinDesgloseSexoEdad,
+      ninosTotal,
+      personasEnViviendaDanoMenor,
+      personasEnViviendaDanoMayorODestruida,
+    };
   }
 
   const personas = enteroNoNegativo(
@@ -212,50 +331,39 @@ export function extraerAfectacionDesdeDetalles(
       obj.personas_afectadas,
     enteroNoNegativo(personasFallback, 0)
   );
-  const familiasFallbackPositivo = enteroNoNegativo(familiasFallback, 0);
-  const familiasPorDefecto =
-    familiasFallbackPositivo > 0
-      ? familiasFallbackPositivo
-      : personas > 0
-        ? 1
-        : 0;
-  const familiasRawCampo = obj.familiasAfectadas ?? obj.familias_afectadas;
-  const familiasParsed = enteroNoNegativo(familiasRawCampo, familiasPorDefecto);
-  const familias =
-    familiasParsed === 0 && familiasRawCampo === undefined && personas > 0
-      ? 1
-      : familiasParsed;
+  const familias = enteroNoNegativo(
+    obj.familiasAfectadas ?? obj.familias_afectadas,
+    enteroNoNegativo(familiasFallback, personas > 0 ? 1 : 0)
+  );
   const viviendas = enteroNoNegativo(
     obj.viviendasAfectadas ?? obj.viviendas_afectadas,
     familias > 0 ? familias : personas > 0 ? 1 : 0
   );
-
-  resultado.personasAfectadas = personas;
-  resultado.familiasAfectadas = familias;
-  resultado.ninos = enteroNoNegativo(obj.cantidadNinos ?? obj.cantidad_ninos, 0);
-  resultado.adultosMayores = enteroNoNegativo(
-    obj.cantidadAdultosMayores ?? obj.cantidad_adultos_mayores,
-    0
-  );
-  resultado.personasDiscapacitadas = enteroNoNegativo(
-    obj.personasDiscapacitadas ?? obj.personas_discapacitadas,
-    0
-  );
-  resultado.personasElectrodependientes = enteroNoNegativo(
-    obj.personasElectrodependientes ?? obj.personas_electrodependientes,
-    0
-  );
-  resultado.mascotasAfectadas = enteroNoNegativo(
-    obj.mascotasAfectadas ?? obj.mascotas_afectadas,
-    0
-  );
-
-  const nivel = normalizarNivelCompromiso(
+  const nivel = normalizarNivelDanoViviendaSenapred(
+    nivelDanoFibe,
     obj.nivelCompromisoVivienda ?? obj.nivel_compromiso_vivienda
   );
-  sumarViviendaPorNivel(resultado, nivel, viviendas);
 
-  return resultado;
+  sumarViviendaSenapred(danoViviendas, nivel, viviendas);
+  personasTotal = personas;
+  personasSinDesgloseSexoEdad = personas;
+  ninosTotal = enteroNoNegativo(obj.cantidadNinos ?? obj.cantidad_ninos, 0);
+  if (nivel === "DANO_MAYOR" || nivel === "DESTRUIDA") {
+    personasEnViviendaDanoMayorODestruida = personas;
+  } else {
+    personasEnViviendaDanoMenor = personas;
+  }
+
+  return {
+    matriz,
+    danoViviendas,
+    personasTotal,
+    personasDesagregadasAuto,
+    personasSinDesgloseSexoEdad,
+    ninosTotal,
+    personasEnViviendaDanoMenor,
+    personasEnViviendaDanoMayorODestruida,
+  };
 }
 
 export function formatearFechaHoraChile(fecha: Date): string {
@@ -270,6 +378,72 @@ export function formatearFechaHoraChile(fecha: Date): string {
   }).format(fecha);
 }
 
+export function formatearFechaCortaChile(fecha: Date): string {
+  const partes = new Intl.DateTimeFormat("es-CL", {
+    timeZone: ZONA_HORARIA_CHILE,
+    day: "numeric",
+    month: "numeric",
+    year: "numeric",
+  }).formatToParts(fecha);
+  const dia = Number(partes.find((p) => p.type === "day")?.value ?? "1");
+  const mes = Number(partes.find((p) => p.type === "month")?.value ?? "1");
+  const anio = partes.find((p) => p.type === "year")?.value ?? "2026";
+  return `${dia}/${mes}/${anio}`;
+}
+
+export function formatearHoraAmPmChile(fecha: Date): string {
+  const partes = new Intl.DateTimeFormat("en-US", {
+    timeZone: ZONA_HORARIA_CHILE,
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  }).formatToParts(fecha);
+  const hora = partes.find((p) => p.type === "hour")?.value ?? "12";
+  const min = partes.find((p) => p.type === "minute")?.value ?? "00";
+  const periodo = (partes.find((p) => p.type === "dayPeriod")?.value ?? "AM").toUpperCase();
+  return `${hora}:${min} ${periodo}`;
+}
+
+export function formatearHora24hChile(fecha: Date): string {
+  const partes = new Intl.DateTimeFormat("es-CL", {
+    timeZone: ZONA_HORARIA_CHILE,
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(fecha);
+  const hora = partes.find((p) => p.type === "hour")?.value ?? "00";
+  const min = partes.find((p) => p.type === "minute")?.value ?? "00";
+  return `${hora}:${min} hr`;
+}
+
+export function obtenerAnioChile(fecha: Date): number {
+  const anio = new Intl.DateTimeFormat("en-US", {
+    timeZone: ZONA_HORARIA_CHILE,
+    year: "numeric",
+  }).format(fecha);
+  const parsed = Number(anio);
+  return Number.isFinite(parsed) && parsed >= 2020 ? parsed : fecha.getUTCFullYear();
+}
+
+export function extraerCorrelativoDesdeNumeroInforme(
+  numeroInforme: string,
+  anioFallback: number
+): { correlativoAnual: number | null; anioInforme: number } {
+  const limpio = numeroInforme.trim();
+  const match = /^(\d{1,6})\s*[A-Za-z]?\/(\d{4})$/.exec(limpio);
+  if (match) {
+    return {
+      correlativoAnual: Number(match[1]),
+      anioInforme: Number(match[2]),
+    };
+  }
+  const soloNum = /^(\d{1,6})\b/.exec(limpio);
+  return {
+    correlativoAnual: soloNum ? Number(soloNum[1]) : null,
+    anioInforme: anioFallback,
+  };
+}
+
 function sanitizarSlugArchivo(texto: string): string {
   return texto
     .normalize("NFD")
@@ -280,29 +454,14 @@ function sanitizarSlugArchivo(texto: string): string {
     .slice(0, 40);
 }
 
-export function construirNombreArchivoAlfa37g(params: {
-  fechaDesde: string;
-  fechaHasta: string;
+export function construirNombreArchivoInformeAlfa(params: {
+  numeroInforme: string;
+  eventoAtpCodigo: string;
   formato: FormatoSenapred;
-  delegacionCodigo?: string | null;
-  delegacionNombre?: string | null;
-  eventoAtpCodigo?: string | null;
 }): string {
-  const partesAlcance: string[] = [];
-
-  if (params.eventoAtpCodigo) {
-    partesAlcance.push(sanitizarSlugArchivo(params.eventoAtpCodigo));
-  }
-  if (params.delegacionCodigo || params.delegacionNombre) {
-    partesAlcance.push(
-      sanitizarSlugArchivo(params.delegacionCodigo || params.delegacionNombre || "")
-    );
-  }
-
-  const alcance =
-    partesAlcance.filter(Boolean).join("-") || "comuna-valdivia";
-
-  return `informe-alfa-37g-${alcance}-${params.fechaDesde}_a_${params.fechaHasta}.${params.formato}`;
+  const numSlug = sanitizarSlugArchivo(params.numeroInforme) || "borrador";
+  const atpSlug = sanitizarSlugArchivo(params.eventoAtpCodigo) || "atp";
+  return `informe-alfa-${numSlug}-${atpSlug}.${params.formato}`;
 }
 
 export function formatearEstadoRecursoLegible(estado: string): string {
@@ -318,113 +477,52 @@ export function formatearEstadoRecursoLegible(estado: string): string {
   return legible.charAt(0).toUpperCase() + legible.slice(1);
 }
 
-export interface ContextoConsolidacionAlfa37g {
-  fechaDesde: string;
-  fechaHasta: string;
-  formato: FormatoSenapred;
-  nombreArchivo: string;
-  auditoriaId: string;
-  emitidoEn: Date;
+function formatearNivelAlertaLegible(nivel: string): string {
+  const norm = nivel.trim().toUpperCase();
+  if (norm === "AMARILLA") return "Alerta Amarilla";
+  if (norm === "ROJA") return "Alerta Roja";
+  if (norm === "VERDE") return "Alerta Verde";
+  return `Alerta ${nivel}`;
+}
+
+export interface ContextoBorradorInformeAlfa {
+  eventoAtp: EventoAtpFiltroRepo;
+  delegacion: DelegacionFiltroRepo | null;
+  fechaDesde: string | null;
+  fechaHasta: string | null;
+  correlativoSugerido: number;
+  ahora: Date;
   solicitante: {
     id: string;
     nombre: string;
     rol: string;
-    rut?: string | null;
-    email?: string | null;
-    delegacionNombre?: string | null;
+    telefono?: string | null;
   };
-  delegacion: DelegacionFiltroRepo | null;
-  eventoAtp: EventoAtpFiltroRepo | null;
 }
 
-export function consolidarInformeAlfa37g(
+export function construirBorradorInformeAlfa(
   crudos: DatosCrudosAlfa37g,
-  contexto: ContextoConsolidacionAlfa37g
-): InformeAlfa37gConsolidado {
-  // 1. Resumen Comunal de Eventos
-  const porEstadoIcs = {
-    reportado: 0,
-    verificando: 0,
-    enAtencion: 0,
-    resuelto: 0,
-    noAbordable: 0,
-  };
-  const porPrioridad = {
-    critica: 0,
-    alta: 0,
-    media: 0,
-    baja: 0,
-  };
-  const mapaTipologias = new Map<string, number>();
-  const mapaDelegacionesEventos = new Map<
-    string,
-    {
-      delegacionId: string | null;
-      delegacionNombre: string;
-      totalIncidentes: number;
-      resueltos: number;
-      activos: number;
-    }
-  >();
-  const incidenteDelegacionNombre = new Map<string, string>();
-
-  for (const inc of crudos.incidentes) {
-    const estado = inc.estado.trim().toUpperCase();
-    if (estado === "REPORTADO") porEstadoIcs.reportado += 1;
-    else if (estado === "VERIFICANDO") porEstadoIcs.verificando += 1;
-    else if (estado === "EN_ATENCION") porEstadoIcs.enAtencion += 1;
-    else if (estado === "RESUELTO") porEstadoIcs.resuelto += 1;
-    else if (estado === "NO_ABORDABLE") porEstadoIcs.noAbordable += 1;
-
-    const prio = inc.prioridad.trim().toUpperCase();
-    if (prio === "CRITICA") porPrioridad.critica += 1;
-    else if (prio === "ALTA") porPrioridad.alta += 1;
-    else if (prio === "MEDIA") porPrioridad.media += 1;
-    else if (prio === "BAJA") porPrioridad.baja += 1;
-
-    const tip = inc.tipologia.trim() || "Sin tipología";
-    mapaTipologias.set(tip, (mapaTipologias.get(tip) ?? 0) + 1);
-
-    const delNombre = inc.delegacion_nombre?.trim() || "Sin delegación asignada";
-    const delClave = inc.delegacion_id ?? "__sin_delegacion__";
-    incidenteDelegacionNombre.set(inc.id, delNombre);
-
-    const actualDel = mapaDelegacionesEventos.get(delClave) ?? {
-      delegacionId: inc.delegacion_id,
-      delegacionNombre: delNombre,
-      totalIncidentes: 0,
-      resueltos: 0,
-      activos: 0,
-    };
-    actualDel.totalIncidentes += 1;
-    if (estado === "RESUELTO" || estado === "NO_ABORDABLE") {
-      actualDel.resueltos += 1;
-    } else {
-      actualDel.activos += 1;
-    }
-    mapaDelegacionesEventos.set(delClave, actualDel);
-  }
-
-  // 2. Catastro de Personas, Familias y Viviendas (Regla anti-doble conteo)
-  // Seleccionar el último reporte de terreno por incidente
+  contexto: ContextoBorradorInformeAlfa
+): BorradorInformeAlfaData {
+  // 1. Último reporte de terreno por incidente
   const ultimoReportePorIncidente = new Map<
     string,
     (typeof crudos.reportesTerrenoPorIncidente)[number]
   >();
   for (const rep of crudos.reportesTerrenoPorIncidente) {
     const previo = ultimoReportePorIncidente.get(rep.incidente_id);
-    const tiempoRep = rep.creado_en.getTime();
-    const tiempoPrevio = previo ? previo.creado_en.getTime() : -Infinity;
+    const tRep = rep.creado_en.getTime();
+    const tPrev = previo ? previo.creado_en.getTime() : -Infinity;
     if (
       !previo ||
-      tiempoRep > tiempoPrevio ||
-      (tiempoRep === tiempoPrevio && rep.version_reporte > previo.version_reporte)
+      tRep > tPrev ||
+      (tRep === tPrev && rep.version_reporte > previo.version_reporte)
     ) {
       ultimoReportePorIncidente.set(rep.incidente_id, rep);
     }
   }
 
-  // Incidentes cubiertos por un evento de asistencia social (tienen precedencia)
+  // 2. Anti-doble conteo: asistencia social prevalece sobre reporte_terreno por incidente_id
   const incidentesConCasoSocial = new Set<string>();
   for (const caso of crudos.casosAsistenciaSocial) {
     if (caso.incidente_id) {
@@ -432,328 +530,252 @@ export function consolidarInformeAlfa37g(
     }
   }
 
-  const catastro = {
-    personasAfectadas: 0,
-    familiasAfectadas: 0,
-    ninos: 0,
-    adultosMayores: 0,
-    personasDiscapacitadas: 0,
-    personasElectrodependientes: 0,
-    mascotasAfectadas: 0,
-    casosAsistenciaSocialFibe: crudos.casosAsistenciaSocial.length,
-    incidentesConEvaluacionTerreno: ultimoReportePorIncidente.size,
+  const matrizTotal = crearMatrizAfectacionVacia();
+  const danoViviendasTotal: DanoViviendasSenapred = {
+    danoMenor: 0,
+    danoMayor: 0,
+    destruida: 0,
   };
+  let personasTotalSgrai = 0;
+  let personasDesagregadasAuto = 0;
+  let personasSinDesgloseSexoEdad = 0;
+  let ninosTotalSgrai = 0;
+  let personasEnViviendaDanoMenor = 0;
+  let personasEnViviendaDanoMayorODestruida = 0;
 
-  const habitacional = {
-    viviendasSinDano: 0,
-    viviendasDanoMenor: 0,
-    viviendasDanoMayor: 0,
-    viviendasDestruidasInhabitables: 0,
-  };
-  const mapaHabDelegacion = new Map<string, EvaluacionHabitacionalDelegacionItem>();
-
-  const acumularAfectacion = (
-    desglose: DesgloseAfectacionExtraida,
-    delegacionNombre: string
-  ) => {
-    catastro.personasAfectadas += desglose.personasAfectadas;
-    catastro.familiasAfectadas += desglose.familiasAfectadas;
-    catastro.ninos += desglose.ninos;
-    catastro.adultosMayores += desglose.adultosMayores;
-    catastro.personasDiscapacitadas += desglose.personasDiscapacitadas;
-    catastro.personasElectrodependientes += desglose.personasElectrodependientes;
-    catastro.mascotasAfectadas += desglose.mascotasAfectadas;
-
-    habitacional.viviendasSinDano += desglose.viviendasSinDano;
-    habitacional.viviendasDanoMenor += desglose.viviendasDanoMenor;
-    habitacional.viviendasDanoMayor += desglose.viviendasDanoMayor;
-    habitacional.viviendasDestruidasInhabitables +=
-      desglose.viviendasDestruidasInhabitables;
-
-    const totalViv =
-      desglose.viviendasSinDano +
-      desglose.viviendasDanoMenor +
-      desglose.viviendasDanoMayor +
-      desglose.viviendasDestruidasInhabitables;
-
-    if (totalViv > 0) {
-      const actual = mapaHabDelegacion.get(delegacionNombre) ?? {
-        delegacionNombre,
-        sinDano: 0,
-        danoMenor: 0,
-        danoMayor: 0,
-        destruidaInhabitable: 0,
-        totalEvaluadas: 0,
-      };
-      actual.sinDano += desglose.viviendasSinDano;
-      actual.danoMenor += desglose.viviendasDanoMenor;
-      actual.danoMayor += desglose.viviendasDanoMayor;
-      actual.destruidaInhabitable += desglose.viviendasDestruidasInhabitables;
-      actual.totalEvaluadas += totalViv;
-      mapaHabDelegacion.set(delegacionNombre, actual);
+  const acumularExtraccion = (ext: ExtraccionAfectacionAlfa) => {
+    for (const cat of CATEGORIAS_AFECTACION_PERSONAS_SENAPRED) {
+      matrizTotal[cat].adultasH += ext.matriz[cat].adultasH;
+      matrizTotal[cat].adultasM += ext.matriz[cat].adultasM;
+      matrizTotal[cat].nnaH += ext.matriz[cat].nnaH;
+      matrizTotal[cat].nnaM += ext.matriz[cat].nnaM;
+      matrizTotal[cat].total += ext.matriz[cat].total;
     }
+    danoViviendasTotal.danoMenor += ext.danoViviendas.danoMenor;
+    danoViviendasTotal.danoMayor += ext.danoViviendas.danoMayor;
+    danoViviendasTotal.destruida += ext.danoViviendas.destruida;
+
+    personasTotalSgrai += ext.personasTotal;
+    personasDesagregadasAuto += ext.personasDesagregadasAuto;
+    personasSinDesgloseSexoEdad += ext.personasSinDesgloseSexoEdad;
+    ninosTotalSgrai += ext.ninosTotal;
+    personasEnViviendaDanoMenor += ext.personasEnViviendaDanoMenor;
+    personasEnViviendaDanoMayorODestruida += ext.personasEnViviendaDanoMayorODestruida;
   };
 
-  // Primero: casos de asistencia social (precedencia autoritativa)
   for (const caso of crudos.casosAsistenciaSocial) {
-    const desglose = extraerAfectacionDesdeDetalles(
-      caso.detalles_evaluacion,
-      caso.personas_afectadas,
-      caso.familias_afectadas
+    acumularExtraccion(
+      extraerAfectacionInformeAlfa(
+        caso.detalles_evaluacion,
+        caso.nivel_dano_vivienda,
+        caso.personas_afectadas,
+        caso.familias_afectadas
+      )
     );
-    const delNombre =
-      caso.delegacion_nombre?.trim() ||
-      (caso.incidente_id ? incidenteDelegacionNombre.get(caso.incidente_id) : undefined) ||
-      "Sin delegación asignada";
-    acumularAfectacion(desglose, delNombre);
   }
 
-  // Segundo: últimos reportes de terreno de incidentes NO cubiertos por asistencia social
   for (const [incidenteId, rep] of ultimoReportePorIncidente.entries()) {
-    if (incidentesConCasoSocial.has(incidenteId)) {
-      continue;
-    }
-    const desglose = extraerAfectacionDesdeDetalles(
-      rep.detalles_evaluacion,
-      rep.personas_afectadas,
-      0
+    if (incidentesConCasoSocial.has(incidenteId)) continue;
+    acumularExtraccion(
+      extraerAfectacionInformeAlfa(
+        rep.detalles_evaluacion,
+        null,
+        rep.personas_afectadas,
+        0
+      )
     );
-    const delNombre =
-      incidenteDelegacionNombre.get(incidenteId) || "Sin delegación asignada";
-    acumularAfectacion(desglose, delNombre);
   }
 
-  const totalViviendasConDano =
-    habitacional.viviendasDanoMenor +
-    habitacional.viviendasDanoMayor +
-    habitacional.viviendasDestruidasInhabitables;
-  const totalViviendasEvaluadas = habitacional.viviendasSinDano + totalViviendasConDano;
-
-  // 3. Despliegue de Recursos Tácticos y Cuadrillas Movilizadas
-  const mapaMisionesTipo = new Map<string, number>();
-  const mapaMisionesEstado = new Map<string, number>();
-  const mapaCuadrillas = new Map<
-    string,
-    {
-      cuadrillaId: string;
-      nombre: string;
-      delegacionNombre: string;
-      misionesAsignadas: number;
-      horasHombre: number;
-    }
-  >();
-  const patrullasUnicas = new Set<string>();
-  const mapaRecursos = new Map<
-    string,
-    {
-      recursoId: string;
-      nombre: string;
-      delegacionNombre: string;
-      cantidadMovilizada: number;
-      cantidadConsumida: number;
-      estadoActual: string;
-    }
-  >();
-
-  const catalogoRecursosMap = new Map(
-    crudos.catalogoRecursos.map((r) => [r.id, r])
-  );
-
+  // 3. Misiones, cuadrillas, patrullas, asistentes sociales y recursos
   const misionesDesplegadas = crudos.misiones.filter((m) =>
     ESTADOS_MISION_DESPLEGADA.has(m.estado.trim().toUpperCase())
   );
-
-  let totalHorasHombre = 0;
+  const cuadrillasNombres = new Set<string>();
+  const patrullasUnicas = new Set<string>();
+  const asistentesUnicos = new Set<string>();
 
   for (const mis of misionesDesplegadas) {
-    mapaMisionesTipo.set(
-      mis.tipo_mision,
-      (mapaMisionesTipo.get(mis.tipo_mision) ?? 0) + 1
-    );
-    mapaMisionesEstado.set(mis.estado, (mapaMisionesEstado.get(mis.estado) ?? 0) + 1);
+    if (mis.patrulla_id) patrullasUnicas.add(mis.patrulla_id);
+    if (mis.cuadrilla_nombre?.trim()) cuadrillasNombres.add(mis.cuadrilla_nombre.trim());
+  }
 
-    const horas = Number.isFinite(mis.horas_hombre) ? Math.max(0, mis.horas_hombre) : 0;
-    totalHorasHombre += horas;
+  let casosFibeRegistrados = 0;
+  let casosFibePendientes = 0;
+  const fechasFibe: Date[] = [];
 
-    if (mis.patrulla_id) {
-      patrullasUnicas.add(mis.patrulla_id);
-    }
-
-    if (mis.cuadrilla_id) {
-      const actual = mapaCuadrillas.get(mis.cuadrilla_id) ?? {
-        cuadrillaId: mis.cuadrilla_id,
-        nombre: mis.cuadrilla_nombre?.trim() || "Cuadrilla sin nombre",
-        delegacionNombre:
-          mis.cuadrilla_delegacion_nombre?.trim() || "Sin delegación",
-        misionesAsignadas: 0,
-        horasHombre: 0,
-      };
-      actual.misionesAsignadas += 1;
-      actual.horasHombre = redondearDecimal(actual.horasHombre + horas, 2);
-      mapaCuadrillas.set(mis.cuadrilla_id, actual);
-    }
-
-    // Materiales consumidos desde reporte_terreno (soporta camelCase recursoId y snake_case recurso_id)
-    if (Array.isArray(mis.materiales_consumidos)) {
-      for (const item of mis.materiales_consumidos) {
-        const mat = parsearObjetoJsonSeguro(item);
-        const recId =
-          typeof mat.recursoId === "string"
-            ? mat.recursoId
-            : typeof mat.recurso_id === "string"
-              ? mat.recurso_id
-              : "";
-        const cant = enteroNoNegativo(mat.cantidad, 0);
-        if (!recId || cant <= 0) continue;
-
-        const info = catalogoRecursosMap.get(recId);
-        const nombreFallback =
-          typeof mat.nombre === "string" && mat.nombre.trim()
-            ? mat.nombre.trim()
-            : `Recurso ${recId.slice(0, 8)}`;
-        const actual = mapaRecursos.get(recId) ?? {
-          recursoId: recId,
-          nombre: info?.nombre || nombreFallback,
-          delegacionNombre: info?.delegacion_nombre?.trim() || "Sin delegación",
-          cantidadMovilizada: 0,
-          cantidadConsumida: 0,
-          estadoActual: info?.estado || "DISPONIBLE",
-        };
-        actual.cantidadConsumida += cant;
-        mapaRecursos.set(recId, actual);
-      }
+  for (const caso of crudos.casosAsistenciaSocial) {
+    if (caso.asistente_social_id) asistentesUnicos.add(caso.asistente_social_id);
+    if (caso.folio_fibe?.trim()) {
+      casosFibeRegistrados += 1;
+      if (caso.fibe_registrada_en) fechasFibe.push(caso.fibe_registrada_en);
+    } else {
+      casosFibePendientes += 1;
     }
   }
 
+  const recursosNombres = new Set<string>();
   for (const rec of [
     ...crudos.recursosCuadrillas,
     ...crudos.recursosRecuperacion,
     ...crudos.recursosPrevencion,
   ]) {
-    const actual = mapaRecursos.get(rec.recurso_id) ?? {
-      recursoId: rec.recurso_id,
-      nombre: rec.nombre,
-      delegacionNombre: rec.delegacion_nombre?.trim() || "Sin delegación",
-      cantidadMovilizada: 0,
-      cantidadConsumida: 0,
-      estadoActual: rec.estado,
-    };
-    actual.cantidadMovilizada += Math.max(0, rec.cantidad);
-    actual.cantidadConsumida += Math.max(0, rec.cantidad_consumida ?? 0);
-    mapaRecursos.set(rec.recurso_id, actual);
+    if (rec.nombre?.trim()) recursosNombres.add(rec.nombre.trim());
   }
 
-  for (const rec of mapaRecursos.values()) {
-    if (rec.cantidadMovilizada < rec.cantidadConsumida) {
-      rec.cantidadMovilizada = rec.cantidadConsumida;
+  // 4. Redacción automática de Secciones 6, 7, 8 y 9
+  const accionesSet = new Set<string>();
+  for (const rep of ultimoReportePorIncidente.values()) {
+    const acc = rep.acciones_realizadas?.trim();
+    if (acc) accionesSet.add(acc);
+  }
+
+  const partesDecisiones: string[] = [];
+  if (misionesDesplegadas.length > 0 || crudos.incidentes.length > 0) {
+    partesDecisiones.push(
+      `Despliegue de equipos en terreno atendiendo ${crudos.incidentes.length} incidente(s) vinculado(s) al evento`
+    );
+  }
+  if (accionesSet.size > 0) {
+    partesDecisiones.push(Array.from(accionesSet).slice(0, 3).join("; "));
+  }
+  if (crudos.operativosPrevencion > 0 || crudos.operativosRecuperacion > 0) {
+    partesDecisiones.push(
+      `operativos de prevención (${crudos.operativosPrevencion}) y recuperación (${crudos.operativosRecuperacion}) en sectores críticos`
+    );
+  }
+  if (crudos.casosAsistenciaSocial.length > 0) {
+    partesDecisiones.push(
+      `despliegue de trabajadoras sociales para levantamiento de ficha FIBE (${crudos.casosAsistenciaSocial.length} caso(s))`
+    );
+  }
+  const decisiones =
+    partesDecisiones.length > 0
+      ? `${partesDecisiones.join(", ")}.`
+      : "Monitoreo preventivo y coordinación de equipos municipales en terreno.";
+
+  const partesRecursos: string[] = [];
+  if (cuadrillasNombres.size > 0) {
+    partesRecursos.push(
+      `Cuadrillas municipales operarias en terreno (${Array.from(cuadrillasNombres).slice(0, 4).join(", ")})`
+    );
+  }
+  if (patrullasUnicas.size > 0) {
+    partesRecursos.push(`${patrullasUnicas.size} patrulla(s) verificadora(s)`);
+  }
+  if (asistentesUnicos.size > 0) {
+    partesRecursos.push(`${asistentesUnicos.size} asistente(s) social(es)`);
+  }
+  if (recursosNombres.size > 0) {
+    partesRecursos.push(
+      `equipamiento y recursos: ${Array.from(recursosNombres).slice(0, 6).join(", ")}`
+    );
+  }
+  const recursosInvolucrados =
+    partesRecursos.length > 0
+      ? `${partesRecursos.join(", ")}.`
+      : "Personal municipal DGRD y unidades operativas disponibles.";
+
+  const apoyosSet = new Set<string>();
+  for (const rep of ultimoReportePorIncidente.values()) {
+    const det = rep.detalle_apoyo_requerido?.trim();
+    if (det) apoyosSet.add(det);
+  }
+  const evaluacionNecesidades =
+    apoyosSet.size > 0 ? Array.from(apoyosSet).slice(0, 4).join(" / ") : "";
+
+  const totalViviendasAfectadas =
+    danoViviendasTotal.danoMenor +
+    danoViviendasTotal.danoMayor +
+    danoViviendasTotal.destruida;
+  const alertaTexto = formatearNivelAlertaLegible(contexto.eventoAtp.nivel_alerta);
+  let textoFibe = "";
+  if (fechasFibe.length > 0) {
+    fechasFibe.sort((a, b) => a.getTime() - b.getTime());
+    const minF = formatearFechaCortaChile(fechasFibe[0]!);
+    const maxF = formatearFechaCortaChile(fechasFibe[fechasFibe.length - 1]!);
+    const rangoFibe = minF === maxF ? `día ${minF}` : `días ${minF} al ${maxF}`;
+    textoFibe = `, conforme a información FIBE ${rangoFibe}`;
+    if (casosFibePendientes > 0) {
+      textoFibe += `, quedando ${casosFibePendientes} caso(s) FIBE pendiente(s)`;
     }
+  } else if (casosFibePendientes > 0) {
+    textoFibe = `, con ${casosFibePendientes} caso(s) FIBE pendiente(s) de registro`;
   }
+  const observaciones = `${alertaTexto} ${contexto.eventoAtp.nombre} en la comuna de Valdivia, viviendas afectadas ${totalViviendasAfectadas}${textoFibe}.`;
 
-  totalHorasHombre = redondearDecimal(totalHorasHombre, 2);
-
-  const cuadrillas = Array.from(mapaCuadrillas.values()).sort(
-    (a, b) => b.misionesAsignadas - a.misionesAsignadas || a.nombre.localeCompare(b.nombre)
-  );
-  const recursosMovilizados = Array.from(mapaRecursos.values()).sort(
-    (a, b) =>
-      b.cantidadMovilizada + b.cantidadConsumida - (a.cantidadMovilizada + a.cantidadConsumida) ||
-      a.nombre.localeCompare(b.nombre)
-  );
-
-  const resumenEventos = {
-    totalIncidentes: crudos.incidentes.length,
-    porEstadoIcs,
-    porPrioridad,
-    porTipologia: Array.from(mapaTipologias.entries())
-      .map(([tipologia, cantidad]) => ({ tipologia, cantidad }))
-      .sort((a, b) => b.cantidad - a.cantidad || a.tipologia.localeCompare(b.tipologia)),
-    porDelegacion: Array.from(mapaDelegacionesEventos.values()).sort(
-      (a, b) => b.totalIncidentes - a.totalIncidentes || a.delegacionNombre.localeCompare(b.delegacionNombre)
-    ),
-    operativosPrevencion: crudos.operativosPrevencion,
-    operativosRecuperacion: crudos.operativosRecuperacion,
-  };
-
-  const evaluacionHabitacional = {
-    ...habitacional,
-    totalViviendasEvaluadas,
-    totalViviendasConDano,
-    porDelegacion: Array.from(mapaHabDelegacion.values()).sort(
-      (a, b) => b.totalEvaluadas - a.totalEvaluadas || a.delegacionNombre.localeCompare(b.delegacionNombre)
-    ),
-  };
-
-  const despliegueRecursos = {
-    totalMisiones: misionesDesplegadas.length,
-    misionesPorTipo: Array.from(mapaMisionesTipo.entries())
-      .map(([tipoMision, cantidad]) => ({ tipoMision, cantidad }))
-      .sort((a, b) => b.cantidad - a.cantidad),
-    misionesPorEstado: Array.from(mapaMisionesEstado.entries())
-      .map(([estado, cantidad]) => ({ estado, cantidad }))
-      .sort((a, b) => b.cantidad - a.cantidad),
-    totalPatrullasMovilizadas: patrullasUnicas.size,
-    totalCuadrillasMovilizadas: cuadrillas.length,
-    totalHorasHombre,
-    cuadrillas,
-    recursosMovilizados,
-  };
-
-  const resumenMetricas = {
-    totalIncidentes: resumenEventos.totalIncidentes,
-    operativosPrevencion: resumenEventos.operativosPrevencion,
-    operativosRecuperacion: resumenEventos.operativosRecuperacion,
-    personasAfectadas: catastro.personasAfectadas,
-    familiasAfectadas: catastro.familiasAfectadas,
-    viviendasConDano: totalViviendasConDano,
-    viviendasDanoMenor: habitacional.viviendasDanoMenor,
-    viviendasDanoMayor: habitacional.viviendasDanoMayor,
-    viviendasDestruidasInhabitables: habitacional.viviendasDestruidasInhabitables,
-    totalMisiones: despliegueRecursos.totalMisiones,
-    totalCuadrillasMovilizadas: despliegueRecursos.totalCuadrillasMovilizadas,
-    totalPatrullasMovilizadas: despliegueRecursos.totalPatrullasMovilizadas,
-    totalHorasHombre,
-  };
+  // 5. Correlativo e Identificación
+  const anioInforme = obtenerAnioChile(contexto.ahora);
+  const correlativoSugerido = Math.max(1, contexto.correlativoSugerido);
+  const numeroInformeSugerido = `${correlativoSugerido} A/${anioInforme}`;
+  const contacto = contexto.solicitante.telefono?.trim()
+    ? `${contexto.solicitante.nombre} - ${contexto.solicitante.telefono.trim()}`
+    : contexto.solicitante.nombre;
 
   return {
-    metadatos: {
-      tipoReporte: "SENAPRED_ALFA_37G",
-      formato: contexto.formato,
-      auditoriaId: contexto.auditoriaId,
-      emitidoEnIso: contexto.emitidoEn.toISOString(),
-      emitidoEnTextoChile: formatearFechaHoraChile(contexto.emitidoEn),
-      nombreArchivo: contexto.nombreArchivo,
-      solicitante: {
-        id: contexto.solicitante.id,
-        nombre: contexto.solicitante.nombre,
-        rol: contexto.solicitante.rol,
-        rut: contexto.solicitante.rut ?? null,
-        email: contexto.solicitante.email ?? null,
-        delegacionNombre: contexto.solicitante.delegacionNombre ?? null,
-      },
-      jurisdiccion: {
-        region: "Región de Los Ríos",
-        provincia: "Provincia de Valdivia",
-        comuna: "Valdivia",
-        organismo:
-          "Ilustre Municipalidad de Valdivia — Dirección de Gestión del Riesgo de Desastres (DGRD)",
-      },
-      filtros: {
-        fechaDesde: contexto.fechaDesde,
-        fechaHasta: contexto.fechaHasta,
-        delegacionId: contexto.delegacion?.id ?? null,
-        delegacionNombre:
-          contexto.delegacion?.nombre ?? "Todas las delegaciones comunales",
-        eventoAtpId: contexto.eventoAtp?.id ?? null,
-        eventoAtpCodigo: contexto.eventoAtp?.codigo ?? null,
-        eventoAtpNombre: contexto.eventoAtp?.nombre ?? null,
-        eventoAtpTipoAmenaza: contexto.eventoAtp?.tipo_amenaza ?? null,
-        eventoAtpNivelAlerta: contexto.eventoAtp?.nivel_alerta ?? null,
-      },
+    eventoAtp: {
+      id: contexto.eventoAtp.id,
+      codigo: contexto.eventoAtp.codigo,
+      nombre: contexto.eventoAtp.nombre,
+      descripcion: contexto.eventoAtp.descripcion,
+      tipoAmenaza: contexto.eventoAtp.tipo_amenaza,
+      nivelAlerta: contexto.eventoAtp.nivel_alerta,
+      estado: contexto.eventoAtp.estado,
+      fechaInicio: contexto.eventoAtp.fecha_inicio.toISOString(),
+      fechaTermino: contexto.eventoAtp.fecha_termino.toISOString(),
     },
-    resumenEventos,
-    catastroPersonas: catastro,
-    evaluacionHabitacional,
-    despliegueRecursos,
-    resumenMetricas,
+    filtros: {
+      delegacionId: contexto.delegacion?.id ?? null,
+      delegacionNombre:
+        contexto.delegacion?.nombre ?? "Todas las delegaciones comunales",
+      fechaDesde: contexto.fechaDesde,
+      fechaHasta: contexto.fechaHasta,
+    },
+    numeroInformeSugerido,
+    correlativoSugerido,
+    anioInforme,
+    identificacion: {
+      region: "De Los Ríos",
+      provincia: "Valdivia",
+      comuna: "Valdivia",
+      fuente: "Dirección de Gestión de Riesgos de Desastres - Municipalidad de Valdivia",
+      contacto,
+    },
+    ocurrencia: {
+      fecha: formatearFechaCortaChile(contexto.eventoAtp.fecha_inicio),
+      hora: formatearHoraAmPmChile(contexto.eventoAtp.fecha_inicio),
+    },
+    tipoEvento: mapearTipoAmenazaAtpASenapred(contexto.eventoAtp.tipo_amenaza),
+    tipoEventoOtro:
+      mapearTipoAmenazaAtpASenapred(contexto.eventoAtp.tipo_amenaza) === "OTRO"
+        ? contexto.eventoAtp.nombre
+        : null,
+    afectacionPersonas: matrizTotal,
+    danoViviendas: danoViviendasTotal,
+    decisiones,
+    recursosInvolucrados,
+    evaluacionNecesidades,
+    observaciones,
+    responsable: {
+      identificacion: contexto.solicitante.nombre,
+      fecha: formatearFechaCortaChile(contexto.ahora),
+      hora: formatearHora24hChile(contexto.ahora),
+    },
+    referenciaSgrai: {
+      totalIncidentes: crudos.incidentes.length,
+      casosAsistenciaSocial: crudos.casosAsistenciaSocial.length,
+      casosFibeRegistrados,
+      casosFibePendientes,
+      personasTotalSgrai,
+      personasDesagregadasAuto,
+      personasSinDesgloseSexoEdad,
+      ninosTotalSgrai,
+      personasEnViviendaDanoMenor,
+      personasEnViviendaDanoMayorODestruida,
+      cuadrillasMovilizadas: cuadrillasNombres.size,
+      patrullasMovilizadas: patrullasUnicas.size,
+      asistentesSocialesMovilizados: asistentesUnicos.size,
+      operativosPrevencion: crudos.operativosPrevencion,
+      operativosRecuperacion: crudos.operativosRecuperacion,
+    },
   };
 }

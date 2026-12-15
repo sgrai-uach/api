@@ -4,18 +4,30 @@ import {
   obtenerDelegacionPorIdRepo,
   obtenerEventoAtpPorIdRepo,
   obtenerPerfilEmisorPorIdRepo,
+  obtenerSiguienteCorrelativoAnualRepo,
   registrarAuditoriaExportacionRepo,
 } from "./senapred-alfa37g.repository";
-import { generarCsvInformeAlfa37g } from "./senapred-alfa37g.csv";
-import { generarPdfInformeAlfa37g } from "./senapred-alfa37g.pdf";
-import type {
-  ExportarSenapredAlfa37gQuery,
-  FormatoSenapred,
-  ResumenMetricasAuditoriaAlfa37g,
+import { generarCsvInformeAlfaOficial } from "./senapred-alfa37g.csv";
+import { generarPdfInformeAlfaOficial } from "./senapred-alfa37g.pdf";
+import {
+  CATEGORIAS_AFECTACION_PERSONAS_SENAPRED,
+  type BorradorInformeAlfaData,
+  type BorradorInformeAlfaQuery,
+  type EmitirInformeAlfaBody,
+  type ExportarSenapredAlfa37gQuery,
+  type FormatoSenapred,
+  type InformeAlfaOficialConsolidado,
+  type ResumenMetricasAuditoriaAlfa37g,
 } from "./senapred-alfa37g.schema";
 import {
-  consolidarInformeAlfa37g,
-  construirNombreArchivoAlfa37g,
+  construirBorradorInformeAlfa,
+  construirNombreArchivoInformeAlfa,
+  extraerCorrelativoDesdeNumeroInforme,
+  formatearFechaCortaChile,
+  formatearFechaHoraChile,
+  formatearHora24hChile,
+  normalizarMatrizAfectacionPersonas,
+  obtenerAnioChile,
 } from "./senapred-alfa37g.utils";
 
 export interface UsuarioSolicitanteAlfa37g {
@@ -32,115 +44,217 @@ export interface ResultadoExportacionAlfa37g {
   contentType: string;
   nombreArchivo: string;
   auditoriaId: string;
+  numeroInforme: string;
   formato: FormatoSenapred;
   resumenMetricas: ResumenMetricasAuditoriaAlfa37g;
 }
 
-export async function exportarInformeAlfa37gService(
-  query: ExportarSenapredAlfa37gQuery,
+export async function obtenerBorradorInformeAlfaService(
+  query: BorradorInformeAlfaQuery,
   usuario: UsuarioSolicitanteAlfa37g
-): Promise<ResultadoExportacionAlfa37g> {
+): Promise<BorradorInformeAlfaData> {
+  const eventoAtp = await obtenerEventoAtpPorIdRepo(query.eventoAtpId);
+  if (!eventoAtp) {
+    throw new NotFoundError(
+      `El Evento ATP '${query.eventoAtpId}' no existe en el sistema.`
+    );
+  }
+
   const delegacion = query.delegacionId
     ? await obtenerDelegacionPorIdRepo(query.delegacionId)
     : null;
-
   if (query.delegacionId && !delegacion) {
     throw new NotFoundError(
       `La delegación municipal '${query.delegacionId}' no existe en el sistema.`
     );
   }
 
-  const eventoAtp = query.eventoAtpId
-    ? await obtenerEventoAtpPorIdRepo(query.eventoAtpId)
-    : null;
+  const ahora = new Date();
+  const anioActual = obtenerAnioChile(ahora);
 
-  if (query.eventoAtpId && !eventoAtp) {
-    throw new NotFoundError(
-      `El Evento ATP '${query.eventoAtpId}' no existe en el sistema.`
-    );
-  }
-
-  const formato: FormatoSenapred = query.formato ?? "pdf";
-
-  const [crudos, perfilEmisor] = await Promise.all([
+  const [crudos, perfilEmisor, correlativoSugerido] = await Promise.all([
     obtenerDatosCrudosAlfa37gRepo({
+      eventoAtpId: eventoAtp.id,
       fechaDesde: query.fechaDesde,
       fechaHasta: query.fechaHasta,
       delegacionId: query.delegacionId,
-      eventoAtpId: query.eventoAtpId,
     }),
     typeof obtenerPerfilEmisorPorIdRepo === "function"
       ? obtenerPerfilEmisorPorIdRepo(usuario.id)
       : Promise.resolve(null),
+    typeof obtenerSiguienteCorrelativoAnualRepo === "function"
+      ? obtenerSiguienteCorrelativoAnualRepo(anioActual)
+      : Promise.resolve(1),
   ]);
 
-  const solicitanteEnriquecido: UsuarioSolicitanteAlfa37g = {
-    id: usuario.id,
-    nombre: perfilEmisor?.nombre || usuario.nombre,
-    rol: perfilEmisor?.rol_nombre || usuario.rol,
-    rut: perfilEmisor?.rut ?? usuario.rut ?? null,
-    email: perfilEmisor?.email ?? usuario.email ?? null,
-    delegacionNombre:
-      perfilEmisor?.delegacion_nombre ?? usuario.delegacionNombre ?? null,
+  return construirBorradorInformeAlfa(crudos, {
+    eventoAtp,
+    delegacion,
+    fechaDesde: query.fechaDesde ?? null,
+    fechaHasta: query.fechaHasta ?? null,
+    correlativoSugerido,
+    ahora,
+    solicitante: {
+      id: usuario.id,
+      nombre: perfilEmisor?.nombre || usuario.nombre,
+      rol: perfilEmisor?.rol_nombre || usuario.rol,
+      telefono: perfilEmisor?.telefono ?? null,
+    },
+  });
+}
+
+export async function emitirInformeAlfaSenapredService(
+  body: EmitirInformeAlfaBody,
+  usuario: UsuarioSolicitanteAlfa37g
+): Promise<ResultadoExportacionAlfa37g> {
+  const eventoAtp = await obtenerEventoAtpPorIdRepo(body.eventoAtpId);
+  if (!eventoAtp) {
+    throw new NotFoundError(
+      `El Evento ATP '${body.eventoAtpId}' no existe en el sistema.`
+    );
+  }
+
+  const delegacion = body.delegacionId
+    ? await obtenerDelegacionPorIdRepo(body.delegacionId)
+    : null;
+  if (body.delegacionId && !delegacion) {
+    throw new NotFoundError(
+      `La delegación municipal '${body.delegacionId}' no existe en el sistema.`
+    );
+  }
+
+  const formato: FormatoSenapred = body.formato ?? "pdf";
+  const matrizNormalizada = normalizarMatrizAfectacionPersonas(body.afectacionPersonas);
+
+  let totalPersonasAfectadas = 0;
+  let totalNnaAfectados = 0;
+  for (const cat of CATEGORIAS_AFECTACION_PERSONAS_SENAPRED) {
+    const f = matrizNormalizada[cat];
+    totalPersonasAfectadas += f.total;
+    totalNnaAfectados += f.nnaH + f.nnaM;
+  }
+
+  const danoMenor = Math.max(0, Math.trunc(body.danoViviendas.danoMenor));
+  const danoMayor = Math.max(0, Math.trunc(body.danoViviendas.danoMayor));
+  const destruida = Math.max(0, Math.trunc(body.danoViviendas.destruida));
+  const totalViviendasAfectadas = danoMenor + danoMayor + destruida;
+
+  const ahora = new Date();
+  const anioDefault = obtenerAnioChile(ahora);
+  const { correlativoAnual, anioInforme } = extraerCorrelativoDesdeNumeroInforme(
+    body.numeroInforme,
+    anioDefault
+  );
+
+  const nombreArchivo = construirNombreArchivoInformeAlfa({
+    numeroInforme: body.numeroInforme,
+    eventoAtpCodigo: eventoAtp.codigo,
+    formato,
+  });
+
+  const resumenMetricas: ResumenMetricasAuditoriaAlfa37g = {
+    numeroInforme: body.numeroInforme.trim(),
+    totalPersonasAfectadas,
+    totalNnaAfectados,
+    viviendasDanoMenor: danoMenor,
+    viviendasDanoMayor: danoMayor,
+    viviendasDestruidas: destruida,
+    totalViviendasAfectadas,
+    tipoEvento: body.tipoEvento,
   };
 
-  const nombreArchivo = construirNombreArchivoAlfa37g({
-    fechaDesde: query.fechaDesde,
-    fechaHasta: query.fechaHasta,
-    formato,
-    delegacionCodigo: delegacion?.codigo ?? null,
-    delegacionNombre: delegacion?.nombre ?? null,
-    eventoAtpCodigo: eventoAtp?.codigo ?? null,
-  });
-
-  const prelimConsolidado = consolidarInformeAlfa37g(crudos, {
-    fechaDesde: query.fechaDesde,
-    fechaHasta: query.fechaHasta,
-    formato,
-    nombreArchivo,
-    auditoriaId: "pendiente",
-    emitidoEn: new Date(),
-    solicitante: solicitanteEnriquecido,
-    delegacion,
-    eventoAtp,
-  });
+  const payloadSnapshot = {
+    numeroInforme: body.numeroInforme.trim(),
+    identificacion: {
+      region: "De Los Ríos",
+      provincia: "Valdivia",
+      comuna: "Valdivia",
+      fuente: "Dirección de Gestión de Riesgos de Desastres - Municipalidad de Valdivia",
+      contacto: body.contacto.trim(),
+    },
+    ocurrencia: {
+      fecha: body.fechaOcurrencia.trim(),
+      hora: body.horaOcurrencia.trim(),
+    },
+    tipoEvento: body.tipoEvento,
+    tipoEventoOtro: body.tipoEvento === "OTRO" ? body.tipoEventoOtro?.trim() || null : null,
+    afectacionPersonas: matrizNormalizada,
+    danoViviendas: { danoMenor, danoMayor, destruida },
+    decisiones: body.decisiones.trim(),
+    recursosInvolucrados: body.recursosInvolucrados.trim(),
+    evaluacionNecesidades: body.evaluacionNecesidades.trim(),
+    observaciones: body.observaciones.trim(),
+    responsableNombre: body.responsableNombre.trim(),
+  };
 
   const auditoria = await registrarAuditoriaExportacionRepo({
     formato: formato === "csv" ? "CSV" : "PDF",
     usuarioId: usuario.id,
-    fechaDesde: query.fechaDesde,
-    fechaHasta: query.fechaHasta,
+    fechaDesde: body.fechaDesde ?? null,
+    fechaHasta: body.fechaHasta ?? null,
     delegacionId: delegacion?.id ?? null,
-    eventoAtpId: eventoAtp?.id ?? null,
+    eventoAtpId: eventoAtp.id,
+    numeroInforme: body.numeroInforme.trim(),
+    anioInforme,
+    correlativoAnual,
+    payloadInforme: payloadSnapshot,
     filtrosAplicados: {
-      fechaDesde: query.fechaDesde,
-      fechaHasta: query.fechaHasta,
+      eventoAtpId: eventoAtp.id,
+      eventoAtpCodigo: eventoAtp.codigo,
       delegacionId: delegacion?.id ?? null,
       delegacionNombre: delegacion?.nombre ?? null,
-      eventoAtpId: eventoAtp?.id ?? null,
-      eventoAtpCodigo: eventoAtp?.codigo ?? null,
+      fechaDesde: body.fechaDesde ?? null,
+      fechaHasta: body.fechaHasta ?? null,
       formato,
     },
-    resumenMetricas: prelimConsolidado.resumenMetricas,
+    resumenMetricas,
     nombreArchivo,
   });
 
-  const informeFinal = consolidarInformeAlfa37g(crudos, {
-    fechaDesde: query.fechaDesde,
-    fechaHasta: query.fechaHasta,
+  const informeFinal: InformeAlfaOficialConsolidado = {
+    auditoriaId: auditoria.id,
     formato,
     nombreArchivo,
-    auditoriaId: auditoria.id,
-    emitidoEn: auditoria.creado_en,
-    solicitante: solicitanteEnriquecido,
-    delegacion,
-    eventoAtp,
-  });
+    emitidoEnIso: auditoria.creado_en.toISOString(),
+    emitidoEnTextoChile: formatearFechaHoraChile(auditoria.creado_en),
+    numeroInforme: body.numeroInforme.trim(),
+    anioInforme,
+    correlativoAnual,
+    eventoAtp: {
+      id: eventoAtp.id,
+      codigo: eventoAtp.codigo,
+      nombre: eventoAtp.nombre,
+      tipoAmenaza: eventoAtp.tipo_amenaza,
+      nivelAlerta: eventoAtp.nivel_alerta,
+    },
+    identificacion: payloadSnapshot.identificacion,
+    ocurrencia: payloadSnapshot.ocurrencia,
+    tipoEvento: payloadSnapshot.tipoEvento,
+    tipoEventoOtro: payloadSnapshot.tipoEventoOtro,
+    afectacionPersonas: matrizNormalizada,
+    danoViviendas: payloadSnapshot.danoViviendas,
+    decisiones: payloadSnapshot.decisiones,
+    recursosInvolucrados: payloadSnapshot.recursosInvolucrados,
+    evaluacionNecesidades: payloadSnapshot.evaluacionNecesidades,
+    observaciones: payloadSnapshot.observaciones,
+    responsable: {
+      identificacion: payloadSnapshot.responsableNombre,
+      fecha: formatearFechaCortaChile(auditoria.creado_en),
+      hora: formatearHora24hChile(auditoria.creado_en),
+    },
+    filtros: {
+      fechaDesde: body.fechaDesde ?? null,
+      fechaHasta: body.fechaHasta ?? null,
+      delegacionId: delegacion?.id ?? null,
+      delegacionNombre: delegacion?.nombre ?? "Todas las delegaciones comunales",
+    },
+    resumenMetricas,
+  };
 
   const buffer =
     formato === "csv"
-      ? generarCsvInformeAlfa37g(informeFinal)
-      : generarPdfInformeAlfa37g(informeFinal);
+      ? generarCsvInformeAlfaOficial(informeFinal)
+      : generarPdfInformeAlfaOficial(informeFinal);
 
   const contentType =
     formato === "csv" ? "text/csv; charset=utf-8" : "application/pdf";
@@ -150,7 +264,51 @@ export async function exportarInformeAlfa37gService(
     contentType,
     nombreArchivo,
     auditoriaId: auditoria.id,
+    numeroInforme: informeFinal.numeroInforme,
     formato,
-    resumenMetricas: informeFinal.resumenMetricas,
+    resumenMetricas,
   };
+}
+
+/**
+ * Compatibilidad para exportación directa por GET: consolida el borrador
+ * del Evento ATP y lo emite inmediatamente en el formato oficial solicitado.
+ */
+export async function exportarInformeAlfa37gService(
+  query: ExportarSenapredAlfa37gQuery,
+  usuario: UsuarioSolicitanteAlfa37g
+): Promise<ResultadoExportacionAlfa37g> {
+  const borrador = await obtenerBorradorInformeAlfaService(
+    {
+      eventoAtpId: query.eventoAtpId,
+      fechaDesde: query.fechaDesde,
+      fechaHasta: query.fechaHasta,
+      delegacionId: query.delegacionId,
+    },
+    usuario
+  );
+
+  return emitirInformeAlfaSenapredService(
+    {
+      eventoAtpId: query.eventoAtpId,
+      formato: query.formato ?? "pdf",
+      fechaDesde: query.fechaDesde,
+      fechaHasta: query.fechaHasta,
+      delegacionId: query.delegacionId,
+      numeroInforme: borrador.numeroInformeSugerido,
+      contacto: borrador.identificacion.contacto,
+      fechaOcurrencia: borrador.ocurrencia.fecha,
+      horaOcurrencia: borrador.ocurrencia.hora,
+      tipoEvento: borrador.tipoEvento,
+      tipoEventoOtro: borrador.tipoEventoOtro,
+      afectacionPersonas: borrador.afectacionPersonas,
+      danoViviendas: borrador.danoViviendas,
+      decisiones: borrador.decisiones,
+      recursosInvolucrados: borrador.recursosInvolucrados,
+      evaluacionNecesidades: borrador.evaluacionNecesidades,
+      observaciones: borrador.observaciones,
+      responsableNombre: borrador.responsable.identificacion,
+    },
+    usuario
+  );
 }

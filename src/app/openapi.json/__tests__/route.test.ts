@@ -631,10 +631,16 @@ describe("Endpoint GET /openapi.json", () => {
     expect(spec.components.schemas.IncidenteMensualItem).toBeDefined();
     expect(spec.components.schemas.TiempoDelegacionItem).toBeDefined();
 
-    // Ruta y esquemas de Exportación Informe Alfa 37G SENAPRED (H46)
+    // Ruta y esquemas de Exportación Informe ALFA SENAPRED (H46)
     expect(spec.paths["/api/reportes/senapred/alfa37g"]).toBeDefined();
     expect(spec.paths["/api/reportes/senapred/alfa37g"].get).toBeDefined();
+    expect(spec.paths["/api/reportes/senapred/alfa37g"].post).toBeDefined();
+    expect(spec.paths["/api/reportes/senapred/alfa37g/borrador"]).toBeDefined();
+    expect(spec.paths["/api/reportes/senapred/alfa37g/borrador"].get).toBeDefined();
     expect(spec.paths["/api/reportes/senapred/alfa37g"].get.security).toEqual([
+      { BearerAuth: [] },
+    ]);
+    expect(spec.paths["/api/reportes/senapred/alfa37g"].post.security).toEqual([
       { BearerAuth: [] },
     ]);
     expect(spec.paths["/api/reportes/senapred/alfa37g"].get.responses["200"]).toBeDefined();
@@ -645,7 +651,11 @@ describe("Endpoint GET /openapi.json", () => {
     expect(spec.paths["/api/reportes/senapred/alfa37g"].get.responses["500"]).toBeDefined();
     expect(spec.components.schemas.FormatoSenapred).toBeDefined();
     expect(spec.components.schemas.FormatoSenapred.enum).toEqual(["pdf", "csv"]);
+    expect(spec.components.schemas.TipoEventoSenapred).toBeDefined();
+    expect(spec.components.schemas.BorradorInformeAlfaResponse).toBeDefined();
+    expect(spec.components.schemas.EmitirInformeAlfaBody).toBeDefined();
     expect(spec.components.schemas.ExportarSenapredAlfa37gQuery).toBeDefined();
+    expect(spec.components.schemas.IntegranteFamilia).toBeDefined();
   });
 });
 

@@ -742,10 +742,18 @@ export interface AuditoriaExportacionReporteTable {
   tipo_reporte: ColumnType<string, string | undefined, string>;
   formato: FormatoExportacionReporte;
   usuario_id: string;
-  fecha_desde: ColumnType<Date | string, string | Date, string | Date>;
-  fecha_hasta: ColumnType<Date | string, string | Date, string | Date>;
+  fecha_desde: ColumnType<Date | string | null, string | Date | null | undefined, string | Date | null>;
+  fecha_hasta: ColumnType<Date | string | null, string | Date | null | undefined, string | Date | null>;
   delegacion_id: string | null;
   evento_atp_id: string | null;
+  numero_informe?: string | null;
+  anio_informe?: number | null;
+  correlativo_anual?: number | null;
+  payload_informe?: ColumnType<
+    Record<string, unknown>,
+    Record<string, unknown> | string | undefined,
+    Record<string, unknown> | string
+  >;
   filtros_aplicados: ColumnType<
     Record<string, unknown>,
     Record<string, unknown> | string | undefined,
