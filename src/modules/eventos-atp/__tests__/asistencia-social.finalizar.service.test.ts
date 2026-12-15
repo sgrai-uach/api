@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { finalizarCasoSocialService } from "../asistencia-social.service";
 import * as authService from "@/modules/seguridad/auth.service";
@@ -15,7 +14,7 @@ vi.mock("@/lib/socket", () => ({
   emitirAsistenciaSocialActualizada: vi.fn(),
 }));
 
-describe("asistencia-social.service - Cierre de caso social (H72)", () => {
+describe("HU-72 asistencia-social.service - Cierre de caso social", () => {
   const usuarioAsistenteId = "00000000-0000-4000-8000-000000000006";
   const casoId = "70000000-0000-4000-8000-000000000001";
 
@@ -32,7 +31,7 @@ describe("asistencia-social.service - Cierre de caso social (H72)", () => {
     prioridad: "ALTA",
     estado: "FINALIZADO",
     fecha_cierre: new Date("2026-11-20T15:30:00.000Z"),
-    observaciones_cierre: "Se entrega kit de emergencia y se deriva a DIDECO.",
+    observaciones_cierre: "Evaluación FIBE completada en terreno.",
     contacto_nombre: "María González",
     contacto_telefono: "+56912345678",
     contacto_rut: "12.345.678-9",
@@ -47,7 +46,7 @@ describe("asistencia-social.service - Cierre de caso social (H72)", () => {
     asignado_por_id: null,
     asignado_por_nombre: null,
     asignado_en: null,
-    actualizado_por_id: null,
+    actualizado_por_id: usuarioAsistenteId,
     creado_en: new Date("2026-11-01T10:00:00.000Z"),
     actualizado_en: new Date("2026-11-20T15:30:00.000Z"),
   };
@@ -61,7 +60,7 @@ describe("asistencia-social.service - Cierre de caso social (H72)", () => {
     });
   });
 
-  it("debe exigir el permiso asistencia_social:fibe:gestionar", async () => {
+  it("exige el permiso asistencia_social:fibe:gestionar", async () => {
     vi.mocked(repository.finalizarCasoSocialRepo).mockResolvedValueOnce(filaFinalizada);
 
     await finalizarCasoSocialService(
@@ -76,7 +75,7 @@ describe("asistencia-social.service - Cierre de caso social (H72)", () => {
     );
   });
 
-  it("debe propagar ForbiddenError cuando el usuario no tiene el permiso", async () => {
+  it("propaga ForbiddenError cuando el usuario no tiene el permiso", async () => {
     vi.mocked(authService.verificarPermiso).mockRejectedValueOnce(
       new ForbiddenError("No cuenta con el permiso requerido")
     );
@@ -88,31 +87,30 @@ describe("asistencia-social.service - Cierre de caso social (H72)", () => {
     expect(repository.finalizarCasoSocialRepo).not.toHaveBeenCalled();
   });
 
-  it("debe persistir el resumen de dictamen y emitir asistencia_social:actualizada", async () => {
+  it("persiste el dictamen, envía el actor al repositorio y emite asistencia_social:actualizada", async () => {
     vi.mocked(repository.finalizarCasoSocialRepo).mockResolvedValueOnce(filaFinalizada);
 
     const resultado = await finalizarCasoSocialService(
       casoId,
       {
         estado: "FINALIZADO",
-        observacionesCierre: "  Se entrega kit de emergencia y se deriva a DIDECO.  ",
+        observacionesCierre: "  Evaluación FIBE completada en terreno.  ",
       },
       usuarioAsistenteId
     );
 
     expect(repository.finalizarCasoSocialRepo).toHaveBeenCalledWith(
       casoId,
-      "Se entrega kit de emergencia y se deriva a DIDECO."
+      "Evaluación FIBE completada en terreno.",
+      { id: usuarioAsistenteId, rol: "Asistente Social" }
     );
     expect(resultado.estado).toBe("FINALIZADO");
     expect(resultado.fechaCierre).toBe("2026-11-20T15:30:00.000Z");
-    expect(resultado.observacionesCierre).toBe(
-      "Se entrega kit de emergencia y se deriva a DIDECO."
-    );
+    expect(resultado.observacionesCierre).toBe("Evaluación FIBE completada en terreno.");
     expect(socket.emitirAsistenciaSocialActualizada).toHaveBeenCalledWith(resultado);
   });
 
-  it("debe normalizar un resumen vacío a null", async () => {
+  it("normaliza un resumen vacío a null", async () => {
     vi.mocked(repository.finalizarCasoSocialRepo).mockResolvedValueOnce({
       ...filaFinalizada,
       observaciones_cierre: null,
@@ -124,10 +122,13 @@ describe("asistencia-social.service - Cierre de caso social (H72)", () => {
       usuarioAsistenteId
     );
 
-    expect(repository.finalizarCasoSocialRepo).toHaveBeenCalledWith(casoId, null);
+    expect(repository.finalizarCasoSocialRepo).toHaveBeenCalledWith(casoId, null, {
+      id: usuarioAsistenteId,
+      rol: "Asistente Social",
+    });
   });
 
-  it("debe propagar el conflicto de estado devuelto por el repositorio", async () => {
+  it("propaga el conflicto de estado devuelto por el repositorio", async () => {
     vi.mocked(repository.finalizarCasoSocialRepo).mockRejectedValueOnce(
       new ConflictError(
         "El caso social no puede finalizarse.",
@@ -141,5 +142,23 @@ describe("asistencia-social.service - Cierre de caso social (H72)", () => {
     ).rejects.toBeInstanceOf(ConflictError);
 
     expect(socket.emitirAsistenciaSocialActualizada).not.toHaveBeenCalled();
+  });
+
+  it("mantiene el cierre exitoso si el emisor Socket.io lanza una excepción", async () => {
+    vi.mocked(repository.finalizarCasoSocialRepo).mockResolvedValueOnce(filaFinalizada);
+    vi.mocked(socket.emitirAsistenciaSocialActualizada).mockImplementationOnce(() => {
+      throw new Error("Redis no disponible");
+    });
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const resultado = await finalizarCasoSocialService(
+      casoId,
+      { estado: "FINALIZADO" },
+      usuarioAsistenteId
+    );
+
+    expect(resultado.estado).toBe("FINALIZADO");
+    expect(consoleError).toHaveBeenCalled();
+    consoleError.mockRestore();
   });
 });

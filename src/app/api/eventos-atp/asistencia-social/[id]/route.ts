@@ -73,12 +73,48 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
       );
     }
 
-    const esSolicitudCierre =
-      bodyJson !== null &&
-      typeof bodyJson === "object" &&
-      "estado" in (bodyJson as Record<string, unknown>);
+    const cuerpo =
+      bodyJson !== null && typeof bodyJson === "object" && !Array.isArray(bodyJson)
+        ? (bodyJson as Record<string, unknown>)
+        : null;
+    const tieneEstado = Boolean(cuerpo && Object.prototype.hasOwnProperty.call(cuerpo, "estado"));
+    const tieneAsistenteSocial = Boolean(
+      cuerpo && Object.prototype.hasOwnProperty.call(cuerpo, "asistenteSocialId")
+    );
 
-    if (esSolicitudCierre) {
+    if (tieneEstado && tieneAsistenteSocial) {
+      return NextResponse.json(
+        {
+          message:
+            "La solicitud es ambigua: indique 'estado' para cerrar el caso o 'asistenteSocialId' para asignarlo, no ambos.",
+          errors: [
+            {
+              campo: "solicitud",
+              mensaje: "No se permite combinar 'estado' y 'asistenteSocialId' en la misma petición.",
+            },
+          ],
+        },
+        { status: 400 }
+      );
+    }
+
+    if (!tieneEstado && !tieneAsistenteSocial) {
+      return NextResponse.json(
+        {
+          message:
+            "Debe indicar 'estado': 'FINALIZADO' para cerrar el caso o 'asistenteSocialId' para asignar un asistente social.",
+          errors: [
+            {
+              campo: "solicitud",
+              mensaje: "Falta 'estado' (cierre) o 'asistenteSocialId' (asignación).",
+            },
+          ],
+        },
+        { status: 400 }
+      );
+    }
+
+    if (tieneEstado) {
       const bodyValidado = FinalizarCasoSocialInputSchema.safeParse(bodyJson);
 
       if (!bodyValidado.success) {

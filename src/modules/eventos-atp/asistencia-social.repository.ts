@@ -1,7 +1,7 @@
 import { sql, type Kysely, type Transaction } from "kysely";
 import { db } from "@/lib/db";
 import type { Database } from "@/lib/db/types";
-import { ConflictError, NotFoundError } from "@/modules/seguridad/errors";
+import { ConflictError, ForbiddenError, NotFoundError } from "@/modules/seguridad/errors";
 import type {
   PrioridadEventoAsistenciaSocial,
   EstadoEventoAsistenciaSocial,
@@ -1445,14 +1445,20 @@ export async function derivarIncidenteAAsistenciaSocialRepo(
  * - La operación es atómica y bloquea la fila con FOR UPDATE para evitar
  *   cierres concurrentes.
  */
+export interface ActorFinalizacionCasoSocial {
+  id: string;
+  rol: string;
+}
+
 export async function finalizarCasoSocialRepo(
   id: string,
-  observacionesCierre: string | null
+  observacionesCierre: string | null,
+  actor: ActorFinalizacionCasoSocial
 ): Promise<FilaEventoAsistenciaSocialConRelaciones> {
   return await db.transaction().execute(async (trx) => {
     const caso = await trx
       .selectFrom("evento_asistencia_social")
-      .select(["id", "codigo", "estado", "eliminado_en"])
+      .select(["id", "codigo", "estado", "eliminado_en", "asistente_social_id"])
       .where("id", "=", id)
       .forUpdate()
       .executeTakeFirst();
@@ -1460,6 +1466,17 @@ export async function finalizarCasoSocialRepo(
     if (!caso || caso.eliminado_en) {
       throw new NotFoundError(
         `Caso de asistencia social con ID '${id}' no encontrado.`
+      );
+    }
+
+    // Alcance de autorización (BUG-H72-API-02): un Asistente Social solo puede
+    // cerrar casos propios. Administrador y Encargado mantienen alcance global.
+    if (
+      actor.rol === "Asistente Social" &&
+      caso.asistente_social_id !== actor.id
+    ) {
+      throw new ForbiddenError(
+        "No está autorizado para finalizar un caso asignado a otro profesional."
       );
     }
 
@@ -1477,10 +1494,18 @@ export async function finalizarCasoSocialRepo(
         estado: "FINALIZADO",
         fecha_cierre: sql`CURRENT_TIMESTAMP`,
         observaciones_cierre: observacionesCierre,
+        actualizado_por_id: actor.id,
         actualizado_en: sql`CURRENT_TIMESTAMP`,
       })
       .where("id", "=", id)
       .execute();
+
+    // Libera al titular del expediente (no al actor) solo si no conserva otros
+    // casos activos. Administrador/Encargado pueden cerrar casos de terceros.
+    await liberarAsistenteSocialSiSinCasosActivosEnTrx(
+      trx,
+      caso.asistente_social_id
+    );
 
     const filaActualizada = await buscarEventoAsistenciaSocialPorId(id, trx);
 

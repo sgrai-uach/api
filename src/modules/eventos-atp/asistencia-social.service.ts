@@ -595,7 +595,7 @@ export async function finalizarCasoSocialService(
   input: FinalizarCasoSocialInput,
   usuarioId: string
 ): Promise<EventoAsistenciaSocialResponse> {
-  await verificarPermiso(usuarioId, PERMISO_GESTIONAR_FIBE);
+  const actor = await verificarPermiso(usuarioId, PERMISO_GESTIONAR_FIBE);
 
   const idValidado = CasoSocialIdParamSchema.parse(id);
   const datosValidados = FinalizarCasoSocialInputSchema.parse(input);
@@ -604,10 +604,22 @@ export async function finalizarCasoSocialService(
       ? datosValidados.observacionesCierre
       : null;
 
-  const filaActualizada = await finalizarCasoSocialRepo(idValidado, observaciones);
+  const filaActualizada = await finalizarCasoSocialRepo(idValidado, observaciones, {
+    id: actor.id,
+    rol: actor.rol,
+  });
   const respuesta = mapearFilaEventoAsistenciaSocial(filaActualizada);
 
-  emitirAsistenciaSocialActualizada(respuesta);
+  try {
+    emitirAsistenciaSocialActualizada(respuesta);
+  } catch (error) {
+    // El cierre ya fue confirmado por la transacción. Un fallo del transporte
+    // en tiempo real no debe convertir la respuesta en un 500 ni revertirlo.
+    console.error(
+      `[HU-72] No fue posible emitir asistencia_social:actualizada para el caso ${respuesta.id}:`,
+      error instanceof Error ? error.message : "error desconocido"
+    );
+  }
 
   return respuesta;
 }

@@ -2520,8 +2520,9 @@ registry.registerPath({
 
     params: EventoAsistenciaSocialIdParamSchema,
     body: {
+      required: true,
       description:
-        "UUID del asistente social disponible a asignar, o estado FINALIZADO con dictamen opcional para cerrar el caso",
+        "UUID del asistente social disponible a asignar, o estado FINALIZADO con dictamen opcional para cerrar el caso. No se permite combinar ambos ni omitir ambos campos.",
       content: {
         "application/json": {
           schema: z.union([
@@ -2547,12 +2548,14 @@ registry.registerPath({
     },
     400: {
       description:
-        "Identificador o cuerpo de solicitud inválido, o dictamen superior a 2000 caracteres",
+        "Identificador o cuerpo de solicitud inválido, cuerpo ambiguo o sin intención de cierre/asignación, o dictamen superior a 2000 caracteres",
     },
-    401: { description: "No autenticado" },
+    401: {
+      description: "No autenticado. Se requiere 'Authorization: Bearer <token>'.",
+    },
     403: {
       description:
-        "Acceso denegado. Se requiere permiso 'asistencia_social:crear' (asignación) o 'asistencia_social:fibe:gestionar' (cierre)",
+        "Acceso denegado. Se requiere permiso 'asistencia_social:crear' (asignación) o 'asistencia_social:fibe:gestionar' (cierre). En cierre, un Asistente Social solo puede finalizar casos asignados a su propio usuario.",
     },
     404: { description: "Evento, caso o usuario asistente social no encontrado" },
     409: {

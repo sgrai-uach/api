@@ -10,7 +10,7 @@ import {
   type Driver,
   type QueryResult,
 } from "kysely";
-import { up, down } from "../077_cierre_caso_social";
+import { up, down } from "../100_cierre_caso_social";
 
 class CapturingConnection implements DatabaseConnection {
   constructor(public queries: CompiledQuery[]) {}
@@ -59,7 +59,7 @@ function crearDbDePruebas() {
   return { db, sql: () => driver.queries.map((q) => q.sql).join("\n") };
 }
 
-describe("Migración 077 - Cierre de caso social (H72)", () => {
+describe("Migración 100 - Cierre de caso social (H72)", () => {
   it("debe agregar fecha_cierre y observaciones_cierre", async () => {
     const { db, sql } = crearDbDePruebas();
 

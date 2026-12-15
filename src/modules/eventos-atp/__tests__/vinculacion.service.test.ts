@@ -232,6 +232,25 @@ describe("vinculacion.service - Desvinculación de entidades (H60)", () => {
     vi.mocked(repo.desvincularEntidadesDelEvento).mockResolvedValue([]);
   });
 
+  it("rechaza con ConflictError vincular un caso social FINALIZADO (archivo de lectura)", async () => {
+    vi.mocked(repo.obtenerEntidadesExistentes).mockResolvedValue([
+      {
+        ...fila("EVENTO_ASISTENCIA_SOCIAL", "d0000000-0000-4000-8000-000000000001", null),
+        estado: "FINALIZADO",
+      },
+    ]);
+
+    await expect(
+      vincularEntidadesEventoAtpService(
+        eventoAtpId,
+        { eventoAsistenciaSocialIds: ["d0000000-0000-4000-8000-000000000001"] } as never,
+        usuario.id
+      )
+    ).rejects.toBeInstanceOf(ConflictError);
+
+    expect(repo.actualizarEventoAtpDeEntidades).not.toHaveBeenCalled();
+  });
+
   it("desvincula solo las entidades del Evento ATP indicado", async () => {
     vi.mocked(repo.obtenerEntidadesExistentes).mockResolvedValue([
       fila("INCIDENTE", incidenteId, eventoAtpId),
@@ -331,6 +350,25 @@ describe("vinculacion.service - Desvinculación de entidades (H60)", () => {
     );
 
     expect(resultado.accion).toBe("DESVINCULADO");
+  });
+
+  it("rechaza con ConflictError desvincular un caso social DESCARTADO", async () => {
+    vi.mocked(repo.obtenerEntidadesExistentes).mockResolvedValue([
+      {
+        ...fila("EVENTO_ASISTENCIA_SOCIAL", "d0000000-0000-4000-8000-000000000002", eventoAtpId),
+        estado: "DESCARTADO",
+      },
+    ]);
+
+    await expect(
+      desvincularEntidadesEventoAtpService(
+        eventoAtpId,
+        { eventoAsistenciaSocialIds: ["d0000000-0000-4000-8000-000000000002"] } as never,
+        usuario.id
+      )
+    ).rejects.toBeInstanceOf(ConflictError);
+
+    expect(repo.desvincularEntidadesDelEvento).not.toHaveBeenCalled();
   });
 
   it("lanza NotFoundError si el Evento ATP no existe", async () => {

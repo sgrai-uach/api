@@ -367,6 +367,7 @@ export const EventoAsistenciaSocialResponseSchema = z.object({
     .string()
     .datetime()
     .nullable()
+    .optional()
     .openapi({
       description: "Fecha y hora del cierre formal del caso social (HU-72)",
       example: "2026-11-20T15:30:00.000Z",
@@ -374,9 +375,10 @@ export const EventoAsistenciaSocialResponseSchema = z.object({
   observacionesCierre: z
     .string()
     .nullable()
+    .optional()
     .openapi({
       description: "Resumen opcional del dictamen final registrado al cierre (HU-72)",
-      example: "Se entrega kit de emergencia y se deriva a DIDECO para seguimiento habitacional.",
+      example: "Se completa la evaluación FIBE en terreno y se consolida el expediente en el archivo DGRD.",
     }),
   contactoNombre: z.string().nullable().openapi({ example: "María González" }),
   contactoTelefono: z.string().nullable().openapi({ example: "+56912345678" }),
@@ -501,7 +503,7 @@ export const FinalizarCasoSocialInputSchema = z.object({
     .nullable()
     .openapi({
       description: "Resumen opcional del dictamen final de la evaluación social",
-      example: "Se entrega kit de emergencia y se deriva a DIDECO para seguimiento habitacional.",
+      example: "Se completa la evaluación FIBE en terreno y se consolida el expediente en el archivo DGRD.",
     }),
 });
 

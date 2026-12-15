@@ -2,7 +2,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { finalizarCasoSocialRepo } from "../asistencia-social.repository";
 import { db } from "@/lib/db";
-import { ConflictError, NotFoundError } from "@/modules/seguridad/errors";
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+} from "@/modules/seguridad/errors";
 import type { FilaEventoAsistenciaSocialConRelaciones } from "../asistencia-social.repository";
 
 const mockTrx: any = {
@@ -24,14 +28,18 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-describe("asistencia-social.repository - finalizarCasoSocialRepo (H72)", () => {
+describe("HU-72 asistencia-social.repository - finalizarCasoSocialRepo", () => {
   const casoId = "70000000-0000-4000-8000-000000000001";
+  const asistenteId = "00000000-0000-4000-8000-000000000006";
+  const actorAsistente = { id: asistenteId, rol: "Asistente Social" };
+  const actorAdmin = { id: "00000000-0000-4000-8000-000000000001", rol: "Administrador" };
 
   const casoEnEvaluacion = {
     id: casoId,
     codigo: "AS-2026-0001",
     estado: "EN_EVALUACION_FIBE",
     eliminado_en: null,
+    asistente_social_id: asistenteId,
   };
 
   const filaFinalizada: FilaEventoAsistenciaSocialConRelaciones = {
@@ -47,7 +55,7 @@ describe("asistencia-social.repository - finalizarCasoSocialRepo (H72)", () => {
     prioridad: "ALTA",
     estado: "FINALIZADO",
     fecha_cierre: new Date("2026-11-20T15:30:00.000Z"),
-    observaciones_cierre: "Se entrega kit de emergencia.",
+    observaciones_cierre: "Evaluación FIBE completada en terreno.",
     contacto_nombre: null,
     contacto_telefono: null,
     contacto_rut: null,
@@ -55,14 +63,14 @@ describe("asistencia-social.repository - finalizarCasoSocialRepo (H72)", () => {
     delegacion_nombre: null,
     incidente_id: null,
     evento_atp_id: null,
-    asistente_social_id: null,
+    asistente_social_id: asistenteId,
     asistente_social_nombre: null,
     creado_por_id: "00000000-0000-4000-8000-000000000003",
     creado_por_nombre: "Encargado de Operaciones",
     asignado_por_id: null,
     asignado_por_nombre: null,
     asignado_en: null,
-    actualizado_por_id: null,
+    actualizado_por_id: asistenteId,
     creado_en: new Date("2026-11-01T10:00:00.000Z"),
     actualizado_en: new Date("2026-11-20T15:30:00.000Z"),
   };
@@ -85,37 +93,50 @@ describe("asistencia-social.repository - finalizarCasoSocialRepo (H72)", () => {
     } as any);
   });
 
-  it("debe lanzar NotFoundError cuando el caso no existe", async () => {
+  it("lanza NotFoundError cuando el caso no existe", async () => {
     mockTrx.executeTakeFirst.mockResolvedValueOnce(undefined);
 
-    await expect(finalizarCasoSocialRepo(casoId, null)).rejects.toBeInstanceOf(
-      NotFoundError
-    );
+    await expect(
+      finalizarCasoSocialRepo(casoId, null, actorAsistente)
+    ).rejects.toBeInstanceOf(NotFoundError);
 
     expect(mockTrx.updateTable).not.toHaveBeenCalled();
   });
 
-  it("debe lanzar NotFoundError cuando el caso está eliminado lógicamente", async () => {
+  it("lanza NotFoundError cuando el caso está eliminado lógicamente", async () => {
     mockTrx.executeTakeFirst.mockResolvedValueOnce({
       ...casoEnEvaluacion,
       eliminado_en: new Date("2026-11-10T10:00:00.000Z"),
     });
 
-    await expect(finalizarCasoSocialRepo(casoId, null)).rejects.toBeInstanceOf(
-      NotFoundError
-    );
+    await expect(
+      finalizarCasoSocialRepo(casoId, null, actorAsistente)
+    ).rejects.toBeInstanceOf(NotFoundError);
 
     expect(mockTrx.updateTable).not.toHaveBeenCalled();
   });
 
-  it("debe rechazar con 409 ESTADO_NO_FINALIZABLE si el caso no está en EN_EVALUACION_FIBE", async () => {
+  it("rechaza con ForbiddenError a un Asistente Social sobre un caso ajeno (IDOR)", async () => {
+    mockTrx.executeTakeFirst.mockResolvedValueOnce({
+      ...casoEnEvaluacion,
+      asistente_social_id: "00000000-0000-4000-8000-000000000099",
+    });
+
+    await expect(
+      finalizarCasoSocialRepo(casoId, null, actorAsistente)
+    ).rejects.toBeInstanceOf(ForbiddenError);
+
+    expect(mockTrx.updateTable).not.toHaveBeenCalled();
+  });
+
+  it("rechaza con 409 ESTADO_NO_FINALIZABLE si el caso no está en EN_EVALUACION_FIBE", async () => {
     mockTrx.executeTakeFirst.mockResolvedValueOnce({
       ...casoEnEvaluacion,
       estado: "PENDIENTE",
     });
 
     try {
-      await finalizarCasoSocialRepo(casoId, null);
+      await finalizarCasoSocialRepo(casoId, null, actorAsistente);
       expect.fail("Debería haber lanzado ConflictError");
     } catch (error) {
       expect(error).toBeInstanceOf(ConflictError);
@@ -127,36 +148,76 @@ describe("asistencia-social.repository - finalizarCasoSocialRepo (H72)", () => {
     expect(mockTrx.updateTable).not.toHaveBeenCalled();
   });
 
-  it("debe bloquear la fila con FOR UPDATE antes de validar el estado", async () => {
+  it("actualiza estado, auditoría y libera al titular cuando no conserva casos activos", async () => {
     mockTrx.executeTakeFirst
-      .mockResolvedValueOnce(casoEnEvaluacion)
-      .mockResolvedValueOnce(filaFinalizada);
-
-    await finalizarCasoSocialRepo(casoId, null);
-
-    expect(mockTrx.forUpdate).toHaveBeenCalled();
-  });
-
-  it("debe actualizar estado, fecha de cierre, observaciones y actualizado_en", async () => {
-    mockTrx.executeTakeFirst
-      .mockResolvedValueOnce(casoEnEvaluacion)
-      .mockResolvedValueOnce(filaFinalizada);
+      .mockResolvedValueOnce(casoEnEvaluacion) // caso bloqueado
+      .mockResolvedValueOnce({ id: asistenteId }) // usuario bloqueado por helper
+      .mockResolvedValueOnce(undefined) // sin otros casos activos
+      .mockResolvedValueOnce(filaFinalizada); // fila final
 
     const resultado = await finalizarCasoSocialRepo(
       casoId,
-      "Se entrega kit de emergencia."
+      "Evaluación FIBE completada en terreno.",
+      actorAsistente
     );
 
-    expect(mockTrx.updateTable).toHaveBeenCalledWith("evento_asistencia_social");
-    expect(mockTrx.set).toHaveBeenCalledWith(
+    expect(mockTrx.forUpdate).toHaveBeenCalled();
+    expect(mockTrx.set).toHaveBeenNthCalledWith(
+      1,
       expect.objectContaining({
         estado: "FINALIZADO",
-        observaciones_cierre: "Se entrega kit de emergencia.",
+        observaciones_cierre: "Evaluación FIBE completada en terreno.",
+        actualizado_por_id: actorAsistente.id,
       })
     );
-    expect(resultado.estado).toBe("FINALIZADO");
-    expect(resultado.fecha_cierre).toEqual(
-      new Date("2026-11-20T15:30:00.000Z")
+    expect(mockTrx.set).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ estado_operativo: "disponible" })
     );
+    expect(resultado.estado).toBe("FINALIZADO");
+    expect(resultado.actualizado_por_id).toBe(actorAsistente.id);
+  });
+
+  it("un Administrador puede cerrar un caso ajeno y libera al asistente titular", async () => {
+    const otroAsistenteId = "00000000-0000-4000-8000-000000000099";
+    mockTrx.executeTakeFirst
+      .mockResolvedValueOnce({
+        ...casoEnEvaluacion,
+        asistente_social_id: otroAsistenteId,
+      })
+      .mockResolvedValueOnce({ id: otroAsistenteId })
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce({
+        ...filaFinalizada,
+        asistente_social_id: otroAsistenteId,
+        actualizado_por_id: actorAdmin.id,
+      });
+
+    const resultado = await finalizarCasoSocialRepo(casoId, null, actorAdmin);
+
+    expect(mockTrx.set).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ actualizado_por_id: actorAdmin.id })
+    );
+    expect(mockTrx.set).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ estado_operativo: "disponible" })
+    );
+    expect(resultado.actualizado_por_id).toBe(actorAdmin.id);
+  });
+
+  it("no libera al asistente si conserva otro caso activo", async () => {
+    mockTrx.executeTakeFirst
+      .mockResolvedValueOnce(casoEnEvaluacion)
+      .mockResolvedValueOnce({ id: asistenteId })
+      .mockResolvedValueOnce({ id: "70000000-0000-4000-8000-000000000002" })
+      .mockResolvedValueOnce(filaFinalizada);
+
+    await finalizarCasoSocialRepo(casoId, null, actorAsistente);
+
+    const actualizacionesUsuario = mockTrx.set.mock.calls.filter(
+      (call: any[]) => call[0]?.estado_operativo === "disponible"
+    );
+    expect(actualizacionesUsuario).toHaveLength(0);
   });
 });

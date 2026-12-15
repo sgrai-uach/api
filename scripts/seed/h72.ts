@@ -76,7 +76,7 @@ interface CasoSocialSeed {
   horasAtras: number;
 }
 
-function construirCasos(incidenteId: string | null): CasoSocialSeed[] {
+function construirCasos(): CasoSocialSeed[] {
   const ahora = Date.now();
   const haceDosDias = new Date(ahora - 48 * 60 * 60 * 1000);
 
@@ -189,7 +189,7 @@ function construirCasos(incidenteId: string | null): CasoSocialSeed[] {
       incidenteVinculado: false,
       fechaCierre: haceDosDias,
       observacionesCierre:
-        "Se entrega kit de emergencia, se coordina albergue temporal y se deriva a DIDECO para seguimiento habitacional.",
+        "Evaluación FIBE completada en terreno; expediente consolidado en el archivo comunal de la DGRD.",
       horasAtras: 72,
     },
     {
@@ -253,21 +253,35 @@ export async function sembrarFixtureH72(): Promise<void> {
     estadoOperativo: "disponible",
   });
 
-  // 2. Incidente opcional para comprobar que H72 no altera su estado.
-  const incidente = await db
-    .selectFrom("incidente")
-    .select(["id"])
-    .where("estado", "=", "EN_ATENCION")
-    .orderBy("creado_en", "desc")
-    .executeTakeFirst();
-
-  const incidenteId = incidente?.id ?? null;
-
-  // 3. Reset del fixture: elimina los códigos AS-QA-H72-* previos.
+  // 2. Reset del fixture antes de elegir incidente: libera el vínculo del
+  //    propio fixture sin tocar casos ajenos y evita colisiones con el índice
+  //    único parcial uq_evento_asistencia_social_incidente_activo (084).
   await limpiarFixtureH72();
   console.log("Fixture H72 anterior limpiado.");
 
-  const casos = construirCasos(incidenteId);
+  // 3. Incidente opcional elegible para comprobar que H72 no altera su estado.
+  //    Solo se considera un incidente EN_ATENCION sin ningún evento social
+  //    vigente (no eliminado y no DESCARTADO), espejo del índice único.
+  const incidente = await db
+    .selectFrom("incidente")
+    .select(["incidente.id"])
+    .where("incidente.estado", "=", "EN_ATENCION")
+    .where(({ not, exists, selectFrom }) =>
+      not(
+        exists(
+          selectFrom("evento_asistencia_social as evento_social")
+            .select("evento_social.id")
+            .whereRef("evento_social.incidente_id", "=", "incidente.id")
+            .where("evento_social.eliminado_en", "is", null)
+            .where("evento_social.estado", "<>", "DESCARTADO")
+        )
+      )
+    )
+    .orderBy("incidente.creado_en", "desc")
+    .executeTakeFirst();
+
+  const incidenteId = incidente?.id ?? null;
+  const casos = construirCasos();
 
   for (const caso of casos) {
     const creadoEn = new Date(Date.now() - caso.horasAtras * 60 * 60 * 1000);

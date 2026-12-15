@@ -60,7 +60,7 @@ function crearContexto(id = CASO_ID) {
   return { params: Promise.resolve({ id }) };
 }
 
-describe("PATCH /api/eventos-atp/asistencia-social/{id} (H72)", () => {
+describe("HU-72 PATCH /api/eventos-atp/asistencia-social/{id}", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
   });
@@ -188,6 +188,56 @@ describe("PATCH /api/eventos-atp/asistencia-social/{id} (H72)", () => {
       },
       USUARIO_ID
     );
+  });
+
+  it("debe responder 401 con un mensaje que solo exige Bearer y no menciona X-User-Id", async () => {
+    vi.spyOn(authGuard, "extraerUsuarioId").mockResolvedValueOnce(null);
+
+    const res = await PATCH(
+      crearRequest({ estado: "FINALIZADO" }),
+      crearContexto()
+    );
+    const body = await res.json();
+
+    expect(res.status).toBe(401);
+    expect(body.message).toBe(
+      "Se requiere cabecera de autenticación Authorization: Bearer <token>."
+    );
+    expect(body.message).not.toMatch(/x-user-id/i);
+  });
+
+  it("debe responder 400 con un error de intención cuando solo se envía observacionesCierre", async () => {
+    vi.spyOn(authGuard, "extraerUsuarioId").mockResolvedValueOnce(USUARIO_ID);
+    const spy = vi.spyOn(asistenciaSocialService, "finalizarCasoSocialService");
+
+    const res = await PATCH(
+      crearRequest({ observacionesCierre: "Dictamen sin estado" }),
+      crearContexto()
+    );
+    const body = await res.json();
+
+    expect(res.status).toBe(400);
+    expect(body.message).toContain("estado");
+    expect(body.errors?.[0]?.campo).toBe("solicitud");
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("debe responder 400 cuando se combinan estado y asistenteSocialId", async () => {
+    vi.spyOn(authGuard, "extraerUsuarioId").mockResolvedValueOnce(USUARIO_ID);
+    const spy = vi.spyOn(asistenciaSocialService, "finalizarCasoSocialService");
+
+    const res = await PATCH(
+      crearRequest({
+        estado: "FINALIZADO",
+        asistenteSocialId: "00000000-0000-4000-8000-000000000006",
+      }),
+      crearContexto()
+    );
+    const body = await res.json();
+
+    expect(res.status).toBe(400);
+    expect(body.message).toMatch(/ambigua/i);
+    expect(spy).not.toHaveBeenCalled();
   });
 });
 

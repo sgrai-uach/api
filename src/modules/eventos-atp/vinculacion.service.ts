@@ -130,6 +130,23 @@ function construirNoEncontradas(
  * Cantidad de entidades realmente afectadas por la operación, construida
  * desde las filas devueltas por los UPDATE.
  */
+function validarExpedientesSocialesEditables(
+  existentes: FilaEntidadVinculable[]
+): void {
+  const archivado = existentes.find(
+    (fila) =>
+      fila.tipo === "EVENTO_ASISTENCIA_SOCIAL" &&
+      (fila.estado === "FINALIZADO" || fila.estado === "DESCARTADO")
+  );
+
+  if (archivado) {
+    throw new ConflictError(
+      `El caso social '${archivado.codigo}' se encuentra en estado ${archivado.estado} y está archivado como solo lectura; no admite cambios de vínculo con Eventos ATP.`,
+      "CASO_SOCIAL_ARCHIVADO"
+    );
+  }
+}
+
 function contarEntidadesAfectadas(resultado: ResultadoVinculacion): number {
   return (
     resultado.entidades.incidentes.length +
@@ -179,6 +196,7 @@ export async function vincularEntidadesEventoAtpService(
     }
 
     const existentes = await obtenerEntidadesExistentes(trx, grupos);
+    validarExpedientesSocialesEditables(existentes);
     const noEncontradas = construirNoEncontradas(grupos, existentes);
 
     const reasignadas = existentes.filter(
@@ -257,6 +275,7 @@ export async function desvincularEntidadesEventoAtpService(
     }
 
     const existentes = await obtenerEntidadesExistentes(trx, grupos);
+    validarExpedientesSocialesEditables(existentes);
     const noEncontradas = construirNoEncontradas(grupos, existentes);
 
     const noDesvinculadas = existentes.filter(
