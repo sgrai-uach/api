@@ -1,8 +1,10 @@
 import { db } from "@/lib/db";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
+import { ForbiddenError } from "@/modules/seguridad/auth.errors";
 import {
   PERMISO_CREAR_ASISTENCIA_SOCIAL,
   PERMISO_LEER_ASISTENCIA_SOCIAL,
+  PERMISO_GESTIONAR_FIBE,
 } from "@/modules/seguridad/permisos.constants";
 import {
   emitirAsistenciaSocialCreada,
@@ -17,6 +19,7 @@ import {
   contarEventosAsistenciaSocial,
   asignarAsistenteSocialEventoRepo,
   derivarIncidenteAAsistenciaSocialRepo,
+  registrarFichaFibeRepo,
   AsistenteSocialRepoError,
   type FilaEventoAsistenciaSocialConRelaciones,
   type DatosInsertarEventoAsistenciaSocialRepo,
@@ -27,18 +30,21 @@ import {
   ListarEventosAsistenciaSocialQuerySchema,
   AsignarAsistenteSocialInputSchema,
   DerivarAsistenciaSocialIncidenteInputSchema,
+  RegistrarFichaFibeInputSchema,
   DetallesEvaluacionSocialSchema,
   type CrearEventoAsistenciaSocialInput,
   type ListarEventosAsistenciaSocialQuery,
   type AsignarAsistenteSocialInput,
   type DerivarAsistenciaSocialIncidenteInput,
   type DerivarAsistenciaSocialIncidenteResponse,
+  type RegistrarFichaFibeInput,
   type EventoAsistenciaSocialResponse,
   type ListarEventosAsistenciaSocialResponse,
   type PrioridadEventoAsistenciaSocial,
   type EstadoEventoAsistenciaSocial,
   type DetallesEvaluacionSocial,
   type FamiliaAfectadaSocial,
+  type NivelDanoViviendaFibe,
 } from "./asistencia-social.schema";
 import { extraerContactoPrincipalDesdeFamilias } from "@/modules/shared/familia-afectada.schema";
 
@@ -109,6 +115,15 @@ export class EventoAsistenciaSocialEnProcesoError extends Error {
   }
 }
 
+export class FolioFibeDuplicadoError extends Error {
+  constructor(
+    message = "El folio oficial de Ficha FIBE ya se encuentra registrado en otro expediente."
+  ) {
+    super(message);
+    this.name = "FolioFibeDuplicadoError";
+  }
+}
+
 export class EventoAsistenciaSocialIncidenteDuplicadoError extends Error {
   constructor(
     message = "El incidente especificado ya cuenta con un evento de asistencia social activo."
@@ -129,7 +144,6 @@ function esViolacionUnicidadIncidenteAsistenciaSocial(err: unknown): boolean {
     message.includes("uq_evento_asistencia_social_incidente_activo")
   );
 }
-
 /**
  * Deserializa defensivamente la columna JSONB `detalles_evaluacion` desde PostgreSQL.
  * Retorna null cuando el evento fue registrado en modo aproximado o el objeto está vacío.
@@ -337,6 +351,32 @@ export function mapearFilaEventoAsistenciaSocial(
     asistenteSocialId: fila.asistente_social_id ?? null,
     asistenteSocialNombre: fila.asistente_social_nombre ?? null,
     detallesEvaluacion: parsearDetallesEvaluacionFila(fila.detalles_evaluacion),
+    ...(fila.folio_fibe !== undefined ? { folioFibe: fila.folio_fibe ?? null } : {}),
+    ...(fila.nivel_dano_vivienda !== undefined
+      ? {
+          nivelDanoVivienda:
+            fila.nivel_dano_vivienda === "GRAVE_INHABITABLE"
+              ? ("MAYOR_NO_HABITABLE" as NivelDanoViviendaFibe)
+              : fila.nivel_dano_vivienda === "SIN_DANO"
+                ? null
+                : ((fila.nivel_dano_vivienda as NivelDanoViviendaFibe | null) ?? null),
+        }
+      : {}),
+    ...(fila.observaciones_fibe !== undefined
+      ? { observacionesFibe: fila.observaciones_fibe ?? null }
+      : {}),
+    ...(fila.fibe_registrada_en !== undefined
+      ? {
+          fibeRegistradaEn: fila.fibe_registrada_en
+            ? fila.fibe_registrada_en instanceof Date
+              ? fila.fibe_registrada_en.toISOString()
+              : new Date(fila.fibe_registrada_en).toISOString()
+            : null,
+        }
+      : {}),
+    ...(fila.fibe_registrada_por_id !== undefined
+      ? { fibeRegistradaPorId: fila.fibe_registrada_por_id ?? null }
+      : {}),
     creadoPor: {
       id: fila.creado_por_id,
       nombre: fila.creado_por_nombre ?? "Encargado de Operaciones",
@@ -726,4 +766,62 @@ export async function derivarIncidenteAAsistenciaSocialService(
     data: eventoDto,
     hito: hitoDto,
   };
+}
+
+/**
+ * Servicio para registrar o actualizar los datos oficiales de la Ficha Básica de Emergencia (FIBE)
+ * de un caso de asistencia social (HU-71).
+ * - Exige permiso RBAC `asistencia_social:fibe:gestionar`.
+ * - Valida unicidad de `folio_fibe` y transiciona el estado a `EN_EVALUACION_FIBE`.
+ * - Emite evento WebSocket `asistencia_social:actualizada`.
+ */
+export async function registrarFichaFibeService(
+  eventoId: string,
+  input: RegistrarFichaFibeInput,
+  usuarioId: string
+): Promise<EventoAsistenciaSocialResponse> {
+  // 1. Control de Acceso RBAC: Requiere permiso asistencia_social:fibe:gestionar
+  const usuario = await verificarPermiso(usuarioId, PERMISO_GESTIONAR_FIBE);
+  const esAdmin = usuario.rol?.toLowerCase() === "administrador";
+
+  // 2. Validar payload de entrada
+  const datosValidados = RegistrarFichaFibeInputSchema.parse(input);
+
+  // 3. Ejecutar registro atómico en repositorio Kysely
+  const resultado = await registrarFichaFibeRepo({
+    eventoId,
+    folioFibe: datosValidados.folioFibe,
+    personasAfectadas: datosValidados.personasAfectadas,
+    nivelDanoVivienda: datosValidados.nivelDanoVivienda,
+    observacionesSociales: datosValidados.observacionesSociales,
+    usuarioId: usuario.id,
+    esAdmin,
+  });
+
+  if (!resultado.ok) {
+    switch (resultado.motivo) {
+      case "EVENTO_NO_ENCONTRADO":
+        throw new EventoAsistenciaSocialNotFoundError(resultado.detalle);
+      case "NO_ASIGNADO_AL_USUARIO":
+        throw new ForbiddenError(resultado.detalle);
+      case "ESTADO_INVALIDO":
+        throw new EstadoEventoAsistenciaSocialInvalidoError(resultado.detalle);
+      case "FOLIO_DUPLICADO":
+        throw new FolioFibeDuplicadoError(resultado.detalle);
+    }
+  }
+
+  const respuesta = mapearFilaEventoAsistenciaSocial(resultado.evento);
+
+  // 4. Emitir notificación WebSocket hacia salas correspondientes (resiliente)
+  try {
+    emitirAsistenciaSocialActualizada(respuesta);
+  } catch (socketErr) {
+    console.error(
+      "[AsistenciaSocial] Error al emitir asistencia_social:actualizada tras FIBE:",
+      socketErr
+    );
+  }
+
+  return respuesta;
 }
