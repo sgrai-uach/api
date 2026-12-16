@@ -70,6 +70,229 @@ const IDS = {
   },
 } as const;
 
+export const DETALLES_EVALUACION_SEED_H46 = {
+  rt1: {
+    familias: [
+      {
+        referencia: "Hogar 1",
+        nucleoFamiliarTotal: 2,
+        cantidadNinos: 0,
+        cantidadAdultosMayores: 0,
+        nivelCompromisoVivienda: "LEVE",
+        integrantes: [
+          { sexo: "H", edad: 42, clasificacionSenapred: "AFECTADAS" },
+          { sexo: "M", edad: 40, clasificacionSenapred: "AFECTADAS" },
+        ],
+      },
+    ],
+    familiasAfectadas: 1,
+    nucleoFamiliarTotal: 2,
+    nivelCompromisoVivienda: "LEVE",
+  },
+  rt4: {
+    familias: [
+      {
+        referencia: "Hogar 1 (Con desglose sexo/edad)",
+        nucleoFamiliarTotal: 4,
+        cantidadNinos: 2,
+        cantidadAdultosMayores: 0,
+        nivelCompromisoVivienda: "LEVE",
+        contactoNombre: "Roberto Paredes",
+        contactoTelefono: "+56971112233",
+        integrantes: [
+          { sexo: "H", edad: 39, clasificacionSenapred: "AFECTADAS" },
+          { sexo: "M", edad: 36, clasificacionSenapred: "AFECTADAS" },
+          { sexo: "H", edad: 11, clasificacionSenapred: "AFECTADAS" },
+          { sexo: "M", edad: 7, clasificacionSenapred: "AFECTADAS" },
+        ],
+      },
+      {
+        referencia: "Hogar 2 (Registro rápido sin desglose)",
+        nivelCompromisoVivienda: "LEVE",
+        nucleoFamiliarTotal: 3,
+        cantidadNinos: 1,
+        cantidadAdultosMayores: 1,
+        personasDiscapacitadas: 0,
+        personasElectrodependientes: 0,
+        mascotasAfectadas: 1,
+      },
+    ],
+    familiasAfectadas: 2,
+    nucleoFamiliarTotal: 7,
+    cantidadNinos: 3,
+    cantidadAdultosMayores: 1,
+    nivelCompromisoVivienda: "LEVE",
+  },
+  as1: {
+    familias: [
+      {
+        referencia: "Hogar 1",
+        nucleoFamiliarTotal: 4,
+        cantidadNinos: 2,
+        cantidadAdultosMayores: 0,
+        nivelCompromisoVivienda: "LEVE",
+        contactoNombre: "Rosa Cárcamo",
+        contactoTelefono: "+56911110001",
+        integrantes: [
+          { sexo: "H", edad: 44, clasificacionSenapred: "AFECTADAS" },
+          { sexo: "M", edad: 41, clasificacionSenapred: "AFECTADAS" },
+          { sexo: "H", edad: 14, clasificacionSenapred: "AFECTADAS" },
+          { sexo: "M", edad: 9, clasificacionSenapred: "AFECTADAS" },
+        ],
+      },
+      {
+        referencia: "Hogar 2",
+        nucleoFamiliarTotal: 4,
+        cantidadNinos: 1,
+        cantidadAdultosMayores: 2,
+        nivelCompromisoVivienda: "LEVE",
+        contactoNombre: "Luis Mancilla",
+        contactoTelefono: "+56911110002",
+        integrantes: [
+          { sexo: "H", edad: 68, clasificacionSenapred: "AFECTADAS" },
+          { sexo: "M", edad: 65, clasificacionSenapred: "AFECTADAS" },
+          { sexo: "M", edad: 34, clasificacionSenapred: "EVACUADAS" },
+          { sexo: "H", edad: 5, clasificacionSenapred: "EVACUADAS" },
+        ],
+      },
+      {
+        referencia: "Hogar 3",
+        nucleoFamiliarTotal: 3,
+        cantidadNinos: 1,
+        cantidadAdultosMayores: 0,
+        nivelCompromisoVivienda: "LEVE",
+        contactoNombre: "Patricia Oyarzún",
+        contactoTelefono: "+56911110003",
+        integrantes: [
+          { sexo: "H", edad: 52, clasificacionSenapred: "AFECTADAS" },
+          { sexo: "M", edad: 49, clasificacionSenapred: "AFECTADAS" },
+          { sexo: "M", edad: 16, clasificacionSenapred: "AFECTADAS" },
+        ],
+      },
+    ],
+    familiasAfectadas: 3,
+    nucleoFamiliarTotal: 11,
+    cantidadNinos: 4,
+    cantidadAdultosMayores: 2,
+    nivelCompromisoVivienda: "LEVE",
+  },
+  as2: {
+    familias: [
+      {
+        referencia: "Hogar 1",
+        nucleoFamiliarTotal: 4,
+        cantidadNinos: 2,
+        cantidadAdultosMayores: 0,
+        nivelCompromisoVivienda: "MODERADO",
+        contactoNombre: "Sergio Huenchullán",
+        integrantes: [
+          { sexo: "H", edad: 38, clasificacionSenapred: "DAMNIFICADAS" },
+          { sexo: "M", edad: 35, clasificacionSenapred: "DAMNIFICADAS" },
+          { sexo: "H", edad: 12, clasificacionSenapred: "DAMNIFICADAS" },
+          { sexo: "M", edad: 6, clasificacionSenapred: "DAMNIFICADAS" },
+        ],
+      },
+      {
+        referencia: "Hogar 2",
+        nucleoFamiliarTotal: 3,
+        cantidadNinos: 0,
+        cantidadAdultosMayores: 2,
+        nivelCompromisoVivienda: "MODERADO",
+        contactoNombre: "Elena Márquez",
+        integrantes: [
+          { sexo: "H", edad: 70, clasificacionSenapred: "DAMNIFICADAS" },
+          { sexo: "M", edad: 67, clasificacionSenapred: "DAMNIFICADAS" },
+          { sexo: "M", edad: 29, clasificacionSenapred: "DAMNIFICADAS" },
+        ],
+      },
+    ],
+    familiasAfectadas: 2,
+    nucleoFamiliarTotal: 7,
+    cantidadNinos: 2,
+    cantidadAdultosMayores: 2,
+    nivelCompromisoVivienda: "MODERADO",
+  },
+  as3: {
+    familias: [
+      {
+        referencia: "Hogar 1",
+        nucleoFamiliarTotal: 4,
+        cantidadNinos: 2,
+        cantidadAdultosMayores: 0,
+        nivelCompromisoVivienda: "GRAVE_INHABITABLE",
+        contactoNombre: "Daniela Ríos",
+        integrantes: [
+          { sexo: "H", edad: 31, clasificacionSenapred: "DAMNIFICADAS" },
+          { sexo: "M", edad: 30, clasificacionSenapred: "DAMNIFICADAS" },
+          { sexo: "H", edad: 8, clasificacionSenapred: "DAMNIFICADAS" },
+          { sexo: "M", edad: 4, clasificacionSenapred: "DAMNIFICADAS" },
+        ],
+      },
+    ],
+    familiasAfectadas: 1,
+    nucleoFamiliarTotal: 4,
+    cantidadNinos: 2,
+    cantidadAdultosMayores: 0,
+    nivelCompromisoVivienda: "GRAVE_INHABITABLE",
+  },
+  as4: {
+    familias: [
+      {
+        referencia: "Hogar 1",
+        nucleoFamiliarTotal: 4,
+        cantidadNinos: 1,
+        cantidadAdultosMayores: 0,
+        nivelCompromisoVivienda: "LEVE",
+        contactoNombre: "Héctor Navarro",
+        integrantes: [
+          { sexo: "H", edad: 46, clasificacionSenapred: "AFECTADAS" },
+          { sexo: "M", edad: 43, clasificacionSenapred: "AFECTADAS" },
+          { sexo: "M", edad: 21, clasificacionSenapred: "AFECTADAS" },
+          { sexo: "M", edad: 13, clasificacionSenapred: "AFECTADAS" },
+        ],
+      },
+    ],
+    familiasAfectadas: 1,
+    nucleoFamiliarTotal: 4,
+    cantidadNinos: 1,
+    cantidadAdultosMayores: 0,
+    nivelCompromisoVivienda: "LEVE",
+  },
+  as5: {
+    familias: [
+      {
+        referencia: "Hogar 1 Cutipay",
+        nucleoFamiliarTotal: 3,
+        cantidadNinos: 1,
+        cantidadAdultosMayores: 0,
+        nivelCompromisoVivienda: "MODERADO",
+        integrantes: [
+          { sexo: "H", edad: 50, clasificacionSenapred: "DAMNIFICADAS" },
+          { sexo: "M", edad: 48, clasificacionSenapred: "DAMNIFICADAS" },
+          { sexo: "H", edad: 15, clasificacionSenapred: "DAMNIFICADAS" },
+        ],
+      },
+      {
+        referencia: "Hogar 2 Cutipay",
+        nucleoFamiliarTotal: 3,
+        cantidadNinos: 1,
+        cantidadAdultosMayores: 0,
+        nivelCompromisoVivienda: "MODERADO",
+        integrantes: [
+          { sexo: "H", edad: 62, clasificacionSenapred: "DAMNIFICADAS" },
+          { sexo: "M", edad: 59, clasificacionSenapred: "DAMNIFICADAS" },
+          { sexo: "M", edad: 10, clasificacionSenapred: "DAMNIFICADAS" },
+        ],
+      },
+    ],
+    familiasAfectadas: 2,
+    nucleoFamiliarTotal: 6,
+    cantidadNinos: 2,
+    cantidadAdultosMayores: 0,
+    nivelCompromisoVivienda: "MODERADO",
+  },
+} as const;
+
 const DIAS_MS = 24 * 60 * 60 * 1000;
 
 function fechaHaceDias(diasAtras: number, horaUtc = 14, minutoUtc = 0): Date {
@@ -510,53 +733,8 @@ export async function sembrarFixtureH46(): Promise<void> {
   `.execute(db);
 
   // 8. Reportes de terreno (con detalles_evaluacion, narrativas y horas_hombre)
-  const detallesRt1 = JSON.stringify({
-    familias: [
-      {
-        referencia: "Hogar 1",
-        nivelCompromisoVivienda: "LEVE",
-        integrantes: [
-          { sexo: "H", edad: 42, clasificacionSenapred: "AFECTADAS" },
-          { sexo: "M", edad: 40, clasificacionSenapred: "AFECTADAS" },
-        ],
-      },
-    ],
-    familiasAfectadas: 1,
-    nucleoFamiliarTotal: 2,
-    nivelCompromisoVivienda: "LEVE",
-  });
-
-  const detallesRt4 = JSON.stringify({
-    familias: [
-      {
-        referencia: "Hogar 1 (Con desglose sexo/edad)",
-        nivelCompromisoVivienda: "LEVE",
-        contactoNombre: "Roberto Paredes",
-        contactoTelefono: "+56971112233",
-        integrantes: [
-          { sexo: "H", edad: 39, clasificacionSenapred: "AFECTADAS" },
-          { sexo: "M", edad: 36, clasificacionSenapred: "AFECTADAS" },
-          { sexo: "H", edad: 11, clasificacionSenapred: "AFECTADAS" },
-          { sexo: "M", edad: 7, clasificacionSenapred: "AFECTADAS" },
-        ],
-      },
-      {
-        referencia: "Hogar 2 (Registro rápido sin desglose)",
-        nivelCompromisoVivienda: "LEVE",
-        nucleoFamiliarTotal: 3,
-        cantidadNinos: 1,
-        cantidadAdultosMayores: 1,
-        personasDiscapacitadas: 0,
-        personasElectrodependientes: 0,
-        mascotasAfectadas: 1,
-      },
-    ],
-    familiasAfectadas: 2,
-    nucleoFamiliarTotal: 7,
-    cantidadNinos: 3,
-    cantidadAdultosMayores: 1,
-    nivelCompromisoVivienda: "LEVE",
-  });
+  const detallesRt1 = JSON.stringify(DETALLES_EVALUACION_SEED_H46.rt1);
+  const detallesRt4 = JSON.stringify(DETALLES_EVALUACION_SEED_H46.rt4);
 
   const evalSurId = patSur?.usuario_lider_id ?? encargado.id;
   const evalNorteId = patNorte?.usuario_lider_id ?? encargado.id;
@@ -620,150 +798,11 @@ export async function sembrarFixtureH46(): Promise<void> {
   `.execute(db);
 
   // 9. Casos de Asistencia Social / FIBE con integrantes sexo/edad
-  const detallesAs1 = JSON.stringify({
-    familias: [
-      {
-        referencia: "Hogar 1",
-        nivelCompromisoVivienda: "LEVE",
-        contactoNombre: "Rosa Cárcamo",
-        contactoTelefono: "+56911110001",
-        integrantes: [
-          { sexo: "H", edad: 44, clasificacionSenapred: "AFECTADAS" },
-          { sexo: "M", edad: 41, clasificacionSenapred: "AFECTADAS" },
-          { sexo: "H", edad: 14, clasificacionSenapred: "AFECTADAS" },
-          { sexo: "M", edad: 9, clasificacionSenapred: "AFECTADAS" },
-        ],
-      },
-      {
-        referencia: "Hogar 2",
-        nivelCompromisoVivienda: "LEVE",
-        contactoNombre: "Luis Mancilla",
-        contactoTelefono: "+56911110002",
-        integrantes: [
-          { sexo: "H", edad: 68, clasificacionSenapred: "AFECTADAS" },
-          { sexo: "M", edad: 65, clasificacionSenapred: "AFECTADAS" },
-          { sexo: "M", edad: 34, clasificacionSenapred: "EVACUADAS" },
-          { sexo: "H", edad: 5, clasificacionSenapred: "EVACUADAS" },
-        ],
-      },
-      {
-        referencia: "Hogar 3",
-        nivelCompromisoVivienda: "LEVE",
-        contactoNombre: "Patricia Oyarzún",
-        contactoTelefono: "+56911110003",
-        integrantes: [
-          { sexo: "H", edad: 52, clasificacionSenapred: "AFECTADAS" },
-          { sexo: "M", edad: 49, clasificacionSenapred: "AFECTADAS" },
-          { sexo: "M", edad: 16, clasificacionSenapred: "AFECTADAS" },
-        ],
-      },
-    ],
-    familiasAfectadas: 3,
-    nucleoFamiliarTotal: 11,
-    cantidadNinos: 4,
-    cantidadAdultosMayores: 2,
-    nivelCompromisoVivienda: "LEVE",
-  });
-
-  const detallesAs2 = JSON.stringify({
-    familias: [
-      {
-        referencia: "Hogar 1",
-        nivelCompromisoVivienda: "MODERADO",
-        contactoNombre: "Sergio Huenchullán",
-        integrantes: [
-          { sexo: "H", edad: 38, clasificacionSenapred: "DAMNIFICADAS" },
-          { sexo: "M", edad: 35, clasificacionSenapred: "DAMNIFICADAS" },
-          { sexo: "H", edad: 12, clasificacionSenapred: "DAMNIFICADAS" },
-          { sexo: "M", edad: 6, clasificacionSenapred: "DAMNIFICADAS" },
-        ],
-      },
-      {
-        referencia: "Hogar 2",
-        nivelCompromisoVivienda: "MODERADO",
-        contactoNombre: "Elena Márquez",
-        integrantes: [
-          { sexo: "H", edad: 70, clasificacionSenapred: "DAMNIFICADAS" },
-          { sexo: "M", edad: 67, clasificacionSenapred: "DAMNIFICADAS" },
-          { sexo: "M", edad: 29, clasificacionSenapred: "DAMNIFICADAS" },
-        ],
-      },
-    ],
-    familiasAfectadas: 2,
-    nucleoFamiliarTotal: 7,
-    cantidadNinos: 2,
-    cantidadAdultosMayores: 2,
-    nivelCompromisoVivienda: "MODERADO",
-  });
-
-  const detallesAs3 = JSON.stringify({
-    familias: [
-      {
-        referencia: "Hogar 1",
-        nivelCompromisoVivienda: "GRAVE_INHABITABLE",
-        contactoNombre: "Daniela Ríos",
-        integrantes: [
-          { sexo: "H", edad: 31, clasificacionSenapred: "DAMNIFICADAS" },
-          { sexo: "M", edad: 30, clasificacionSenapred: "DAMNIFICADAS" },
-          { sexo: "H", edad: 8, clasificacionSenapred: "DAMNIFICADAS" },
-          { sexo: "M", edad: 4, clasificacionSenapred: "DAMNIFICADAS" },
-        ],
-      },
-    ],
-    familiasAfectadas: 1,
-    nucleoFamiliarTotal: 4,
-    cantidadNinos: 2,
-    cantidadAdultosMayores: 0,
-    nivelCompromisoVivienda: "GRAVE_INHABITABLE",
-  });
-
-  const detallesAs4 = JSON.stringify({
-    familias: [
-      {
-        referencia: "Hogar 1",
-        nivelCompromisoVivienda: "LEVE",
-        contactoNombre: "Héctor Navarro",
-        integrantes: [
-          { sexo: "H", edad: 46, clasificacionSenapred: "AFECTADAS" },
-          { sexo: "M", edad: 43, clasificacionSenapred: "AFECTADAS" },
-          { sexo: "M", edad: 21, clasificacionSenapred: "AFECTADAS" },
-          { sexo: "M", edad: 13, clasificacionSenapred: "AFECTADAS" },
-        ],
-      },
-    ],
-    familiasAfectadas: 1,
-    nucleoFamiliarTotal: 4,
-    cantidadNinos: 1,
-    cantidadAdultosMayores: 0,
-    nivelCompromisoVivienda: "LEVE",
-  });
-
-  const detallesAs5 = JSON.stringify({
-    familias: [
-      {
-        referencia: "Hogar 1 Cutipay",
-        nivelCompromisoVivienda: "MODERADO",
-        integrantes: [
-          { sexo: "H", edad: 50, clasificacionSenapred: "DAMNIFICADAS" },
-          { sexo: "M", edad: 48, clasificacionSenapred: "DAMNIFICADAS" },
-          { sexo: "H", edad: 15, clasificacionSenapred: "DAMNIFICADAS" },
-        ],
-      },
-      {
-        referencia: "Hogar 2 Cutipay",
-        nivelCompromisoVivienda: "MODERADO",
-        integrantes: [
-          { sexo: "H", edad: 62, clasificacionSenapred: "DAMNIFICADAS" },
-          { sexo: "M", edad: 59, clasificacionSenapred: "DAMNIFICADAS" },
-          { sexo: "M", edad: 10, clasificacionSenapred: "DAMNIFICADAS" },
-        ],
-      },
-    ],
-    familiasAfectadas: 2,
-    nucleoFamiliarTotal: 6,
-    cantidadNinos: 2,
-    nivelCompromisoVivienda: "MODERADO",
-  });
+  const detallesAs1 = JSON.stringify(DETALLES_EVALUACION_SEED_H46.as1);
+  const detallesAs2 = JSON.stringify(DETALLES_EVALUACION_SEED_H46.as2);
+  const detallesAs3 = JSON.stringify(DETALLES_EVALUACION_SEED_H46.as3);
+  const detallesAs4 = JSON.stringify(DETALLES_EVALUACION_SEED_H46.as4);
+  const detallesAs5 = JSON.stringify(DETALLES_EVALUACION_SEED_H46.as5);
 
   await sql`
     INSERT INTO evento_asistencia_social (

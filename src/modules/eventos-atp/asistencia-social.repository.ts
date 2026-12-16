@@ -1513,6 +1513,38 @@ function esErrorUnicidadFolioFibe(error: unknown): boolean {
  * Registra o actualiza los datos oficiales de la Ficha Básica de Emergencia (FIBE)
  * sobre un evento de asistencia social en estado ASIGNADO o EN_EVALUACION_FIBE (HU-71).
  */
+export function normalizarFamiliaFibePersistida(
+  rawFam: Record<string, unknown>,
+  idx: number
+): Record<string, unknown> {
+  const familia: Record<string, unknown> =
+    rawFam && typeof rawFam === "object" && !Array.isArray(rawFam)
+      ? { ...rawFam }
+      : { id: `fam-fibe-${idx + 1}` };
+
+  const intNorm = normalizarIntegrantesFamilia(familia.integrantes);
+  if (intNorm.length > 0) {
+    const resInt = resumirIntegrantesFamilia(intNorm);
+    familia.integrantes = intNorm;
+    familia.nucleoFamiliarTotal = resInt.total;
+    familia.cantidadNinos = resInt.ninos;
+    familia.cantidadAdultosMayores = resInt.adultosMayores;
+    return familia;
+  }
+
+  delete familia.integrantes;
+  const totalPrevio = Math.max(0, Math.trunc(Number(familia.nucleoFamiliarTotal ?? 0) || 0));
+  const ninos = Math.max(0, Math.trunc(Number(familia.cantidadNinos ?? 0) || 0));
+  const mayores = Math.max(0, Math.trunc(Number(familia.cantidadAdultosMayores ?? 0) || 0));
+  const discap = Math.max(0, Math.trunc(Number(familia.personasDiscapacitadas ?? 0) || 0));
+  const electro = Math.max(0, Math.trunc(Number(familia.personasElectrodependientes ?? 0) || 0));
+
+  familia.nucleoFamiliarTotal = Math.max(1, totalPrevio, ninos + mayores, discap, electro);
+  familia.cantidadNinos = ninos;
+  familia.cantidadAdultosMayores = mayores;
+  return familia;
+}
+
 export async function registrarFichaFibeRepo(
   input: DatosRegistrarFichaFibeRepo
 ): Promise<ResultadoRegistrarFichaFibeRepo> {
@@ -1656,9 +1688,18 @@ export async function registrarFichaFibeRepo(
             baseFam.cantidadNinos = resInt.ninos;
             baseFam.cantidadAdultosMayores = resInt.adultosMayores;
           } else {
+            const prevInt = normalizarIntegrantesFamilia(baseFam.integrantes);
+            if (prevInt.length > 0 && baseFam.nucleoFamiliarTotal == null) {
+              const resPrev = resumirIntegrantesFamilia(prevInt);
+              baseFam.nucleoFamiliarTotal = resPrev.total;
+              if (baseFam.cantidadNinos == null) baseFam.cantidadNinos = resPrev.ninos;
+              if (baseFam.cantidadAdultosMayores == null) {
+                baseFam.cantidadAdultosMayores = resPrev.adultosMayores;
+              }
+            }
             delete baseFam.integrantes;
           }
-          return baseFam;
+          return normalizarFamiliaFibePersistida(baseFam, idx);
         });
       } else if (integrantesNormalizados !== undefined) {
         const resumenInt = resumirIntegrantesFamilia(integrantesNormalizados);
@@ -1675,14 +1716,30 @@ export async function registrarFichaFibeRepo(
           primeraFamilia.cantidadNinos = resumenInt.ninos;
           primeraFamilia.cantidadAdultosMayores = resumenInt.adultosMayores;
         } else {
+          const prevInt = normalizarIntegrantesFamilia(primeraFamilia.integrantes);
+          if (prevInt.length > 0 && primeraFamilia.nucleoFamiliarTotal == null) {
+            const resPrev = resumirIntegrantesFamilia(prevInt);
+            primeraFamilia.nucleoFamiliarTotal = resPrev.total;
+            if (primeraFamilia.cantidadNinos == null) {
+              primeraFamilia.cantidadNinos = resPrev.ninos;
+            }
+            if (primeraFamilia.cantidadAdultosMayores == null) {
+              primeraFamilia.cantidadAdultosMayores = resPrev.adultosMayores;
+            }
+          }
           delete primeraFamilia.integrantes;
         }
 
+        const primeraNormalizada = normalizarFamiliaFibePersistida(primeraFamilia, 0);
+        const restantesNormalizadas = familiasPrevias
+          .slice(1)
+          .map((fam, i) => normalizarFamiliaFibePersistida(fam, i + 1));
+
         nuevasFamilias =
           familiasPrevias.length > 0
-            ? [primeraFamilia, ...familiasPrevias.slice(1)]
+            ? [primeraNormalizada, ...restantesNormalizadas]
             : integrantesNormalizados.length > 0
-              ? [primeraFamilia]
+              ? [primeraNormalizada]
               : [];
       }
 

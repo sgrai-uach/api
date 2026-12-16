@@ -161,7 +161,7 @@ function esViolacionUnicidadIncidenteAsistenciaSocial(err: unknown): boolean {
  * Deserializa defensivamente la columna JSONB `detalles_evaluacion` desde PostgreSQL.
  * Retorna null cuando el evento fue registrado en modo aproximado o el objeto está vacío.
  */
-function parsearDetallesEvaluacionFila(
+export function parsearDetallesEvaluacionFila(
   raw: Record<string, unknown> | string | null | undefined
 ): DetallesEvaluacionSocial | null {
   if (!raw) return null;
@@ -185,7 +185,34 @@ function parsearDetallesEvaluacionFila(
     return null;
   }
 
-  const parsed = DetallesEvaluacionSocialSchema.safeParse(obj);
+  const objBase = obj as Record<string, unknown>;
+  const objHidratado: Record<string, unknown> = Array.isArray(objBase.familias)
+    ? {
+        ...objBase,
+        familias: objBase.familias.map((fam) => {
+          if (!fam || typeof fam !== "object" || Array.isArray(fam)) return fam;
+          const famObj = fam as Record<string, unknown>;
+          const intNorm = normalizarIntegrantesFamilia(famObj.integrantes);
+          if (intNorm.length === 0) return famObj;
+          const resInt = resumirIntegrantesFamilia(intNorm);
+          return {
+            ...famObj,
+            ...(famObj.nucleoFamiliarTotal === undefined || famObj.nucleoFamiliarTotal === null
+              ? { nucleoFamiliarTotal: resInt.total }
+              : {}),
+            ...(famObj.cantidadNinos === undefined || famObj.cantidadNinos === null
+              ? { cantidadNinos: resInt.ninos }
+              : {}),
+            ...(famObj.cantidadAdultosMayores === undefined ||
+            famObj.cantidadAdultosMayores === null
+              ? { cantidadAdultosMayores: resInt.adultosMayores }
+              : {}),
+          };
+        }),
+      }
+    : objBase;
+
+  const parsed = DetallesEvaluacionSocialSchema.safeParse(objHidratado);
   if (!parsed.success) {
     return null;
   }

@@ -34,8 +34,22 @@ vi.mock("@/lib/socket", () => ({
   notificarIncidenteActualizado: vi.fn(),
 }));
 
+vi.mock("@/../scripts/seed/core", () => ({
+  HASH_VALDIVIA_2026: "",
+  db: {},
+  sql: vi.fn(),
+  resolverDelegacion: vi.fn(),
+  resolverFuenteIncidente: vi.fn(),
+  resolverRol: vi.fn(),
+  resolverTipoIncidente: vi.fn(),
+  resolverUsuario: vi.fn(),
+  upsertUsuarioSeed: vi.fn(),
+}));
+
+import { DETALLES_EVALUACION_SEED_H46 } from "@/../scripts/seed/h46";
 import {
   DatosFichaFibeInconsistentesError,
+  parsearDetallesEvaluacionFila,
   registrarFichaFibeService,
   EventoAsistenciaSocialNotFoundError,
   EstadoEventoAsistenciaSocialInvalidoError,
@@ -365,6 +379,58 @@ describe("HU-71 - Registro de Ficha FIBE (Schema y Servicio)", () => {
         nivelCompromisoVivienda: "MODERADO",
       });
       expect(detallesValido.success).toBe(true);
+    });
+
+    it("valida los 7 fixtures de DETALLES_EVALUACION_SEED_H46 contra DetallesEvaluacionSocialSchema y parsearDetallesEvaluacionFila (BUG-H46-API-09)", () => {
+      const claves = ["as1", "as2", "as3", "as4", "as5", "rt1", "rt4"] as const;
+
+      for (const clave of claves) {
+        const fixture = DETALLES_EVALUACION_SEED_H46[clave];
+        const parsedSchema = DetallesEvaluacionSocialSchema.safeParse(fixture);
+        expect(parsedSchema.success, `Fixture ${clave} debe cumplir DetallesEvaluacionSocialSchema`).toBe(
+          true
+        );
+
+        const parsedFila = parsearDetallesEvaluacionFila(
+          fixture as unknown as Record<string, unknown>
+        );
+        expect(parsedFila, `parsearDetallesEvaluacionFila(${clave}) no debe retornar null`).not.toBeNull();
+        expect(parsedFila?.familias?.length).toBe(fixture.familias.length);
+
+        for (const fam of parsedFila?.familias ?? []) {
+          expect(fam.nucleoFamiliarTotal).toBeGreaterThanOrEqual(1);
+          if (fam.integrantes && fam.integrantes.length > 0) {
+            expect(fam.nucleoFamiliarTotal).toBe(fam.integrantes.length);
+          }
+        }
+      }
+    });
+
+    it("hidrata defensivamente en parsearDetallesEvaluacionFila familias legadas con integrantes[] sin nucleoFamiliarTotal (BUG-H46-API-09)", () => {
+      const jsonLegado = {
+        familias: [
+          {
+            referencia: "Hogar Legado",
+            nivelCompromisoVivienda: "MODERADO",
+            integrantes: [
+              { sexo: "H", edad: 70, clasificacionSenapred: "DAMNIFICADAS" },
+              { sexo: "M", edad: 67, clasificacionSenapred: "DAMNIFICADAS" },
+              { sexo: "M", edad: 12, clasificacionSenapred: "DAMNIFICADAS" },
+            ],
+          },
+        ],
+        nivelCompromisoVivienda: "MODERADO",
+      };
+
+      const resultado = parsearDetallesEvaluacionFila(jsonLegado);
+      expect(resultado).not.toBeNull();
+      expect(resultado?.familias).toHaveLength(1);
+      expect(resultado?.familias?.[0]).toMatchObject({
+        referencia: "Hogar Legado",
+        nucleoFamiliarTotal: 3,
+        cantidadNinos: 1,
+        cantidadAdultosMayores: 2,
+      });
     });
   });
 });
