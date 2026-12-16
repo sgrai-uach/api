@@ -710,7 +710,7 @@ Las siguientes entidades forman parte del diseño conceptual inicial del sistema
 - **Propósito:** Agrupar incidentes y recursos bajo un marco operativo común para eventos adversos mayores (temporales de viento y lluvia, desbordes fluviales, emergencias comunales) o planes preventivos territoriales.
 - **Relaciones:** Relación 1:N con `incidente`, `evento_prevencion`, `recuperacion` y `evento_asistencia_social` a través de `evento_atp_id`. Las misiones se vinculan indirectamente mediante la entidad de origen.
 - **Campos implementados:** `id` (UUID), `codigo` (único), `nombre`, `descripcion`, `tipo_amenaza`, `nivel_alerta` (`VERDE`, `AMARILLA`, `ROJA`), `fecha_inicio`, `fecha_termino`, `estado` (`ACTIVO`, `FINALIZADO`, `CANCELADO`), `activo`, `eliminado_en`, `eliminado_por_id`, `creado_por_id`, `creado_en`, `actualizado_en`.
-- **Baja lógica (H63):** la migración `077_evento_atp_baja_logica.ts` agrega `activo`, `eliminado_en` y `eliminado_por_id`. La baja actualiza esos campos sin eliminar físicamente la fila ni los vínculos históricos. El permiso `eventos_atp:eliminar` se asigna al rol Administrador.
+- **Baja lógica (H63):** la migración `100_evento_atp_baja_logica.ts` agrega `activo`, `eliminado_en` y `eliminado_por_id`. La baja actualiza esos campos sin eliminar físicamente la fila ni los vínculos históricos. El permiso `eventos_atp:eliminar` se asigna al rol Administrador.
 
 #### Entidad: `log_mision` (Bitácora / Log de Misión)
 - **Propósito:** Registro cronológico inmutable de hitos, cambios de estado y notas de terreno emitidas por la patrulla o cuadrilla durante el ciclo de vida de la misión.

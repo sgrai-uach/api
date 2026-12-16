@@ -725,8 +725,11 @@ export type MisionActivaEventoAtp = z.infer<
 >;
 
 /**
- * Conjunto detallado de entidades vinculadas que bloquean la baja del Evento
- * ATP, sin importar su estado.
+ * Conjunto detallado de operaciones activas que bloquean la baja del Evento ATP.
+ *
+ * Solo se incluyen las entidades vigentes: los incidentes `RESUELTO` o
+ * `NO_ABORDABLE` y las entidades ya completadas, canceladas o finalizadas no
+ * impiden la baja y conservan su vínculo histórico.
  */
 export const DependenciasActivasEventoAtpSchema = z.object({
   incidentes: z.array(DependenciaActivaEventoAtpSchema),
@@ -787,7 +790,7 @@ export const EventoAtpConflictoEliminacionSchema = z.object({
   codigo: z.literal("EVENTO_ATP_CON_OPERACIONES_ACTIVAS"),
   message: z.string().openapi({
     example:
-      "No es posible dar de baja el Evento ATP 'ATP-2026-0001' porque mantiene entidades vinculadas.",
+      "No es posible dar de baja el Evento ATP 'ATP-2026-0001' porque mantiene operaciones activas vinculadas.",
   }),
   detalles: DependenciasActivasEventoAtpSchema,
 });

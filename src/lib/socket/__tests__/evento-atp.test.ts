@@ -57,7 +57,7 @@ describe("emitirEventoAtpEliminado (H63)", () => {
     setSocketServer(null as any);
   });
 
-  it("emite la baja lógica solo a admin, encargado y mapa, sin broadcast global", () => {
+  it("emite la baja lógica a las salas administrativas y operativas, sin broadcast global", () => {
     const payload = {
       id: "50000000-0000-4000-8000-000000000001",
       codigo: "ATP-2026-0001",
@@ -70,7 +70,13 @@ describe("emitirEventoAtpEliminado (H63)", () => {
     emitirEventoAtpEliminado(payload);
 
     expect(to).toHaveBeenCalledTimes(1);
-    expect(to).toHaveBeenCalledWith(["admin", "encargado", "mapa"]);
+    expect(to).toHaveBeenCalledWith([
+      "admin",
+      "administrador",
+      "encargado",
+      "sala:encargados",
+      "mapa",
+    ]);
     expect(emit).toHaveBeenCalledTimes(1);
     expect(emit).toHaveBeenCalledWith("evento_atp:eliminado", payload);
     expect(emitGlobal).not.toHaveBeenCalled();

@@ -378,10 +378,11 @@ export function emitirEventoAtpVinculado(payload: unknown): void {
 
 /**
  * Emite la notificación de baja lógica de un Evento ATP (H63) a las salas
- * administrativas y operativas `admin`, `encargado` y `mapa`.
+ * administrativas y operativas `admin`, `administrador`, `encargado`,
+ * `sala:encargados` y `mapa`.
  */
 export function emitirEventoAtpEliminado(payload: unknown): void {
-  const salas = ["admin", "encargado", "mapa"];
+  const salas = ["admin", "administrador", "encargado", "sala:encargados", "mapa"];
 
   const io = getSocketServer();
   if (io) {

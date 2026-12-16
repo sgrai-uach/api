@@ -275,11 +275,12 @@ export const MENSAJE_ACCESO_DENEGADO_ELIMINAR_EVENTO_ATP =
  *
  * Reglas:
  * - Requiere rol Administrador o el permiso explícito `eventos_atp:eliminar`.
- * - La validación de entidades vinculadas y la actualización se ejecutan en
+ * - La validación de operaciones activas y la actualización se ejecutan en
  *   una única transacción con bloqueo FOR UPDATE sobre `evento_atp`.
  * - Si existen incidentes, prevenciones, recuperaciones, asistencias sociales
- *   o misiones vinculadas, el repositorio lanza `409 Conflict` con el detalle
- *   estructurado, sin importar el estado de la entidad.
+ *   o misiones en estado activo, el repositorio lanza `409 Conflict` con el
+ *   detalle estructurado de las operaciones que impiden la baja. Las entidades
+ *   ya resueltas o cerradas no impiden la baja y conservan su vínculo histórico.
  * - La emisión WebSocket ocurre después del commit y nunca revierte la baja.
  */
 export async function eliminarEventoAtpService(
