@@ -13,6 +13,7 @@ import { sembrarFixtureH41 } from "./h41";
 import { sembrarFixtureH73 } from "../seed-h73";
 import { sembrarFixtureH74 } from "../seed-h74";
 import { sembrarFixtureH72 } from "./h72";
+import { sembrarUbicacionesMapaH19 } from "../seed-h19-mapa";
 import { sembrarLimitesDelegacionesAproximados } from "./limites-delegaciones-dev";
 
 interface SeedModule {
@@ -106,6 +107,11 @@ const MODULES: SeedModule[] = [
     descripcion:
       "Fixture QA HU-72: casos sociales FIBE, finalizados y descartados",
     run: () => sembrarFixtureH72(),
+  },
+  {
+    id: "h19",
+    descripcion: "Ubicaciones georreferenciadas de prueba para mapa interactivo (H19)",
+    run: () => sembrarUbicacionesMapaH19(),
   },
   {
     id: "limites-dev",

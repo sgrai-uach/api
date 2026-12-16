@@ -143,6 +143,22 @@ describe("Endpoint GET /openapi.json", () => {
       }
     }
 
+    // HU-86: PATCH /api/incidentes/{id} con cuerpo obligatorio y esquemas de resolución
+    const patchIncidente = spec.paths["/api/incidentes/{id}"]?.patch;
+    expect(patchIncidente).toBeDefined();
+    expect(patchIncidente?.security).toEqual([{ BearerAuth: [] }]);
+    expect(patchIncidente?.requestBody?.required).toBe(true);
+    expect(patchIncidente?.requestBody?.content?.["application/json"]?.schema).toEqual({
+      $ref: "#/components/schemas/ResolverIncidenteInput",
+    });
+    for (const status of ["200", "400", "401", "403", "404", "409", "500"]) {
+      expect(patchIncidente?.responses?.[status]).toBeDefined();
+    }
+    expect(spec.components.schemas.ResolverIncidenteInput).toBeDefined();
+    expect(spec.components.schemas.ResolverIncidenteResponse).toBeDefined();
+    expect(spec.components.schemas.ResolverIncidenteConflicto).toBeDefined();
+    expect(spec.components.schemas.MisionResolucionEstado).toBeDefined();
+
     // Rutas de Recursos y Personal
     expect(spec.paths["/api/cuadrillas"]).toBeDefined();
     expect(spec.paths["/api/cuadrillas"].get).toBeDefined();

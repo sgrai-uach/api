@@ -107,6 +107,13 @@ import {
 } from "@/modules/incidentes/incidente-kanban.schema";
 
 import {
+  ResolverIncidenteInputSchema,
+  ResolverIncidenteResponseSchema,
+  ResolverIncidenteConflictoSchema,
+  MisionResolucionEstadoSchema,
+} from "@/modules/incidentes/resolucion-incidente.schema";
+
+import {
   TipoIncidenteCatalogoItemSchema,
   ListarTiposIncidenteResponseSchema,
   ReclasificarTipologiaInputSchema,
@@ -267,6 +274,8 @@ import {
   PosicionesActivasResponseSchema,
   ListarPosicionesQuerySchema,
   TelemetriaInactivaPayloadSchema,
+  ActualizarUbicacionPersonalSchema,
+  ActualizarUbicacionPersonalResponseSchema,
 } from "@/modules/geolocalizacion/telemetria.schema";
 
 import {
@@ -279,7 +288,13 @@ import {
   ListarIncidentesMapaQuerySchema,
   IncidenteMapaItemSchema,
   ListarIncidentesMapaResponseSchema,
+  IncidentesMapaGeoJsonResponseSchema,
 } from "@/modules/incidentes/incidente-mapa.schema";
+
+import {
+  ListarRecursosTerrenoMapaQuerySchema,
+  RecursosTerrenoMapaResponseSchema,
+} from "@/modules/recursos-y-personal/terreno-mapa.schema";
 
 import {
   ListarPuntosCriticosMapaQuerySchema,
@@ -1154,6 +1169,60 @@ registry.registerPath({
     401: { description: "No autenticado" },
     403: { description: "No autorizado / requiere permiso incidentes:kanban o incidentes:leer" },
     404: { description: "Incidente no encontrado" },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// 15a. PATCH /api/incidentes/{id} (HU-86: Resolución formal del incidente)
+registry.register("ResolverIncidenteInput", ResolverIncidenteInputSchema);
+registry.register("ResolverIncidenteResponse", ResolverIncidenteResponseSchema);
+registry.register("ResolverIncidenteConflicto", ResolverIncidenteConflictoSchema);
+registry.register("MisionResolucionEstado", MisionResolucionEstadoSchema);
+
+registry.registerPath({
+  method: "patch",
+  path: "/api/incidentes/{id}",
+  summary: "Declarar formalmente un incidente como RESUELTO (HU-86)",
+  description:
+    "Permite al Encargado del Centro de Mando declarar formalmente un incidente como RESUELTO, cerrando su ciclo operativo. Requiere que el incidente se encuentre en estado EN_ATENCION, que tenga al menos una misión táctica registrada, que no mantenga misiones activas (PLANIFICADA, DESPACHADA, EN_CURSO) y que exista al menos una misión efectiva en estado COMPLETADA o CANCELADA. Las misiones históricas en estado terminal RECHAZADA no bloquean la resolución. Si no tiene misiones (INCIDENTE_SIN_MISIONES), existe alguna misión abierta (MISIONES_ABIERTAS) o todas sus misiones fueron rechazadas sin una efectiva cerrada (INCIDENTE_SIN_MISIONES_EFECTIVAS), responde 409 Conflict con el detalle correspondiente. Persiste atómicamente incidente.estado = 'RESUELTO' y fecha_cierre = CURRENT_TIMESTAMP, y emite el evento WebSocket 'incidente:actualizado' con nuevoEstado = 'RESUELTO' a las salas operativas del Centro de Mando y a las salas de las unidades asociadas. Requiere el permiso RBAC 'incidentes:kanban'.",
+  tags: ["Incidentes"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: z.string().uuid().describe("Identificador UUID del incidente"),
+    }),
+    body: {
+      required: true,
+      description: "Estado terminal al que se desea transicionar el incidente",
+      content: {
+        "application/json": {
+          schema: ResolverIncidenteInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Incidente declarado RESUELTO exitosamente",
+      content: {
+        "application/json": {
+          schema: ResolverIncidenteResponseSchema,
+        },
+      },
+    },
+    400: { description: "Identificador UUID o cuerpo de petición inválido" },
+    401: { description: "No autenticado / token Bearer ausente o inválido" },
+    403: { description: "No autorizado / falta permiso incidentes:kanban" },
+    404: { description: "Incidente no encontrado" },
+    409: {
+      description:
+        "Conflicto: el incidente no está EN_ATENCION, ya fue resuelto, no tiene misiones tácticas registradas, no registra misiones efectivas COMPLETADA/CANCELADA o existen misiones tácticas abiertas",
+      content: {
+        "application/json": {
+          schema: ResolverIncidenteConflictoSchema,
+        },
+      },
+    },
     500: { description: "Error interno del servidor" },
   },
 });
@@ -4224,13 +4293,13 @@ registry.registerPath({
   },
 });
 
-// GET /api/incidentes/mapa (HU-49: Capa cartográfica de incidentes activos sin PII)
+// GET /api/incidentes/mapa (HU-49 / H19: Capa cartográfica de incidentes activos sin PII)
 registry.registerPath({
   method: "get",
   path: "/api/incidentes/mapa",
-  summary: "Obtener capa cartográfica de incidentes activos (HU-49)",
+  summary: "Obtener capa cartográfica de incidentes activos (HU-49 / H19)",
   description:
-    "Retorna los incidentes activos georreferenciados (REPORTADO, VERIFICANDO, EN_ATENCION) en solo lectura y sin datos personales del informante. Soporta filtros por bbox (GIST), delegacionId, prioridad y estado (tope 2000). Requiere permiso 'geolocalizacion:mapa:leer' o 'incidentes:kanban'.",
+    "Retorna los incidentes activos georreferenciados (REPORTADO, VERIFICANDO, EN_ATENCION) en solo lectura y sin datos personales del informante. Soporta filtros por bbox (GIST), delegacionId, prioridad, estado, requiereAsistenciaSocial (FIBE) y formato ('estandar' por defecto o 'geojson'). Requiere permiso 'geolocalizacion:mapa:leer' o 'incidentes:kanban'.",
   tags: ["Incidentes", "Geolocalizacion"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -4238,16 +4307,84 @@ registry.registerPath({
   },
   responses: {
     200: {
-      description: "Capa de incidentes activos obtenida exitosamente",
+      description: "Capa de incidentes activos obtenida exitosamente (estándar o GeoJSON)",
       content: {
         "application/json": {
-          schema: ListarIncidentesMapaResponseSchema,
+          schema: z.union([
+            ListarIncidentesMapaResponseSchema,
+            IncidentesMapaGeoJsonResponseSchema,
+          ]),
         },
       },
     },
     400: { description: "Parámetros de consulta inválidos (bbox, delegacionId, estado o prioridad)" },
     401: { description: "No autenticado o token inválido" },
     403: { description: "Acceso denegado. Requiere permiso 'geolocalizacion:mapa:leer' o 'incidentes:kanban'." },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// GET /api/recursos/terreno/mapa (H19: Capa cartográfica de unidades en terreno en GeoJSON)
+registry.registerPath({
+  method: "get",
+  path: "/api/recursos/terreno/mapa",
+  summary: "Obtener unidades en terreno georreferenciadas en formato GeoJSON (H19)",
+  description:
+    "Retorna un FeatureCollection GeoJSON (EPSG:4326) con patrullas verificadoras, cuadrillas operativas y asistentes sociales en terreno fusionando personal.ultima_ubicacion, tablas de unidad y telemetría activa en Redis. Soporta filtros por tipoUnidad, delegacionId, estado, soloUbicacionReciente y bbox. Requiere permiso 'geolocalizacion:mapa:leer' o 'incidentes:kanban'.",
+  tags: ["Recursos y Personal", "Geolocalizacion"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    query: ListarRecursosTerrenoMapaQuerySchema,
+  },
+  responses: {
+    200: {
+      description: "FeatureCollection GeoJSON de unidades en terreno obtenida exitosamente",
+      content: {
+        "application/json": {
+          schema: RecursosTerrenoMapaResponseSchema,
+        },
+      },
+    },
+    400: { description: "Parámetros de consulta inválidos" },
+    401: { description: "No autenticado" },
+    403: { description: "Acceso denegado. Requiere permiso 'geolocalizacion:mapa:leer' o 'incidentes:kanban'." },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// PATCH /api/personal/ubicacion (H19: Actualización puntual de ubicación en terreno)
+registry.registerPath({
+  method: "patch",
+  path: "/api/personal/ubicacion",
+  summary: "Actualizar última ubicación GPS del funcionario autenticado (H19)",
+  description:
+    "Actualiza personal.ultima_ubicacion (PostGIS EPSG:4326) y personal.ultima_actualizacion_ubicacion para el funcionario autenticado (ej. Asistente Social en terreno) y retransmite la posición a la sala WebSocket 'mapa'. Valida usuario activo (401), rol operativo + aptitud en terreno (403) y monotonicidad temporal (409).",
+  tags: ["Recursos y Personal", "Geolocalizacion"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    body: {
+      required: true,
+      content: {
+        "application/json": {
+          schema: ActualizarUbicacionPersonalSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Ubicación personal actualizada exitosamente",
+      content: {
+        "application/json": {
+          schema: ActualizarUbicacionPersonalResponseSchema,
+        },
+      },
+    },
+    400: { description: "Coordenadas inválidas" },
+    401: { description: "No autenticado o usuario inactivo" },
+    403: { description: "Acceso denegado: rol no operativo o personal sin habilitación en terreno" },
+    404: { description: "El usuario no posee ficha en personal" },
+    409: { description: "Conflicto temporal: timestamp anterior a la última ubicación registrada" },
     500: { description: "Error interno del servidor" },
   },
 });
