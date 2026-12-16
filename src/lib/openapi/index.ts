@@ -272,6 +272,8 @@ import {
   PosicionesActivasResponseSchema,
   ListarPosicionesQuerySchema,
   TelemetriaInactivaPayloadSchema,
+  ActualizarUbicacionPersonalSchema,
+  ActualizarUbicacionPersonalResponseSchema,
 } from "@/modules/geolocalizacion/telemetria.schema";
 
 import {
@@ -284,7 +286,13 @@ import {
   ListarIncidentesMapaQuerySchema,
   IncidenteMapaItemSchema,
   ListarIncidentesMapaResponseSchema,
+  IncidentesMapaGeoJsonResponseSchema,
 } from "@/modules/incidentes/incidente-mapa.schema";
+
+import {
+  ListarRecursosTerrenoMapaQuerySchema,
+  RecursosTerrenoMapaResponseSchema,
+} from "@/modules/recursos-y-personal/terreno-mapa.schema";
 
 import {
   ListarPuntosCriticosMapaQuerySchema,
@@ -4262,13 +4270,13 @@ registry.registerPath({
   },
 });
 
-// GET /api/incidentes/mapa (HU-49: Capa cartográfica de incidentes activos sin PII)
+// GET /api/incidentes/mapa (HU-49 / H19: Capa cartográfica de incidentes activos sin PII)
 registry.registerPath({
   method: "get",
   path: "/api/incidentes/mapa",
-  summary: "Obtener capa cartográfica de incidentes activos (HU-49)",
+  summary: "Obtener capa cartográfica de incidentes activos (HU-49 / H19)",
   description:
-    "Retorna los incidentes activos georreferenciados (REPORTADO, VERIFICANDO, EN_ATENCION) en solo lectura y sin datos personales del informante. Soporta filtros por bbox (GIST), delegacionId, prioridad y estado (tope 2000). Requiere permiso 'geolocalizacion:mapa:leer' o 'incidentes:kanban'.",
+    "Retorna los incidentes activos georreferenciados (REPORTADO, VERIFICANDO, EN_ATENCION) en solo lectura y sin datos personales del informante. Soporta filtros por bbox (GIST), delegacionId, prioridad, estado, requiereAsistenciaSocial (FIBE) y formato ('estandar' por defecto o 'geojson'). Requiere permiso 'geolocalizacion:mapa:leer' o 'incidentes:kanban'.",
   tags: ["Incidentes", "Geolocalizacion"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -4276,16 +4284,84 @@ registry.registerPath({
   },
   responses: {
     200: {
-      description: "Capa de incidentes activos obtenida exitosamente",
+      description: "Capa de incidentes activos obtenida exitosamente (estándar o GeoJSON)",
       content: {
         "application/json": {
-          schema: ListarIncidentesMapaResponseSchema,
+          schema: z.union([
+            ListarIncidentesMapaResponseSchema,
+            IncidentesMapaGeoJsonResponseSchema,
+          ]),
         },
       },
     },
     400: { description: "Parámetros de consulta inválidos (bbox, delegacionId, estado o prioridad)" },
     401: { description: "No autenticado o token inválido" },
     403: { description: "Acceso denegado. Requiere permiso 'geolocalizacion:mapa:leer' o 'incidentes:kanban'." },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// GET /api/recursos/terreno/mapa (H19: Capa cartográfica de unidades en terreno en GeoJSON)
+registry.registerPath({
+  method: "get",
+  path: "/api/recursos/terreno/mapa",
+  summary: "Obtener unidades en terreno georreferenciadas en formato GeoJSON (H19)",
+  description:
+    "Retorna un FeatureCollection GeoJSON (EPSG:4326) con patrullas verificadoras, cuadrillas operativas y asistentes sociales en terreno fusionando personal.ultima_ubicacion, tablas de unidad y telemetría activa en Redis. Soporta filtros por tipoUnidad, delegacionId, estado, soloUbicacionReciente y bbox. Requiere permiso 'geolocalizacion:mapa:leer' o 'incidentes:kanban'.",
+  tags: ["Recursos y Personal", "Geolocalizacion"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    query: ListarRecursosTerrenoMapaQuerySchema,
+  },
+  responses: {
+    200: {
+      description: "FeatureCollection GeoJSON de unidades en terreno obtenida exitosamente",
+      content: {
+        "application/json": {
+          schema: RecursosTerrenoMapaResponseSchema,
+        },
+      },
+    },
+    400: { description: "Parámetros de consulta inválidos" },
+    401: { description: "No autenticado" },
+    403: { description: "Acceso denegado. Requiere permiso 'geolocalizacion:mapa:leer' o 'incidentes:kanban'." },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// PATCH /api/personal/ubicacion (H19: Actualización puntual de ubicación en terreno)
+registry.registerPath({
+  method: "patch",
+  path: "/api/personal/ubicacion",
+  summary: "Actualizar última ubicación GPS del funcionario autenticado (H19)",
+  description:
+    "Actualiza personal.ultima_ubicacion (PostGIS EPSG:4326) y personal.ultima_actualizacion_ubicacion para el funcionario autenticado (ej. Asistente Social en terreno) y retransmite la posición a la sala WebSocket 'mapa'. Valida usuario activo (401), rol operativo + aptitud en terreno (403) y monotonicidad temporal (409).",
+  tags: ["Recursos y Personal", "Geolocalizacion"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    body: {
+      required: true,
+      content: {
+        "application/json": {
+          schema: ActualizarUbicacionPersonalSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Ubicación personal actualizada exitosamente",
+      content: {
+        "application/json": {
+          schema: ActualizarUbicacionPersonalResponseSchema,
+        },
+      },
+    },
+    400: { description: "Coordenadas inválidas" },
+    401: { description: "No autenticado o usuario inactivo" },
+    403: { description: "Acceso denegado: rol no operativo o personal sin habilitación en terreno" },
+    404: { description: "El usuario no posee ficha en personal" },
+    409: { description: "Conflicto temporal: timestamp anterior a la última ubicación registrada" },
     500: { description: "Error interno del servidor" },
   },
 });

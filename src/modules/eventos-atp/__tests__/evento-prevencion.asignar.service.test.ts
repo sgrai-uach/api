@@ -790,9 +790,12 @@ describe("Módulo Eventos ATP - Asignación de Recursos a Prevención (HU-33)", 
       const emittedByRoom: Array<{ room: string; event: string; payload: unknown }> = [];
       const globalEmits: Array<{ event: string; payload: unknown }> = [];
       const fakeIo = {
-        to: (room: string) => ({
+        to: (room: string | string[]) => ({
           emit: (event: string, payload: unknown) => {
-            emittedByRoom.push({ room, event, payload });
+            const lista = Array.isArray(room) ? room : [room];
+            for (const r of lista) {
+              emittedByRoom.push({ room: r, event, payload });
+            }
           },
         }),
         emit: (event: string, payload: unknown) => {

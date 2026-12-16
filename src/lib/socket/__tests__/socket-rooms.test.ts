@@ -59,8 +59,9 @@ describe("Socket.io Salas Destino - mision:actualizada, incidente:actualizado y 
     const emitMock = vi.fn();
 
     const ioMock: any = {
-      to: vi.fn((room: string) => {
-        roomsEmitidos.push(room);
+      to: vi.fn((room: string | string[]) => {
+        if (Array.isArray(room)) roomsEmitidos.push(...room);
+        else roomsEmitidos.push(room);
         return { emit: emitMock };
       }),
     };
@@ -102,8 +103,9 @@ describe("Socket.io Salas Destino - mision:actualizada, incidente:actualizado y 
     const emitMock = vi.fn();
 
     const ioMock: any = {
-      to: vi.fn((room: string) => {
-        roomsEmitidos.push(room);
+      to: vi.fn((room: string | string[]) => {
+        if (Array.isArray(room)) roomsEmitidos.push(...room);
+        else roomsEmitidos.push(room);
         return { emit: emitMock };
       }),
       emit: emitMock,
@@ -142,8 +144,9 @@ describe("Socket.io Salas Destino - mision:actualizada, incidente:actualizado y 
     const emitMock = vi.fn();
 
     const ioMock: any = {
-      to: vi.fn((room: string) => {
-        roomsEmitidos.push(room);
+      to: vi.fn((room: string | string[]) => {
+        if (Array.isArray(room)) roomsEmitidos.push(...room);
+        else roomsEmitidos.push(room);
         return { emit: emitMock };
       }),
     };
@@ -204,7 +207,7 @@ describe("Socket.io Salas Destino - mision:actualizada, incidente:actualizado y 
       actualizadoEn: "2026-11-18T19:00:00.000Z",
     });
 
-    expect(ioMock.to).toHaveBeenCalledWith("encargado");
+    expect(ioMock.to).toHaveBeenCalledWith(expect.arrayContaining(["encargado", "mapa"]));
     setSocketServer(null as any);
     expect((globalThis as { __sgraiSocketIo?: unknown }).__sgraiSocketIo).toBeNull();
   });
@@ -214,8 +217,9 @@ describe("Socket.io Salas Destino - mision:actualizada, incidente:actualizado y 
     const emitMock = vi.fn();
 
     const ioMock: any = {
-      to: vi.fn((room: string) => {
-        roomsEmitidos.push(room);
+      to: vi.fn((room: string | string[]) => {
+        if (Array.isArray(room)) roomsEmitidos.push(...room);
+        else roomsEmitidos.push(room);
         return { emit: emitMock };
       }),
     };
@@ -340,8 +344,9 @@ describe("Socket.io Salas Destino - mision:actualizada, incidente:actualizado y 
     const emitGlobalMock = vi.fn();
 
     const ioMock: any = {
-      to: vi.fn((room: string) => {
-        roomsEmitidos.push(room);
+      to: vi.fn((room: string | string[]) => {
+        if (Array.isArray(room)) roomsEmitidos.push(...room);
+        else roomsEmitidos.push(room);
         return { emit: emitSalaMock };
       }),
       emit: emitGlobalMock,
@@ -428,8 +433,9 @@ describe("Socket.io Salas Destino - mision:actualizada, incidente:actualizado y 
     const emitGlobalMock = vi.fn();
 
     const ioMock: any = {
-      to: vi.fn((room: string) => {
-        roomsEmitidos.push(room);
+      to: vi.fn((room: string | string[]) => {
+        if (Array.isArray(room)) roomsEmitidos.push(...room);
+        else roomsEmitidos.push(room);
         return { emit: emitSalaMock };
       }),
       emit: emitGlobalMock,
@@ -542,8 +548,9 @@ describe("Socket.io Salas Destino - mision:actualizada, incidente:actualizado y 
     const emitGlobalMock = vi.fn();
 
     const ioMock: any = {
-      to: vi.fn((room: string) => {
-        roomsEmitidos.push(room);
+      to: vi.fn((room: string | string[]) => {
+        if (Array.isArray(room)) roomsEmitidos.push(...room);
+        else roomsEmitidos.push(room);
         return { emit: emitSalaMock };
       }),
       emit: emitGlobalMock,
@@ -584,8 +591,9 @@ describe("Socket.io Salas Destino - mision:actualizada, incidente:actualizado y 
     const roomsEmitidos: string[] = [];
     const emitMock = vi.fn();
     setSocketServer({
-      to: vi.fn((room: string) => {
-        roomsEmitidos.push(room);
+      to: vi.fn((room: string | string[]) => {
+        if (Array.isArray(room)) roomsEmitidos.push(...room);
+        else roomsEmitidos.push(room);
         return { emit: emitMock };
       }),
     } as any);
