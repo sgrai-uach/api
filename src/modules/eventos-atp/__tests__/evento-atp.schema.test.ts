@@ -231,12 +231,30 @@ describe("Evento ATP - Filtros de listado (H62)", () => {
     }
   });
 
-  it("rechaza fechas no parseables", () => {
+  it("rechaza textos arbitrarios, fechas incompletas y calendarios inexistentes", () => {
+    for (const fecha of [
+      "no-es-fecha",
+      "abc 1",
+      "2026",
+      "2026-05-01 10:00",
+      "2026-02-30",
+      "2026-13-01",
+    ]) {
+      const resultado = ListarEventosAtpQuerySchema.safeParse({
+        fechaDesde: fecha,
+      });
+
+      expect(resultado.success).toBe(false);
+    }
+  });
+
+  it("acepta un rango válido dentro del mismo día", () => {
     const resultado = ListarEventosAtpQuerySchema.safeParse({
-      fechaDesde: "no-es-fecha",
+      fechaDesde: "2026-05-01T12:00:00Z",
+      fechaHasta: "2026-05-01",
     });
 
-    expect(resultado.success).toBe(false);
+    expect(resultado.success).toBe(true);
   });
 
   it("normaliza fechas vacías a undefined", () => {
@@ -249,6 +267,21 @@ describe("Evento ATP - Filtros de listado (H62)", () => {
     if (resultado.success) {
       expect(resultado.data.fechaDesde).toBeUndefined();
       expect(resultado.data.fechaHasta).toBeUndefined();
+    }
+  });
+
+  it("trata estado, tipoAmenaza y delegacionId vacíos como filtros omitidos", () => {
+    const resultado = ListarEventosAtpQuerySchema.safeParse({
+      estado: "",
+      tipoAmenaza: "   ",
+      delegacionId: "",
+    });
+
+    expect(resultado.success).toBe(true);
+    if (resultado.success) {
+      expect(resultado.data.estado).toBeUndefined();
+      expect(resultado.data.tipoAmenaza).toBeUndefined();
+      expect(resultado.data.delegacionId).toBeUndefined();
     }
   });
 });

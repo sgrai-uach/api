@@ -35,6 +35,7 @@ vi.mock("@/lib/socket", () => ({
   notificarTrazabilidadActualizada: vi.fn(),
   emitirRecursoActualizado: vi.fn(),
   tieneConexionEnSala: vi.fn().mockResolvedValue(true),
+  notificarMisionHitoRegistrado: vi.fn(),
 }));
 
 describe("Mision Service - obtenerDetalleMisionService (HU-17)", () => {
@@ -206,6 +207,117 @@ describe("Mision Service - obtenerDetalleMisionService (HU-17)", () => {
     expect(detalle?.reportesTerreno).toEqual([]);
   });
 
+  it("BUG-H48-API-03: debe incluir eventoPrevencion y eventoAtp en misión PREVENCION sin prevencion_id", async () => {
+    vi.mocked(misionRepo.obtenerMisionDetallePorIdRepo).mockResolvedValueOnce({
+      mision: {
+        id: "82000000-0000-4000-8000-000000000005",
+        codigo: "MIS-2026-9005",
+        titulo: "Limpieza preventiva de sumideros",
+        descripcion: "Despeje preventivo en sector Las Ánimas",
+        tipo_mision: "PREVENCION",
+        estado: "EN_CURSO",
+        prioridad: "ALTA",
+        justificacion_rechazo: null,
+        incidente_id: null,
+        prevencion_id: null,
+        evento_prevencion_id: "81000000-0000-4000-8000-000000000005",
+        cuadrilla_id: null,
+        patrulla_id: null,
+        encargado_id: null,
+        creado_por_id: "00000000-0000-4000-8000-000000000001",
+        fecha_inicio: new Date("2026-12-01T10:00:00Z"),
+        fecha_cierre: null,
+        creado_en: new Date("2026-12-01T09:00:00Z"),
+        actualizado_en: new Date("2026-12-01T10:00:00Z"),
+        evento_prevencion_codigo: "PREV-2026-9005",
+        evento_prevencion_nombre: "Limpieza Sumideros Norte",
+        evento_prevencion_descripcion: "Mantención de colectores",
+        evento_prevencion_sector: "Las Ánimas",
+        evento_prevencion_direccion: "Av. Pedro Aguirre Cerda 400",
+        evento_prevencion_estado: "EN_EJECUCION",
+        evento_prevencion_latitud: "-39.805",
+        evento_prevencion_longitud: "-73.235",
+        evento_prevencion_delegacion_nombre: "Delegación Municipal Norte",
+        evento_atp_id: "50000000-0000-4000-8000-000000000001",
+        evento_atp_codigo: "ATP-2026-001",
+        evento_atp_nombre: "Sistema Frontal Invierno",
+        evento_atp_nivel_alerta: "AMARILLA",
+        evento_atp_estado: "ACTIVO",
+      },
+      recursosCuadrilla: [],
+      reportesTerreno: [],
+    });
+
+    const detalle = await obtenerDetalleMisionService("82000000-0000-4000-8000-000000000005");
+    expect(detalle?.incidente).toBeNull();
+    expect(detalle?.prevencion).toBeNull();
+    expect(detalle?.eventoPrevencion).toEqual({
+      id: "81000000-0000-4000-8000-000000000005",
+      codigo: "PREV-2026-9005",
+      nombre: "Limpieza Sumideros Norte",
+      descripcion: "Mantención de colectores",
+      sector: "Las Ánimas",
+      direccion: "Av. Pedro Aguirre Cerda 400",
+      estado: "EN_EJECUCION",
+      latitud: -39.805,
+      longitud: -73.235,
+      delegacionNombre: "Delegación Municipal Norte",
+    });
+    expect(detalle?.eventoAtp).toEqual({
+      id: "50000000-0000-4000-8000-000000000001",
+      codigo: "ATP-2026-001",
+      nombre: "Sistema Frontal Invierno",
+      nivelAlerta: "AMARILLA",
+      estado: "ACTIVO",
+    });
+  });
+
+  it("BUG-H48-API-03: debe incluir recuperacion.nombre y eventoAtp en misión RECUPERACION", async () => {
+    vi.mocked(misionRepo.obtenerMisionDetallePorIdRepo).mockResolvedValueOnce({
+      mision: {
+        id: "83000000-0000-4000-8000-000000000006",
+        codigo: "MIS-2026-9006",
+        titulo: "Reposición de pasarela",
+        descripcion: null,
+        tipo_mision: "RECUPERACION",
+        estado: "EN_CURSO",
+        prioridad: "ALTA",
+        justificacion_rechazo: null,
+        incidente_id: null,
+        prevencion_id: null,
+        recuperacion_id: "91000000-0000-4000-8000-000000000001",
+        cuadrilla_id: null,
+        patrulla_id: null,
+        encargado_id: null,
+        creado_por_id: "00000000-0000-4000-8000-000000000001",
+        fecha_inicio: new Date("2026-12-01T10:00:00Z"),
+        fecha_cierre: null,
+        creado_en: new Date("2026-12-01T09:00:00Z"),
+        actualizado_en: new Date("2026-12-01T10:00:00Z"),
+        evento_atp_id: "50000000-0000-4000-8000-000000000002",
+        evento_atp_codigo: "ATP-2026-002",
+        evento_atp_nombre: "Temporal Costero",
+        evento_atp_nivel_alerta: "ROJA",
+        evento_atp_estado: "ACTIVO",
+      },
+      recursosCuadrilla: [],
+      recuperacionDetalle: {
+        id: "91000000-0000-4000-8000-000000000001",
+        codigo: "REC-2026-0001",
+        nombre: "Rehabilitación Pasarela Collico",
+        estado: "EN_EJECUCION",
+        sector: "Collico",
+        recursos: [],
+        reportePatrulla: null,
+      },
+      reportesTerreno: [],
+    });
+
+    const detalle = await obtenerDetalleMisionService("83000000-0000-4000-8000-000000000006");
+    expect(detalle?.recuperacion?.nombre).toBe("Rehabilitación Pasarela Collico");
+    expect(detalle?.eventoAtp?.codigo).toBe("ATP-2026-002");
+  });
+
   it("debe incluir hitos de trazabilidad real (ej. TIPOLOGIA_RECLASIFICADA) en bitacoraTiempos", async () => {
     vi.mocked(misionRepo.obtenerMisionDetallePorIdRepo).mockResolvedValueOnce({
       mision: {
@@ -332,6 +444,134 @@ describe("Mision Service - obtenerDetalleMisionService (HU-17)", () => {
     expect(detalle?.bitacoraTiempos).toHaveLength(1);
     expect(detalle?.bitacoraTiempos[0].hito).toBe("DESPACHADA");
     expect(detalle?.bitacoraTiempos[0].descripcion).toContain("despachada a la patrulla");
+  });
+
+  it("debe omitir horasHombre y materialesConsumidos en reportes EVALUACION_PRIORIDAD / VERIFICACION_CIERRE y mantenerlos en REPORTE_CUADRILLA", async () => {
+    vi.mocked(misionRepo.obtenerMisionDetallePorIdRepo).mockResolvedValueOnce({
+      mision: {
+        id: "20562043-a1e7-49c0-935b-64494156353e",
+        codigo: "MIS-2026-0004",
+        titulo: "Verificación: Anegamiento - INC-205870-613",
+        descripcion: null,
+        tipo_mision: "VERIFICACION",
+        estado: "EN_CURSO",
+        prioridad: "CRITICA",
+        justificacion_rechazo: null,
+        incidente_id: "1d25bde1-7d69-4e24-9709-9e5e7f095f99",
+        prevencion_id: null,
+        cuadrilla_id: null,
+        patrulla_id: "4c553e9b-0591-4a53-bbd0-5eadef6a026e",
+        encargado_id: "00000000-0000-4000-8000-000000000001",
+        creado_por_id: "00000000-0000-4000-8000-000000000001",
+        fecha_inicio: new Date("2026-11-22T16:17:31Z"),
+        fecha_cierre: null,
+        creado_en: new Date("2026-11-22T16:16:55Z"),
+        actualizado_en: new Date("2026-11-22T16:17:56Z"),
+      },
+      recursosCuadrilla: [],
+      reportesTerreno: [
+        {
+          id: "rep-eval-1",
+          mision_id: "20562043-a1e7-49c0-935b-64494156353e",
+          evaluador_id: "cc105be3-e899-4ae8-b7c7-5ecc953952bd",
+          tipo_reporte: "EVALUACION_PRIORIDAD",
+          version_reporte: 1,
+          es_rectificacion: false,
+          resumen_tecnico: "Evaluación en Terreno #1 (Inicial)",
+          acciones_realizadas: null,
+          requiere_apoyo_adicional: false,
+          danos_estimados: null,
+          observaciones: null,
+          personas_afectadas: 5,
+          estado_terreno: "EN_VERIFICACION",
+          horas_hombre: null,
+          materiales_consumidos: [],
+          creado_en: new Date("2026-11-22T16:17:56Z"),
+          actualizado_en: new Date("2026-11-22T16:17:56Z"),
+          evaluador_nombre: "Cristóbal Veas",
+          evaluador_email: "patrulla@valdivia.cl",
+          evaluador_rut: "21707611-0",
+          adjuntos: [],
+        },
+        {
+          id: "rep-cierre-verif-1",
+          mision_id: "20562043-a1e7-49c0-935b-64494156353e",
+          evaluador_id: "cc105be3-e899-4ae8-b7c7-5ecc953952bd",
+          tipo_reporte: "VERIFICACION_CIERRE",
+          dictamen: "REQUIERE_CUADRILLA",
+          version_reporte: 2,
+          es_rectificacion: false,
+          resumen_tecnico: "Se requiere cuadrilla en terreno",
+          acciones_realizadas: null,
+          requiere_apoyo_adicional: true,
+          danos_estimados: null,
+          observaciones: null,
+          personas_afectadas: 5,
+          estado_terreno: "FINALIZADO",
+          horas_hombre: null,
+          materiales_consumidos: [],
+          creado_en: new Date("2026-11-22T16:19:00Z"),
+          actualizado_en: new Date("2026-11-22T16:19:00Z"),
+          evaluador_nombre: "Cristóbal Veas",
+          evaluador_email: "patrulla@valdivia.cl",
+          evaluador_rut: "21707611-0",
+          adjuntos: [],
+        },
+        {
+          id: "rep-cuadrilla-1",
+          mision_id: "20562043-a1e7-49c0-935b-64494156353e",
+          evaluador_id: "d0000000-0000-4000-8000-000000000001",
+          tipo_reporte: "REPORTE_CUADRILLA",
+          version_reporte: 1,
+          es_rectificacion: false,
+          resumen_tecnico: "Despeje integral ejecutado",
+          acciones_realizadas: "Despeje integral ejecutado",
+          requiere_apoyo_adicional: false,
+          danos_estimados: null,
+          observaciones: null,
+          personas_afectadas: 0,
+          estado_terreno: "CONTROLADO",
+          horas_hombre: "3.50",
+          materiales_consumidos: [
+            {
+              recursoId: "10000000-0000-4000-8000-000000000010",
+              nombre: "Saco de arena",
+              cantidad: 12,
+              unidad: "un",
+            },
+          ],
+          creado_en: new Date("2026-11-22T17:00:00Z"),
+          actualizado_en: new Date("2026-11-22T17:00:00Z"),
+          evaluador_nombre: "Carlos Gómez",
+          evaluador_email: "delegado@valdivia.cl",
+          evaluador_rut: null,
+          adjuntos: [],
+        },
+      ],
+      hitos: [],
+    });
+
+    const detalle = await obtenerDetalleMisionService("20562043-a1e7-49c0-935b-64494156353e");
+    expect(detalle?.reportesTerreno).toHaveLength(3);
+
+    expect(detalle?.reportesTerreno[0].tipoReporte).toBe("EVALUACION_PRIORIDAD");
+    expect(detalle?.reportesTerreno[0]).not.toHaveProperty("horasHombre");
+    expect(detalle?.reportesTerreno[0]).not.toHaveProperty("materialesConsumidos");
+
+    expect(detalle?.reportesTerreno[1].tipoReporte).toBe("VERIFICACION_CIERRE");
+    expect(detalle?.reportesTerreno[1]).not.toHaveProperty("horasHombre");
+    expect(detalle?.reportesTerreno[1]).not.toHaveProperty("materialesConsumidos");
+
+    expect(detalle?.reportesTerreno[2].tipoReporte).toBe("REPORTE_CUADRILLA");
+    expect(detalle?.reportesTerreno[2].horasHombre).toBe(3.5);
+    expect(detalle?.reportesTerreno[2].materialesConsumidos).toEqual([
+      {
+        recursoId: "10000000-0000-4000-8000-000000000010",
+        nombre: "Saco de arena",
+        cantidad: 12,
+        unidad: "un",
+      },
+    ]);
   });
 });
 
@@ -499,6 +739,66 @@ describe("Mision Service - asignarPatrullaVerificacionService (HU-20)", () => {
         tipoMime: "application/pdf",
         tamanoBytes: 5120,
         creadoEn: "2026-11-10T12:00:00.000Z",
+      },
+    ]);
+  });
+
+  it("debe exponer eventoPrevencionId y patrulla.recursos con esIndividual y estadoRecurso en misiones preventivas (BUG-H33-PWA-04)", async () => {
+    vi.mocked(misionRepo.obtenerMisionDetallePorIdRepo).mockResolvedValueOnce({
+      mision: {
+        id: "60000000-0000-4000-8000-000000000010",
+        codigo: "MIS-2026-0099",
+        titulo: "Despacho preventivo Angachilla",
+        descripcion: "Operativo preventivo",
+        tipo_mision: "PREVENCION",
+        estado: "DESPACHADA",
+        prioridad: "ALTA",
+        justificacion_rechazo: null,
+        incidente_id: null,
+        prevencion_id: "40000000-0000-4000-8000-000000000001",
+        evento_prevencion_id: "80000000-0000-4000-8000-000000000010",
+        cuadrilla_id: null,
+        patrulla_id: "f1000000-0000-4000-8000-000000000001",
+        encargado_id: "00000000-0000-4000-8000-000000000003",
+        creado_por_id: "00000000-0000-4000-8000-000000000003",
+        fecha_inicio: null,
+        fecha_cierre: null,
+        creado_en: new Date("2026-11-20T10:00:00Z"),
+        actualizado_en: new Date("2026-11-20T10:00:00Z"),
+        patrulla_nombre: "Patrulla Sur 1",
+        patrulla_estado: "EN_PREVENCION",
+        patrulla_delegacion_nombre: "Sur",
+        lider_id: null,
+        lider_nombre: null,
+        lider_email: null,
+      },
+      recursosCuadrilla: [],
+      recursosPatrulla: [
+        {
+          id: "90000000-0000-4000-8000-000000000001",
+          nombre: "Sacos de Arena 25kg",
+          tipo: "GRUPAL",
+          cantidadAsignada: 10,
+          esIndividual: false,
+          estadoRecurso: "BAJO_STOCK",
+        },
+      ],
+      reportesTerreno: [],
+      hitos: [],
+      adjuntosIncidente: [],
+    } as never);
+
+    const detalle = await obtenerDetalleMisionService("60000000-0000-4000-8000-000000000010");
+
+    expect(detalle?.eventoPrevencionId).toBe("80000000-0000-4000-8000-000000000010");
+    expect(detalle?.patrulla?.recursos).toEqual([
+      {
+        id: "90000000-0000-4000-8000-000000000001",
+        nombre: "Sacos de Arena 25kg",
+        tipo: "GRUPAL",
+        cantidadAsignada: 10,
+        esIndividual: false,
+        estadoRecurso: "BAJO_STOCK",
       },
     ]);
   });

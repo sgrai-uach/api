@@ -302,7 +302,7 @@ describe("evento-atp.service - Listado y detalle (H60)", () => {
     expect(seguridadService.validarAccesoRoles).toHaveBeenCalledWith(
       admin.id,
       [PERMISO_LEER_EVENTO_ATP, PERMISO_VINCULAR_EVENTO_ATP],
-      expect.stringContaining("eventos_atp:leer")
+      expect.stringContaining("eventos_atp:vincular")
     );
   });
 
@@ -345,7 +345,7 @@ describe("evento-atp.service - Listado y detalle (H60)", () => {
     });
     expect(seguridadService.validarAccesoRoles).toHaveBeenCalledWith(
       admin.id,
-      [PERMISO_LEER_EVENTO_ATP, PERMISO_VINCULAR_EVENTO_ATP],
+      [PERMISO_LEER_EVENTO_ATP],
       expect.stringContaining("eventos_atp:leer")
     );
   });

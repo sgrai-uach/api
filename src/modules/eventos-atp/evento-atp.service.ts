@@ -139,18 +139,23 @@ export async function crearEventoAtpService(
 /**
  * Permisos de lectura del módulo Eventos ATP (H60 / H62).
  *
- * H62 incorpora `eventos_atp:leer` como permiso principal de lectura. Se
- * mantiene además `eventos_atp:vincular` para no romper el contrato H60: los
- * selectores y paneles de vinculación consultan el catálogo con ese permiso.
- * El rol Administrador pasa automáticamente.
+ * H62 separa la lectura del catálogo (`eventos_atp:leer`) de la vinculación
+ * (`eventos_atp:vincular`). El detalle mantiene compatibilidad con H60 para
+ * los selectores y paneles de vinculación. El rol Administrador pasa
+ * automáticamente.
  */
-const PERMISOS_CONSULTA_EVENTO_ATP = [
+const PERMISOS_CONSULTA_EVENTO_ATP = [PERMISO_LEER_EVENTO_ATP];
+
+const PERMISOS_DETALLE_EVENTO_ATP = [
   PERMISO_LEER_EVENTO_ATP,
   PERMISO_VINCULAR_EVENTO_ATP,
 ];
 
 const MENSAJE_ACCESO_DENEGADO_CONSULTA_ATP =
-  "Acceso denegado. Se requiere el permiso 'eventos_atp:leer', el permiso 'eventos_atp:vincular' o el rol Administrador para consultar Eventos ATP.";
+  "Acceso denegado. Se requiere el permiso 'eventos_atp:leer' o el rol Administrador para consultar Eventos ATP.";
+
+const MENSAJE_ACCESO_DENEGADO_DETALLE_ATP =
+  "Acceso denegado. Se requiere el permiso 'eventos_atp:leer', 'eventos_atp:vincular' o el rol Administrador para consultar el detalle del Evento ATP.";
 
 /**
  * Lista Eventos ATP con filtros y paginación.
@@ -204,8 +209,8 @@ export async function obtenerEventoAtpDetalleService(
 ): Promise<EventoAtpDetalle> {
   await seguridadService.validarAccesoRoles(
     usuarioId,
-    PERMISOS_CONSULTA_EVENTO_ATP,
-    MENSAJE_ACCESO_DENEGADO_CONSULTA_ATP
+    PERMISOS_DETALLE_EVENTO_ATP,
+    MENSAJE_ACCESO_DENEGADO_DETALLE_ATP
   );
 
   const registro = await obtenerEventoAtpPorId(id);

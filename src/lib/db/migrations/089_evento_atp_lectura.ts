@@ -5,7 +5,7 @@ import { sql, type Kysely } from "kysely";
  *
  * La historia H62 separa la lectura del listado, detalle y resumen del permiso
  * de vinculación (H60). El permiso `eventos_atp:leer` se asigna explícitamente
- * al Administrador y al Encargado del Centro de Mando.
+ * al Administrador, al Encargado del Centro de Mando y al Supervisor.
  */
 export async function up(db: Kysely<unknown>): Promise<void> {
   await sql`
@@ -28,7 +28,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
       '00000000-0000-4000-8000-000000000001'
     FROM (VALUES
       ('20000000-0000-4000-8000-000000000001'::uuid),
-      ('20000000-0000-4000-8000-000000000003'::uuid)
+      ('20000000-0000-4000-8000-000000000003'::uuid),
+      ('20000000-0000-4000-8000-000000000010'::uuid)
     ) AS rol(id)
     CROSS JOIN permiso p
     WHERE p.codigo = 'eventos_atp:leer'

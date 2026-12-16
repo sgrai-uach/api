@@ -62,7 +62,7 @@ A diferencia de un sistema administrativo tradicional, el SGRAI fue modelado des
 
 4. **Recuperación y Asistencia Social:**
    - **`Recuperación` (ex: Asistencia Social):** Fase posterior al control del evento crítico para tareas de normalización, despeje de escombros y apoyo a damnificados.
-   - **`Beneficio`:** Asignación y entrega de subsidios, materiales de construcción, techumbres, canastas o ayudas de emergencia articuladas con DIDECO mediante la Ficha Básica de Emergencia (FIBE).
+   - **`Beneficio`:** Asignación y entrega de subsidios, materiales de construcción, techumbres, canastas o ayudas de emergencia articuladas con la DGRD (Dirección de Gestión del Riesgo de Desastres) mediante la Ficha Básica de Emergencia (FIBE).
 
 5. **Organización, Seguridad y Notificaciones:**
    - **`Delegación`:** Sede territorial operativa (Norte, Sur, Costa, Calle Calle).
@@ -97,15 +97,16 @@ A diferencia de un sistema administrativo tradicional, el SGRAI fue modelado des
 | *(Dotación de Integrantes)* | `cuadrilla_personal` (vista `cuadrilla_integrante`) | Migración 031 / 032 / 042 | Operaciones | Asignación N:M de funcionarios a cuadrillas con índice de unicidad activa y auditoría. |
 | **Prevención (Puntos Críticos)**| `prevencion` | Migración 006 / 012 / 015 / 016 | Eventos ATP | Puntos críticos, factores de riesgo, edición (HU-55) y borrado lógico (HU-56). |
 | **Misión** | `mision` | Migración 006 | Operaciones | Despacho y seguimiento táctico en terreno. |
-| **Reporte Terreno** | `reporte_terreno` | Migración 011 / 053 / 056 / 059 | Evidencia / Misiones | Informe técnico estructurado y evolución tras intervención de patrulla/cuadrilla. |
-| **Recuperación** | `recuperacion` | Migración 017 / 043 / 045 | Eventos ATP / Recuperación | Eventos e intervenciones territoriales de recuperación (HU-29), listado/drawer (HU-73) y edición/auditoría (HU-74). |
-| **Asistencia Social** | `evento_asistencia_social` | Migración 022 | Eventos ATP / Asistencia Social | Eventos excepcionales de vulnerabilidad social y requerimientos para levantamiento de ficha FIBE (HU-28). |
+| **Reporte Terreno** | `reporte_terreno` | Migración 011 / 053 / 056 / 074 / 089 / 090 | Evidencia / Misiones | Informe técnico estructurado y evolución tras intervención de patrulla/cuadrilla. |
+| **Notificaciones de Misión** | `notificaciones_mision` | Migración 061 / 091 | Misiones / Terreno | Trazabilidad de entrega y lectura en tiempo real para patrullas y cuadrillas. |
+| **Recuperación** | `recuperacion` | Migración 017 / 043 / 045 / 082 / 085 / 086 | Eventos ATP / Recuperación | Eventos e intervenciones territoriales de recuperación (HU-29), listado/drawer (HU-73), edición/auditoría (HU-74) y cierre formal con reintegro de remanentes (`cerrado_por_id`, `recuperacion_recurso.cantidad_consumida`, `cantidad_devuelta`, `devuelto_en`, `descontado_de_uso` y permiso `recuperacion:cerrar`) (HU-75). |
+| **Asistencia Social** | `evento_asistencia_social` | Migración 022 / 083 / 084 / 087 / 088 | Eventos ATP / Asistencia Social | Eventos excepcionales de vulnerabilidad social, derivaciones post-incidente resuelto (HU-25) y requerimientos para levantamiento de ficha FIBE (HU-28 / DGRD). |
 | **Disponibilidad (enum)** | `estado_operativo` | Migración 002 / 025 | Operaciones | Enum de disponibilidad del funcionario (`disponible`, `en_mision`, `en_patrulla`, `descanso`, `licencia`, `inactivo`), normalizado a `usuario.estado_operativo` (H11). |
 | **Permisos de Personal** | `permiso` / `rol_permiso` | Migración 030 | Seguridad | `personal:leer`, `personal:crear`, `personal:editar` y `personal:gestionar` (H11). |
 | **Notificaciones de Misión** | `notificaciones_mision` | Migración 061 | Misiones / Terreno | Trazabilidad y máquina de estados auditable (`PENDIENTE_ENVIO`, `ENVIADA`, `RECIBIDA`, `LEIDA`) para órdenes de terreno (HU-35). |
 | **EventoATP** | *`evento_atp`* | Hoja de Ruta (Roadmap) | Eventos ATP | Agrupación macro de incidentes / eventos climáticos mayores. |
 | **Log de Misión** | *`log_mision`* | Hoja de Ruta (Roadmap) | Misiones | Bitácora cronológica detallada de hitos de misión. |
-| **Beneficio** | *`beneficio`* | Hoja de Ruta (Roadmap) | Asistencia Social | Ayudas sociales entregadas a damnificados (FIBE / DIDECO). |
+| **Beneficio** | *`beneficio`* | Hoja de Ruta (Roadmap) | Asistencia Social | Ayudas sociales entregadas a damnificados (FIBE / DGRD). |
 | **Factores de Riesgo (Niveles)**| *`factor_riesgo`* | Hoja de Ruta (Roadmap) | Incidentes | Parámetros de evaluación de riesgo y severidad. |
 | **Notificaciones** | *`notificacion`* | Hoja de Ruta (Roadmap) | Notificaciones | Registro de notificaciones push / WebSocket generadas. |
 
@@ -220,6 +221,7 @@ Representa las cuatro delegaciones territoriales de la Municipalidad de Valdivia
 | `nombre` | `VARCHAR(100)` | NO | — | Nombre institucional oficial. Unique. |
 | `direccion` | `TEXT` | SÍ | `NULL` | Dirección física de la sede. |
 | `descripcion` | `TEXT` | SÍ | `NULL` | Sectores o cuadrantes que abarca. |
+| `limite` | `GEOMETRY(MultiPolygon, 4326)` | SÍ | `NULL` | Polígono límite territorial de la delegación con índice GIST `idx_delegacion_limite` y `CHECK (limite IS NULL OR ST_IsValid(limite))` (Migración 098 / HU-49). |
 | `activo` | `BOOLEAN` | NO | `true` | Estado operativo de la delegación. |
 | `creado_en` | `TIMESTAMPTZ` | NO | `CURRENT_TIMESTAMP` | Fecha de creación. |
 | `actualizado_en`| `TIMESTAMPTZ` | NO | `CURRENT_TIMESTAMP` | Fecha de última modificación. |
@@ -465,6 +467,10 @@ Cuadrillas operativas municipales pesadas de intervención en terreno.
 | `estado` | `VARCHAR(50)` | NO | `'DISPONIBLE'` | Estado operativo (`DISPONIBLE`, `EN_MISION`, `NO_DISPONIBLE`). |
 | `delegacion_id` | `UUID` | SÍ | `NULL` | FK a `delegacion.id` de adscripción. |
 | `usuario_delegado_id`| `UUID` | SÍ | `NULL` | FK a `usuario.id` Delegado de Cuadrilla. |
+| `latitud` | `DECIMAL(10, 7)` | SÍ | `NULL` | Última latitud persistida de la cuadrilla en terreno (Migración 099 / HU-49). |
+| `longitud` | `DECIMAL(10, 7)` | SÍ | `NULL` | Última longitud persistida de la cuadrilla en terreno (Migración 099 / HU-49). |
+| `ubicacion` | `GEOMETRY(Point, 4326)` | SÍ | `NULL` | Punto PostGIS de última posición con índice GIST `idx_cuadrilla_ubicacion` (Migración 099). |
+| `ultima_actualizacion_ubicacion`| `TIMESTAMPTZ` | SÍ | `NULL` | Marca temporal de la última trama GPS persistida (throttle 60s). |
 | `creado_en` | `TIMESTAMPTZ` | NO | `CURRENT_TIMESTAMP` | Fecha de registro. |
 
 #### Tabla: `cuadrilla_recurso`
@@ -538,20 +544,25 @@ Misiones tácticas despachadas a patrullas verificadoras o cuadrillas operativas
 | `creado_en` | `TIMESTAMPTZ` | NO | `CURRENT_TIMESTAMP` | Fecha de creación. |
 | `actualizado_en`| `TIMESTAMPTZ` | NO | `CURRENT_TIMESTAMP` | Fecha de última actualización. |
 
-#### Tabla: `mision_hito` (Bitácora de Hitos de Misión - HU-20 / HU-36 / Migración 028)
-Registro cronológico de hitos tácticos de la misión (despacho, aceptación por patrulla en terreno con `hito = 'MISION_ACEPTADA'` y `descripcion = 'Misión Aceptada por Patrulla'`, cierre, etc.).
+#### Tabla: `mision_hito` (Bitácora de Hitos de Misión - HU-20 / HU-36 / HU-40 / HU-23 / Migraciones 028, 055 y 062)
+Registro cronológico de hitos tácticos de la misión (planificación, despacho, aceptación por patrulla en terreno con `hito = 'MISION_ACEPTADA'` y `descripcion = 'Misión Aceptada por Patrulla'`, aceptación por delegado de cuadrilla con `hito = 'MISION_ACEPTADA'` y `descripcion = 'Asignación Aceptada por Cuadrilla'` en HU-40, llegada a terreno, reclasificación/prioridad, reportes parciales, apoyo adicional, rechazo y cierre).
 
 | Columna | Tipo | Nullable | Default | Descripción / Restricciones |
 |---|---|---|---|---|
 | `id` | `UUID` | NO | `gen_random_uuid()` | Clave primaria única. |
 | `mision_id` | `UUID` | NO | — | FK a `mision.id` (ON DELETE CASCADE). |
-| `hito` | `VARCHAR(50)` | NO | — | Código canónico del hito (ej. `'DESPACHADA'`, `'MISION_ACEPTADA'`). |
+| `hito` | `VARCHAR(50)` | NO | — | Código canónico en `UPPER_SNAKE_CASE` (`PLANIFICACION`, `MISION_PLANIFICADA`, `DESPACHADA`, `PATRULLA_EN_TRANSITO`, `CUADRILLA_DESPACHADA`, `MISION_ACEPTADA`, `LLEGADA_TERRENO`, `REPORTE_PARCIAL`, `REPORTE_EMITIDO`, `REPORTE_TERRENO_REGISTRADO`, `TIPOLOGIA_RECLASIFICADA`, `TIPOLOGIA_CONFIRMADA`, `PRIORIDAD_ASIGNADA`, `PRIORIDAD_RECTIFICADA`, `EVALUACION_COMPLETADA`, `EVALUACION_FINALIZADA`, `VERIFICACION_COMPLETADA`, `VERIFICACION_FINALIZADA`, `RECHAZADA`, `REASIGNACION_PATRULLA`, `MISION_COMPLETADA`, `MISION_CERRADA`, `DERIVACION_ASISTENCIA_SOCIAL`, `REPORTE_CIERRE_RECUPERACION`, `OPERATIVO_CONCLUIDO`). |
 | `descripcion` | `TEXT` | NO | — | Glosa descriptiva del hito (ej. `'Misión Aceptada por Patrulla'`). |
 | `registrado_por_id` | `UUID` | SÍ | `NULL` | FK a `usuario.id` (ON DELETE SET NULL). Funcionario o líder de patrulla en sesión. |
 | `latitud` | `DECIMAL(10, 7)` | SÍ | `NULL` | Coordenada Y opcional reportada desde terreno. |
 | `longitud` | `DECIMAL(10, 7)` | SÍ | `NULL` | Coordenada X opcional reportada desde terreno. |
 | `metadatos` | `JSONB` | SÍ | `NULL` | Metadatos estructurados del hito (ej. `{ tipoAnterior, tipoAnteriorId, tipoNuevo, tipoNuevoId, justificacion }` en `TIPOLOGIA_RECLASIFICADA`, Migración 055). |
 | `creado_en` | `TIMESTAMPTZ` | NO | `CURRENT_TIMESTAMP` | Marca temporal del hito. |
+
+*Índices:*
+- `idx_mision_hito_mision_id`: `(mision_id)` (Migración 028).
+- `idx_mision_hito_creado_en`: `(creado_en)` (Migración 028).
+- `idx_mision_hito_mision_creado_id`: `(mision_id, creado_en ASC, id ASC)` para optimizar consultas cronológicas del timeline y desempatar inserciones concurrentes (Migración 062).
 
 #### Tabla: `reporte_terreno` (Reporte Técnico de Terreno - HU-17 / Migración 011)
 Informes técnicos y diagnósticos estructurados levantados por patrullas verificadoras o cuadrillas tras su intervención o evaluación en terreno. Admite múltiples reportes por misión (1:N) para reflejar su evolución temporal.
@@ -564,11 +575,13 @@ Informes técnicos y diagnósticos estructurados levantados por patrullas verifi
 | `resumen_tecnico` | `TEXT` | NO | — | Diagnóstico y detalle técnico consolidado de la intervención. |
 | `acciones_realizadas` | `TEXT` | SÍ | `NULL` | Maniobras operativas ejecutadas en terreno. |
 | `requiere_apoyo_adicional` | `BOOLEAN` | NO | `false` | Indicador de necesidad de escalamiento de recursos. |
+| `requiere_cuadrilla_adicional` | `BOOLEAN` | NO | `false` | Indica si el apoyo solicitado desde terreno requiere despachar una cuadrilla adicional con misión distinta (HU-44 / Migración 086). |
+| `detalle_apoyo_requerido` | `TEXT` | SÍ | `NULL` | Detalle específico de recursos materiales o humanos adicionales solicitados desde terreno (HU-44 / Migración 085). |
 | `danos_estimados` | `TEXT` | SÍ | `NULL` | Estimación descriptiva o cuantitativa de daños. |
 | `observaciones` | `TEXT` | SÍ | `NULL` | Condiciones climáticas o notas de seguridad. |
 | `personas_afectadas` | `INTEGER` | NO | `0` | Cantidad estimada de damnificados en el punto. |
 | `estado_terreno` | `VARCHAR(50)` | NO | `'FINALIZADO'` | Estado operativo del reporte (`PRELIMINAR`, `EN_VERIFICACION`, `EN_PROCESO`, `FINALIZADO`, `CRITICO`, `ESTABLE`, `INACCESIBLE`, `CONTROLADO`). |
-| `tipo_reporte` | `VARCHAR(40)` | NO | `'EVALUACION_PRIORIDAD'` | Clasificación del informe (`EVALUACION_PRIORIDAD` en HU-38, `VERIFICACION_CIERRE` en HU-39, `REPORTE_CUADRILLA`). Migración 056. |
+| `tipo_reporte` | `VARCHAR(40)` | NO | `'EVALUACION_PRIORIDAD'` | Clasificación del informe (`EVALUACION_PRIORIDAD` en HU-38, `VERIFICACION_CIERRE` en HU-39, `REPORTE_CUADRILLA` en HU-68, `SOLICITUD_APOYO` en HU-44). Migración 056 / 085. |
 | `dictamen` | `VARCHAR(30)` | SÍ | `NULL` | Dictamen operativo de verificación (`REQUIERE_CUADRILLA` o `NO_ABORDABLE` - HU-39 / Migración 056). |
 | `motivo_no_abordable` | `TEXT` | SÍ | `NULL` | Motivo técnico fundado cuando `dictamen = 'NO_ABORDABLE'` (mín. 15 caracteres - HU-39 / HU-86 / Migración 056). |
 | `requiere_asistencia_social` | `BOOLEAN` | NO | `false` | Indicador de derivación a Asistente Social / Ficha FIBE capturado en el informe de verificación (HU-39 / Migración 056). |
@@ -583,31 +596,35 @@ Informes técnicos y diagnósticos estructurados levantados por patrullas verifi
 | `creado_en` | `TIMESTAMPTZ` | NO | `CURRENT_TIMESTAMP` | Fecha y hora de emisión del informe. |
 | `actualizado_en` | `TIMESTAMPTZ` | NO | `CURRENT_TIMESTAMP` | Última modificación del informe. |
 
-#### Tabla: `notificaciones_mision` (Trazabilidad y ACKs de Terreno - HU-35 / Migración 061)
-Almacena el ciclo de vida auditable de las notificaciones de despacho táctico emitidas a patrullas verificadoras, gestionando los acuses de recibo técnicos automáticos y los acuses de lectura operativa para garantizar la trazabilidad ante situaciones de pérdida de cobertura (Offline-First).
+#### Tabla: `notificaciones_mision` (Trazabilidad y ACKs de Terreno - HU-35 / Migraciones 061 y 087)
+Almacena el ciclo de vida auditable de las notificaciones de despacho táctico emitidas tanto a patrullas verificadoras (`patrulla_id`) como a cuadrillas operativas (`cuadrilla_id`), gestionando los acuses de recibo técnicos automáticos (`RECIBIDA`) y los acuses de lectura operativa (`LEIDA`) para garantizar la trazabilidad ante situaciones de pérdida de cobertura (Offline-First).
 
 | Columna | Tipo | Nulo | Por Defecto | Descripción / Restricciones |
 |---|---|---|---|---|
 | `id` | `UUID` | NO | `gen_random_uuid()` | Clave primaria única de la notificación. |
 | `mision_id` | `UUID` | NO | — | FK a `mision.id` (ON DELETE CASCADE). Misión despachada. |
-| `patrulla_id` | `UUID` | NO | — | FK a `patrulla_verificadora.id` (ON DELETE CASCADE). Patrulla destinataria. |
+| `patrulla_id` | `UUID` | SÍ | `NULL` | FK a `patrulla_verificadora.id` (ON DELETE CASCADE). Patrulla destinataria (excluyente con `cuadrilla_id`). |
+| `cuadrilla_id` | `UUID` | SÍ | `NULL` | FK a `cuadrilla.id` (ON DELETE CASCADE). Cuadrilla destinataria (Migración 087; excluyente con `patrulla_id`). |
 | `estado` | `VARCHAR(30)` | NO | `'PENDIENTE_ENVIO'` | Estado del ciclo de vida (`PENDIENTE_ENVIO`, `ENVIADA`, `RECIBIDA`, `LEIDA`). |
-| `intentos_envio` | `INTEGER` | NO | `0` | Contador acumulado de emisiones hacia la patrulla. |
+| `intentos_envio` | `INTEGER` | NO | `0` | Contador acumulado de emisiones hacia la unidad en terreno. |
 | `creada_at` | `TIMESTAMPTZ` | NO | `CURRENT_TIMESTAMP` | Marca temporal UTC de registro en base de datos. |
-| `enviada_at` | `TIMESTAMPTZ` | SÍ | `NULL` | Marca temporal UTC de emisión hacia la sala Socket de la patrulla. |
+| `enviada_at` | `TIMESTAMPTZ` | SÍ | `NULL` | Marca temporal UTC de emisión hacia la sala Socket de la unidad. |
 | `recibida_at` | `TIMESTAMPTZ` | SÍ | `NULL` | Marca temporal UTC del acuse de recibo técnico automático (ACK). |
 | `leida_at` | `TIMESTAMPTZ` | SÍ | `NULL` | Marca temporal UTC de apertura o interacción con la notificación. |
 
+*Restricción `CHECK`:* `chk_notificaciones_mision_destinatario` exige `(patrulla_id IS NOT NULL AND cuadrilla_id IS NULL) OR (patrulla_id IS NULL AND cuadrilla_id IS NOT NULL)`.
+
 *Índices:*
-- `idx_notificaciones_mision_patrulla_estado`: `(patrulla_id, estado)` para acelerar consultas de reconciliación offline.
+- `idx_notificaciones_mision_patrulla_estado`: `(patrulla_id, estado)` para acelerar consultas de reconciliación offline de patrullas.
+- `idx_notificaciones_mision_cuadrilla_estado`: `(cuadrilla_id, estado)` parcial (`WHERE cuadrilla_id IS NOT NULL`) para acelerar consultas de reconciliación offline de cuadrillas (Migración 087).
 - `idx_notificaciones_mision_mision_id`: `(mision_id)` para trazabilidad directa desde el detalle de la misión.
 
 ---
 
 ### 3.4 Módulo: Eventos ATP y Asistencia Social
 
-#### Tabla: `evento_asistencia_social` (Eventos Excepcionales y Requerimientos de FIBE - HU-28 / Migración 022)
-Gestiona el levantamiento de casos excepcionales de vulnerabilidad social y requerimientos para la Ficha Básica de Emergencia (FIBE), permitiendo su registro directo sin requerir la existencia previa de un incidente formal, o bien vinculado opcionalmente a uno.
+#### Tabla: `evento_asistencia_social` (Eventos Excepcionales y Requerimientos de FIBE - HU-28 / HU-25 / Migraciones 022, 083, 084, 087 y 088)
+Gestiona el levantamiento de casos excepcionales de vulnerabilidad social y la derivación de incidentes resueltos para la Ficha Básica de Emergencia (FIBE) en la DGRD, permitiendo su registro directo sin incidente previo o vinculado de manera única (índice único parcial `uq_evento_asistencia_social_incidente_activo` sobre `incidente_id` cuando `incidente_id IS NOT NULL AND eliminado_en IS NULL AND estado <> 'DESCARTADO'`, Migración `084`).
 
 | Columna | Tipo | Nulo | Por Defecto | Descripción / Relación |
 |---|---|---|---|---|
@@ -629,11 +646,59 @@ Gestiona el levantamiento de casos excepcionales de vulnerabilidad social y requ
 | `incidente_id` | `UUID` | SÍ | `NULL` | FK a `incidente.id` (ON DELETE SET NULL). Nullable si es generado de manera autónoma. |
 | `delegacion_id` | `UUID` | SÍ | `NULL` | FK a `delegacion.id` territorial (ON DELETE SET NULL). |
 | `asistente_social_id` | `UUID` | SÍ | `NULL` | FK a `usuario.id` (ON DELETE SET NULL). Profesional asistente social asignado al caso. |
+| `detalles_evaluacion` | `JSONB` | SÍ | `NULL` | Desglose demográfico por familia (`familias[]`), totales de grupos vulnerables, compromiso de vivienda y daños estimados (homologado con H38/H39, Migración `083`). `NULL` indica modo de estimación aproximada sin desglose familiar. |
 | `creado_por_id` | `UUID` | NO | — | FK a `usuario.id` (ON DELETE RESTRICT). Funcionario que ingresó el registro (Encargado o Administrador). |
+| `asignado_por_id` | `UUID` | SÍ | `NULL` | FK a `usuario.id` (ON DELETE SET NULL). Funcionario que asignó el asistente social (Migración `087`). La asignación reserva al profesional con `usuario.estado_operativo = 'en_mision'` y la migración `088` reconcilia los registros históricos. |
+| `asignado_en` | `TIMESTAMPTZ` | SÍ | `NULL` | Fecha y hora en que se asignó el asistente social (Migración `087`). |
+| `actualizado_por_id` | `UUID` | SÍ | `NULL` | FK a `usuario.id` (ON DELETE SET NULL). Último funcionario que modificó el registro (Migración `087`). |
 | `creado_en` | `TIMESTAMPTZ` | NO | `CURRENT_TIMESTAMP` | Fecha y hora de creación del registro. |
 | `actualizado_en` | `TIMESTAMPTZ` | NO | `CURRENT_TIMESTAMP` | Fecha y hora de última modificación. |
 | `eliminado_en` | `TIMESTAMPTZ` | SÍ | `NULL` | Marca temporal para borrado lógico (soft delete). |
 | `eliminado_por_id` | `UUID` | SÍ | `NULL` | FK a `usuario.id` (ON DELETE SET NULL) responsable de la baja lógica. |
+
+#### Tabla: `evento_prevencion` (Eventos Programados de Prevención Comunal - HU-30 / H76 / H77)
+Gestiona operativos y misiones preventivas sobre puntos críticos o sectores vulnerables sin requerir un incidente formal previo (Regla §3.4).
+
+| Columna | Tipo | Nulo | Por Defecto | Descripción / Relación |
+|---|---|---|---|---|
+| `id` | `UUID` | NO | `gen_random_uuid()` | Identificador único del evento preventivo. |
+| `codigo` | `VARCHAR(20)` | NO | — | Código institucional único (ej. `PREV-2026-0001`). Unique. |
+| `nombre` | `VARCHAR(150)` | NO | — | Título descriptivo de la intervención preventiva. |
+| `descripcion` | `TEXT` | NO | — | Tareas planificadas y medidas mitigadoras. |
+| `prioridad` | `VARCHAR(20)` | NO | `'MEDIA'` | Prioridad (`BAJA`, `MEDIA`, `ALTA`, `CRITICA`). |
+| `estado` | `VARCHAR(50)` | NO | `'PLANIFICADA'` | Estado (`PLANIFICADA`, `EN_CURSO`, `COMPLETADA`, `CANCELADA`). |
+| `sector` | `VARCHAR(150)` | SÍ | `NULL` | Sector o población objetivo en Valdivia. |
+| `direccion_texto` | `VARCHAR(255)` | SÍ | `NULL` | Dirección o punto de referencia. |
+| `punto_critico_id` | `UUID` | SÍ | `NULL` | FK a `prevencion.id` (ON DELETE SET NULL). |
+| `delegacion_id` | `UUID` | NO | — | FK a `delegacion.id` (ON DELETE RESTRICT). |
+| `latitud` | `DECIMAL(10, 7)` | NO | — | Coordenada Y (WGS 84). |
+| `longitud` | `DECIMAL(10, 7)` | NO | — | Coordenada X (WGS 84). |
+| `ubicacion` | `GEOMETRY(Point, 4326)` | SÍ | `NULL` | Geometría espacial PostGIS indexada con GiST. |
+| `fecha_estimada_fin` | `TIMESTAMPTZ` | SÍ | `NULL` | Fecha y hora estimada de finalización (Migración 081 / H77). |
+| `creado_por_id` | `UUID` | NO | — | FK a `usuario.id` (ON DELETE RESTRICT). |
+| `actualizado_por_id` | `UUID` | SÍ | `NULL` | FK a `usuario.id` (ON DELETE SET NULL) del último editor (Migración 081 / H77). |
+| `activo` | `BOOLEAN` | NO | `true` | Estado operativo para borrado lógico (Migración 046 / H76). |
+| `eliminado_en` | `TIMESTAMPTZ` | SÍ | `NULL` | Marca temporal de desactivación lógica (Migración 046 / H76). |
+| `eliminado_por_id` | `UUID` | SÍ | `NULL` | FK a `usuario.id` que desactivó el evento (Migración 046 / H76). |
+| `creado_en` | `TIMESTAMPTZ` | NO | `CURRENT_TIMESTAMP` | Fecha de creación. |
+| `actualizado_en` | `TIMESTAMPTZ` | NO | `CURRENT_TIMESTAMP` | Fecha de última modificación. |
+
+#### Tabla: `evento_prevencion_recurso` (Insumos y Activos Asignados a Prevención - HU-30 / HU-33 / Migraciones 021 y 060)
+Registra los materiales e instrumentos del inventario logístico despachados hacia eventos preventivos comunales, vinculándolos a la misión táctica correspondiente.
+
+| Columna | Tipo | Nulo | Por Defecto | Descripción / Relación |
+|---|---|---|---|---|
+| `id` | `UUID` | NO | `gen_random_uuid()` | Identificador único de la asignación. |
+| `evento_prevencion_id` | `UUID` | NO | — | FK a `evento_prevencion.id` (ON DELETE CASCADE). |
+| `recurso_id` | `UUID` | NO | — | FK a `recurso.id` (ON DELETE RESTRICT). |
+| `mision_id` | `UUID` | SÍ | `NULL` | FK a `mision.id` (ON DELETE SET NULL). Vincula el recurso asignado con su misión preventiva específica (Migración 060 / HU-33). |
+| `cantidad_asignada` | `INTEGER` | NO | — | Cantidad asignada (`CHECK (cantidad_asignada > 0)`). |
+| `creado_en` | `TIMESTAMPTZ` | NO | `CURRENT_TIMESTAMP` | Fecha y hora de asignación. |
+
+*Índices:*
+- `idx_evento_prev_rec_evento`: `(evento_prevencion_id)`
+- `idx_evento_prev_rec_recurso`: `(recurso_id)`
+- `idx_evento_prevencion_recurso_mision`: `(mision_id)` (Migración 060)
 
 ---
 
@@ -653,7 +718,7 @@ Las siguientes entidades forman parte del diseño conceptual inicial del sistema
 - **Campos proyectados:** `id` (UUID), `mision_id` (FK a `mision`), `usuario_id` (FK a `usuario`), `estado_anterior`, `nuevo_estado`, `mensaje_bitacora`, `latitud`, `longitud`, `creado_en`.
 
 #### Entidad: `recuperacion` (Puntos y Eventos de Recuperación)
-- **Propósito:** Gestión de la fase posterior a la emergencia para labores de despeje de vías, remoción de escombros, sanitización y coordinación con DIDECO para asistencia social.
+- **Propósito:** Gestión de la fase posterior a la emergencia para labores de despeje de vías, remoción de escombros, sanitización y coordinación con la DGRD para asistencia social.
 - **Relaciones:** Derivada desde `mision` (misiones de tipo `RECUPERACION`), relación 1:N con `beneficio`, vinculada a `delegacion`.
 - **Campos proyectados:** `id` (UUID), `mision_id` (FK a `mision`), `delegacion_id` (FK a `delegacion`), `sector`, `estado` (`EN_EVALUACION`, `EN_EJECUCION`, `FINALIZADO`), `familias_afectadas`, `creado_en`.
 
@@ -685,7 +750,7 @@ Las siguientes entidades forman parte del diseño conceptual inicial del sistema
 | **EstadoMision** | `'PLANIFICADA'`, `'DESPACHADA'`, `'EN_CURSO'`, `'COMPLETADA'`, `'CANCELADA'`, `'RECHAZADA'` | `src/lib/db/types.ts` |
 | **TipoMision** | `'VERIFICACION'`, `'ATENCION_CUADRILLA'`, `'PREVENCION'`, `'RECUPERACION'`, `'ASISTENCIA_SOCIAL'` | `src/lib/db/types.ts` |
 | **EstadoRecurso** | `'DISPONIBLE'`, `'ASIGNADO'`, `'EN_MANTENCION'`, `'BAJO_STOCK'`, `'NO_DISPONIBLE'` | `src/lib/db/types.ts` |
-| **EstadoPatrulla** | `'DISPONIBLE'`, `'EN_VERIFICACION'`, `'NO_DISPONIBLE'` | `src/lib/db/types.ts` |
+| **EstadoPatrulla** | `'DISPONIBLE'`, `'EN_VERIFICACION'`, `'EN_PREVENCION'`, `'EN_RECUPERACION'`, `'EN_MISION'`, `'NO_DISPONIBLE'` | `src/lib/db/types.ts` |
 | **EstadoCuadrilla** | `'DISPONIBLE'`, `'EN_MISION'`, `'NO_DISPONIBLE'` | `src/lib/db/types.ts` |
 | **EstadoOperativoPersonal** | `'disponible'`, `'en_mision'`, `'en_patrulla'`, `'descanso'`, `'licencia'`, `'inactivo'` | `src/lib/db/types.ts` |
 | **EstadoEventoAsistenciaSocial** | `'PENDIENTE'`, `'ASIGNADO'`, `'EN_EVALUACION_FIBE'`, `'FINALIZADO'`, `'DESCARTADO'` | `src/lib/db/types.ts` |
@@ -754,8 +819,8 @@ Para mantener la integridad referencial y permitir pruebas end-to-end homogénea
    - La patrulla verificadora realiza el triage primario. Al escalar y despachar una cuadrilla operativa para la atención en terreno, la patrulla verificadora debe quedar liberada en el sistema (`patrulla_verificadora.estado = 'DISPONIBLE'`).
 5. **Rechazo Justificado de Misiones:**
    - Si una cuadrilla rechaza una misión (`mision.estado = 'RECHAZADA'`), la columna `mision.justificacion_rechazo` es **estrictamente obligatoria** (no puede ser `NULL` ni string vacío).
-6. **Manejo de Vulnerabilidad Social (FIBE / DIDECO):**
-   - No existe tabla de "Albergues". La vulnerabilidad social se señaliza mediante el booleano `incidente.requiere_asistencia_social = true` a nivel de incidente o a través del registro autónomo y directo en `evento_asistencia_social` (HU-28), derivando a DIDECO para el levantamiento de la Ficha Básica de Emergencia (FIBE).
+6. **Manejo de Vulnerabilidad Social (FIBE / DGRD):**
+   - No existe tabla ni módulo de "Albergues". La vulnerabilidad social se señaliza mediante el booleano `incidente.requiere_asistencia_social = true` a nivel de incidente, mediante la derivación post-cierre en `POST /api/incidentes/{id}/asistencia-social` (HU-25), o a través del registro autónomo directo en `evento_asistencia_social` (HU-28), derivando exclusivamente al levantamiento de la Ficha Básica de Emergencia (FIBE) y entrega de ayudas con la DGRD (Dirección de Gestión del Riesgo de Desastres).
 
 ---
 
@@ -765,7 +830,19 @@ Para mantener la integridad referencial y permitir pruebas end-to-end homogénea
 ```bash
 npm run db:migrate
 ```
-El runner Kysely (`src/lib/db/migrator.ts`) detecta los archivos en `src/lib/db/migrations/` y los aplica en estricto orden correlativo (`001_...` a `077_evento_atp_baja_logica.ts`; los correlativos intermedios pueden estar reservados por otras historias del equipo).
+El runner Kysely (`src/lib/db/migrator.ts`) detecta los archivos en `src/lib/db/migrations/` y los aplica en estricto orden correlativo (`001_...` a `100_evento_atp_baja_logica.ts`; los correlativos intermedios pueden estar reservados por otras historias del equipo).
+
+La migración `081_evento_prevencion_edicion_auditoria.ts` incorpora `fecha_estimada_fin`, `actualizado_por_id` y el índice de auditoría de edición de eventos de prevención (HU-77).
+
+La migración `089_evento_atp_lectura.ts` incorpora el permiso `eventos_atp:leer` para Administrador, Encargado y Supervisor (H62). Las migraciones `097` a `099` registran el permiso `geolocalizacion:mapa:leer`, `delegacion.limite` y la última ubicación persistida en `cuadrilla` (HU-49).
+
+La migración `100_evento_atp_baja_logica.ts` agrega las columnas `activo`, `eliminado_en` y `eliminado_por_id` a `evento_atp` y crea el permiso `eventos_atp:eliminar` (H63).
+
+Para cargar límites territoriales oficiales desde un GeoJSON `FeatureCollection` (EPSG:4326):
+```bash
+npm run db:limites -- <ruta-al-archivo.geojson>
+```
+Para desarrollo local exclusivamente (`NODE_ENV !== 'production'`), existen polígonos aproximados no oficiales en `scripts/seed/limites-delegaciones-dev.ts` ejecutables con `npm run seed:limites-dev` (o `--only=limites-dev`).
 
 ### 7.2 Sembrar Datos de Desarrollo y QA
 ```bash

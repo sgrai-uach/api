@@ -104,6 +104,82 @@ export function esFechaHoraEventoAtpValida(valor: string): boolean {
   );
 }
 
+const REGEX_FECHA_CALENDARIO_EVENTO_ATP = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Verifica que una fecha `YYYY-MM-DD` represente un día calendario real.
+ */
+export function esFechaCalendarioEventoAtpValida(valor: string): boolean {
+  const coincidencia = /^(\d{4})-(\d{2})-(\d{2})$/.exec(valor.trim());
+
+  if (!coincidencia) {
+    return false;
+  }
+
+  const anio = Number(coincidencia[1]);
+  const mes = Number(coincidencia[2]);
+  const dia = Number(coincidencia[3]);
+
+  if (mes < 1 || mes > 12 || dia < 1 || dia > 31) {
+    return false;
+  }
+
+  const fecha = new Date(Date.UTC(anio, mes - 1, dia));
+
+  return (
+    fecha.getUTCFullYear() === anio &&
+    fecha.getUTCMonth() === mes - 1 &&
+    fecha.getUTCDate() === dia
+  );
+}
+
+/**
+ * Valida una fecha de filtro: fecha calendario o fecha/hora ISO-8601 estricta.
+ */
+export function esFechaFiltroEventoAtpValida(valor: string): boolean {
+  const texto = valor.trim();
+
+  if (REGEX_FECHA_CALENDARIO_EVENTO_ATP.test(texto)) {
+    return esFechaCalendarioEventoAtpValida(texto);
+  }
+
+  return esFechaHoraEventoAtpValida(texto);
+}
+
+/**
+ * Normaliza el límite inferior de un filtro. Las fechas calendario se expanden
+ * al inicio del día UTC; las fechas/hora conservan su instante.
+ */
+export function normalizarFechaDesdeEventoAtp(valor: string): Date {
+  const texto = valor.trim();
+  const fecha = new Date(texto);
+
+  if (REGEX_FECHA_CALENDARIO_EVENTO_ATP.test(texto)) {
+    fecha.setUTCHours(0, 0, 0, 0);
+  }
+
+  return fecha;
+}
+
+/**
+ * Normaliza el límite superior de un filtro. Las fechas calendario se expanden
+ * al final del día UTC para incluir el día completo.
+ */
+export function normalizarFechaHastaEventoAtp(valor: string): Date {
+  const texto = valor.trim();
+  const fecha = new Date(texto);
+
+  if (REGEX_FECHA_CALENDARIO_EVENTO_ATP.test(texto)) {
+    fecha.setUTCHours(23, 59, 59, 999);
+  }
+
+  return fecha;
+}
+
+/** Convierte cadenas vacías de query string en filtros omitidos. */
+const vacioAUndefined = (valor: unknown): unknown =>
+  typeof valor === "string" && valor.trim() === "" ? undefined : valor;
+
 /**
  * Fecha/hora estricta para formularios web (datetime-local) y clientes API.
  *
@@ -354,14 +430,15 @@ export type EstadoEventoAtpFiltro = z.infer<typeof EstadoEventoAtpFiltroSchema>;
 
 /**
  * Fechas opcionales de filtro. Acepta fecha calendario (`YYYY-MM-DD`) o una
- * fecha ISO 8601 completa. Los valores vacíos se normalizan a `undefined`.
+ * fecha/hora ISO 8601 estricta con fecha calendario real. Los valores vacíos
+ * se normalizan a `undefined`.
  */
 const FechaFiltroEventoAtpSchema = z
   .string()
   .trim()
   .refine(
-    (valor) => valor === "" || !Number.isNaN(Date.parse(valor)),
-    "El formato de fecha no es válido. Se espera una fecha ISO 8601."
+    (valor) => valor === "" || esFechaFiltroEventoAtpValida(valor),
+    "El formato de fecha no es válido. Se espera YYYY-MM-DD o una fecha ISO 8601."
   )
   .transform((valor) => (valor === "" ? undefined : valor))
   .optional();
@@ -374,15 +451,19 @@ const FechaFiltroEventoAtpSchema = z
  * solicitado.
  */
 export const ListarEventosAtpQuerySchema = PaginationQuerySchema.extend({
-  estado: EstadoEventoAtpFiltroSchema.optional().openapi({
-    description:
-      "Filtrar por estado del ciclo de vida. Usar TODOS u omitir para no filtrar",
-    example: "ACTIVO",
-  }),
-  tipoAmenaza: TipoAmenazaEventoAtpSchema.optional().openapi({
-    description: "Filtrar por tipo de amenaza homologado",
-    example: "METEOROLOGICA",
-  }),
+  estado: z
+    .preprocess(vacioAUndefined, EstadoEventoAtpFiltroSchema.optional())
+    .openapi({
+      description:
+        "Filtrar por estado del ciclo de vida. Usar TODOS u omitir para no filtrar",
+      example: "ACTIVO",
+    }),
+  tipoAmenaza: z
+    .preprocess(vacioAUndefined, TipoAmenazaEventoAtpSchema.optional())
+    .openapi({
+      description: "Filtrar por tipo de amenaza homologado",
+      example: "METEOROLOGICA",
+    }),
   fechaDesde: FechaFiltroEventoAtpSchema.openapi({
     description:
       "Inicio del rango de vigencia (fecha calendario o ISO 8601). Se incluyen eventos cuyo término sea igual o posterior",
@@ -394,9 +475,13 @@ export const ListarEventosAtpQuerySchema = PaginationQuerySchema.extend({
     example: "2026-05-31",
   }),
   delegacionId: z
-    .string()
-    .uuid("El identificador de delegación debe ser un UUID válido")
-    .optional()
+    .preprocess(
+      vacioAUndefined,
+      z
+        .string()
+        .uuid("El identificador de delegación debe ser un UUID válido")
+        .optional()
+    )
     .openapi({
       description: "Filtrar por delegación territorial afectada",
       example: "30000000-0000-4000-8000-000000000001",
@@ -407,13 +492,21 @@ export const ListarEventosAtpQuerySchema = PaginationQuerySchema.extend({
   }),
 }).refine(
   (datos) => {
-    if (datos.fechaDesde && datos.fechaHasta) {
-      return (
-        new Date(datos.fechaDesde).getTime() <=
-        new Date(datos.fechaHasta).getTime()
-      );
+    if (!datos.fechaDesde || !datos.fechaHasta) {
+      return true;
     }
-    return true;
+
+    if (
+      !esFechaFiltroEventoAtpValida(datos.fechaDesde) ||
+      !esFechaFiltroEventoAtpValida(datos.fechaHasta)
+    ) {
+      return true;
+    }
+
+    return (
+      normalizarFechaDesdeEventoAtp(datos.fechaDesde).getTime() <=
+      normalizarFechaHastaEventoAtp(datos.fechaHasta).getTime()
+    );
   },
   {
     message: "fechaDesde debe ser menor o igual a fechaHasta.",

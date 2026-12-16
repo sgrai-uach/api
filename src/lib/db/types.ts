@@ -56,6 +56,7 @@ export interface DelegacionTable {
   nombre_delegacion?: string;
   direccion?: string | null;
   descripcion?: string | null;
+  limite?: ColumnType<unknown, unknown, unknown> | null;
   activo?: ColumnType<boolean, boolean | undefined, boolean>;
   creado_en?: Generated<Date>;
   actualizado_en?: Generated<Date>;
@@ -266,11 +267,16 @@ export interface RecuperacionTable {
   delegacion_id: string | null;
   evento_atp_id: string | null;
   fecha_estimada_fin: Date | null;
-  fecha_cierre?: Date | null;
-  observaciones_cierre?: string | null;
+  fecha_cierre: Date | null;
+  observaciones_cierre: string | null;
   eliminado_en?: Date | null;
   creado_por_id: string;
   actualizado_por_id: string | null;
+  cerrado_por_id?: string | null;
+  reporte_patrulla_resumen?: string | null;
+  reporte_patrulla_consumos?: unknown | null;
+  reporte_patrulla_en?: Date | string | null;
+  reporte_patrulla_por_id?: string | null;
   creado_en: Generated<Date>;
   actualizado_en: Generated<Date>;
 }
@@ -280,7 +286,11 @@ export interface RecuperacionRecursoTable {
   recuperacion_id: string;
   recurso_id: string;
   mision_id?: string | null;
+  descontado_de_uso?: ColumnType<boolean, boolean | undefined, boolean>;
   cantidad_asignada: number;
+  cantidad_consumida?: number | null;
+  cantidad_devuelta?: number | null;
+  devuelto_en?: Date | null;
   creado_en: Generated<Date>;
 }
 
@@ -319,7 +329,20 @@ export interface EventoAsistenciaSocialTable {
   delegacion_id: string | null;
   asistente_social_id: string | null;
   evento_atp_id: string | null;
+  detalles_evaluacion?: ColumnType<
+    Record<string, unknown> | null,
+    Record<string, unknown> | string | null | undefined,
+    Record<string, unknown> | string | null
+  >;
+  folio_fibe: string | null;
+  nivel_dano_vivienda: string | null;
+  observaciones_fibe: string | null;
+  fibe_registrada_en: Date | null;
+  fibe_registrada_por_id: string | null;
   creado_por_id: string;
+  asignado_por_id: string | null;
+  asignado_en: Date | null;
+  actualizado_por_id: string | null;
   creado_en: Generated<Date>;
   actualizado_en: Generated<Date>;
   eliminado_en: Date | null;
@@ -399,6 +422,10 @@ export interface CuadrillaTable {
   estado: ColumnType<EstadoCuadrilla, EstadoCuadrilla | undefined, EstadoCuadrilla>;
   delegacion_id: string | null;
   usuario_delegado_id: string | null;
+  latitud?: ColumnType<number | null, number | string | null | undefined, number | string | null>;
+  longitud?: ColumnType<number | null, number | string | null | undefined, number | string | null>;
+  ubicacion?: ColumnType<unknown, unknown, unknown> | null;
+  ultima_actualizacion_ubicacion?: Date | null;
   activo: ColumnType<boolean, boolean | undefined, boolean>;
   creado_por_id?: string | null;
   actualizado_por_id?: string | null;
@@ -454,7 +481,8 @@ export type EstadoNotificacionMision =
 export interface NotificacionesMisionTable {
   id: Generated<string>;
   mision_id: string;
-  patrulla_id: string;
+  patrulla_id: string | null;
+  cuadrilla_id?: string | null;
   estado: ColumnType<
     EstadoNotificacionMision,
     EstadoNotificacionMision | undefined,
@@ -525,9 +553,9 @@ export interface IncidenteTable {
   operador_id?: string | null;
   encargado_id: string | null;
   aviso_id?: string | null;
+  evento_atp_id: string | null;
   fecha_cierre?: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
   motivo_no_abordable?: ColumnType<string | null, string | null | undefined, string | null>;
-  evento_atp_id: string | null;
   creado_en: Generated<Date>;
   actualizado_en: Generated<Date>;
 }
@@ -583,7 +611,8 @@ export type DictamenVerificacion = "REQUIERE_CUADRILLA" | "NO_ABORDABLE";
 export type TipoReporteTerreno =
   | "EVALUACION_PRIORIDAD"
   | "VERIFICACION_CIERRE"
-  | "REPORTE_CUADRILLA";
+  | "REPORTE_CUADRILLA"
+  | "SOLICITUD_APOYO";
 
 export interface ReporteTerrenoTable {
   id: Generated<string>;
@@ -612,6 +641,12 @@ export interface ReporteTerrenoTable {
   resumen_tecnico: string;
   acciones_realizadas: string | null;
   requiere_apoyo_adicional: ColumnType<boolean, boolean | undefined, boolean>;
+  requiere_cuadrilla_adicional?: ColumnType<boolean, boolean | undefined, boolean>;
+  detalle_apoyo_requerido?: ColumnType<
+    string | null,
+    string | null | undefined,
+    string | null
+  >;
   danos_estimados: string | null;
   observaciones: string | null;
   personas_afectadas: ColumnType<number, number | undefined, number>;
@@ -668,6 +703,8 @@ export interface EventoPrevencionTable {
   ubicacion: unknown;
   evento_atp_id: string | null;
   creado_por_id: string;
+  fecha_estimada_fin: Date | null;
+  actualizado_por_id: string | null;
   creado_en: Generated<Date>;
   actualizado_en: Generated<Date>;
   activo: ColumnType<boolean, boolean | undefined, boolean>;
@@ -679,6 +716,7 @@ export interface EventoPrevencionRecursoTable {
   id: Generated<string>;
   evento_prevencion_id: string;
   recurso_id: string;
+  mision_id?: string | null;
   cantidad_asignada: number;
   creado_en: Generated<Date>;
 }
@@ -691,6 +729,7 @@ export interface MisionHitoTable {
   registrado_por_id: string | null;
   latitud: ColumnType<number | null, number | string | null | undefined, number | string | null>;
   longitud: ColumnType<number | null, number | string | null | undefined, number | string | null>;
+  ubicacion?: unknown;
   metadatos?: ColumnType<
     Record<string, unknown> | null,
     Record<string, unknown> | string | null | undefined,
@@ -761,4 +800,3 @@ export interface Database {
   eventos_atp_delegaciones: EventoAtpDelegacionTable;
   tokens_recuperacion_contrasena: TokenRecuperacionContrasenaTable;
 }
-

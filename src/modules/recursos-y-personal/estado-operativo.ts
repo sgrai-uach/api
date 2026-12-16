@@ -36,6 +36,8 @@ export const ROLES_TERRENO = [
   "PATRULLA_VERIFICADORA",
   "DELEGADO_CUADRILLA",
   "BRIGADISTA",
+  // El asistente social realiza levantamiento FIBE en terreno (H26/H31).
+  "ASISTENTE_SOCIAL",
 ];
 
 export function esRolTerreno(codigoRol?: string | null): boolean {

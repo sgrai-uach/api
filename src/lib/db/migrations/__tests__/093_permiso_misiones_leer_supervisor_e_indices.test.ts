@@ -10,7 +10,7 @@ import {
   type Driver,
   type QueryResult,
 } from "kysely";
-import { up, down } from "../076_evento_atp_lectura";
+import { up, down } from "../093_permiso_misiones_leer_supervisor_e_indices";
 
 class CapturingConnection implements DatabaseConnection {
   constructor(public queries: CompiledQuery[]) {}
@@ -21,7 +21,7 @@ class CapturingConnection implements DatabaseConnection {
   }
 
   async *streamQuery(): AsyncIterableIterator<never> {
-    // No se emiten filas en las pruebas de migración
+    // No se emiten filas en pruebas de migración
   }
 }
 
@@ -59,43 +59,47 @@ function crearDbDePruebas() {
   return { db, sql: () => driver.queries.map((q) => q.sql).join("\n") };
 }
 
-describe("Migración 076 - Lectura de Eventos ATP (H62)", () => {
-  it("debe crear el permiso eventos_atp:leer", async () => {
+describe("Migración 093 - Permiso misiones:leer para Supervisor e índices (H48)", () => {
+  it("up() debe asegurar misiones:leer y asignarlo al rol SUPERVISOR de forma idempotente", async () => {
     const { db, sql } = crearDbDePruebas();
 
     await up(db);
 
     const sqlEjecutado = sql().toLowerCase();
 
-    expect(sqlEjecutado).toContain("eventos_atp:leer");
-    expect(sqlEjecutado).toContain("insert into permiso");
+    expect(sqlEjecutado).toContain("misiones:leer");
+    expect(sqlEjecutado).toContain("supervisor");
+    expect(sqlEjecutado).toContain("rol_permiso");
+    expect(sqlEjecutado).toContain("on conflict");
   });
 
-  it("debe asignar el permiso al Administrador y al Encargado del Centro de Mando", async () => {
+  it("up() debe crear los 5 índices de optimización para el listado de misiones", async () => {
     const { db, sql } = crearDbDePruebas();
 
     await up(db);
 
     const sqlEjecutado = sql().toLowerCase();
 
-    expect(sqlEjecutado).toContain("insert into rol_permiso");
-    expect(sqlEjecutado).toContain(
-      "20000000-0000-4000-8000-000000000001"
-    );
-    expect(sqlEjecutado).toContain(
-      "20000000-0000-4000-8000-000000000003"
-    );
+    expect(sqlEjecutado).toContain("idx_mision_estado_tipo_creado_en");
+    expect(sqlEjecutado).toContain("idx_mision_tipo_creado_en");
+    expect(sqlEjecutado).toContain("idx_mision_creado_en_desc");
+    expect(sqlEjecutado).toContain("idx_mision_evento_prevencion_id");
+    expect(sqlEjecutado).toContain("idx_mision_recuperacion_id");
   });
 
-  it("down debe eliminar las asignaciones y el permiso", async () => {
+  it("down() debe eliminar únicamente los 5 índices sin borrar permiso ni rol_permiso", async () => {
     const { db, sql } = crearDbDePruebas();
 
     await down(db);
 
     const sqlEjecutado = sql().toLowerCase();
 
-    expect(sqlEjecutado).toContain("delete from rol_permiso");
-    expect(sqlEjecutado).toContain("delete from permiso");
-    expect(sqlEjecutado).toContain("eventos_atp:leer");
+    expect(sqlEjecutado).toContain("drop index if exists idx_mision_recuperacion_id");
+    expect(sqlEjecutado).toContain("drop index if exists idx_mision_evento_prevencion_id");
+    expect(sqlEjecutado).toContain("drop index if exists idx_mision_creado_en_desc");
+    expect(sqlEjecutado).toContain("drop index if exists idx_mision_tipo_creado_en");
+    expect(sqlEjecutado).toContain("drop index if exists idx_mision_estado_tipo_creado_en");
+    expect(sqlEjecutado).not.toContain("delete from permiso");
+    expect(sqlEjecutado).not.toContain("delete from rol_permiso");
   });
 });
