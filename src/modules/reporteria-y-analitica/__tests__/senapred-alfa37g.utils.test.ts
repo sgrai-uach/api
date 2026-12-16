@@ -258,4 +258,65 @@ describe("senapred-alfa37g.utils (Formato Oficial Informe ALFA)", () => {
     expect(mat.AFECTADAS.total).toBe(103);
     expect(mat.DAMNIFICADAS.total).toBe(9);
   });
+
+  it("incluye en Sección 7 materiales consumidos de reporte_terreno (recursoId, recurso_id y nombre fallback) (BUG-H46-API-08)", () => {
+    const borrador = construirBorradorInformeAlfa(
+      {
+        incidentes: [],
+        reportesTerrenoPorIncidente: [],
+        casosAsistenciaSocial: [],
+        operativosPrevencion: 0,
+        operativosRecuperacion: 0,
+        detalleOperativosPrevencion: [],
+        detalleOperativosRecuperacion: [],
+        misiones: [
+          {
+            id: "mis-1",
+            tipo_mision: "RESPUESTA",
+            estado: "COMPLETADA",
+            cuadrilla_id: "cuad-1",
+            cuadrilla_nombre: "Cuadrilla Sur",
+            cuadrilla_delegacion_nombre: "Sur",
+            patrulla_id: null,
+            horas_hombre: 4,
+            materiales_consumidos: [
+              { recursoId: "rec-cat-1", cantidad: 10 },
+              { recurso_id: "rec-cat-2", nombre: "Fallback", cantidad: 5 },
+              { nombre: "Sacos de Arena Manual", cantidad: 20 },
+            ],
+          },
+        ],
+        recursosCuadrillas: [],
+        recursosRecuperacion: [],
+        recursosPrevencion: [],
+        catalogoRecursos: [
+          { id: "rec-cat-1", nombre: "Motobomba 4 pulgadas", delegacion_nombre: "Sur", estado: "DISPONIBLE" },
+          { id: "rec-cat-2", nombre: "Kit Alumbrado", delegacion_nombre: "Sur", estado: "DISPONIBLE" },
+        ],
+      },
+      {
+        eventoAtp: {
+          id: "50000000-0000-4000-8000-000000000001",
+          codigo: "ATP-2026-0001",
+          nombre: "Sistema Frontal",
+          descripcion: "Lluvias",
+          tipo_amenaza: "METEOROLOGICA",
+          nivel_alerta: "AMARILLA",
+          estado: "ACTIVO",
+          fecha_inicio: new Date("2026-07-07T09:00:00Z"),
+          fecha_termino: new Date("2026-07-09T20:00:00Z"),
+        },
+        delegacion: null,
+        fechaDesde: null,
+        fechaHasta: null,
+        correlativoSugerido: 1,
+        ahora: new Date("2026-07-09T16:43:00Z"),
+        solicitante: { id: "usr-1", nombre: "Sup", rol: "SUPERVISOR" },
+      }
+    );
+
+    expect(borrador.recursosInvolucrados).toContain("Motobomba 4 pulgadas");
+    expect(borrador.recursosInvolucrados).toContain("Kit Alumbrado");
+    expect(borrador.recursosInvolucrados).toContain("Sacos de Arena Manual");
+  });
 });

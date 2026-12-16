@@ -330,6 +330,24 @@ class LandscapeAlfaPdfCanvas {
     this.textCentered(texto, x + width / 2, y, size, font, colorRgb);
   }
 
+  textFittedLeft(
+    texto: string,
+    x: number,
+    maxWidth: number,
+    y: number,
+    baseFontSize: number,
+    font: "F1" | "F2" = "F1",
+    colorRgb = COLOR_BLACK
+  ): void {
+    if (!texto) return;
+    let size = baseFontSize;
+    const limite = Math.max(20, maxWidth);
+    while (size > 5.6 && medirAnchoTextoPt(texto, size, font) > limite) {
+      size -= 0.3;
+    }
+    this.text(texto, x, y, size, font, colorRgb);
+  }
+
   image(name: string, x: number, y: number, w: number, h: number): void {
     this.cmds.push(
       `q ${w.toFixed(2)} 0 0 ${h.toFixed(2)} ${x.toFixed(2)} ${y.toFixed(2)} cm /${name} Do Q`
@@ -355,12 +373,17 @@ class LandscapeAlfaPdfCanvas {
 
     let fontSize = 8.4;
     let lineas = envolverTextoLineas(limpio, width - 8, fontSize, "F1");
-    while (lineas.length > numLines && fontSize > 6.2) {
+    while (lineas.length > numLines && fontSize > 5.2) {
       fontSize -= 0.4;
       lineas = envolverTextoLineas(limpio, width - 8, fontSize, "F1");
     }
 
     const visibles = lineas.slice(0, numLines);
+    if (lineas.length > numLines && visibles.length > 0) {
+      const ultima = visibles[visibles.length - 1]!;
+      visibles[visibles.length - 1] =
+        ultima.length > 3 ? `${ultima.slice(0, ultima.length - 3)}...` : `${ultima}...`;
+    }
     visibles.forEach((linea, idx) => {
       const textY = topLineY - idx * lineSpacing + 2.5;
       if (centerLines) {
@@ -515,7 +538,7 @@ export function generarPdfInformeAlfaOficial(
   const col1BoxX = 200;
   ETIQUETAS_TIPO_EVENTO_COL1.forEach((item, idx) => {
     const boxY = startTipoY - idx * rowStep;
-    c.text(item.etiqueta, col1LabelX, boxY + 4, 6.7, "F2");
+    c.textFittedLeft(item.etiqueta, col1LabelX, col1BoxX - col1LabelX - 4, boxY + 4, 6.7, "F2");
     c.rect(col1BoxX, boxY, boxSize, boxSize, 0.7);
     if (informe.tipoEvento === item.clave) {
       c.textCentered("X", col1BoxX + boxSize / 2, boxY + 4, 9.0, "F2");
@@ -535,7 +558,7 @@ export function generarPdfInformeAlfaOficial(
   const col2BoxX = 396;
   ETIQUETAS_TIPO_EVENTO_COL2.forEach((item, idx) => {
     const boxY = startTipoY - idx * rowStep;
-    c.text(item.etiqueta, col2LabelX, boxY + 4, 6.7, "F2");
+    c.textFittedLeft(item.etiqueta, col2LabelX, col2BoxX - col2LabelX - 4, boxY + 4, 6.7, "F2");
     c.rect(col2BoxX, boxY, boxSize, boxSize, 0.7);
     if (informe.tipoEvento === item.clave) {
       c.textCentered("X", col2BoxX + boxSize / 2, boxY + 4, 9.0, "F2");
@@ -578,7 +601,7 @@ export function generarPdfInformeAlfaOficial(
   const filaH = 16.0;
   FILAS_AFECTACION_PERSONAS.forEach((filaMeta, idx) => {
     const rowY = subHdrY - (idx + 1) * filaH;
-    c.text(filaMeta.etiqueta, sec4X, rowY + 4.5, 6.7, "F2");
+    c.textFittedLeft(filaMeta.etiqueta, sec4X, catColW - 4, rowY + 4.5, 6.7, "F2");
 
     for (let col = 0; col < 5; col++) {
       c.rect(tablaX + col * numColW, rowY, numColW, filaH, 0.65);

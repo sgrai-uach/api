@@ -656,6 +656,9 @@ describe("Endpoint GET /openapi.json", () => {
     expect(spec.components.schemas.EmitirInformeAlfaBody).toBeDefined();
     expect(spec.components.schemas.ExportarSenapredAlfa37gQuery).toBeDefined();
     expect(spec.components.schemas.IntegranteFamilia).toBeDefined();
+    expect(spec.components.schemas.IntegranteFamilia.properties.edad.type).toBe("integer");
+    expect(spec.components.schemas.IntegranteFamilia.properties.edad.nullable).toBeUndefined();
+    expect(spec.components.schemas.RegistrarFichaFibeInput.properties.familias).toBeDefined();
   });
 });
 

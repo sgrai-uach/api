@@ -43,15 +43,38 @@ export type ClasificacionAfectacionPersonaSenapred = z.infer<
   typeof ClasificacionAfectacionPersonaSenapredSchema
 >;
 
+const edadIntegranteSchema = z
+  .preprocess(
+    (val) => {
+      if (typeof val === "number") return val;
+      if (typeof val === "string") {
+        const trimmed = val.trim();
+        if (trimmed === "") return val;
+        if (/^-?\d+(\.\d+)?$/.test(trimmed)) return Number(trimmed);
+        return val;
+      }
+      return val;
+    },
+    z
+      .number({ message: "La edad debe ser un número entero entre 0 y 120." })
+      .int("La edad debe ser un número entero.")
+      .min(0, "La edad no puede ser negativa.")
+      .max(120, "La edad no puede superar 120 años.")
+  )
+  .openapi({
+    type: "integer",
+    minimum: 0,
+    maximum: 120,
+    description:
+      "Edad de la persona en años cumplidos (0 a 120; menores de 18 cuentan como NNA*).",
+    example: 32,
+  });
+
 export const IntegranteFamiliaSchema = z
   .object({
     id: z.string().trim().max(100).optional(),
     sexo: SexoPersonaSchema,
-    edad: z.coerce
-      .number()
-      .int("La edad debe ser un número entero.")
-      .min(0, "La edad no puede ser negativa.")
-      .max(120, "La edad no puede superar 120 años."),
+    edad: edadIntegranteSchema,
     clasificacionSenapred: ClasificacionAfectacionPersonaSenapredSchema.optional(),
   })
   .openapi("IntegranteFamilia");
@@ -82,7 +105,13 @@ export function normalizarIntegrantesFamilia(raw: unknown): IntegranteFamilia[] 
     const sexoRaw = String(obj.sexo ?? "").trim().toUpperCase();
     const sexo: SexoPersona | null =
       sexoRaw === "H" || sexoRaw === "M" ? (sexoRaw as SexoPersona) : null;
-    const edadNum = Number(obj.edad);
+    const edadRaw = obj.edad;
+    const edadNum =
+      typeof edadRaw === "number"
+        ? edadRaw
+        : typeof edadRaw === "string" && edadRaw.trim() !== ""
+          ? Number(edadRaw.trim())
+          : Number.NaN;
     if (!sexo || !Number.isFinite(edadNum) || edadNum < 0 || edadNum > 120) {
       continue;
     }

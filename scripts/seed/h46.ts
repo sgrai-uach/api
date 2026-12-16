@@ -669,7 +669,7 @@ export async function sembrarFixtureH46(): Promise<void> {
     familias: [
       {
         referencia: "Hogar 1",
-        nivelCompromisoVivienda: "MAYOR_NO_HABITABLE",
+        nivelCompromisoVivienda: "MODERADO",
         contactoNombre: "Sergio Huenchullán",
         integrantes: [
           { sexo: "H", edad: 38, clasificacionSenapred: "DAMNIFICADAS" },
@@ -680,7 +680,7 @@ export async function sembrarFixtureH46(): Promise<void> {
       },
       {
         referencia: "Hogar 2",
-        nivelCompromisoVivienda: "MAYOR_NO_HABITABLE",
+        nivelCompromisoVivienda: "MODERADO",
         contactoNombre: "Elena Márquez",
         integrantes: [
           { sexo: "H", edad: 70, clasificacionSenapred: "DAMNIFICADAS" },
@@ -693,7 +693,7 @@ export async function sembrarFixtureH46(): Promise<void> {
     nucleoFamiliarTotal: 7,
     cantidadNinos: 2,
     cantidadAdultosMayores: 2,
-    nivelCompromisoVivienda: "MAYOR_NO_HABITABLE",
+    nivelCompromisoVivienda: "MODERADO",
   });
 
   const detallesAs3 = JSON.stringify({

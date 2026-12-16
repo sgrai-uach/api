@@ -1441,6 +1441,7 @@ export interface DatosRegistrarFichaFibeRepo {
   nivelDanoVivienda?: NivelDanoViviendaFibe;
   observacionesSociales?: string | null;
   integrantes?: IntegranteFamilia[];
+  familias?: Array<{ id?: string; referencia?: string; integrantes: IntegranteFamilia[] }>;
   usuarioId: string;
   esAdmin?: boolean;
 }
@@ -1456,7 +1457,8 @@ export type ResultadoRegistrarFichaFibeRepo =
         | "EVENTO_NO_ENCONTRADO"
         | "NO_ASIGNADO_AL_USUARIO"
         | "ESTADO_INVALIDO"
-        | "FOLIO_DUPLICADO";
+        | "FOLIO_DUPLICADO"
+        | "DATOS_INCONSISTENTES";
       detalle: string;
     };
 
@@ -1585,12 +1587,7 @@ export async function registrarFichaFibeRepo(
         ? normalizarIntegrantesFamilia(input.integrantes)
         : undefined;
 
-    const personasFinal =
-      input.personasAfectadas !== undefined
-        ? Math.trunc(input.personasAfectadas)
-        : integrantesNormalizados && integrantesNormalizados.length > 0
-          ? integrantesNormalizados.length
-          : Number(evento.personas_afectadas ?? 0);
+    const familiasInput = input.familias;
 
     const nivelDanoFinal =
       input.nivelDanoVivienda ??
@@ -1603,8 +1600,14 @@ export async function registrarFichaFibeRepo(
         ? input.observacionesSociales?.trim() || null
         : (evento.observaciones_fibe ?? null);
 
+    let personasFinal =
+      input.personasAfectadas !== undefined
+        ? Math.trunc(input.personasAfectadas)
+        : Number(evento.personas_afectadas ?? 0);
+    let familiasFinalCount: number | undefined = undefined;
     let detallesEvaluacionActualizado: Record<string, unknown> | undefined = undefined;
-    if (integrantesNormalizados !== undefined) {
+
+    if (familiasInput !== undefined || integrantesNormalizados !== undefined) {
       let baseDetalles: Record<string, unknown> = {};
       if (typeof evento.detalles_evaluacion === "string") {
         try {
@@ -1623,41 +1626,116 @@ export async function registrarFichaFibeRepo(
         baseDetalles = { ...(evento.detalles_evaluacion as Record<string, unknown>) };
       }
 
-      const resumenInt = resumirIntegrantesFamilia(integrantesNormalizados);
       const familiasPrevias = Array.isArray(baseDetalles.familias)
         ? (baseDetalles.familias as Array<Record<string, unknown>>)
         : [];
-      const primeraFamilia: Record<string, unknown> =
-        familiasPrevias.length > 0 &&
-        familiasPrevias[0] &&
-        typeof familiasPrevias[0] === "object"
-          ? { ...familiasPrevias[0] }
-          : { id: "fam-fibe-1" };
 
-      if (integrantesNormalizados.length > 0) {
-        primeraFamilia.integrantes = integrantesNormalizados;
-        primeraFamilia.nucleoFamiliarTotal = resumenInt.total;
-        primeraFamilia.cantidadNinos = resumenInt.ninos;
-        primeraFamilia.cantidadAdultosMayores = resumenInt.adultosMayores;
-      } else {
-        delete primeraFamilia.integrantes;
+      let nuevasFamilias: Array<Record<string, unknown>> = [];
+
+      if (familiasInput !== undefined) {
+        nuevasFamilias = familiasInput.map((famIn, idx) => {
+          const famId = famIn.id?.trim();
+          const previa =
+            (famId
+              ? familiasPrevias.find(
+                  (fp) => typeof fp?.id === "string" && fp.id === famId
+                )
+              : undefined) ?? familiasPrevias[idx];
+          const baseFam: Record<string, unknown> =
+            previa && typeof previa === "object"
+              ? { ...previa }
+              : { id: famId || `fam-fibe-${idx + 1}` };
+          if (famIn.referencia !== undefined && famIn.referencia.trim()) {
+            baseFam.referencia = famIn.referencia.trim();
+          }
+          const intNorm = normalizarIntegrantesFamilia(famIn.integrantes);
+          if (intNorm.length > 0) {
+            const resInt = resumirIntegrantesFamilia(intNorm);
+            baseFam.integrantes = intNorm;
+            baseFam.nucleoFamiliarTotal = resInt.total;
+            baseFam.cantidadNinos = resInt.ninos;
+            baseFam.cantidadAdultosMayores = resInt.adultosMayores;
+          } else {
+            delete baseFam.integrantes;
+          }
+          return baseFam;
+        });
+      } else if (integrantesNormalizados !== undefined) {
+        const resumenInt = resumirIntegrantesFamilia(integrantesNormalizados);
+        const primeraFamilia: Record<string, unknown> =
+          familiasPrevias.length > 0 &&
+          familiasPrevias[0] &&
+          typeof familiasPrevias[0] === "object"
+            ? { ...familiasPrevias[0] }
+            : { id: "fam-fibe-1" };
+
+        if (integrantesNormalizados.length > 0) {
+          primeraFamilia.integrantes = integrantesNormalizados;
+          primeraFamilia.nucleoFamiliarTotal = resumenInt.total;
+          primeraFamilia.cantidadNinos = resumenInt.ninos;
+          primeraFamilia.cantidadAdultosMayores = resumenInt.adultosMayores;
+        } else {
+          delete primeraFamilia.integrantes;
+        }
+
+        nuevasFamilias =
+          familiasPrevias.length > 0
+            ? [primeraFamilia, ...familiasPrevias.slice(1)]
+            : integrantesNormalizados.length > 0
+              ? [primeraFamilia]
+              : [];
       }
 
-      const nuevasFamilias =
-        familiasPrevias.length > 0
-          ? [primeraFamilia, ...familiasPrevias.slice(1)]
-          : integrantesNormalizados.length > 0
-            ? [primeraFamilia]
-            : [];
+      let totalConsolidado = 0;
+      let ninosConsolidado = 0;
+      let mayoresConsolidado = 0;
+
+      for (const fam of nuevasFamilias) {
+        const intFam = normalizarIntegrantesFamilia(fam.integrantes);
+        if (intFam.length > 0) {
+          const resFam = resumirIntegrantesFamilia(intFam);
+          totalConsolidado += resFam.total;
+          ninosConsolidado += resFam.ninos;
+          mayoresConsolidado += resFam.adultosMayores;
+        } else {
+          totalConsolidado += Math.max(0, Math.trunc(Number(fam.nucleoFamiliarTotal ?? 0) || 0));
+          ninosConsolidado += Math.max(0, Math.trunc(Number(fam.cantidadNinos ?? 0) || 0));
+          mayoresConsolidado += Math.max(
+            0,
+            Math.trunc(Number(fam.cantidadAdultosMayores ?? 0) || 0)
+          );
+        }
+      }
+
+      if (
+        input.personasAfectadas !== undefined &&
+        totalConsolidado > 0 &&
+        Math.trunc(input.personasAfectadas) !== totalConsolidado
+      ) {
+        return {
+          ok: false,
+          motivo: "DATOS_INCONSISTENTES",
+          detalle: `La cantidad de personas afectadas (${Math.trunc(input.personasAfectadas)}) no coincide con el total consolidado de integrantes de las familias (${totalConsolidado}).`,
+        };
+      }
+
+      if (input.personasAfectadas === undefined && totalConsolidado > 0) {
+        personasFinal = totalConsolidado;
+      }
+      if (nuevasFamilias.length > 0) {
+        familiasFinalCount = nuevasFamilias.length;
+      }
 
       detallesEvaluacionActualizado = {
         ...baseDetalles,
-        ...(nuevasFamilias.length > 0 ? { familias: nuevasFamilias } : {}),
-        ...(integrantesNormalizados.length > 0
+        ...(nuevasFamilias.length > 0
+          ? { familias: nuevasFamilias, familiasAfectadas: nuevasFamilias.length }
+          : {}),
+        ...(totalConsolidado > 0
           ? {
-              nucleoFamiliarTotal: resumenInt.total,
-              cantidadNinos: resumenInt.ninos,
-              cantidadAdultosMayores: resumenInt.adultosMayores,
+              nucleoFamiliarTotal: totalConsolidado,
+              cantidadNinos: ninosConsolidado,
+              cantidadAdultosMayores: mayoresConsolidado,
             }
           : {}),
       };
@@ -1669,6 +1747,9 @@ export async function registrarFichaFibeRepo(
         .set({
           folio_fibe: folioNormalizado,
           personas_afectadas: personasFinal,
+          ...(familiasFinalCount !== undefined
+            ? { familias_afectadas: familiasFinalCount }
+            : {}),
           nivel_dano_vivienda: nivelDanoFinal,
           observaciones_fibe: observacionesFinal,
           ...(detallesEvaluacionActualizado !== undefined

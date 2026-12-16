@@ -622,6 +622,37 @@ export function construirBorradorInformeAlfa(
     if (rec.nombre?.trim()) recursosNombres.add(rec.nombre.trim());
   }
 
+  const catalogoPorId = new Map(
+    crudos.catalogoRecursos.map((r) => [r.id, r.nombre])
+  );
+  for (const mis of misionesDesplegadas) {
+    let mats: unknown = mis.materiales_consumidos;
+    if (typeof mats === "string") {
+      try {
+        mats = JSON.parse(mats);
+      } catch {
+        mats = [];
+      }
+    }
+    if (!Array.isArray(mats)) continue;
+    for (const item of mats) {
+      if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+      const mat = item as Record<string, unknown>;
+      const recId =
+        typeof mat.recursoId === "string"
+          ? mat.recursoId
+          : typeof mat.recurso_id === "string"
+            ? mat.recurso_id
+            : "";
+      const nombre =
+        (recId ? catalogoPorId.get(recId) : undefined)?.trim() ||
+        (typeof mat.nombre === "string" ? mat.nombre.trim() : "");
+      if (nombre) {
+        recursosNombres.add(nombre);
+      }
+    }
+  }
+
   // 4. Redacción automática de Secciones 6, 7, 8 y 9
   const accionesSet = new Set<string>();
   for (const rep of ultimoReportePorIncidente.values()) {

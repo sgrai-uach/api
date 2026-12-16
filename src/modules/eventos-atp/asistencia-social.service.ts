@@ -128,6 +128,15 @@ export class FolioFibeDuplicadoError extends Error {
   }
 }
 
+export class DatosFichaFibeInconsistentesError extends Error {
+  constructor(
+    message = "Los datos de la Ficha FIBE son inconsistentes con el desglose familiar."
+  ) {
+    super(message);
+    this.name = "DatosFichaFibeInconsistentesError";
+  }
+}
+
 export class EventoAsistenciaSocialIncidenteDuplicadoError extends Error {
   constructor(
     message = "El incidente especificado ya cuenta con un evento de asistencia social activo."
@@ -808,6 +817,7 @@ export async function registrarFichaFibeService(
     nivelDanoVivienda: datosValidados.nivelDanoVivienda,
     observacionesSociales: datosValidados.observacionesSociales,
     integrantes: datosValidados.integrantes,
+    familias: datosValidados.familias,
     usuarioId: usuario.id,
     esAdmin,
   });
@@ -822,6 +832,8 @@ export async function registrarFichaFibeService(
         throw new EstadoEventoAsistenciaSocialInvalidoError(resultado.detalle);
       case "FOLIO_DUPLICADO":
         throw new FolioFibeDuplicadoError(resultado.detalle);
+      case "DATOS_INCONSISTENTES":
+        throw new DatosFichaFibeInconsistentesError(resultado.detalle);
     }
   }
 

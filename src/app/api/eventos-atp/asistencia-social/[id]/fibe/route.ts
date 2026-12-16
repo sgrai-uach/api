@@ -8,6 +8,7 @@ import {
   EventoAsistenciaSocialNotFoundError,
   EstadoEventoAsistenciaSocialInvalidoError,
   FolioFibeDuplicadoError,
+  DatosFichaFibeInconsistentesError,
 } from "@/modules/eventos-atp/asistencia-social.service";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/auth.errors";
@@ -96,6 +97,16 @@ export async function PATCH(
 
     if (error instanceof EventoAsistenciaSocialNotFoundError) {
       return NextResponse.json({ message: error.message }, { status: 404 });
+    }
+
+    if (error instanceof DatosFichaFibeInconsistentesError) {
+      return NextResponse.json(
+        {
+          message: error.message,
+          errors: [{ campo: "personasAfectadas", mensaje: error.message }],
+        },
+        { status: 400 }
+      );
     }
 
     if (

@@ -165,6 +165,8 @@ export interface FiltrosRepoAlfa37g {
   fechaDesde?: string;
   fechaHasta?: string;
   delegacionId?: string;
+  eventoFechaInicio?: Date;
+  eventoFechaTermino?: Date;
 }
 
 export async function obtenerDelegacionPorIdRepo(
@@ -563,22 +565,37 @@ export async function obtenerDatosCrudosAlfa37gRepo(
           .innerJoin("recurso", "recurso.id", "cuadrilla_recurso.recurso_id")
           .leftJoin("delegacion", "delegacion.id", "recurso.delegacion_id")
           .where("cuadrilla_recurso.cuadrilla_id", "in", cuadrillaIds)
-          .where((eb) =>
-            inicio && fin
-              ? eb.or([
-                  eb("cuadrilla_recurso.activo", "is", null),
-                  eb("cuadrilla_recurso.activo", "=", true),
-                  eb.and([
-                    eb("cuadrilla_recurso.activo", "=", false),
-                    eb("cuadrilla_recurso.desvinculado_en", ">=", inicio),
-                    eb("cuadrilla_recurso.desvinculado_en", "<", fin),
-                  ]),
-                ])
-              : eb.or([
-                  eb("cuadrilla_recurso.activo", "is", null),
-                  eb("cuadrilla_recurso.activo", "=", true),
-                ])
-          )
+          .where((eb) => {
+            const cotasDesvinculacion = [];
+            if (inicio) {
+              cotasDesvinculacion.push(eb("cuadrilla_recurso.desvinculado_en", ">=", inicio));
+            } else if (filtros.eventoFechaInicio) {
+              cotasDesvinculacion.push(
+                eb("cuadrilla_recurso.desvinculado_en", ">=", filtros.eventoFechaInicio)
+              );
+            }
+
+            if (fin) {
+              cotasDesvinculacion.push(eb("cuadrilla_recurso.desvinculado_en", "<", fin));
+            } else if (filtros.eventoFechaTermino) {
+              cotasDesvinculacion.push(
+                eb("cuadrilla_recurso.desvinculado_en", "<=", filtros.eventoFechaTermino)
+              );
+            }
+
+            if (cotasDesvinculacion.length > 0) {
+              return eb.or([
+                eb("cuadrilla_recurso.activo", "is", null),
+                eb("cuadrilla_recurso.activo", "=", true),
+                eb.and([eb("cuadrilla_recurso.activo", "=", false), ...cotasDesvinculacion]),
+              ]);
+            }
+
+            return eb.or([
+              eb("cuadrilla_recurso.activo", "is", null),
+              eb("cuadrilla_recurso.activo", "=", true),
+            ]);
+          })
           .select([
             "recurso.id as recurso_id",
             "recurso.nombre",

@@ -176,4 +176,37 @@ describe("Rutas /api/reportes/senapred/alfa37g y /borrador (H46)", () => {
     expect(res200.status).toBe(200);
     expect(res200.headers.get("X-Reporte-Numero-Informe")).toBe("36 A/2026");
   });
+
+  it("retorna HTTP 400 cuando se envía una sola fecha inválida (fechaDesde o fechaHasta) (BUG-H46-API-06)", async () => {
+    mockVerificarPermiso.mockResolvedValue({
+      id: "00000000-0000-4000-8000-000000000010",
+      nombre: "Supervisor",
+      rol: "Supervisor",
+    });
+
+    const resGet = await GET(
+      new NextRequest(
+        `http://localhost:3001/api/reportes/senapred/alfa37g?eventoAtpId=${ATP_ID}&fechaDesde=2026-02-30`
+      )
+    );
+    expect(resGet.status).toBe(400);
+
+    const resPost = await POST(
+      new NextRequest("http://localhost:3001/api/reportes/senapred/alfa37g", {
+        method: "POST",
+        body: JSON.stringify({
+          eventoAtpId: ATP_ID,
+          fechaHasta: "2026-02-30",
+          numeroInforme: "36 A/2026",
+          fechaOcurrencia: "7/7/2026",
+          horaOcurrencia: "5:00 AM",
+          tipoEvento: "METEOROLOGICO",
+          afectacionPersonas: {},
+          danoViviendas: { danoMenor: 0, danoMayor: 0, destruida: 0 },
+          responsableNombre: "Rodrigo Gutiérrez",
+        }),
+      })
+    );
+    expect(resPost.status).toBe(400);
+  });
 });

@@ -210,12 +210,10 @@ function validarCorteFechasOpcional(
   datos: { fechaDesde?: string; fechaHasta?: string },
   ctx: z.RefinementCtx
 ) {
-  if (datos.fechaDesde && datos.fechaHasta) {
-    validarRangoFechasSupervisor(
-      { fechaDesde: datos.fechaDesde, fechaHasta: datos.fechaHasta },
-      ctx
-    );
-  }
+  validarRangoFechasSupervisor(
+    { fechaDesde: datos.fechaDesde, fechaHasta: datos.fechaHasta },
+    ctx
+  );
 }
 
 export const BorradorInformeAlfaQuerySchema = z

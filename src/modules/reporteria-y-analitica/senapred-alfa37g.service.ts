@@ -78,6 +78,8 @@ export async function obtenerBorradorInformeAlfaService(
       fechaDesde: query.fechaDesde,
       fechaHasta: query.fechaHasta,
       delegacionId: query.delegacionId,
+      eventoFechaInicio: eventoAtp.fecha_inicio,
+      eventoFechaTermino: eventoAtp.fecha_termino,
     }),
     typeof obtenerPerfilEmisorPorIdRepo === "function"
       ? obtenerPerfilEmisorPorIdRepo(usuario.id)
