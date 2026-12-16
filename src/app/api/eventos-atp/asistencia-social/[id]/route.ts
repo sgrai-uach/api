@@ -1,29 +1,45 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
-  EventoAsistenciaSocialIdParamSchema,
   AsignarAsistenteSocialInputSchema,
+  EventoAsistenciaSocialIdParamSchema,
+  FinalizarCasoSocialInputSchema,
 } from "@/modules/eventos-atp/asistencia-social.schema";
 import {
   asignarAsistenteSocialService,
-  EventoAsistenciaSocialNotFoundError,
+  finalizarCasoSocialService,
+  AsistenteSocialNoDisponibleError,
   AsistenteSocialNotFoundError,
   EstadoEventoAsistenciaSocialInvalidoError,
-  AsistenteSocialNoDisponibleError,
+  EventoAsistenciaSocialNotFoundError,
 } from "@/modules/eventos-atp/asistencia-social.service";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
-import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/auth.errors";
+import {
+  ConflictError,
+  ForbiddenError,
+  NotFoundError,
+  UnauthorizedError,
+} from "@/modules/seguridad/errors";
+
+interface RouteContext {
+  params: Promise<{ id: string }>;
+}
 
 /**
- * PATCH /api/eventos-atp/asistencia-social/[id]
- * Asigna un asistente social disponible a un evento de asistencia social en estado PENDIENTE (H31).
- * Transiciona atómicamente de PENDIENTE a ASIGNADO y emite notificación WebSocket `asistencia_social:actualizada`.
+ * PATCH /api/eventos-atp/asistencia-social/{id}
+ *
+ * Endpoint polivalente del caso social:
+ * - Cuerpo `{ asistenteSocialId }`: asigna un asistente social disponible a un
+ *   evento en estado PENDIENTE y lo transiciona a ASIGNADO (H31 / H25).
+ * - Cuerpo `{ estado: "FINALIZADO", observacionesCierre? }`: cierra formalmente
+ *   un caso en EN_EVALUACION_FIBE y lo archiva como FINALIZADO (H72).
+ *
+ * Ambos flujos emiten `asistencia_social:actualizada` hacia las salas del
+ * Centro de Mando y Asistencia Social.
  */
-export async function PATCH(
-  req: NextRequest,
-  context: { params: Promise<{ id: string }> }
-) {
+export async function PATCH(req: NextRequest, context: RouteContext) {
   try {
     const usuarioId = await extraerUsuarioId(req);
+
     if (!usuarioId) {
       return NextResponse.json(
         { message: "Se requiere cabecera de autenticación Authorization: Bearer <token>." },
@@ -33,6 +49,7 @@ export async function PATCH(
 
     const params = await context.params;
     const validacionParams = EventoAsistenciaSocialIdParamSchema.safeParse(params);
+
     if (!validacionParams.success) {
       return NextResponse.json(
         {
@@ -56,7 +73,80 @@ export async function PATCH(
       );
     }
 
+    const cuerpo =
+      bodyJson !== null && typeof bodyJson === "object" && !Array.isArray(bodyJson)
+        ? (bodyJson as Record<string, unknown>)
+        : null;
+    const tieneEstado = Boolean(cuerpo && Object.prototype.hasOwnProperty.call(cuerpo, "estado"));
+    const tieneAsistenteSocial = Boolean(
+      cuerpo && Object.prototype.hasOwnProperty.call(cuerpo, "asistenteSocialId")
+    );
+
+    if (tieneEstado && tieneAsistenteSocial) {
+      return NextResponse.json(
+        {
+          message:
+            "La solicitud es ambigua: indique 'estado' para cerrar el caso o 'asistenteSocialId' para asignarlo, no ambos.",
+          errors: [
+            {
+              campo: "solicitud",
+              mensaje: "No se permite combinar 'estado' y 'asistenteSocialId' en la misma petición.",
+            },
+          ],
+        },
+        { status: 400 }
+      );
+    }
+
+    if (!tieneEstado && !tieneAsistenteSocial) {
+      return NextResponse.json(
+        {
+          message:
+            "Debe indicar 'estado': 'FINALIZADO' para cerrar el caso o 'asistenteSocialId' para asignar un asistente social.",
+          errors: [
+            {
+              campo: "solicitud",
+              mensaje: "Falta 'estado' (cierre) o 'asistenteSocialId' (asignación).",
+            },
+          ],
+        },
+        { status: 400 }
+      );
+    }
+
+    if (tieneEstado) {
+      const bodyValidado = FinalizarCasoSocialInputSchema.safeParse(bodyJson);
+
+      if (!bodyValidado.success) {
+        return NextResponse.json(
+          {
+            message: "Datos de cierre del caso social inválidos.",
+            errors: bodyValidado.error.issues.map((issue) => ({
+              campo: issue.path.join("."),
+              mensaje: issue.message,
+            })),
+          },
+          { status: 400 }
+        );
+      }
+
+      const casoFinalizado = await finalizarCasoSocialService(
+        validacionParams.data.id,
+        bodyValidado.data,
+        usuarioId
+      );
+
+      return NextResponse.json(
+        {
+          message: "Caso de asistencia social finalizado exitosamente.",
+          data: casoFinalizado,
+        },
+        { status: 200 }
+      );
+    }
+
     const validacionBody = AsignarAsistenteSocialInputSchema.safeParse(bodyJson);
+
     if (!validacionBody.success) {
       return NextResponse.json(
         {
@@ -78,7 +168,8 @@ export async function PATCH(
 
     return NextResponse.json(
       {
-        message: "Asistente social asignado exitosamente al evento de asistencia social.",
+        message:
+          "Asistente social asignado exitosamente al evento de asistencia social.",
         data: eventoActualizado,
       },
       { status: 200 }
@@ -93,10 +184,28 @@ export async function PATCH(
     }
 
     if (
+      error instanceof NotFoundError ||
       error instanceof EventoAsistenciaSocialNotFoundError ||
       error instanceof AsistenteSocialNotFoundError
     ) {
       return NextResponse.json({ message: error.message }, { status: 404 });
+    }
+
+    if (error instanceof ConflictError) {
+      if (error.codigo) {
+        return NextResponse.json(
+          {
+            statusCode: 409,
+            error: "Conflict",
+            codigo: error.codigo,
+            message: error.message,
+            detalles: error.detalles,
+          },
+          { status: 409 }
+        );
+      }
+
+      return NextResponse.json({ message: error.message }, { status: 409 });
     }
 
     if (
@@ -106,9 +215,12 @@ export async function PATCH(
       return NextResponse.json({ message: error.message }, { status: 409 });
     }
 
-    console.error("Error al asignar asistente social al evento:", error);
+    console.error("Error al actualizar el evento de asistencia social:", error);
     return NextResponse.json(
-      { message: "Error interno del servidor al asignar asistente social." },
+      {
+        message:
+          "Error interno del servidor al actualizar el evento de asistencia social.",
+      },
       { status: 500 }
     );
   }

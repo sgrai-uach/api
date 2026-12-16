@@ -27,6 +27,7 @@
     "seed:h71": "tsx scripts/seed-h71.ts",
     "seed:h73": "tsx scripts/seed/index.ts --only=h73",
     "seed:h74": "tsx scripts/seed/index.ts --only=h74",
+    "seed:h72": "tsx scripts/seed/index.ts --only=h72",
     "seed:h75": "tsx scripts/seed-h75.ts"
   },
   "dependencies": {

@@ -227,6 +227,8 @@ import {
   ListarEventosAsistenciaSocialQuerySchema,
   EventoAsistenciaSocialResponseSchema,
   ListarEventosAsistenciaSocialResponseSchema,
+  FinalizarCasoSocialInputSchema,
+  FinalizarCasoSocialResponseSchema,
   EventoAsistenciaSocialIdParamSchema,
   AsignarAsistenteSocialInputSchema,
   AsignarAsistenteSocialResponseSchema,
@@ -2571,42 +2573,63 @@ registry.registerPath({
   },
 });
 
-// PATCH /api/eventos-atp/asistencia-social/{id} (H31)
+// PATCH /api/eventos-atp/asistencia-social/{id} (H31 / H72)
+registry.register("FinalizarCasoSocialInput", FinalizarCasoSocialInputSchema);
+registry.register("FinalizarCasoSocialResponse", FinalizarCasoSocialResponseSchema);
+
 registry.registerPath({
   method: "patch",
   path: "/api/eventos-atp/asistencia-social/{id}",
   description:
-    "Asigna un asistente social disponible (rol ASISTENTE_SOCIAL) a un evento de asistencia social en estado PENDIENTE, realizando la transición atómica a ASIGNADO y emitiendo el evento WebSocket asistencia_social:actualizada.",
-  summary: "Asignar asistente social a evento de asistencia social",
+    "Operación polivalente sobre un caso de asistencia social. Si el cuerpo incluye 'asistenteSocialId', asigna un asistente social disponible (rol ASISTENTE_SOCIAL) a un evento en estado PENDIENTE y lo transiciona atómicamente a ASIGNADO (H31 / H25). Si el cuerpo incluye 'estado: FINALIZADO', cierra formalmente un caso en estado EN_EVALUACION_FIBE, persistiendo la fecha de cierre y el dictamen final opcional (H72). Ambos flujos emiten el evento WebSocket asistencia_social:actualizada.",
+  summary: "Asignar asistente social o finalizar caso de asistencia social",
   tags: ["Eventos ATP - Asistencia Social"],
   security: [{ BearerAuth: [] }],
   request: {
+
     params: EventoAsistenciaSocialIdParamSchema,
     body: {
-      description: "UUID del asistente social disponible a asignar",
+      required: true,
+      description:
+        "UUID del asistente social disponible a asignar, o estado FINALIZADO con dictamen opcional para cerrar el caso. No se permite combinar ambos ni omitir ambos campos.",
       content: {
         "application/json": {
-          schema: AsignarAsistenteSocialInputSchema,
+          schema: z.union([
+            AsignarAsistenteSocialInputSchema,
+            FinalizarCasoSocialInputSchema,
+          ]),
         },
       },
     },
   },
   responses: {
     200: {
-      description: "Asistente social asignado exitosamente; evento actualizado a estado ASIGNADO",
+      description:
+        "Asistente social asignado (estado ASIGNADO) o caso social finalizado (estado FINALIZADO)",
       content: {
         "application/json": {
-          schema: AsignarAsistenteSocialResponseSchema,
+          schema: z.union([
+            AsignarAsistenteSocialResponseSchema,
+            FinalizarCasoSocialResponseSchema,
+          ]),
         },
       },
     },
-    400: { description: "Identificador o cuerpo de solicitud inválido" },
-    401: { description: "No autenticado" },
-    403: { description: "Acceso denegado. Se requiere permiso 'asistencia_social:crear'" },
-    404: { description: "Evento de asistencia social o usuario asistente social no encontrado" },
+    400: {
+      description:
+        "Identificador o cuerpo de solicitud inválido, cuerpo ambiguo o sin intención de cierre/asignación, o dictamen superior a 2000 caracteres",
+    },
+    401: {
+      description: "No autenticado. Se requiere 'Authorization: Bearer <token>'.",
+    },
+    403: {
+      description:
+        "Acceso denegado. Se requiere permiso 'asistencia_social:crear' (asignación) o 'asistencia_social:fibe:gestionar' (cierre). En cierre, un Asistente Social solo puede finalizar casos asignados a su propio usuario.",
+    },
+    404: { description: "Evento, caso o usuario asistente social no encontrado" },
     409: {
       description:
-        "Conflicto de estado (evento no está en PENDIENTE) o el usuario seleccionado no tiene rol ASISTENTE_SOCIAL / no está disponible",
+        "Conflicto de estado: el evento no está en PENDIENTE, el asistente no está disponible, o el caso no está en EN_EVALUACION_FIBE (codigo ESTADO_NO_FINALIZABLE)",
     },
     500: { description: "Error interno del servidor" },
   },

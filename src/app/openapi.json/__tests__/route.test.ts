@@ -498,6 +498,7 @@ describe("Endpoint GET /openapi.json", () => {
     const patchAsistencia = spec.paths["/api/eventos-atp/asistencia-social/{id}"]?.patch;
     expect(patchAsistencia).toBeDefined();
     expect(patchAsistencia.security).toEqual([{ BearerAuth: [] }]);
+    expect(patchAsistencia.requestBody?.required).toBe(true);
     const headerParams = (patchAsistencia.parameters ?? []).filter(
       (p: { in?: string; name?: string }) => p.in === "header"
     );
@@ -512,6 +513,7 @@ describe("Endpoint GET /openapi.json", () => {
     expect(
       spec.components.schemas.EventoAsistenciaSocialResponse.properties.asignadoEn
     ).toBeDefined();
+    expect(JSON.stringify(spec)).not.toMatch(/dideco|albergue/i);
 
     // Rutas y esquemas de Derivación a Asistencia Social Post-Incidente (HU-25)
     expect(spec.paths["/api/incidentes/{id}/asistencia-social"]).toBeDefined();
