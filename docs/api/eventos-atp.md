@@ -2042,7 +2042,7 @@ Solo se bloquea la baja (`409 Conflict`) cuando el Evento ATP mantiene **operaci
 ### Permiso
 
 - Rol **Administrador**, o permiso explícito **`eventos_atp:eliminar`**.
-- La migración `100_evento_atp_baja_logica.ts` crea el permiso y lo asigna al rol Administrador.
+- La migración `101_evento_atp_baja_logica.ts` crea el permiso y lo asigna al rol Administrador.
 
 ### Reglas de bloqueo (`409 Conflict`)
 

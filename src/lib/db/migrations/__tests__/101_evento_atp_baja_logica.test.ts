@@ -10,7 +10,7 @@ import {
   type Driver,
   type QueryResult,
 } from "kysely";
-import { up, down } from "../100_evento_atp_baja_logica";
+import { up, down } from "../101_evento_atp_baja_logica";
 
 class CapturingConnection implements DatabaseConnection {
   constructor(public queries: CompiledQuery[]) {}
@@ -59,7 +59,7 @@ function crearDbDePruebas() {
   return { db, sql: () => driver.queries.map((q) => q.sql).join("\n") };
 }
 
-describe("Migración 100 - Baja lógica de Eventos ATP (H63)", () => {
+describe("Migración 101 - Baja lógica de Eventos ATP (H63)", () => {
   it("agrega columnas de baja lógica, índice y permiso eventos_atp:eliminar", async () => {
     const { db, sql } = crearDbDePruebas();
 
