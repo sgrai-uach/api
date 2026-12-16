@@ -240,14 +240,26 @@ function emitirEventoASalas(
  * Emite una actualización en tiempo real a la sala de encargados cuando se modifica
  * el estado, prioridad o gestión operativa de un incidente.
  */
-export function notificarIncidenteActualizado(datos: IncidenteActualizadoPayload): boolean {
+export function notificarIncidenteActualizado(
+  datos: IncidenteActualizadoPayload,
+  salasAdicionales: readonly string[] = []
+): boolean {
   const payload = {
     evento: "incidente:actualizado",
     datos,
     emitidoEn: new Date().toISOString(),
   };
 
-  return emitirEventoASalas(SALAS_INCIDENTE_ACTUALIZADO, "incidente:actualizado", payload);
+  const salasUnidadValidas = salasAdicionales.filter(
+    (sala): sala is string =>
+      typeof sala === "string" &&
+      (sala.startsWith("patrulla:") || sala.startsWith("cuadrilla:"))
+  );
+  const salasDestino = Array.from(
+    new Set<string>([...SALAS_INCIDENTE_ACTUALIZADO, ...salasUnidadValidas])
+  );
+
+  return emitirEventoASalas(salasDestino, "incidente:actualizado", payload);
 }
 
 /**

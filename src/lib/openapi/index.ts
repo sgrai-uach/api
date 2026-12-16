@@ -107,6 +107,13 @@ import {
 } from "@/modules/incidentes/incidente-kanban.schema";
 
 import {
+  ResolverIncidenteInputSchema,
+  ResolverIncidenteResponseSchema,
+  ResolverIncidenteConflictoSchema,
+  MisionResolucionEstadoSchema,
+} from "@/modules/incidentes/resolucion-incidente.schema";
+
+import {
   TipoIncidenteCatalogoItemSchema,
   ListarTiposIncidenteResponseSchema,
   ReclasificarTipologiaInputSchema,
@@ -1160,6 +1167,60 @@ registry.registerPath({
     401: { description: "No autenticado" },
     403: { description: "No autorizado / requiere permiso incidentes:kanban o incidentes:leer" },
     404: { description: "Incidente no encontrado" },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// 15a. PATCH /api/incidentes/{id} (HU-86: Resolución formal del incidente)
+registry.register("ResolverIncidenteInput", ResolverIncidenteInputSchema);
+registry.register("ResolverIncidenteResponse", ResolverIncidenteResponseSchema);
+registry.register("ResolverIncidenteConflicto", ResolverIncidenteConflictoSchema);
+registry.register("MisionResolucionEstado", MisionResolucionEstadoSchema);
+
+registry.registerPath({
+  method: "patch",
+  path: "/api/incidentes/{id}",
+  summary: "Declarar formalmente un incidente como RESUELTO (HU-86)",
+  description:
+    "Permite al Encargado del Centro de Mando declarar formalmente un incidente como RESUELTO, cerrando su ciclo operativo. Requiere que el incidente se encuentre en estado EN_ATENCION, que tenga al menos una misión táctica registrada, que no mantenga misiones activas (PLANIFICADA, DESPACHADA, EN_CURSO) y que exista al menos una misión efectiva en estado COMPLETADA o CANCELADA. Las misiones históricas en estado terminal RECHAZADA no bloquean la resolución. Si no tiene misiones (INCIDENTE_SIN_MISIONES), existe alguna misión abierta (MISIONES_ABIERTAS) o todas sus misiones fueron rechazadas sin una efectiva cerrada (INCIDENTE_SIN_MISIONES_EFECTIVAS), responde 409 Conflict con el detalle correspondiente. Persiste atómicamente incidente.estado = 'RESUELTO' y fecha_cierre = CURRENT_TIMESTAMP, y emite el evento WebSocket 'incidente:actualizado' con nuevoEstado = 'RESUELTO' a las salas operativas del Centro de Mando y a las salas de las unidades asociadas. Requiere el permiso RBAC 'incidentes:kanban'.",
+  tags: ["Incidentes"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: z.string().uuid().describe("Identificador UUID del incidente"),
+    }),
+    body: {
+      required: true,
+      description: "Estado terminal al que se desea transicionar el incidente",
+      content: {
+        "application/json": {
+          schema: ResolverIncidenteInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Incidente declarado RESUELTO exitosamente",
+      content: {
+        "application/json": {
+          schema: ResolverIncidenteResponseSchema,
+        },
+      },
+    },
+    400: { description: "Identificador UUID o cuerpo de petición inválido" },
+    401: { description: "No autenticado / token Bearer ausente o inválido" },
+    403: { description: "No autorizado / falta permiso incidentes:kanban" },
+    404: { description: "Incidente no encontrado" },
+    409: {
+      description:
+        "Conflicto: el incidente no está EN_ATENCION, ya fue resuelto, no tiene misiones tácticas registradas, no registra misiones efectivas COMPLETADA/CANCELADA o existen misiones tácticas abiertas",
+      content: {
+        "application/json": {
+          schema: ResolverIncidenteConflictoSchema,
+        },
+      },
+    },
     500: { description: "Error interno del servidor" },
   },
 });
