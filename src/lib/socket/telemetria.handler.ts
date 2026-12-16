@@ -1,9 +1,10 @@
 import { randomUUID } from "crypto";
 import type { Server as SocketIOServer } from "socket.io";
 import { verificarTokenJwt } from "@/modules/seguridad/jwt";
-import { verificarPermiso } from "@/modules/seguridad/auth.service";
+import { verificarPermiso, verificarAlgunPermiso } from "@/modules/seguridad/auth.service";
 import { ForbiddenError, UnauthorizedError } from "@/modules/seguridad/errors";
 import {
+  PERMISO_KANBAN_INCIDENTES,
   PERMISO_LEER_MISION,
   PERMISO_VER_MAPA,
 } from "@/modules/seguridad/permisos.constants";
@@ -122,7 +123,10 @@ export async function verificarAutorizacionSala(
 
   if (normalizada === "mapa") {
     try {
-      await verificarPermiso(socketData.userId, PERMISO_VER_MAPA);
+      await verificarAlgunPermiso(socketData.userId, [
+        PERMISO_VER_MAPA,
+        PERMISO_KANBAN_INCIDENTES,
+      ]);
       return { ok: true };
     } catch (error: unknown) {
       if (error instanceof UnauthorizedError || error instanceof ForbiddenError) {

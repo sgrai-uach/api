@@ -64,13 +64,24 @@ export async function listarIncidentesMapaRepo(
     let query = q
       .where("incidente.latitud", "is not", null)
       .where("incidente.longitud", "is not", null)
-      .where(sql<boolean>`upper(incidente.estado) = ANY(${sql`ARRAY[${sql.join(estadosPermitidos.map((e) => sql`${e}`))}]::text[]`})`);
+      .where(
+        sql<boolean>`upper(incidente.estado) = ANY(${sql`ARRAY[${sql.join(
+          estadosPermitidos.map((e) => sql`${e}`)
+        )}]::text[]`})`
+      );
 
     if (filtros.delegacionId) {
       query = query.where("incidente.delegacion_id", "=", filtros.delegacionId);
     }
     if (filtros.prioridad) {
       query = query.where("incidente.prioridad", "=", filtros.prioridad);
+    }
+    if (typeof filtros.requiereAsistenciaSocial === "boolean") {
+      query = query.where(
+        "incidente.requiere_asistencia_social",
+        "=",
+        filtros.requiereAsistenciaSocial
+      );
     }
     if (bbox) {
       query = query.where(construirExpresionBboxSql("incidente.ubicacion", bbox));
@@ -79,9 +90,7 @@ export async function listarIncidentesMapaRepo(
   };
 
   const baseConteo = aplicarFiltros(executor.selectFrom("incidente"));
-  const baseFilas = aplicarFiltros(
-    executor.selectFrom("incidente")
-  )
+  const baseFilas = aplicarFiltros(executor.selectFrom("incidente"))
     .leftJoin("delegacion", "delegacion.id", "incidente.delegacion_id")
     .leftJoin("tipo_incidente", "tipo_incidente.id", "incidente.tipo_incidente_id")
     .leftJoinLateral(

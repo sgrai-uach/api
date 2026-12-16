@@ -175,3 +175,9 @@ curl -i "http://localhost:3001/api/incidentes?vista=supervision&page=1&limit=20"
   -H "Authorization: Bearer <token_supervisor>"
 ```
 
+
+---
+
+## Capa Cartográfica de Incidentes Activos (HU-49 / H19)
+
+- `GET /api/incidentes/mapa`: Soporta `requiereAsistenciaSocial=true` (filtro Ficha FIBE) y `formato=geojson` (además del formato estándar por defecto) para el Centro de Incidentes (H19). Requiere `geolocalizacion:mapa:leer` o `incidentes:kanban`. Ver detalle en [`docs/api/geolocalizacion.md`](./geolocalizacion.md).
