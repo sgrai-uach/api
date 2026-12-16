@@ -216,6 +216,18 @@ import {
 } from "@/modules/misiones/mision-llegada.schema";
 
 import {
+  DashboardEstadisticasQuerySchema,
+  DashboardKpisSchema,
+  ResumenInventarioDashboardSchema,
+  AlertaBajoStockItemSchema,
+  IncidenteMensualItemSchema,
+  IncidenteTipologiaItemSchema,
+  TiempoDelegacionItemSchema,
+  DashboardEstadisticasDataSchema,
+  DashboardEstadisticasResponseSchema,
+} from "@/modules/reporteria-y-analitica/dashboard-estadisticas.schema";
+
+import {
   CrearEventoAsistenciaSocialInputSchema,
   ListarEventosAsistenciaSocialQuerySchema,
   EventoAsistenciaSocialResponseSchema,
@@ -1090,13 +1102,13 @@ registry.registerPath({
   },
 });
 
-// 14. GET /api/incidentes (Tablero Kanban Paginado - HU-15 / Supervisión Solo Lectura - H47)
+// 14. GET /api/incidentes (Tablero Kanban Paginado - HU-15 / Supervisión Solo Lectura - H47 / Filtros H51)
 registry.registerPath({
   method: "get",
   path: "/api/incidentes",
   description:
-    "Retorna el listado paginado de incidentes registrados en el SGRAI con filtros opcionales (estándar H34). Admite vista=kanban (por defecto, tablero del Encargado) o vista=supervision (H47, prioriza estados activos EN_ATENCION → VERIFICANDO → REPORTADO sobre cerrados, ordena por fecha descendente y aplica ventana por defecto de 30 días para cerrados). Requiere permiso incidentes:kanban o incidentes:leer.",
-  summary: "Listar incidentes paginados (Kanban Encargado y Supervisión Solo Lectura)",
+    "Retorna el listado paginado de incidentes registrados en el SGRAI con filtros opcionales homogéneos de supervisión H51 (delegacionId, estado, fechaDesde, fechaHasta, eventoAtpId, busqueda; estándar H34). Admite vista=kanban (por defecto, tablero del Encargado) o vista=supervision (H47, prioriza estados activos EN_ATENCION → VERIFICANDO → REPORTADO sobre cerrados, ordena por fecha descendente y aplica ventana por defecto de 30 días para cerrados). Requiere permiso incidentes:kanban o incidentes:leer.",
+  summary: "Listar incidentes paginados (Kanban Encargado, Supervisión H47 y Filtros H51)",
   tags: ["Incidentes"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -1113,7 +1125,7 @@ registry.registerPath({
     },
     400: { description: "Parámetros de consulta no válidos (incluye rango fechaDesde/fechaHasta inválido)" },
     401: { description: "No autenticado / token Bearer ausente o inválido" },
-    403: { description: "No cuenta con ninguno de los permisos requeridos: incidentes:kanban, incidentes:leer" },
+    403: { description: "No cuenta con ninguno de los permisos requeridos: incidentes:kanban o incidentes:leer" },
     500: { description: "Error interno del servidor" },
   },
 });
@@ -1484,13 +1496,13 @@ registry.registerPath({
   },
 });
 
-// 20. GET /api/misiones (H34 / H48 / H60: Listado de misiones para Encargado y Supervisor)
+// 20. GET /api/misiones (H34 / H48 / H51 / H60: Listado de misiones para Encargado y Supervisor)
 registry.registerPath({
   method: "get",
   path: "/api/misiones",
-  summary: "Listar misiones operativas con filtros y paginación (H34 / H48 / H60)",
+  summary: "Listar misiones operativas con filtros y paginación (H34 / H48 / H51 / H60)",
   description:
-    "Retorna una lista paginada de misiones operativas del SGRAI para Encargado (H34) y Supervisor en modo solo lectura (H48). Admite filtros combinados por estado, tipo táctico, prioridad, delegación territorial (vía incidente, evento de prevención, punto crítico, recuperación o patrulla/cuadrilla), Evento ATP (H60) y búsqueda textual libre. Requiere permiso RBAC 'misiones:leer' (habilitado para SUPERVISOR, ENCARGADO y ADMIN), o permisos de terreno ('misiones:terreno:verificar', 'misiones:terreno:ejecutar', 'reportes:crear') para sincronización móvil.",
+    "Retorna una lista paginada de misiones operativas del SGRAI para Encargado (H34) y Supervisor en modo solo lectura (H48). Admite filtros combinados homogéneos H51 por estado, tipo táctico, prioridad, delegación territorial (vía incidente, evento de prevención, punto crítico, recuperación o patrulla/cuadrilla), rango de fechas (fechaDesde / fechaHasta en zona America/Santiago), Evento ATP (H60) y búsqueda textual libre. Requiere permiso RBAC 'misiones:leer' (habilitado para SUPERVISOR, ENCARGADO y ADMIN), o permisos de terreno ('misiones:terreno:verificar', 'misiones:terreno:ejecutar', 'reportes:crear') para sincronización móvil.",
   tags: ["Misiones"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -4149,7 +4161,7 @@ registry.registerPath({
   path: "/api/incidentes/mapa",
   summary: "Obtener capa cartográfica de incidentes activos (HU-49)",
   description:
-    "Retorna los incidentes activos georreferenciados (REPORTADO, VERIFICANDO, EN_ATENCION) en solo lectura y sin datos personales del informante. Soporta filtros por bbox (GIST), delegacionId, prioridad y estado (tope 2000). Requiere permiso 'geolocalizacion:mapa:leer' o 'incidentes:kanban'.",
+    "Retorna los incidentes activos georreferenciados (REPORTADO, VERIFICANDO, EN_ATENCION) en solo lectura y sin datos personales del informante. Soporta filtros por bbox (GIST), prioridad y los 6 criterios homogéneos H51 (delegacionId, estado, fechaDesde, fechaHasta, eventoAtpId, busqueda; tope 2000). Requiere permiso 'geolocalizacion:mapa:leer' o 'incidentes:kanban'.",
   tags: ["Incidentes", "Geolocalizacion"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -4164,7 +4176,7 @@ registry.registerPath({
         },
       },
     },
-    400: { description: "Parámetros de consulta inválidos (bbox, delegacionId, estado o prioridad)" },
+    400: { description: "Parámetros de consulta inválidos (bbox, delegacionId, estado, prioridad, rango de fechas o eventoAtpId)" },
     401: { description: "No autenticado o token inválido" },
     403: { description: "Acceso denegado. Requiere permiso 'geolocalizacion:mapa:leer' o 'incidentes:kanban'." },
     500: { description: "Error interno del servidor" },
@@ -4252,6 +4264,54 @@ registry.registerPath({
     401: { description: "No autenticado o token inválido" },
     403: { description: "Acceso denegado. Requiere permiso 'geolocalizacion:mapa:leer'." },
     500: { description: "Error interno del servidor" },
+  },
+});
+
+// ==========================================
+// RUTAS REPORTERÍA Y ANALÍTICA (H45)
+// ==========================================
+registry.register("DashboardEstadisticasQuery", DashboardEstadisticasQuerySchema);
+registry.register("DashboardKpis", DashboardKpisSchema);
+registry.register("ResumenInventarioDashboard", ResumenInventarioDashboardSchema);
+registry.register("AlertaBajoStockItem", AlertaBajoStockItemSchema);
+registry.register("IncidenteMensualItem", IncidenteMensualItemSchema);
+registry.register("IncidenteTipologiaItem", IncidenteTipologiaItemSchema);
+registry.register("TiempoDelegacionItem", TiempoDelegacionItemSchema);
+registry.register("DashboardEstadisticasData", DashboardEstadisticasDataSchema);
+registry.register("DashboardEstadisticasResponse", DashboardEstadisticasResponseSchema);
+
+registry.registerPath({
+  method: "get",
+  path: "/api/dashboard/estadisticas",
+  summary: "Obtener estadísticas agregadas del dashboard gerencial (H45)",
+  description:
+    "Retorna KPIs consolidados, nivel de consumo de inventario y alertas BAJO_STOCK, incidentes mensuales por estado y tipología, y tiempos promedio de respuesta y resolución por delegación municipal. Requiere permiso 'dashboard:estadisticas:leer'.",
+  tags: ["Reportería y Analítica"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    query: DashboardEstadisticasQuerySchema,
+  },
+  responses: {
+    200: {
+      description: "Estadísticas del dashboard obtenidas exitosamente",
+      content: {
+        "application/json": {
+          schema: DashboardEstadisticasResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Parámetros de consulta inválidos (rango > 366 días, fechas inválidas o UUID inválido)",
+    },
+    401: {
+      description: "No autenticado / token Bearer ausente o inválido",
+    },
+    403: {
+      description: "Acceso denegado. Se requiere el permiso 'dashboard:estadisticas:leer'.",
+    },
+    500: {
+      description: "Error interno del servidor al calcular estadísticas del dashboard",
+    },
   },
 });
 
