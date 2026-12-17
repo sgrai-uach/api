@@ -1,10 +1,12 @@
 import { sql, type Kysely, type Transaction } from "kysely";
 import { db } from "@/lib/db";
 import type { Database } from "@/lib/db/types";
+import { ConflictError, ForbiddenError, NotFoundError } from "@/modules/seguridad/errors";
 import type {
   PrioridadEventoAsistenciaSocial,
   EstadoEventoAsistenciaSocial,
   DetallesEvaluacionSocial,
+  NivelDanoViviendaFibe,
 } from "./asistencia-social.schema";
 import {
   consolidarFamiliasCanonicas,
@@ -68,9 +70,16 @@ export interface FilaEventoAsistenciaSocialConRelaciones {
   incidente_id: string | null;
   incidente_codigo?: string | null;
   evento_atp_id?: string | null;
+  fecha_cierre: Date | null;
+  observaciones_cierre: string | null;
   asistente_social_id: string | null;
   asistente_social_nombre: string | null;
   detalles_evaluacion?: Record<string, unknown> | string | null;
+  folio_fibe?: string | null;
+  nivel_dano_vivienda?: string | null;
+  observaciones_fibe?: string | null;
+  fibe_registrada_en?: Date | string | null;
+  fibe_registrada_por_id?: string | null;
   creado_por_id: string;
   creado_por_nombre: string | null;
   asignado_por_id: string | null;
@@ -127,9 +136,16 @@ function consultarEventoConRelacionesBase(executor: DbExecutor) {
       "evento_asistencia_social.incidente_id",
       "incidente.codigo as incidente_codigo",
       "evento_asistencia_social.evento_atp_id",
+      "evento_asistencia_social.fecha_cierre",
+      "evento_asistencia_social.observaciones_cierre",
       "evento_asistencia_social.asistente_social_id",
       "asistente.nombre as asistente_social_nombre",
       "evento_asistencia_social.detalles_evaluacion",
+      "evento_asistencia_social.folio_fibe",
+      "evento_asistencia_social.nivel_dano_vivienda",
+      "evento_asistencia_social.observaciones_fibe",
+      "evento_asistencia_social.fibe_registrada_en",
+      "evento_asistencia_social.fibe_registrada_por_id",
       "evento_asistencia_social.creado_por_id",
       "creador.nombre as creado_por_nombre",
       "evento_asistencia_social.asignado_por_id",
@@ -1416,6 +1432,331 @@ export async function derivarIncidenteAAsistenciaSocialRepo(
         ),
         actualizado_en: incidenteActualizado?.actualizado_en ?? new Date(),
       },
+    };
+  });
+}
+
+/**
+ * Cierra formalmente un caso de asistencia social (HU-72).
+ *
+ * Reglas:
+ * - Solo se permite la transición EN_EVALUACION_FIBE -> FINALIZADO.
+ * - El caso debe existir y no estar eliminado lógicamente.
+ * - La operación es atómica y bloquea la fila con FOR UPDATE para evitar
+ *   cierres concurrentes.
+ */
+export interface ActorFinalizacionCasoSocial {
+  id: string;
+  rol: string;
+}
+
+export async function finalizarCasoSocialRepo(
+  id: string,
+  observacionesCierre: string | null,
+  actor: ActorFinalizacionCasoSocial
+): Promise<FilaEventoAsistenciaSocialConRelaciones> {
+  return await db.transaction().execute(async (trx) => {
+    const caso = await trx
+      .selectFrom("evento_asistencia_social")
+      .select(["id", "codigo", "estado", "eliminado_en", "asistente_social_id"])
+      .where("id", "=", id)
+      .forUpdate()
+      .executeTakeFirst();
+
+    if (!caso || caso.eliminado_en) {
+      throw new NotFoundError(
+        `Caso de asistencia social con ID '${id}' no encontrado.`
+      );
+    }
+
+    // Alcance de autorización (BUG-H72-API-02): un Asistente Social solo puede
+    // cerrar casos propios. Administrador y Encargado mantienen alcance global.
+    if (
+      actor.rol === "Asistente Social" &&
+      caso.asistente_social_id !== actor.id
+    ) {
+      throw new ForbiddenError(
+        "No está autorizado para finalizar un caso asignado a otro profesional."
+      );
+    }
+
+    if (caso.estado !== "EN_EVALUACION_FIBE") {
+      throw new ConflictError(
+        `El caso social '${caso.codigo}' se encuentra en estado '${caso.estado}' y no puede finalizarse. Solo se permite el cierre desde 'EN_EVALUACION_FIBE'.`,
+        "ESTADO_NO_FINALIZABLE",
+        { estadoActual: caso.estado }
+      );
+    }
+
+    await trx
+      .updateTable("evento_asistencia_social")
+      .set({
+        estado: "FINALIZADO",
+        fecha_cierre: sql`CURRENT_TIMESTAMP`,
+        observaciones_cierre: observacionesCierre,
+        actualizado_por_id: actor.id,
+        actualizado_en: sql`CURRENT_TIMESTAMP`,
+      })
+      .where("id", "=", id)
+      .execute();
+
+    // Libera al titular del expediente (no al actor) solo si no conserva otros
+    // casos activos. Administrador/Encargado pueden cerrar casos de terceros.
+    await liberarAsistenteSocialSiSinCasosActivosEnTrx(
+      trx,
+      caso.asistente_social_id
+    );
+
+    const filaActualizada = await buscarEventoAsistenciaSocialPorId(id, trx);
+
+    if (!filaActualizada) {
+      throw new NotFoundError(
+        `Caso de asistencia social con ID '${id}' no encontrado tras el cierre.`
+      );
+    }
+
+    return filaActualizada;
+  });
+}
+
+export interface DatosRegistrarFichaFibeRepo {
+  eventoId: string;
+  folioFibe: string;
+  personasAfectadas?: number;
+  nivelDanoVivienda?: NivelDanoViviendaFibe;
+  observacionesSociales?: string | null;
+  usuarioId: string;
+  esAdmin?: boolean;
+}
+
+export type ResultadoRegistrarFichaFibeRepo =
+  | {
+      ok: true;
+      evento: FilaEventoAsistenciaSocialConRelaciones;
+    }
+  | {
+      ok: false;
+      motivo:
+        | "EVENTO_NO_ENCONTRADO"
+        | "NO_ASIGNADO_AL_USUARIO"
+        | "ESTADO_INVALIDO"
+        | "FOLIO_DUPLICADO";
+      detalle: string;
+    };
+
+function normalizarNivelDanoFibe(raw: unknown): NivelDanoViviendaFibe | null {
+  if (typeof raw !== "string") return null;
+  switch (raw) {
+    case "LEVE":
+      return "LEVE";
+    case "MODERADO":
+      return "MODERADO";
+    case "MAYOR_NO_HABITABLE":
+    case "GRAVE_INHABITABLE":
+      return "MAYOR_NO_HABITABLE";
+    case "DESTRUCCION_TOTAL":
+      return "DESTRUCCION_TOTAL";
+    default:
+      return null;
+  }
+}
+
+function extraerNivelCompromisoDesdeDetalles(
+  raw: Record<string, unknown> | string | null | undefined
+): NivelDanoViviendaFibe | null {
+  if (!raw) return null;
+  let obj: unknown = raw;
+  if (typeof raw === "string") {
+    try {
+      obj = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+  }
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) {
+    return null;
+  }
+  return normalizarNivelDanoFibe((obj as Record<string, unknown>).nivelCompromisoVivienda);
+}
+
+function esErrorUnicidadFolioFibe(error: unknown): boolean {
+  if (!error || typeof error !== "object") return false;
+  const err = error as { code?: string; constraint?: string; message?: string };
+  if (err.code !== "23505") return false;
+  if (!err.constraint && !err.message) return true;
+  return (
+    err.constraint?.includes("folio_fibe") ||
+    err.message?.includes("folio_fibe") ||
+    false
+  );
+}
+
+/**
+ * Registra o actualiza los datos oficiales de la Ficha Básica de Emergencia (FIBE)
+ * sobre un evento de asistencia social en estado ASIGNADO o EN_EVALUACION_FIBE (HU-71).
+ */
+export async function registrarFichaFibeRepo(
+  input: DatosRegistrarFichaFibeRepo
+): Promise<ResultadoRegistrarFichaFibeRepo> {
+  return await db.transaction().execute(async (trx) => {
+    const evento = await trx
+      .selectFrom("evento_asistencia_social")
+      .select([
+        "id",
+        "codigo",
+        "estado",
+        "asistente_social_id",
+        "personas_afectadas",
+        "nivel_dano_vivienda",
+        "observaciones_fibe",
+        "detalles_evaluacion",
+        "incidente_id",
+        "latitud",
+        "longitud",
+        "fibe_registrada_en",
+        "fibe_registrada_por_id",
+      ])
+      .where("id", "=", input.eventoId)
+      .where("eliminado_en", "is", null)
+      .forUpdate()
+      .executeTakeFirst();
+
+    if (!evento) {
+      return {
+        ok: false,
+        motivo: "EVENTO_NO_ENCONTRADO",
+        detalle: "El evento de asistencia social especificado no existe.",
+      };
+    }
+
+    if (!input.esAdmin && evento.asistente_social_id !== input.usuarioId) {
+      return {
+        ok: false,
+        motivo: "NO_ASIGNADO_AL_USUARIO",
+        detalle:
+          "No está autorizado para registrar la Ficha FIBE de un caso asignado a otro profesional.",
+      };
+    }
+
+    if (evento.estado !== "ASIGNADO" && evento.estado !== "EN_EVALUACION_FIBE") {
+      return {
+        ok: false,
+        motivo: "ESTADO_INVALIDO",
+        detalle: `No se puede registrar la Ficha FIBE porque el evento se encuentra en estado ${evento.estado}. Debe estar en ASIGNADO o EN_EVALUACION_FIBE.`,
+      };
+    }
+
+    const folioNormalizado = input.folioFibe.trim().toUpperCase();
+
+    const duplicado = await trx
+      .selectFrom("evento_asistencia_social")
+      .select(["id", "codigo"])
+      .where(sql<boolean>`UPPER(TRIM(folio_fibe)) = ${folioNormalizado}`)
+      .where("id", "<>", input.eventoId)
+      .where("eliminado_en", "is", null)
+      .executeTakeFirst();
+
+    if (duplicado) {
+      return {
+        ok: false,
+        motivo: "FOLIO_DUPLICADO",
+        detalle: `El folio FIBE ${folioNormalizado} ya se encuentra registrado en otro expediente (${duplicado.codigo}).`,
+      };
+    }
+
+    const personasFinal =
+      input.personasAfectadas !== undefined
+        ? Math.trunc(input.personasAfectadas)
+        : Number(evento.personas_afectadas ?? 0);
+
+    const nivelDanoFinal =
+      input.nivelDanoVivienda ??
+      normalizarNivelDanoFibe(evento.nivel_dano_vivienda) ??
+      extraerNivelCompromisoDesdeDetalles(evento.detalles_evaluacion) ??
+      null;
+
+    const observacionesFinal =
+      input.observacionesSociales !== undefined
+        ? input.observacionesSociales?.trim() || null
+        : (evento.observaciones_fibe ?? null);
+
+    try {
+      await trx
+        .updateTable("evento_asistencia_social")
+        .set({
+          folio_fibe: folioNormalizado,
+          personas_afectadas: personasFinal,
+          nivel_dano_vivienda: nivelDanoFinal,
+          observaciones_fibe: observacionesFinal,
+          estado: "EN_EVALUACION_FIBE",
+          ...(evento.fibe_registrada_en
+            ? {}
+            : { fibe_registrada_en: sql`CURRENT_TIMESTAMP` as unknown as Date }),
+          ...(evento.fibe_registrada_por_id
+            ? {}
+            : { fibe_registrada_por_id: input.usuarioId }),
+          actualizado_en: sql`CURRENT_TIMESTAMP` as unknown as Date,
+          actualizado_por_id: input.usuarioId,
+        })
+        .where("id", "=", input.eventoId)
+        .execute();
+    } catch (error) {
+      if (esErrorUnicidadFolioFibe(error)) {
+        return {
+          ok: false,
+          motivo: "FOLIO_DUPLICADO",
+          detalle: `El folio FIBE ${folioNormalizado} ya se encuentra registrado en otro expediente.`,
+        };
+      }
+      throw error;
+    }
+
+    if (evento.incidente_id) {
+      const misionesIncidente = await trx
+        .selectFrom("mision")
+        .select(["id", "codigo", "tipo_mision", "estado", "fecha_cierre", "creado_en"])
+        .where("incidente_id", "=", evento.incidente_id)
+        .execute();
+
+      const misionObjetivo = seleccionarMisionParaHitoDerivacion(misionesIncidente);
+      if (misionObjetivo) {
+        const metadatosHito = {
+          eventoAsistenciaSocialId: evento.id,
+          eventoAsistenciaSocialCodigo: evento.codigo,
+          folioFibe: folioNormalizado,
+          personasAfectadas: personasFinal,
+          nivelDanoVivienda: nivelDanoFinal,
+        };
+
+        await trx
+          .insertInto("mision_hito")
+          .values({
+            mision_id: misionObjetivo.id,
+            hito: "REGISTRO_FICHA_FIBE",
+            descripcion: `Ficha FIBE ${folioNormalizado} registrada en expediente ${evento.codigo} (integrantes evaluados: ${personasFinal}).`,
+            registrado_por_id: input.usuarioId,
+            latitud: evento.latitud,
+            longitud: evento.longitud,
+            metadatos: JSON.stringify(metadatosHito),
+          })
+          .execute();
+      }
+    }
+
+    const eventoActualizado = await consultarEventoConRelacionesBase(trx)
+      .where("evento_asistencia_social.id", "=", input.eventoId)
+      .where("evento_asistencia_social.eliminado_en", "is", null)
+      .executeTakeFirst();
+
+    if (!eventoActualizado) {
+      throw new Error(
+        "No se pudo recuperar el evento de asistencia social tras registrar la Ficha FIBE."
+      );
+    }
+
+    return {
+      ok: true,
+      evento: eventoActualizado as unknown as FilaEventoAsistenciaSocialConRelaciones,
     };
   });
 }

@@ -5,6 +5,7 @@ import {
   DelegacionResumenMapaSchema,
   MisionActivaMapaSchema,
   MapaCapaMetaSchema,
+  GeoJsonPointSchema,
 } from "@/modules/geolocalizacion/mapa.schema";
 import {
   FiltrosSupervisorBaseFields,
@@ -24,6 +25,8 @@ export type EstadoIncidenteActivoMapa = z.infer<
   typeof EstadoIncidenteActivoMapaEnum
 >;
 
+export const FormatoMapaEnum = z.enum(["estandar", "geojson"]);
+
 export const ListarIncidentesMapaQuerySchema = MapaFiltroBaseQuerySchema.extend({
   estado: EstadoIncidenteActivoMapaEnum.optional().openapi({
     description: "Filtrar incidentes activos por estado operativo",
@@ -37,6 +40,23 @@ export const ListarIncidentesMapaQuerySchema = MapaFiltroBaseQuerySchema.extend(
   fechaHasta: FiltrosSupervisorBaseFields.fechaHasta,
   eventoAtpId: FiltrosSupervisorBaseFields.eventoAtpId,
   busqueda: FiltrosSupervisorBaseFields.busqueda,
+  requiereAsistenciaSocial: z
+    .preprocess((val) => {
+      if (val === "true" || val === true) return true;
+      if (val === "false" || val === false) return false;
+      return val;
+    }, z.boolean())
+    .optional()
+    .openapi({
+      description:
+        "Filtrar incidentes con requerimiento de Ficha FIBE (requiere_asistencia_social = true)",
+      example: true,
+    }),
+  formato: FormatoMapaEnum.optional().openapi({
+    description:
+      "Formato de respuesta: 'estandar' (por defecto, compatible con HU-49) o 'geojson' (FeatureCollection EPSG:4326 para H19)",
+    example: "estandar",
+  }),
 }).superRefine(validarRangoFechasSupervisor);
 
 export type ListarIncidentesMapaQuery = z.infer<
@@ -76,4 +96,37 @@ export const ListarIncidentesMapaResponseSchema = z.object({
 
 export type ListarIncidentesMapaResponse = z.infer<
   typeof ListarIncidentesMapaResponseSchema
+>;
+
+export const IncidenteMapaFeatureSchema = z.object({
+  type: z.literal("Feature"),
+  id: z.string().uuid(),
+  geometry: GeoJsonPointSchema,
+  properties: z.object({
+    id: z.string().uuid(),
+    folio: z.string().nullable(),
+    codigo: z.string(),
+    tipoAfectacion: z.string(),
+    prioridad: z.string(),
+    estado: z.string(),
+    direccionTexto: z.string(),
+    requiereAsistenciaSocial: z.boolean(),
+    delegacionId: z.string().uuid().nullable(),
+    delegacionNombre: z.string().nullable(),
+    misionActivaId: z.string().uuid().nullable(),
+    creadoEn: z.string(),
+  }),
+});
+
+export const IncidentesMapaGeoJsonResponseSchema = z.object({
+  type: z.literal("FeatureCollection"),
+  features: z.array(IncidenteMapaFeatureSchema),
+  metadata: z.object({
+    total: z.number().int().nonnegative(),
+    srid: z.literal(4326),
+  }),
+});
+
+export type IncidentesMapaGeoJsonResponse = z.infer<
+  typeof IncidentesMapaGeoJsonResponseSchema
 >;
