@@ -268,6 +268,8 @@ describe("asistencia-social.schema - Validaciones Zod (H28)", () => {
         longitud: -73.238,
         prioridad: "ALTA",
         estado: "ASIGNADO",
+        fechaCierre: null,
+        observacionesCierre: null,
         contactoNombre: "Juan Pérez",
         contactoTelefono: "+56991112233",
         contactoRut: "12.345.678-5",

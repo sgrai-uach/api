@@ -8,7 +8,7 @@ Este documento es la **fuente de verdad técnica y arquitectónica** de la base 
 
 ---
 
-- **Auditoría de Exportaciones SENAPRED (H46 — Migración `100_supervisor_permiso_senapred_y_auditoria.ts`):** Tabla `auditoria_exportacion_reporte` que registra cada generación de Informe Alfa 37G (`tipo_reporte`, `formato` `PDF`/`CSV`, `usuario_id`, `fecha_desde`, `fecha_hasta`, `delegacion_id`, `evento_atp_id`, `filtros_aplicados`, `resumen_metricas`, `nombre_archivo`, `creado_en`), junto con el permiso RBAC `reportes:senapred:exportar` asignado a `SUPERVISOR` y `ADMIN`.
+- **Auditoría de Exportaciones SENAPRED (H46 — Migraciones `101_supervisor_permiso_senapred_y_auditoria.ts` y `102_informe_alfa_senapred_oficial.ts`):** Tabla `auditoria_exportacion_reporte` que registra cada generación de Informe Alfa 37G (`tipo_reporte`, `formato` `PDF`/`CSV`, `usuario_id`, `fecha_desde`, `fecha_hasta`, `delegacion_id`, `evento_atp_id`, `filtros_aplicados`, `resumen_metricas`, `nombre_archivo`, `creado_en`), junto con el permiso RBAC `reportes:senapred:exportar` asignado a `SUPERVISOR` y `ADMIN`.
 
 ## 1. Arquitectura y Stack de Persistencia
 
@@ -102,7 +102,7 @@ A diferencia de un sistema administrativo tradicional, el SGRAI fue modelado des
 | **Reporte Terreno** | `reporte_terreno` | Migración 011 / 053 / 056 / 059 / 074 / 089 / 090 | Evidencia / Misiones | Informe técnico estructurado y evolución tras intervención de patrulla/cuadrilla. |
 | **Notificaciones de Misión** | `notificaciones_mision` | Migración 061 / 091 | Misiones / Terreno | Trazabilidad de entrega y lectura en tiempo real para patrullas y cuadrillas. |
 | **Recuperación** | `recuperacion` | Migración 017 / 043 / 045 / 082 / 085 / 086 | Eventos ATP / Recuperación | Eventos e intervenciones territoriales de recuperación (HU-29), listado/drawer (HU-73), edición/auditoría (HU-74) y cierre formal con reintegro de remanentes (`cerrado_por_id`, `recuperacion_recurso.cantidad_consumida`, `cantidad_devuelta`, `devuelto_en`, `descontado_de_uso` y permiso `recuperacion:cerrar`) (HU-75). |
-| **Asistencia Social** | `evento_asistencia_social` | Migración 022 / 083 / 084 / 087 / 088 | Eventos ATP / Asistencia Social | Eventos excepcionales de vulnerabilidad social, derivaciones post-incidente resuelto (HU-25) y requerimientos para levantamiento de ficha FIBE (HU-28 / DGRD). |
+| **Asistencia Social** | `evento_asistencia_social` | Migración 022 / 083 / 084 / 087 / 088 / 100 | Eventos ATP / Asistencia Social | Eventos excepcionales de vulnerabilidad social, derivaciones post-incidente resuelto (HU-25), requerimientos FIBE (HU-28), auditoría de asignación y cierre formal con dictamen (HU-72 / DGRD). |
 | **Disponibilidad (enum)** | `estado_operativo` | Migración 002 / 025 | Operaciones | Enum de disponibilidad del funcionario (`disponible`, `en_mision`, `en_patrulla`, `descanso`, `licencia`, `inactivo`), normalizado a `usuario.estado_operativo` (H11). |
 | **Permisos de Personal** | `permiso` / `rol_permiso` | Migración 030 | Seguridad | `personal:leer`, `personal:crear`, `personal:editar` y `personal:gestionar` (H11). |
 | **Notificaciones de Misión** | `notificaciones_mision` | Migración 061 | Misiones / Terreno | Trazabilidad y máquina de estados auditable (`PENDIENTE_ENVIO`, `ENVIADA`, `RECIBIDA`, `LEIDA`) para órdenes de terreno (HU-35). |
@@ -625,7 +625,7 @@ Almacena el ciclo de vida auditable de las notificaciones de despacho táctico e
 
 ### 3.4 Módulo: Eventos ATP y Asistencia Social
 
-#### Tabla: `evento_asistencia_social` (Eventos Excepcionales y Requerimientos de FIBE - HU-28 / HU-25 / Migraciones 022, 083, 084, 087 y 088)
+#### Tabla: `evento_asistencia_social` (Eventos Excepcionales y Requerimientos de FIBE - HU-28 / HU-25 / HU-72 / Migraciones 022, 083, 084, 087, 088 y 100)
 Gestiona el levantamiento de casos excepcionales de vulnerabilidad social y la derivación de incidentes resueltos para la Ficha Básica de Emergencia (FIBE) en la DGRD, permitiendo su registro directo sin incidente previo o vinculado de manera única (índice único parcial `uq_evento_asistencia_social_incidente_activo` sobre `incidente_id` cuando `incidente_id IS NOT NULL AND eliminado_en IS NULL AND estado <> 'DESCARTADO'`, Migración `084`).
 
 | Columna | Tipo | Nulo | Por Defecto | Descripción / Relación |
@@ -645,6 +645,8 @@ Gestiona el levantamiento de casos excepcionales de vulnerabilidad social y la d
 | `contacto_rut` | `VARCHAR(20)` | SÍ | `NULL` | RUT de contacto del jefe de hogar o informante. |
 | `prioridad` | `VARCHAR(20)` | NO | `'MEDIA'` | Prioridad o severidad asignada (`BAJA`, `MEDIA`, `ALTA`, `CRITICA`). |
 | `estado` | `VARCHAR(30)` | NO | `'PENDIENTE'` | Estado operativo del caso (`PENDIENTE`, `ASIGNADO`, `EN_EVALUACION_FIBE`, `FINALIZADO`, `DESCARTADO`). |
+| `fecha_cierre` | `TIMESTAMPTZ` | SÍ | `NULL` | Fecha y hora del cierre formal del caso (H72). Se completa al pasar a `FINALIZADO`. |
+| `observaciones_cierre` | `TEXT` | SÍ | `NULL` | Resumen opcional del dictamen final registrado al cierre (H72). |
 | `incidente_id` | `UUID` | SÍ | `NULL` | FK a `incidente.id` (ON DELETE SET NULL). Nullable si es generado de manera autónoma. |
 | `delegacion_id` | `UUID` | SÍ | `NULL` | FK a `delegacion.id` territorial (ON DELETE SET NULL). |
 | `asistente_social_id` | `UUID` | SÍ | `NULL` | FK a `usuario.id` (ON DELETE SET NULL). Profesional asistente social asignado al caso. |
@@ -821,7 +823,7 @@ Para mantener la integridad referencial y permitir pruebas end-to-end homogénea
 5. **Rechazo Justificado de Misiones:**
    - Si una cuadrilla rechaza una misión (`mision.estado = 'RECHAZADA'`), la columna `mision.justificacion_rechazo` es **estrictamente obligatoria** (no puede ser `NULL` ni string vacío).
 6. **Manejo de Vulnerabilidad Social (FIBE / DGRD):**
-   - No existe tabla ni módulo de "Albergues". La vulnerabilidad social se señaliza mediante el booleano `incidente.requiere_asistencia_social = true` a nivel de incidente, mediante la derivación post-cierre en `POST /api/incidentes/{id}/asistencia-social` (HU-25), o a través del registro autónomo directo en `evento_asistencia_social` (HU-28), derivando exclusivamente al levantamiento de la Ficha Básica de Emergencia (FIBE) y entrega de ayudas con la DGRD (Dirección de Gestión del Riesgo de Desastres).
+   - La gestión social no contempla tablas ni módulos de derivación externa. La vulnerabilidad social se señaliza mediante el booleano `incidente.requiere_asistencia_social = true` a nivel de incidente, mediante la derivación post-cierre en `POST /api/incidentes/{id}/asistencia-social` (HU-25), o a través del registro autónomo directo en `evento_asistencia_social` (HU-28), derivando exclusivamente al levantamiento de la Ficha Básica de Emergencia (FIBE) y entrega de ayudas con la DGRD (Dirección de Gestión del Riesgo de Desastres).
 
 ---
 
@@ -831,11 +833,11 @@ Para mantener la integridad referencial y permitir pruebas end-to-end homogénea
 ```bash
 npm run db:migrate
 ```
-El runner Kysely (`src/lib/db/migrator.ts`) detecta los archivos en `src/lib/db/migrations/` y los aplica en estricto orden correlativo (`001_...` a `099_cuadrilla_ultima_ubicacion.ts`; los correlativos intermedios pueden estar reservados por otras historias del equipo).
+El runner Kysely (`src/lib/db/migrator.ts`) detecta los archivos en `src/lib/db/migrations/` y los aplica en estricto orden correlativo (`001_...` a `102_informe_alfa_senapred_oficial.ts`; los correlativos intermedios pueden estar reservados por otras historias del equipo).
 
 La migración `081_evento_prevencion_edicion_auditoria.ts` incorpora `fecha_estimada_fin`, `actualizado_por_id` y el índice de auditoría de edición de eventos de prevención (HU-77).
 
-La migración `089_evento_atp_lectura.ts` incorpora el permiso `eventos_atp:leer` para Administrador, Encargado y Supervisor (H62). Las migraciones `097` a `099` registran el permiso `geolocalizacion:mapa:leer`, `delegacion.limite` y la última ubicación persistida en `cuadrilla` (HU-49).
+La migración `089_evento_atp_lectura.ts` incorpora el permiso `eventos_atp:leer` para Administrador, Encargado y Supervisor (H62). Las migraciones `097` a `099` registran el permiso `geolocalizacion:mapa:leer`, `delegacion.limite` y la última ubicación persistida en `cuadrilla` (HU-49). La migración `100_cierre_caso_social.ts` agrega `fecha_cierre`, `observaciones_cierre` y el permiso `asistencia_social:fibe:gestionar` para el cierre formal de casos sociales (HU-72). Las migraciones `101_supervisor_permiso_senapred_y_auditoria.ts` y `102_informe_alfa_senapred_oficial.ts` implementan el permiso `reportes:senapred:exportar`, la tabla `auditoria_exportacion_reporte` y el correlativo anual del Informe ALFA (H46).
 
 > **Índices multicriterio H51 (Migración `094_indices_filtros_homogeneos_supervisor.ts`):** Crea de forma idempotente `idx_incidente_delegacion_estado_creado_en` (`incidente (delegacion_id, estado, creado_en DESC)`), `idx_incidente_evento_atp_creado_en` (`incidente (evento_atp_id, creado_en DESC) WHERE evento_atp_id IS NOT NULL`) e `idx_mision_estado_creado_en` (`mision (estado, creado_en DESC)`). Asimismo, la migración `063_permiso_incidentes_leer.ts` registra el permiso de solo lectura `incidentes:leer` para `SUPERVISOR` y `ADMIN`.
 
@@ -856,7 +858,7 @@ Ejecuta el orquestador `scripts/seed/index.ts`, que siembra de forma idempotente
 - puntos críticos de prevención y misión preventiva;
 - eventos de recuperación, misiones e insumos asociados;
 - eventos de prevención en puntos críticos (HU-76);
-- fixtures QA de HU-21 (cuadrillas), HU-38 (prioridad en terreno), HU-41 (rechazo de misión), HU-73 (operativos de recuperación) y HU-74 (edición de operativos).
+- fixtures QA de HU-21 (cuadrillas), HU-38 (prioridad en terreno), HU-41 (rechazo de misión), HU-72 (casos sociales FIBE), HU-73 (operativos de recuperación) y HU-74 (edición de operativos).
 
 `npm run seed` se mantiene como alias del mismo orquestador.
 
@@ -864,6 +866,7 @@ Opciones útiles:
 ```bash
 npm run db:seed -- --only=h38          # solo fixture HU-38
 npm run db:seed -- --only=h41          # solo fixture HU-41
+npm run db:seed -- --only=h72          # fixture de casos sociales FIBE (HU-72)
 npm run db:seed -- --only=h73,h74      # fixtures de recuperación
 npm run db:seed -- --only=h21,h38      # fixtures QA
 npm run db:seed -- --skip=estados      # omitir un módulo

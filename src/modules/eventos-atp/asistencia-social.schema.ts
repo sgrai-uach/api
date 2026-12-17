@@ -365,6 +365,23 @@ export const EventoAsistenciaSocialResponseSchema = z.object({
   longitud: z.number().openapi({ example: -73.2189 }),
   prioridad: PrioridadEventoAsistenciaSocialSchema.openapi({ example: "ALTA" }),
   estado: EstadoEventoAsistenciaSocialSchema.openapi({ example: "PENDIENTE" }),
+  fechaCierre: z
+    .string()
+    .datetime()
+    .nullable()
+    .optional()
+    .openapi({
+      description: "Fecha y hora del cierre formal del caso social (HU-72)",
+      example: "2026-11-20T15:30:00.000Z",
+    }),
+  observacionesCierre: z
+    .string()
+    .nullable()
+    .optional()
+    .openapi({
+      description: "Resumen opcional del dictamen final registrado al cierre (HU-72)",
+      example: "Se completa la evaluación FIBE en terreno y se consolida el expediente en el archivo DGRD.",
+    }),
   contactoNombre: z.string().nullable().openapi({ example: "María González" }),
   contactoTelefono: z.string().nullable().openapi({ example: "+56912345678" }),
   contactoRut: z.string().nullable().openapi({ example: "12.345.678-9" }),
@@ -466,6 +483,47 @@ export type ListarEventosAsistenciaSocialResponse = z.infer<
 >;
 
 /**
+ * Identificador de ruta para las operaciones sobre un caso social específico (HU-72).
+ */
+export const CasoSocialIdParamSchema = z
+  .string()
+  .uuid("El identificador del caso social no es un UUID válido.");
+
+/**
+ * Esquema de entrada para el cierre oficial de un caso de asistencia social (HU-72).
+ * Solo admite la transición EN_EVALUACION_FIBE -> FINALIZADO.
+ */
+export const FinalizarCasoSocialInputSchema = z.object({
+  estado: z.literal("FINALIZADO", {
+    message: "Solo se admite el estado 'FINALIZADO' para cerrar un caso social.",
+  }),
+  observacionesCierre: z
+    .string()
+    .trim()
+    .max(2000, "El resumen de dictamen final no puede superar los 2000 caracteres")
+    .optional()
+    .nullable()
+    .openapi({
+      description: "Resumen opcional del dictamen final de la evaluación social",
+      example: "Se completa la evaluación FIBE en terreno y se consolida el expediente en el archivo DGRD.",
+    }),
+});
+
+export type FinalizarCasoSocialInput = z.infer<
+  typeof FinalizarCasoSocialInputSchema
+>;
+
+/**
+ * Esquema de respuesta para el cierre oficial de un caso social (HU-72).
+ */
+export const FinalizarCasoSocialResponseSchema = z.object({
+  message: z.string().openapi({
+    example: "Caso de asistencia social finalizado exitosamente.",
+  }),
+  data: EventoAsistenciaSocialResponseSchema,
+});
+
+/**
  * Parámetros de ruta para operaciones sobre un evento de asistencia social específico (H31).
  */
 export const EventoAsistenciaSocialIdParamSchema = z.object({
@@ -501,6 +559,10 @@ export const AsignarAsistenteSocialResponseSchema = z.object({
   }),
   data: EventoAsistenciaSocialResponseSchema,
 });
+
+export type FinalizarCasoSocialResponse = z.infer<
+  typeof FinalizarCasoSocialResponseSchema
+>;
 
 export type AsignarAsistenteSocialResponse = z.infer<typeof AsignarAsistenteSocialResponseSchema>;
 

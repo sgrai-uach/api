@@ -1,7 +1,7 @@
 import { sql, type Kysely } from "kysely";
 
 /**
- * Migración 101 — H46 (Formato Oficial Informe ALFA SENAPRED):
+ * Migración 102 — H46 (Formato Oficial Informe ALFA SENAPRED):
  *
  * 1. Agrega `numero_informe`, `anio_informe`, `correlativo_anual` y `payload_informe`
  *    a `auditoria_exportacion_reporte` para trazabilidad del correlativo anual (ej. `36 A/2026`).

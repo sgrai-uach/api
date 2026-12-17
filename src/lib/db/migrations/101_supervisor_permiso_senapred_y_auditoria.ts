@@ -1,7 +1,7 @@
 import { sql, type Kysely } from "kysely";
 
 /**
- * Migración 100 — H46: Permiso RBAC `reportes:senapred:exportar` para Supervisor y Administrador
+ * Migración 101 — H46: Permiso RBAC `reportes:senapred:exportar` para Supervisor y Administrador
  * y tabla de auditoría `auditoria_exportacion_reporte`.
  *
  * 1. Registra de forma idempotente el permiso `reportes:senapred:exportar` en `permiso`.

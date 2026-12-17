@@ -10,7 +10,7 @@ import {
   type Driver,
   type QueryResult,
 } from "kysely";
-import { up, down } from "../101_informe_alfa_senapred_oficial";
+import { up, down } from "../101_supervisor_permiso_senapred_y_auditoria";
 
 class CapturingConnection implements DatabaseConnection {
   constructor(public queries: CompiledQuery[]) {}
@@ -59,36 +59,44 @@ function crearDbDePruebas() {
   return { db, sql: () => driver.queries.map((q) => q.sql).join("\n") };
 }
 
-describe("Migración 101 - Formato oficial Informe ALFA SENAPRED (H46)", () => {
-  it("up() debe agregar numero_informe, anio_informe, correlativo_anual y payload_informe y permitir fechas nulas", async () => {
+describe("Migración 101 - Permiso reportes:senapred:exportar y auditoría (H46)", () => {
+  it("up() debe asegurar reportes:senapred:exportar y asignarlo a SUPERVISOR y ADMIN de forma idempotente", async () => {
     const { db, sql } = crearDbDePruebas();
 
     await up(db);
 
     const sqlEjecutado = sql().toLowerCase();
 
-    expect(sqlEjecutado).toContain("add column if not exists numero_informe");
-    expect(sqlEjecutado).toContain("add column if not exists anio_informe");
-    expect(sqlEjecutado).toContain("add column if not exists correlativo_anual");
-    expect(sqlEjecutado).toContain("add column if not exists payload_informe");
-    expect(sqlEjecutado).toContain("alter column fecha_desde drop not null");
-    expect(sqlEjecutado).toContain("alter column fecha_hasta drop not null");
-    expect(sqlEjecutado).toContain("idx_auditoria_exportacion_reporte_anio_correlativo");
-    expect(sqlEjecutado).toContain("idx_auditoria_exportacion_reporte_evento_atp");
+    expect(sqlEjecutado).toContain("reportes:senapred:exportar");
+    expect(sqlEjecutado).toContain("supervisor");
+    expect(sqlEjecutado).toContain("admin");
+    expect(sqlEjecutado).toContain("rol_permiso");
+    expect(sqlEjecutado).toContain("on conflict");
   });
 
-  it("down() debe eliminar los índices y columnas agregadas restaurando NOT NULL en fechas de forma segura", async () => {
+  it("up() debe crear la tabla auditoria_exportacion_reporte y sus 2 índices", async () => {
+    const { db, sql } = crearDbDePruebas();
+
+    await up(db);
+
+    const sqlEjecutado = sql().toLowerCase();
+
+    expect(sqlEjecutado).toContain("create table if not exists auditoria_exportacion_reporte");
+    expect(sqlEjecutado).toContain("idx_auditoria_exportacion_reporte_creado_en");
+    expect(sqlEjecutado).toContain("idx_auditoria_exportacion_reporte_usuario");
+  });
+
+  it("down() debe eliminar únicamente los índices y tabla de auditoría sin borrar permiso ni rol_permiso", async () => {
     const { db, sql } = crearDbDePruebas();
 
     await down(db);
 
     const sqlEjecutado = sql().toLowerCase();
 
-    expect(sqlEjecutado).toContain("drop index if exists idx_auditoria_exportacion_reporte_evento_atp");
-    expect(sqlEjecutado).toContain("drop index if exists idx_auditoria_exportacion_reporte_anio_correlativo");
-    expect(sqlEjecutado).toContain("coalesce(fecha_desde, creado_en::date)");
-    expect(sqlEjecutado).toContain("alter column fecha_desde set not null");
-    expect(sqlEjecutado).toContain("drop column if exists payload_informe");
-    expect(sqlEjecutado).toContain("drop column if exists numero_informe");
+    expect(sqlEjecutado).toContain("drop index if exists idx_auditoria_exportacion_reporte_usuario");
+    expect(sqlEjecutado).toContain("drop index if exists idx_auditoria_exportacion_reporte_creado_en");
+    expect(sqlEjecutado).toContain("drop table if exists auditoria_exportacion_reporte");
+    expect(sqlEjecutado).not.toContain("delete from permiso");
+    expect(sqlEjecutado).not.toContain("delete from rol_permiso");
   });
 });

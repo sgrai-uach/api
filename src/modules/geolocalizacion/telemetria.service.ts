@@ -24,6 +24,7 @@ import {
   type PosicionUnidadActivaDTO,
   type TipoUnidadTelemetria,
   type ListarPosicionesQuery,
+  type ActualizarUbicacionPersonalDTO,
 } from "./telemetria.schema";
 import {
   guardarPosicionUnidad,
@@ -34,9 +35,36 @@ import {
 import {
   verificarHabilitacionTelemetriaUnidadRepo,
   verificarPertenenciaUnidadRepo,
+  sincronizarUbicacionPersonalRepo,
+  actualizarUbicacionPersonalDirectaRepo,
   persistirUltimaPosicionUnidadRepo,
   listarUnidadesEnTerrenoMapaRepo,
+  type ResultadoActualizacionUbicacionPersonal,
 } from "./telemetria.repository";
+
+const THROTTLE_SYNC_PERSONAL_MS = 30_000;
+const ultimaSyncPersonalMap = new Map<string, number>();
+
+async function sincronizarUbicacionPersonalConThrottle(
+  usuarioId: string,
+  lat: number,
+  lng: number,
+  timestamp: string
+): Promise<void> {
+  const ahora = Date.now();
+  const ultima = ultimaSyncPersonalMap.get(usuarioId) ?? 0;
+  if (ahora - ultima < THROTTLE_SYNC_PERSONAL_MS) {
+    return;
+  }
+  ultimaSyncPersonalMap.set(usuarioId, ahora);
+  try {
+    if (typeof sincronizarUbicacionPersonalRepo === "function") {
+      await sincronizarUbicacionPersonalRepo({ usuarioId, lat, lng, timestamp });
+    }
+  } catch (err) {
+    console.warn("[Telemetria]: No se pudo sincronizar personal.ultima_ubicacion:", err);
+  }
+}
 
 export interface ContextoSocketTelemetria {
   usuarioId?: string;
@@ -105,7 +133,13 @@ export async function procesarTelemetriaPosicionService(
     };
   }
 
-  const { actualizada, posicion } = await guardarPosicionUnidad(dto);
+  // Normalizar clave Redis para ASISTENTE_SOCIAL siempre a `personal.id` (BUG-H19-API-04)
+  const dtoParaCache =
+    dto.tipoUnidad === "ASISTENTE_SOCIAL"
+      ? { ...dto, unidadId: habilitacion.misionActivaId }
+      : dto;
+
+  const { actualizada, posicion } = await guardarPosicionUnidad(dtoParaCache);
   if (!actualizada) {
     return {
       ok: true,
@@ -115,6 +149,12 @@ export async function procesarTelemetriaPosicionService(
   }
 
   notificarTelemetriaPosicion(posicion);
+  void sincronizarUbicacionPersonalConThrottle(
+    contexto.usuarioId,
+    dto.lat,
+    dto.lng,
+    dto.timestamp
+  );
 
   try {
     const debePersistir = await adquirirTurnoPersistenciaBD(
@@ -381,5 +421,41 @@ export async function listarPosicionesActivasService(
 ): Promise<PosicionUnidadActivaDTO[]> {
   const { data } = await listarPosicionesMapaService(usuarioId, filtros);
   return data;
+}
+
+/**
+ * Actualiza directamente `personal.ultima_ubicacion` para el funcionario autenticado
+ * (útil para Asistentes Sociales en terreno) y emite actualización en tiempo real a la sala 'mapa'.
+ */
+export async function actualizarUbicacionPersonalService(
+  usuarioId: string,
+  input: ActualizarUbicacionPersonalDTO
+): Promise<ResultadoActualizacionUbicacionPersonal> {
+  const timestamp = input.timestamp ?? new Date().toISOString();
+  const resultado = await actualizarUbicacionPersonalDirectaRepo({
+    usuarioId,
+    lat: input.lat,
+    lng: input.lng,
+    timestamp,
+  });
+
+  if (!resultado.ok) {
+    return resultado;
+  }
+
+  ultimaSyncPersonalMap.set(usuarioId, Date.now());
+
+  if (resultado.data.rolCodigo === "ASISTENTE_SOCIAL") {
+    const { posicion } = await guardarPosicionUnidad({
+      unidadId: resultado.data.personalId,
+      tipoUnidad: "ASISTENTE_SOCIAL",
+      lat: resultado.data.lat,
+      lng: resultado.data.lng,
+      timestamp: resultado.data.ultimaActualizacionUbicacion,
+    });
+    notificarTelemetriaPosicion(posicion);
+  }
+
+  return resultado;
 }
 
