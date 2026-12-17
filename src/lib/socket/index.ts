@@ -207,10 +207,8 @@ function emitirEventoASalas(
   const io = getSocketServer();
   if (io) {
     try {
-      for (const room of rooms) {
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        (io.to(room) as any).emit(event, payload);
-      }
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (io.to([...rooms]) as any).emit(event, payload);
       return true;
     } catch (error) {
       console.error(`Error al emitir '${event}' vía Socket.io:`, error);
@@ -242,14 +240,26 @@ function emitirEventoASalas(
  * Emite una actualización en tiempo real a la sala de encargados cuando se modifica
  * el estado, prioridad o gestión operativa de un incidente.
  */
-export function notificarIncidenteActualizado(datos: IncidenteActualizadoPayload): boolean {
+export function notificarIncidenteActualizado(
+  datos: IncidenteActualizadoPayload,
+  salasAdicionales: readonly string[] = []
+): boolean {
   const payload = {
     evento: "incidente:actualizado",
     datos,
     emitidoEn: new Date().toISOString(),
   };
 
-  return emitirEventoASalas(SALAS_INCIDENTE_ACTUALIZADO, "incidente:actualizado", payload);
+  const salasUnidadValidas = salasAdicionales.filter(
+    (sala): sala is string =>
+      typeof sala === "string" &&
+      (sala.startsWith("patrulla:") || sala.startsWith("cuadrilla:"))
+  );
+  const salasDestino = Array.from(
+    new Set<string>([...SALAS_INCIDENTE_ACTUALIZADO, ...salasUnidadValidas])
+  );
+
+  return emitirEventoASalas(salasDestino, "incidente:actualizado", payload);
 }
 
 /**
@@ -412,32 +422,11 @@ export function emitirEventoAtpEliminado(payload: unknown): void {
  * Emite la notificación de nuevo evento de recuperación creado a las vistas de Encargado y al mapa interactivo.
  */
 export function emitirRecuperacionCreada(payload: unknown): void {
-  const io = getSocketServer();
-  if (io) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("sala:encargados") as any).emit("recuperacion:creada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("encargado") as any).emit("recuperacion:creada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("mapa") as any).emit("recuperacion:creada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io as any).emit("recuperacion:creada", payload);
-    return;
-  }
-
-  const publisher = getRedisPublisher();
-  if (publisher) {
-    publisher
-      .publish(
-        REDIS_SOCKET_CHANNEL,
-        JSON.stringify({
-          room: "sala:encargados",
-          event: "recuperacion:creada",
-          payload,
-        })
-      )
-      .catch(() => { });
-  }
+  emitirEventoASalas(
+    ["sala:encargados", "encargado", "mapa"],
+    "recuperacion:creada",
+    payload
+  );
 }
 
 /**
@@ -506,6 +495,7 @@ export const SALAS_ASISTENCIA_SOCIAL = [
   "sala:encargados",
   "encargado",
   "administrador",
+  "mapa",
 ] as const;
 
 function emitirEventoAsistenciaSocial(
@@ -585,52 +575,11 @@ export function emitirEventoPrevencionCreado(payload: {
   [key: string]: unknown;
 }): void {
   const patrullaRoom = payload.patrulla?.id ? `patrulla:${payload.patrulla.id}` : null;
-
-  const io = getSocketServer();
-  if (io) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("sala:encargados") as any).emit("prevencion:creada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("encargado") as any).emit("prevencion:creada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("mapa") as any).emit("prevencion:creada", payload);
-    if (patrullaRoom) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (io.to(patrullaRoom) as any).emit("prevencion:creada", payload);
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (io.to(`sala:${patrullaRoom}`) as any).emit("prevencion:creada", payload);
-    }
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io as any).emit("prevencion:creada", payload);
-    return;
+  const salas = ["sala:encargados", "encargado", "mapa"];
+  if (patrullaRoom) {
+    salas.push(patrullaRoom, `sala:${patrullaRoom}`);
   }
-
-  const publisher = getRedisPublisher();
-  if (publisher) {
-    publisher
-      .publish(
-        REDIS_SOCKET_CHANNEL,
-        JSON.stringify({
-          room: "sala:encargados",
-          event: "prevencion:creada",
-          payload,
-        })
-      )
-      .catch(() => { });
-
-    if (patrullaRoom) {
-      publisher
-        .publish(
-          REDIS_SOCKET_CHANNEL,
-          JSON.stringify({
-            room: patrullaRoom,
-            event: "prevencion:creada",
-            payload,
-          })
-        )
-        .catch(() => { });
-    }
-  }
+  emitirEventoASalas(salas, "prevencion:creada", payload);
 }
 
 /**
@@ -697,40 +646,11 @@ export function notificarPatrullaActualizada(payload: {
   actualizadoEn: string;
 }): void {
   const patrullaRoom = `patrulla:${payload.patrullaId}`;
-
-  const io = getSocketServer();
-  if (io) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("encargado") as any).emit("patrulla:actualizada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("sala:encargados") as any).emit("patrulla:actualizada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("supervisor") as any).emit("patrulla:actualizada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("mapa") as any).emit("patrulla:actualizada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to(patrullaRoom) as any).emit("patrulla:actualizada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io as any).emit("patrulla:actualizada", payload);
-    return;
-  }
-
-  const publisher = getRedisPublisher();
-  if (publisher) {
-    const rooms = ["encargado", "sala:encargados", "supervisor", "mapa", patrullaRoom];
-    for (const room of rooms) {
-      publisher
-        .publish(
-          REDIS_SOCKET_CHANNEL,
-          JSON.stringify({
-            room,
-            event: "patrulla:actualizada",
-            payload,
-          })
-        )
-        .catch(() => { });
-    }
-  }
+  emitirEventoASalas(
+    ["encargado", "sala:encargados", "supervisor", "mapa", patrullaRoom],
+    "patrulla:actualizada",
+    payload
+  );
 }
 
 export const emitirPatrullaActualizada = notificarPatrullaActualizada;
@@ -746,42 +666,11 @@ export function notificarPatrullaDesactivada(payload: {
   eliminadoEn: string;
 }): void {
   const patrullaRoom = `patrulla:${payload.patrullaId}`;
-
-  const io = getSocketServer();
-  if (io) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("encargado") as any).emit("patrulla:desactivada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("sala:encargados") as any).emit("patrulla:desactivada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("supervisor") as any).emit("patrulla:desactivada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("administrador") as any).emit("patrulla:desactivada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("mapa") as any).emit("patrulla:desactivada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to(patrullaRoom) as any).emit("patrulla:desactivada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io as any).emit("patrulla:desactivada", payload);
-    return;
-  }
-
-  const publisher = getRedisPublisher();
-  if (publisher) {
-    const rooms = ["encargado", "sala:encargados", "supervisor", "administrador", "mapa", patrullaRoom];
-    for (const room of rooms) {
-      publisher
-        .publish(
-          REDIS_SOCKET_CHANNEL,
-          JSON.stringify({
-            room,
-            event: "patrulla:desactivada",
-            payload,
-          })
-        )
-        .catch(() => { });
-    }
-  }
+  emitirEventoASalas(
+    ["encargado", "sala:encargados", "supervisor", "administrador", "mapa", patrullaRoom],
+    "patrulla:desactivada",
+    payload
+  );
 }
 
 /**
@@ -799,40 +688,11 @@ export function notificarPatrullaCreada(payload: {
   creadoEn: string;
 }): void {
   const patrullaRoom = `patrulla:${payload.patrullaId}`;
-
-  const io = getSocketServer();
-  if (io) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("encargado") as any).emit("patrulla:creada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("sala:encargados") as any).emit("patrulla:creada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("supervisor") as any).emit("patrulla:creada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to("mapa") as any).emit("patrulla:creada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to(patrullaRoom) as any).emit("patrulla:creada", payload);
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io as any).emit("patrulla:creada", payload);
-    return;
-  }
-
-  const publisher = getRedisPublisher();
-  if (publisher) {
-    const rooms = ["encargado", "sala:encargados", "supervisor", "mapa", patrullaRoom];
-    for (const room of rooms) {
-      publisher
-        .publish(
-          REDIS_SOCKET_CHANNEL,
-          JSON.stringify({
-            room,
-            event: "patrulla:creada",
-            payload,
-          })
-        )
-        .catch(() => { });
-    }
-  }
+  emitirEventoASalas(
+    ["encargado", "sala:encargados", "supervisor", "mapa", patrullaRoom],
+    "patrulla:creada",
+    payload
+  );
 }
 
 export async function registrarSocketEnSala(
@@ -957,30 +817,7 @@ export function notificarMisionAsignada(payload: {
     rooms.push(`patrulla:${payload.patrullaId}`);
   }
 
-  const io = getSocketServer();
-  if (io) {
-    for (const room of rooms) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (io.to(room) as any).emit("mision:asignada", payload);
-    }
-    return;
-  }
-
-  const publisher = getRedisPublisher();
-  if (publisher) {
-    for (const room of rooms) {
-      publisher
-        .publish(
-          REDIS_SOCKET_CHANNEL,
-          JSON.stringify({
-            room,
-            event: "mision:asignada",
-            payload,
-          })
-        )
-        .catch(() => { });
-    }
-  }
+  emitirEventoASalas(rooms, "mision:asignada", payload);
 }
 
 export interface MisionActualizadaPayload {
@@ -1022,30 +859,7 @@ export function notificarMisionActualizada(payload: MisionActualizadaPayload): v
     rooms.push(`patrulla:${payload.patrullaId}`);
   }
 
-  const io = getSocketServer();
-  if (io) {
-    for (const room of rooms) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (io.to(room) as any).emit("mision:actualizada", payload);
-    }
-    return;
-  }
-
-  const publisher = getRedisPublisher();
-  if (publisher) {
-    for (const room of rooms) {
-      publisher
-        .publish(
-          REDIS_SOCKET_CHANNEL,
-          JSON.stringify({
-            room,
-            event: "mision:actualizada",
-            payload,
-          })
-        )
-        .catch(() => { });
-    }
-  }
+  emitirEventoASalas(rooms, "mision:actualizada", payload);
 }
 
 /**
@@ -1108,33 +922,7 @@ export function notificarPatrullaLiberada(payload: {
 }): void {
   const patrullaRoom = `patrulla:${payload.patrullaId}`;
   const rooms = ["encargado", "sala:encargados", "supervisor", "mapa", patrullaRoom];
-
-  const io = getSocketServer();
-  if (io) {
-    for (const room of rooms) {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (io.to(room) as any).emit("patrulla:liberada", payload);
-    }
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io as any).emit("patrulla:liberada", payload);
-    return;
-  }
-
-  const publisher = getRedisPublisher();
-  if (publisher) {
-    for (const room of rooms) {
-      publisher
-        .publish(
-          REDIS_SOCKET_CHANNEL,
-          JSON.stringify({
-            room,
-            event: "patrulla:liberada",
-            payload,
-          })
-        )
-        .catch(() => { });
-    }
-  }
+  emitirEventoASalas(rooms, "patrulla:liberada", payload);
 }
 
 /**
@@ -1231,9 +1019,10 @@ function emitirYPropagarPorRedis<E extends keyof ServerToClientEvents>(
   event: E,
   payload: Parameters<ServerToClientEvents[E]>[0]
 ): void {
-  if (ioInstance) {
+  const io = getSocketServer();
+  if (io) {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (ioInstance.to(room) as any).emit(event, payload);
+    (io.to(room) as any).emit(event, payload);
   }
 
   const publisher = getRedisPublisher();

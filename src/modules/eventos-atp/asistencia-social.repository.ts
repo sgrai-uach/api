@@ -1,6 +1,7 @@
 import { sql, type Kysely, type Transaction } from "kysely";
 import { db } from "@/lib/db";
 import type { Database } from "@/lib/db/types";
+import { ConflictError, ForbiddenError, NotFoundError } from "@/modules/seguridad/errors";
 import type {
   PrioridadEventoAsistenciaSocial,
   EstadoEventoAsistenciaSocial,
@@ -69,6 +70,8 @@ export interface FilaEventoAsistenciaSocialConRelaciones {
   incidente_id: string | null;
   incidente_codigo?: string | null;
   evento_atp_id?: string | null;
+  fecha_cierre: Date | null;
+  observaciones_cierre: string | null;
   asistente_social_id: string | null;
   asistente_social_nombre: string | null;
   detalles_evaluacion?: Record<string, unknown> | string | null;
@@ -133,6 +136,8 @@ function consultarEventoConRelacionesBase(executor: DbExecutor) {
       "evento_asistencia_social.incidente_id",
       "incidente.codigo as incidente_codigo",
       "evento_asistencia_social.evento_atp_id",
+      "evento_asistencia_social.fecha_cierre",
+      "evento_asistencia_social.observaciones_cierre",
       "evento_asistencia_social.asistente_social_id",
       "asistente.nombre as asistente_social_nombre",
       "evento_asistencia_social.detalles_evaluacion",
@@ -1428,6 +1433,89 @@ export async function derivarIncidenteAAsistenciaSocialRepo(
         actualizado_en: incidenteActualizado?.actualizado_en ?? new Date(),
       },
     };
+  });
+}
+
+/**
+ * Cierra formalmente un caso de asistencia social (HU-72).
+ *
+ * Reglas:
+ * - Solo se permite la transición EN_EVALUACION_FIBE -> FINALIZADO.
+ * - El caso debe existir y no estar eliminado lógicamente.
+ * - La operación es atómica y bloquea la fila con FOR UPDATE para evitar
+ *   cierres concurrentes.
+ */
+export interface ActorFinalizacionCasoSocial {
+  id: string;
+  rol: string;
+}
+
+export async function finalizarCasoSocialRepo(
+  id: string,
+  observacionesCierre: string | null,
+  actor: ActorFinalizacionCasoSocial
+): Promise<FilaEventoAsistenciaSocialConRelaciones> {
+  return await db.transaction().execute(async (trx) => {
+    const caso = await trx
+      .selectFrom("evento_asistencia_social")
+      .select(["id", "codigo", "estado", "eliminado_en", "asistente_social_id"])
+      .where("id", "=", id)
+      .forUpdate()
+      .executeTakeFirst();
+
+    if (!caso || caso.eliminado_en) {
+      throw new NotFoundError(
+        `Caso de asistencia social con ID '${id}' no encontrado.`
+      );
+    }
+
+    // Alcance de autorización (BUG-H72-API-02): un Asistente Social solo puede
+    // cerrar casos propios. Administrador y Encargado mantienen alcance global.
+    if (
+      actor.rol === "Asistente Social" &&
+      caso.asistente_social_id !== actor.id
+    ) {
+      throw new ForbiddenError(
+        "No está autorizado para finalizar un caso asignado a otro profesional."
+      );
+    }
+
+    if (caso.estado !== "EN_EVALUACION_FIBE") {
+      throw new ConflictError(
+        `El caso social '${caso.codigo}' se encuentra en estado '${caso.estado}' y no puede finalizarse. Solo se permite el cierre desde 'EN_EVALUACION_FIBE'.`,
+        "ESTADO_NO_FINALIZABLE",
+        { estadoActual: caso.estado }
+      );
+    }
+
+    await trx
+      .updateTable("evento_asistencia_social")
+      .set({
+        estado: "FINALIZADO",
+        fecha_cierre: sql`CURRENT_TIMESTAMP`,
+        observaciones_cierre: observacionesCierre,
+        actualizado_por_id: actor.id,
+        actualizado_en: sql`CURRENT_TIMESTAMP`,
+      })
+      .where("id", "=", id)
+      .execute();
+
+    // Libera al titular del expediente (no al actor) solo si no conserva otros
+    // casos activos. Administrador/Encargado pueden cerrar casos de terceros.
+    await liberarAsistenteSocialSiSinCasosActivosEnTrx(
+      trx,
+      caso.asistente_social_id
+    );
+
+    const filaActualizada = await buscarEventoAsistenciaSocialPorId(id, trx);
+
+    if (!filaActualizada) {
+      throw new NotFoundError(
+        `Caso de asistencia social con ID '${id}' no encontrado tras el cierre.`
+      );
+    }
+
+    return filaActualizada;
   });
 }
 

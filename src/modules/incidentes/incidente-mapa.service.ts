@@ -7,6 +7,7 @@ import { listarIncidentesMapaRepo } from "./incidente-mapa.repository";
 import type {
   EstadoIncidenteActivoMapa,
   IncidenteMapaItem,
+  IncidentesMapaGeoJsonResponse,
   ListarIncidentesMapaQuery,
   ListarIncidentesMapaResponse,
 } from "./incidente-mapa.schema";
@@ -31,9 +32,60 @@ export function normalizarEstadoIncidenteActivo(
 }
 
 export async function listarIncidentesMapaService(
+  filtros: Omit<ListarIncidentesMapaQuery, "formato"> & { formato: "geojson" }
+): Promise<IncidentesMapaGeoJsonResponse>;
+export async function listarIncidentesMapaService(
+  filtros: Omit<ListarIncidentesMapaQuery, "formato"> & { formato?: "estandar" }
+): Promise<ListarIncidentesMapaResponse>;
+export async function listarIncidentesMapaService(
   filtros: ListarIncidentesMapaQuery
-): Promise<ListarIncidentesMapaResponse> {
+): Promise<ListarIncidentesMapaResponse | IncidentesMapaGeoJsonResponse>;
+export async function listarIncidentesMapaService(
+  filtros: ListarIncidentesMapaQuery
+): Promise<ListarIncidentesMapaResponse | IncidentesMapaGeoJsonResponse> {
   const { filas, total } = await listarIncidentesMapaRepo(filtros);
+
+  if (filtros.formato === "geojson") {
+    const features = filas
+      .map((fila) => {
+        const lng = Number(fila.longitud);
+        const lat = Number(fila.latitud);
+        if (!Number.isFinite(lng) || !Number.isFinite(lat)) return null;
+
+        return {
+          type: "Feature" as const,
+          id: fila.id,
+          geometry: {
+            type: "Point" as const,
+            coordinates: [lng, lat] as [number, number],
+          },
+          properties: {
+            id: fila.id,
+            folio: fila.folio ?? null,
+            codigo: fila.codigo,
+            tipoAfectacion: fila.tipo_afectacion,
+            prioridad: fila.prioridad,
+            estado: normalizarEstadoIncidenteActivo(fila.estado),
+            direccionTexto: fila.direccion_texto,
+            requiereAsistenciaSocial: Boolean(fila.requiere_asistencia_social),
+            delegacionId: fila.delegacion_id ?? null,
+            delegacionNombre: fila.delegacion_nombre ?? null,
+            misionActivaId: fila.mision_id ?? null,
+            creadoEn: aIsoString(fila.creado_en),
+          },
+        };
+      })
+      .filter((f): f is NonNullable<typeof f> => f !== null);
+
+    return {
+      type: "FeatureCollection",
+      features,
+      metadata: {
+        total,
+        srid: 4326,
+      },
+    };
+  }
 
   const data: IncidenteMapaItem[] = filas.map((fila) => ({
     id: fila.id,

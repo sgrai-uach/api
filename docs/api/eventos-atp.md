@@ -99,8 +99,11 @@ El módulo **Eventos ATP** gestiona los puntos críticos, sectores de alta vulne
 | `GET` | `/api/eventos-atp/asistencia-social` | Listar eventos de asistencia social y casos pendientes de levantamiento FIBE con filtros territoriales y paginación (H28). |
 | `POST` | `/api/eventos-atp/asistencia-social` | Registrar un nuevo evento excepcional de asistencia social para levantamiento de FIBE sin vincular a un incidente formal (H28). |
 | `PATCH` | `/api/eventos-atp/asistencia-social/{id}` | Asignar un asistente social disponible a un evento en estado `PENDIENTE`, transicionando atómicamente a `ASIGNADO` (H31). |
+| `PATCH` | `/api/eventos-atp/asistencia-social/{id}` | Cerrar formalmente un caso social en `EN_EVALUACION_FIBE`, registrando fecha de cierre y dictamen final (H72). |
 | `PATCH` | `/api/eventos-atp/asistencia-social/{id}/fibe` | Registrar o actualizar los datos oficiales de la Ficha Básica de Emergencia (FIBE), validando unicidad de `folio_fibe` y transicionando a `EN_EVALUACION_FIBE` (HU-71). |
 | `POST` | `/api/incidentes/{id}/asistencia-social` | Derivar un incidente en estado `RESUELTO` con afectación de personas o marca social hacia Asistencia Social (DGRD / FIBE), asignando profesional en estado inicial `ASIGNADO` y registrando hito en `mision_hito` (HU-25). |
+
+> **Nota:** el endpoint `PATCH /api/eventos-atp/asistencia-social/{id}` discrimina por cuerpo: `{ "asistenteSocialId": "<uuid>" }` asigna profesional (H31), mientras que `{ "estado": "FINALIZADO", "observacionesCierre": "..." }` cierra el caso social (H72).
 | `POST` | `/api/eventos-atp` | Registrar el marco oficial de un Evento de Alerta Temprana Preventiva con alcance territorial, estado `ACTIVO` y notificación Socket.io (H61). |
 | `GET` | `/api/eventos-atp` | Listar Eventos ATP con paginación H34, filtros por estado, tipo de amenaza, rango de vigencia, delegación y búsqueda, incluyendo el total de entidades vinculadas (H60 / H62). |
 | `GET` | `/api/eventos-atp/{id}/resumen` | Obtener el resumen técnico del Evento ATP y los contadores agregados por tipo de entidad (H62). |
@@ -1248,6 +1251,17 @@ Al registrar exitosamente un evento excepcional de asistencia social (H28) o al 
   - Incorporar de forma inmediata el nuevo caso asignado o pendiente en las bandejas de `encargado` y `asistente_social`.
   - Notificar en tiempo real para iniciar el levantamiento de la Ficha Básica de Emergencia (FIBE) en la DGRD sin recargar la página.
 
+### Evento: `asistencia_social:actualizada`
+
+Al cerrar formalmente un caso de asistencia social (`PATCH /api/eventos-atp/asistencia-social/{id}`), el backend emite:
+
+* **Evento:** `asistencia_social:actualizada`
+* **Salas:** `"asistente_social"`, `"centro_mando"`, `"sala:encargados"`, `"encargado"` y `"administrador"` (emisión multi-sala sin broadcast global, con Redis Pub/Sub cuando no hay servidor Socket.io local).
+* **Payload:** Objeto del caso actualizado (idéntico a la propiedad `data` del `PATCH`), incluyendo `estado: "FINALIZADO"`, `fechaCierre` y `observacionesCierre`.
+* **Propósito en Frontend (`sgrai-web`):**
+  - Actualizar el indicador visual del caso a **FINALIZADO** en la tabla sin recargar.
+  - Reflejar el cierre en el Centro de Mando y en las vistas de Asistencia Social abiertas.
+
 ---
 
 ## 9. Detalle de Endpoints: Asistencia Social y FIBE (H28 / H31)
@@ -1399,6 +1413,8 @@ Consulta los eventos de asistencia social con filtros de estado, delegación, pr
       "longitud": -73.2189,
       "prioridad": "ALTA",
       "estado": "PENDIENTE",
+      "fechaCierre": null,
+      "observacionesCierre": null,
       "contactoNombre": "María González",
       "contactoTelefono": "+56912345678",
       "contactoRut": "12.345.678-9",
@@ -1424,6 +1440,71 @@ Consulta los eventos de asistencia social con filtros de estado, delegación, pr
 ```
 
 ---
+
+### 9.3 `PATCH /api/eventos-atp/asistencia-social/{id}` (H72)
+
+Cierra formalmente un caso de asistencia social que se encuentra en evaluación FIBE. La finalización consolida el expediente social y **no modifica** el estado de los incidentes operativos vinculados.
+
+#### Reglas de Negocio
+
+1. **Control de acceso:** requiere el permiso **`asistencia_social:fibe:gestionar`**. Un usuario con rol **Asistente Social** solo puede cerrar casos cuyo `asistente_social_id` coincida con su propio usuario; Administrador y Encargado conservan alcance global. La violación de alcance responde `403 Forbidden`.
+2. **Transición única:** solo se permite `EN_EVALUACION_FIBE` → `FINALIZADO`. Cualquier otro estado responde `409 Conflict` con `codigo: "ESTADO_NO_FINALIZABLE"` y `detalles.estadoActual`.
+3. **Persistencia atómica y auditoría:** actualiza `estado = 'FINALIZADO'`, `fecha_cierre = CURRENT_TIMESTAMP`, `observaciones_cierre` (opcional), `actualizado_por_id` y `actualizado_en = CURRENT_TIMESTAMP` dentro de una transacción con bloqueo `FOR UPDATE`. Libera al asistente titular a `disponible` solo si no conserva otros casos activos.
+4. **Registro inexistente:** si el caso no existe o fue eliminado lógicamente responde `404 Not Found`.
+5. **Tiempo real:** tras el commit emite `asistencia_social:actualizada` hacia `asistente_social`, `centro_mando`, `sala:encargados`, `encargado` y `administrador` (emisión multi-sala sin broadcast global). Un fallo del transporte no revierte el cierre ni altera el `200`.
+6. **Cuerpo polivalente:** el mismo `PATCH` se usa para asignar (`asistenteSocialId`) o cerrar (`estado`). Enviar ambos o ninguno responde `400 Bad Request`.
+
+#### Cabeceras Requeridas
+
+| Cabecera | Tipo | Obligatorio | Descripción |
+|---|---|---|---|
+| `Authorization` | `Bearer <token>` | Sí | Token del usuario con permiso `asistencia_social:fibe:gestionar`. |
+
+#### Cuerpo de la Petición (JSON Body)
+
+| Campo | Tipo | Obligatorio | Descripción |
+|---|---|---|---|
+| `estado` | `"FINALIZADO"` | Sí | Estado objetivo del cierre. |
+| `observacionesCierre` | `string` | No | Resumen del dictamen final. Máximo 2000 caracteres. |
+
+```json
+{
+  "estado": "FINALIZADO",
+  "observacionesCierre": "Se completa la evaluación FIBE en terreno y se consolida el expediente en el archivo DGRD."
+}
+```
+
+#### Respuestas HTTP
+
+* **`200 OK`:**
+```json
+{
+  "message": "Caso de asistencia social finalizado exitosamente.",
+  "data": {
+    "id": "70000000-0000-4000-8000-000000000001",
+    "codigo": "AS-2026-0001",
+    "estado": "FINALIZADO",
+    "fechaCierre": "2026-11-20T15:30:00.000Z",
+    "observacionesCierre": "Se completa la evaluación FIBE en terreno y se consolida el expediente en el archivo DGRD.",
+    "actualizadoEn": "2026-11-20T15:30:00.000Z"
+  }
+}
+```
+
+* **`400 Bad Request`:** UUID inválido, JSON inválido, cuerpo sin `estado`/`asistenteSocialId` o con ambos, `estado` distinto de `FINALIZADO` u `observacionesCierre` superior a 2000 caracteres.
+* **`401 Unauthorized`:** sin `Authorization: Bearer <token>` válido. `X-User-Id` no se acepta como autenticación.
+* **`403 Forbidden`:** sin permiso `asistencia_social:fibe:gestionar` o, para Asistente Social, caso asignado a otro profesional.
+* **`404 Not Found`:** caso inexistente o eliminado lógicamente.
+* **`409 Conflict`:** el caso no está en `EN_EVALUACION_FIBE`.
+```json
+{
+  "statusCode": 409,
+  "error": "Conflict",
+  "codigo": "ESTADO_NO_FINALIZABLE",
+  "message": "El caso social 'AS-2026-0001' se encuentra en estado 'PENDIENTE' y no puede finalizarse. Solo se permite el cierre desde 'EN_EVALUACION_FIBE'.",
+  "detalles": { "estadoActual": "PENDIENTE" }
+}
+```
 
 ## Detalle de Endpoint: `GET /api/eventos-atp/prevencion` (H76 — Estándar H34)
 
@@ -2353,7 +2434,7 @@ Deriva formalmente un incidente cerrado en estado **`RESUELTO`** con afectación
 3. **Upsert Transaccional e Índice Único Parcial (Migración `084`):** Dentro de transacción con bloqueo pesimista (`FOR UPDATE` sobre `incidente`), inserta un nuevo registro en `ASIGNADO` (`201 Created`, `accion: "CREADO"`) o actualiza un registro previo en `PENDIENTE`/`ASIGNADO` (`200 OK`, `accion: "ACTUALIZADO"`). Si el evento vinculado ya se encuentra en `EN_EVALUACION_FIBE` o `FINALIZADO`, rechaza con `409 Conflict`.
 4. **Copiado de Contacto, Dirección y Catastro Preliminar:** Copia dirección, coordenadas PostGIS (`EPSG:4326`), prioridad y contacto del incidente/reportes (`familias[]`, `informante`, `aviso_incidente`, `asterisk_caller_phone`), fijando `incidente.requiere_asistencia_social = true`.
 5. **Trazabilidad en Bitácora (`mision_hito`):** Inserta el hito `DERIVACION_ASISTENCIA_SOCIAL` con el código del evento y profesional asignado (expuesto además en `GET /api/incidentes/{id}` mediante `bitacoraHitos`).
-6. **Regla de Negocio §3.5 (Exclusividad FIBE / DGRD):** No existe módulo ni entidad de albergues; toda vulnerabilidad derivada mediante este flujo corresponde exclusivamente al levantamiento de la **Ficha Básica de Emergencia (FIBE)** y beneficios administrados por la **DGRD**.
+6. **Regla de Negocio §3.5 (Exclusividad FIBE / DGRD):** La gestión social se limita al levantamiento de la **Ficha Básica de Emergencia (FIBE)** y a los beneficios administrados por la **DGRD**; no existen módulos de derivación externa dentro de este flujo.
 7. **Notificación en Tiempo Real:** Emite `asistencia_social:creada` (y `asistencia_social:actualizada` cuando `accion === "ACTUALIZADO"`) hacia `asistente_social`, `encargado`, `sala:encargados`, `centro_mando` y `administrador` (Socket.io y Redis Pub/Sub), además de `incidente:actualizado`.
 
 #### Filtros Adicionales en `GET /api/eventos-atp/asistencia-social`
@@ -2379,7 +2460,7 @@ Asigna formalmente un profesional con rol `ASISTENTE_SOCIAL` en estado operativo
 
 ### Detalle de Endpoint: `PATCH /api/eventos-atp/asistencia-social/{id}/fibe` (HU-71)
 
-Permite al rol **Asistente Social** (o **Administrador**) registrar o actualizar la información oficial recopilada en terreno de la **Ficha Básica de Emergencia (FIBE)** para un caso social asignado, formalizando la evaluación de vulnerabilidad en la DGRD (DIDECO fuera de alcance).
+Permite al rol **Asistente Social** (o **Administrador**) registrar o actualizar la información oficial recopilada en terreno de la **Ficha Básica de Emergencia (FIBE)** para un caso social asignado, formalizando la evaluación de vulnerabilidad exclusivamente en la DGRD.
 
 #### Reglas de Negocio Aplicadas
 1. **Control de Acceso RBAC y Pertenencia:** Requiere autenticación JWT (`Authorization: Bearer <token>`), permiso `asistencia_social:fibe:gestionar` (asignado a `ASISTENTE_SOCIAL` y `ADMINISTRADOR`), y que el caso esté asignado al profesional autenticado (`asistente_social_id === usuario.id`), salvo usuarios con rol `Administrador`.

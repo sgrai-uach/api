@@ -11,6 +11,7 @@ export interface FilaEntidadVinculable {
   codigo: string;
   nombre: string | null;
   evento_atp_id: string | null;
+  estado?: string | null;
 }
 
 export interface GruposEntidades {
@@ -118,7 +119,7 @@ async function obtenerEventosAsistenciaSocial(
   if (ids.length === 0) return [];
   const filas = await trx
     .selectFrom("evento_asistencia_social")
-    .select(["id", "codigo", "tipo_afectacion", "evento_atp_id"])
+    .select(["id", "codigo", "tipo_afectacion", "evento_atp_id", "estado"])
     .where("id", "in", ids)
     .where("eliminado_en", "is", null)
     .orderBy("id", "asc")
@@ -131,6 +132,7 @@ async function obtenerEventosAsistenciaSocial(
     codigo: fila.codigo,
     nombre: fila.tipo_afectacion ?? null,
     evento_atp_id: fila.evento_atp_id ?? null,
+    estado: fila.estado ?? null,
   }));
 }
 

@@ -329,6 +329,8 @@ export interface EventoAsistenciaSocialTable {
   delegacion_id: string | null;
   asistente_social_id: string | null;
   evento_atp_id: string | null;
+  fecha_cierre: Date | null;
+  observaciones_cierre: string | null;
   detalles_evaluacion?: ColumnType<
     Record<string, unknown> | null,
     Record<string, unknown> | string | null | undefined,

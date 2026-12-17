@@ -62,3 +62,13 @@ Documentación técnica de las capas geoespaciales de solo lectura, telemetría 
 | `GET /api/.../mapa?bbox=...` inválido | HTTP `400 Bad Request` | El parámetro `bbox` no tiene 4 números finitos WGS84 ordenados (`minLng < maxLng` y `minLat < maxLat`). |
 | Socket.io `join("mapa")` rechazado | ACK `{ ok: false, error }` | El socket no presentó JWT en handshake o el usuario no tiene asignado `geolocalizacion:mapa:leer`. No corresponde a un error HTTP sino a bloqueo RBAC de suscripción. |
 | Mutación táctica invocada con token `SUPERVISOR` | HTTP `403 Forbidden` | Confirma la garantía de solo lectura en el backend: el Supervisor solo posee permisos de consulta. |
+
+---
+
+## Extensión H19: Mapa Interactivo del Centro de Incidentes
+
+- **Coordenadas de referencia comunal (Valdivia / DGRD, EPSG:4326):** Latitud `-39.8142`, Longitud `-73.2459`.
+- **Sala WebSocket `mapa`:** Requiere autenticación JWT y permiso `geolocalizacion:mapa:leer` o `incidentes:kanban` (o rol Administrador). Recibe `telemetria:posicion`, `telemetria:inactiva`, `incidente:creado`, `incidente:actualizado`, `patrulla:actualizada`, `patrulla:liberada`, `mision:asignada`, `mision:actualizada` y `asistencia_social:creada`.
+- **`GET /api/incidentes/mapa`:** Además del formato estándar (HU-49), soporta `requiereAsistenciaSocial=true` (filtro Ficha FIBE) y `formato=geojson` (`FeatureCollection` EPSG:4326).
+- **`GET /api/recursos/terreno/mapa`:** Consolida `PATRULLA`, `CUADRILLA` y `ASISTENTE_SOCIAL` en formato GeoJSON (`EPSG:4326`) fusionando `personal.ultima_ubicacion`, `patrulla_verificadora.ubicacion`, `cuadrilla.ubicacion` y telemetría activa en Redis.
+- **`PATCH /api/personal/ubicacion`:** Actualización puntual de `personal.ultima_ubicacion` para personal operativo habilitado en terreno (`disponible_terreno = true`), validando usuario activo (`401`), rol/aptitud (`403`) y monotonicidad temporal (`409`).

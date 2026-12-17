@@ -3,8 +3,8 @@ import { verificarPermiso } from "@/modules/seguridad/auth.service";
 import { ForbiddenError } from "@/modules/seguridad/auth.errors";
 import {
   PERMISO_CREAR_ASISTENCIA_SOCIAL,
-  PERMISO_LEER_ASISTENCIA_SOCIAL,
   PERMISO_GESTIONAR_FIBE,
+  PERMISO_LEER_ASISTENCIA_SOCIAL,
 } from "@/modules/seguridad/permisos.constants";
 import {
   emitirAsistenciaSocialCreada,
@@ -17,6 +17,7 @@ import {
   insertarEventoAsistenciaSocial,
   listarEventosAsistenciaSocialPaginados,
   contarEventosAsistenciaSocial,
+  finalizarCasoSocialRepo,
   asignarAsistenteSocialEventoRepo,
   derivarIncidenteAAsistenciaSocialRepo,
   registrarFichaFibeRepo,
@@ -26,13 +27,16 @@ import {
 } from "./asistencia-social.repository";
 import { obtenerEstadoEventoAtp } from "./evento-atp.repository";
 import {
+  CasoSocialIdParamSchema,
   CrearEventoAsistenciaSocialInputSchema,
+  FinalizarCasoSocialInputSchema,
   ListarEventosAsistenciaSocialQuerySchema,
   AsignarAsistenteSocialInputSchema,
   DerivarAsistenciaSocialIncidenteInputSchema,
   RegistrarFichaFibeInputSchema,
   DetallesEvaluacionSocialSchema,
   type CrearEventoAsistenciaSocialInput,
+  type FinalizarCasoSocialInput,
   type ListarEventosAsistenciaSocialQuery,
   type AsignarAsistenteSocialInput,
   type DerivarAsistenciaSocialIncidenteInput,
@@ -338,6 +342,12 @@ export function mapearFilaEventoAsistenciaSocial(
     longitud: Number(fila.longitud),
     prioridad: fila.prioridad as PrioridadEventoAsistenciaSocial,
     estado: fila.estado as EstadoEventoAsistenciaSocial,
+    fechaCierre: fila.fecha_cierre
+      ? fila.fecha_cierre instanceof Date
+        ? fila.fecha_cierre.toISOString()
+        : new Date(fila.fecha_cierre).toISOString()
+      : null,
+    observacionesCierre: fila.observaciones_cierre ?? null,
     contactoNombre: fila.contacto_nombre ?? null,
     contactoTelefono: fila.contacto_telefono ?? null,
     contactoRut: fila.contacto_rut ?? null,
@@ -573,6 +583,48 @@ export async function listarEventosAsistenciaSocialService(
 }
 
 /**
+ * Cierra oficialmente un caso de asistencia social en evaluación FIBE (HU-72).
+ *
+ * - Restringido al permiso `asistencia_social:fibe:gestionar`.
+ * - Solo permite la transición EN_EVALUACION_FIBE -> FINALIZADO.
+ * - Persiste `fecha_cierre`, el resumen opcional de dictamen y emite el evento
+ *   `asistencia_social:actualizada` hacia el Centro de Mando.
+ */
+export async function finalizarCasoSocialService(
+  id: string,
+  input: FinalizarCasoSocialInput,
+  usuarioId: string
+): Promise<EventoAsistenciaSocialResponse> {
+  const actor = await verificarPermiso(usuarioId, PERMISO_GESTIONAR_FIBE);
+
+  const idValidado = CasoSocialIdParamSchema.parse(id);
+  const datosValidados = FinalizarCasoSocialInputSchema.parse(input);
+  const observaciones =
+    datosValidados.observacionesCierre && datosValidados.observacionesCierre.length > 0
+      ? datosValidados.observacionesCierre
+      : null;
+
+  const filaActualizada = await finalizarCasoSocialRepo(idValidado, observaciones, {
+    id: actor.id,
+    rol: actor.rol,
+  });
+  const respuesta = mapearFilaEventoAsistenciaSocial(filaActualizada);
+
+  try {
+    emitirAsistenciaSocialActualizada(respuesta);
+  } catch (error) {
+    // El cierre ya fue confirmado por la transacción. Un fallo del transporte
+    // en tiempo real no debe convertir la respuesta en un 500 ni revertirlo.
+    console.error(
+      `[HU-72] No fue posible emitir asistencia_social:actualizada para el caso ${respuesta.id}:`,
+      error instanceof Error ? error.message : "error desconocido"
+    );
+  }
+
+  return respuesta;
+}
+
+/**
  * Servicio para asignar un asistente social disponible a un evento en estado PENDIENTE (H31).
  * - Requiere permiso RBAC `asistencia_social:crear`.
  * - Transiciona atómicamente de PENDIENTE a ASIGNADO.
@@ -620,6 +672,7 @@ export async function asignarAsistenteSocialService(
 
   return respuesta;
 }
+
 
 function parsearMetadatosHitoDefensivo(
   raw: Record<string, unknown> | string | null | undefined
