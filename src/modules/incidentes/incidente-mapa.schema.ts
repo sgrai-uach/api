@@ -7,6 +7,10 @@ import {
   MapaCapaMetaSchema,
   GeoJsonPointSchema,
 } from "@/modules/geolocalizacion/mapa.schema";
+import {
+  FiltrosSupervisorBaseFields,
+  validarRangoFechasSupervisor,
+} from "@/lib/shared/supervisor-filters.schema";
 import { PrioridadIncidenteEnum } from "./incidente-kanban.schema";
 
 extendZodWithOpenApi(z);
@@ -32,6 +36,10 @@ export const ListarIncidentesMapaQuerySchema = MapaFiltroBaseQuerySchema.extend(
     description: "Filtrar incidentes activos por nivel de prioridad",
     example: "ALTA",
   }),
+  fechaDesde: FiltrosSupervisorBaseFields.fechaDesde,
+  fechaHasta: FiltrosSupervisorBaseFields.fechaHasta,
+  eventoAtpId: FiltrosSupervisorBaseFields.eventoAtpId,
+  busqueda: FiltrosSupervisorBaseFields.busqueda,
   requiereAsistenciaSocial: z
     .preprocess((val) => {
       if (val === "true" || val === true) return true;
@@ -49,7 +57,7 @@ export const ListarIncidentesMapaQuerySchema = MapaFiltroBaseQuerySchema.extend(
       "Formato de respuesta: 'estandar' (por defecto, compatible con HU-49) o 'geojson' (FeatureCollection EPSG:4326 para H19)",
     example: "estandar",
   }),
-});
+}).superRefine(validarRangoFechasSupervisor);
 
 export type ListarIncidentesMapaQuery = z.infer<
   typeof ListarIncidentesMapaQuerySchema

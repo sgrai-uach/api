@@ -63,8 +63,9 @@ El rol `SUPERVISOR` (`20000000-0000-4000-8000-000000000010`) opera bajo principi
 | `misiones:leer` | Misiones | Consultar listado, detalle y bitácora de misiones operativas en solo lectura (`GET /api/misiones`, `GET /api/misiones/{id}`, `GET /api/misiones/{id}/hitos`). Reforzado para `SUPERVISOR` en H48. | `011_reporte_terreno_y_adjuntos.ts` / `093_permiso_misiones_leer_supervisor_e_indices.ts` |
 | `recuperacion:leer` | Eventos ATP | Consultar eventos de recuperación en solo lectura. | `043_recuperacion_listado_rbac_e_indices.ts` |
 | `prevencion:eventos:leer` | Eventos ATP | Consultar eventos preventivos en puntos críticos. | `046_eventos_prevencion_permiso_leer_y_borrado_logico.ts` |
+| `dashboard:estadisticas:leer` | Reportería y Analítica | Consultar métricas agregadas del dashboard estadístico (`GET /api/dashboard/estadisticas`, H45). | `095_supervisor_permisos_estadisticas.ts` |
 
-> **Refuerzo H48 (Supervisión de Misiones):** la migración `093_permiso_misiones_leer_supervisor_e_indices.ts` garantiza de forma idempotente el permiso `misiones:leer` para el rol `SUPERVISOR` y crea los índices de apoyo del listado. El rol no posee `misiones:asignar` ni permisos de mutación táctica, por lo que el acceso a `GET /api/misiones` y `GET /api/misiones/{id}` es estrictamente de solo lectura.
+> **Refuerzo H48 / H45 (Supervisión):** las migraciones `093_permiso_misiones_leer_supervisor_e_indices.ts` y `095_supervisor_permisos_estadisticas.ts` garantizan de forma idempotente los permisos `misiones:leer` y `dashboard:estadisticas:leer` para el rol `SUPERVISOR`. El rol no posee `misiones:asignar` ni permisos de mutación táctica, garantizando acceso estricto de solo lectura.
 
 > **Reasignación dinámica por Administrador:** El permiso `incidentes:leer` figura en `GET /api/seguridad/permisos` y el perfil `ADMIN` puede asignarlo o revocarlo a cualquier otro rol (por ejemplo, `ENCARGADO` u otros perfiles de consulta) mediante `PUT /api/seguridad/roles/{id}/permisos`. Recordar que dicho endpoint reemplaza la lista completa de permisos del rol.
 

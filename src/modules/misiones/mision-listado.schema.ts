@@ -4,6 +4,10 @@ import {
   PaginationQuerySchema,
   PaginationMetaSchema,
 } from "@/lib/shared/pagination.schema";
+import {
+  FiltrosSupervisorBaseFields,
+  validarRangoFechasSupervisor,
+} from "@/lib/shared/supervisor-filters.schema";
 import { EstadoNotificacionMisionEnum } from "./notificacion-mision.schema";
 
 extendZodWithOpenApi(z);
@@ -40,7 +44,7 @@ export const ListarMisionesQuerySchema = PaginationQuerySchema.extend({
     description: "Filtrar por nivel de severidad o prioridad",
     example: "ALTA",
   }),
-  delegacionId: z.string().uuid().optional().openapi({
+  delegacionId: FiltrosSupervisorBaseFields.delegacionId.openapi({
     description:
       "Filtrar por UUID de delegación territorial efectiva (COALESCE de incidente, evento de prevención, punto crítico, recuperación, cuadrilla o patrulla)",
     example: "30000000-0000-4000-8000-000000000001",
@@ -54,15 +58,17 @@ export const ListarMisionesQuerySchema = PaginationQuerySchema.extend({
   patrullaId: z.string().uuid().optional().openapi({
     description: "Filtrar por UUID de patrulla verificadora asignada",
   }),
-  eventoAtpId: z.string().uuid().optional().openapi({
+  eventoAtpId: FiltrosSupervisorBaseFields.eventoAtpId.openapi({
     description: "Filtrar misiones cuya entidad de origen (incidente, prevención o recuperación) está vinculada a un Evento ATP",
     example: "50000000-0000-4000-8000-000000000001",
   }),
-  busqueda: z.string().trim().optional().openapi({
+  busqueda: FiltrosSupervisorBaseFields.busqueda.openapi({
     description:
       "Búsqueda textual sobre código, título o descripción de la misión, incidente, evento de prevención, punto crítico, recuperación, Evento ATP o unidad asignada",
     example: "Inundación",
   }),
+  fechaDesde: FiltrosSupervisorBaseFields.fechaDesde,
+  fechaHasta: FiltrosSupervisorBaseFields.fechaHasta,
   ordenarPor: z.enum(["creadoEn", "codigo", "prioridad"]).default("creadoEn").openapi({
     description: "Campo de ordenamiento",
     example: "creadoEn",
@@ -71,7 +77,7 @@ export const ListarMisionesQuerySchema = PaginationQuerySchema.extend({
     description: "Dirección de ordenamiento",
     example: "desc",
   }),
-});
+}).superRefine(validarRangoFechasSupervisor);
 
 export type ListarMisionesQuery = z.infer<typeof ListarMisionesQuerySchema>;
 
