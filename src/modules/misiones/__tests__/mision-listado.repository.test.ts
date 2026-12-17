@@ -97,4 +97,20 @@ describe("mision-listado.repository (BUG-H48-API-02 y BUG-H48-API-05)", () => {
     const selectAsc = compiledQueries[1];
     expect(selectAsc.sql).toMatch(/END\s+asc/i);
   });
+
+  it("BUG-H51-API-02: fechaDesde usa ::timestamp AT TIME ZONE 'America/Santiago' (sin desfase de ::date)", async () => {
+    await listarMisionesPaginadoRepo({
+      page: 1,
+      limit: 20,
+      fechaDesde: "2026-10-05",
+      fechaHasta: "2026-10-05",
+      ordenarPor: "creadoEn",
+      orden: "desc",
+    });
+
+    const selectQuery = compiledQueries[1];
+    expect(selectQuery.sql).toContain("::timestamp AT TIME ZONE 'America/Santiago'");
+    expect(selectQuery.sql).not.toContain("::date AT TIME ZONE 'America/Santiago'");
+    expect(selectQuery.parameters).toContain("2026-10-05");
+  });
 });

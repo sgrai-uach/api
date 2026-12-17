@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
   Kysely,
   PostgresAdapter,
@@ -11,8 +11,8 @@ import {
   type Driver,
   type QueryResult,
 } from "kysely";
-import { db } from "@/lib/db";
 import type { Database } from "@/lib/db/types";
+import { db } from "@/lib/db";
 import {
   listarIncidentesPaginadosRepo,
   sanearPatronBusqueda,
@@ -62,6 +62,89 @@ function crearDbDePruebas() {
 
   return { db, queries: driver.queries };
 }
+
+describe("incidente-kanban.repository (BUG-H51-API-02, 05 y 06)", () => {
+  it("BUG-H51-API-02: fechaDesde, fecha y soloHoy usan ::timestamp AT TIME ZONE 'America/Santiago'", async () => {
+    const { db, queries } = crearDbDePruebas();
+    await listarIncidentesPaginadosRepo(
+      {
+        page: 1,
+        limit: 20,
+        fechaDesde: "2026-11-11",
+        fechaHasta: "2026-11-11",
+      },
+      db
+    );
+
+    const queryRango = queries[1];
+    expect(queryRango.sql).toContain("::timestamp AT TIME ZONE 'America/Santiago'");
+    expect(queryRango.sql).not.toContain("::date AT TIME ZONE 'America/Santiago'");
+
+    queries.length = 0;
+    await listarIncidentesPaginadosRepo(
+      {
+        page: 1,
+        limit: 20,
+        fecha: "2026-11-11",
+      },
+      db
+    );
+
+    const queryFecha = queries[1];
+    expect(queryFecha.sql).toContain("::timestamp AT TIME ZONE 'America/Santiago'");
+    expect(queryFecha.sql).not.toContain("::date AT TIME ZONE 'America/Santiago'");
+
+    queries.length = 0;
+    await listarIncidentesPaginadosRepo(
+      {
+        page: 1,
+        limit: 20,
+        soloHoy: true,
+      },
+      db
+    );
+
+    const queryHoy = queries[1];
+    expect(queryHoy.sql).toContain(
+      "(CURRENT_TIMESTAMP AT TIME ZONE 'America/Santiago')::date::timestamp AT TIME ZONE 'America/Santiago'"
+    );
+    expect(queryHoy.sql).not.toContain("CURRENT_DATE AT TIME ZONE");
+  });
+
+  it("BUG-H51-API-05: busqueda incluye incidente.folio e incidente.tipo_afectacion en ILIKE", async () => {
+    const { db, queries } = crearDbDePruebas();
+    await listarIncidentesPaginadosRepo(
+      {
+        page: 1,
+        limit: 20,
+        busqueda: "FOL-H41-0001",
+      },
+      db
+    );
+
+    const selectQuery = queries[1];
+    expect(selectQuery.sql).toContain('"incidente"."folio" ilike');
+    expect(selectQuery.sql).toContain('"incidente"."tipo_afectacion" ilike');
+    expect(selectQuery.parameters).toContain("%FOL-H41-0001%");
+  });
+
+  it("BUG-H51-API-06: filtro estado compara directamente incidente.estado sin upper() para aprovechar índice 094", async () => {
+    const { db, queries } = crearDbDePruebas();
+    await listarIncidentesPaginadosRepo(
+      {
+        page: 1,
+        limit: 20,
+        estado: "EN_ATENCION",
+      },
+      db
+    );
+
+    const selectQuery = queries[1];
+    expect(selectQuery.sql).toContain('"incidente"."estado" = $1');
+    expect(selectQuery.sql).not.toContain("upper(incidente.estado) = $");
+    expect(selectQuery.parameters).toContain("EN_ATENCION");
+  });
+});
 
 describe("Repositorio listarIncidentesPaginadosRepo (H47 y regresión Kanban)", () => {
   describe("sanearPatronBusqueda", () => {

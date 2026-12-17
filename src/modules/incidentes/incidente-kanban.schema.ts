@@ -4,6 +4,12 @@ import {
   PaginationQuerySchema,
   PaginationMetaSchema,
 } from "@/lib/shared/pagination.schema";
+import {
+  FechaIsoCortaSchema,
+  FiltrosSupervisorBaseFields,
+  esFechaCalendarioIsoValida,
+  validarRangoFechasSupervisor,
+} from "@/lib/shared/supervisor-filters.schema";
 import { EstadoNotificacionMisionEnum } from "@/modules/misiones/notificacion-mision.schema";
 import { MaterialConsumidoDetalleSchema } from "@/modules/misiones/mision.schema";
 import { EventoAsistenciaSocialResumenSchema } from "@/modules/eventos-atp/asistencia-social.schema";
@@ -31,19 +37,6 @@ export const VistaIncidentesEnum = z.enum(["kanban", "supervision"]);
 
 export const MAX_DIAS_RANGO_FECHAS_INCIDENTES = 366;
 
-function esFechaCalendarioIsoValida(valor: string): boolean {
-  const [anioStr, mesStr, diaStr] = valor.split("-");
-  const anio = Number(anioStr);
-  const mes = Number(mesStr);
-  const dia = Number(diaStr);
-  const fecha = new Date(Date.UTC(anio, mes - 1, dia));
-  return (
-    fecha.getUTCFullYear() === anio &&
-    fecha.getUTCMonth() === mes - 1 &&
-    fecha.getUTCDate() === dia
-  );
-}
-
 // 1. Esquema de validación para parámetros de consulta (Query Params)
 export const ListarIncidentesQuerySchema = PaginationQuerySchema.extend({
   vista: VistaIncidentesEnum.optional().openapi({
@@ -63,47 +56,23 @@ export const ListarIncidentesQuerySchema = PaginationQuerySchema.extend({
     description: "Filtrar por tipo de afectación o emergencia",
     example: "Inundación",
   }),
-  busqueda: z.string().optional().openapi({
-    description: "Búsqueda textual sobre código, dirección o descripción del incidente",
+  busqueda: FiltrosSupervisorBaseFields.busqueda.openapi({
+    description: "Búsqueda textual sobre código, folio, tipo de afectación, dirección o descripción del incidente",
     example: "Picarte",
   }),
-  delegacionId: z
-    .string()
-    .uuid("El identificador de delegación debe ser un UUID válido")
-    .optional()
-    .openapi({
-      description: "Filtrar por UUID de delegación territorial",
-      example: "30000000-0000-4000-8000-000000000001",
-    }),
+  delegacionId: FiltrosSupervisorBaseFields.delegacionId,
   fuenteOrigen: FuenteOrigenIncidenteEnum.optional().openapi({
     description: "Filtrar por canal de origen del reporte",
     example: "LLAMADA_TELEFONICA",
   }),
-  fecha: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "El formato de fecha debe ser YYYY-MM-DD")
+  fecha: FechaIsoCortaSchema.refine(
+    esFechaCalendarioIsoValida,
+    "fecha no corresponde a una fecha de calendario válida."
+  )
     .optional()
     .openapi({
-      description: "Filtrar incidentes por fecha específica (YYYY-MM-DD)",
+      description: "Filtrar incidentes por fecha específica válida (YYYY-MM-DD)",
       example: "2026-10-03",
-    }),
-  fechaDesde: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "El formato de fechaDesde debe ser YYYY-MM-DD")
-    .optional()
-    .openapi({
-      description:
-        "Inicio inclusivo del rango de fechas de creación en zona America/Santiago (YYYY-MM-DD). Si se indica, prevalece sobre la ventana por defecto de 30 días de vista=supervision.",
-      example: "2026-10-01",
-    }),
-  fechaHasta: z
-    .string()
-    .regex(/^\d{4}-\d{2}-\d{2}$/, "El formato de fechaHasta debe ser YYYY-MM-DD")
-    .optional()
-    .openapi({
-      description:
-        "Fin inclusivo del rango de fechas de creación en zona America/Santiago (YYYY-MM-DD). Máximo 366 días respecto a fechaDesde.",
-      example: "2026-10-31",
     }),
   soloHoy: z
     .preprocess((val) => val === "true" || val === true, z.boolean())
@@ -112,58 +81,21 @@ export const ListarIncidentesQuerySchema = PaginationQuerySchema.extend({
       description: "Filtrar únicamente incidentes registrados en el día actual (zona horaria Chile)",
       example: true,
     }),
-  eventoAtpId: z
-    .string()
-    .uuid("El identificador de Evento ATP debe ser un UUID válido")
-    .optional()
-    .openapi({
-      description: "Filtrar incidentes vinculados a un Evento ATP específico",
-      example: "50000000-0000-4000-8000-000000000001",
-    }),
-}).superRefine((datos, ctx) => {
-  if (datos.fechaDesde && !esFechaCalendarioIsoValida(datos.fechaDesde)) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["fechaDesde"],
-      message: "fechaDesde no corresponde a una fecha de calendario válida.",
-    });
-  }
-
-  if (datos.fechaHasta && !esFechaCalendarioIsoValida(datos.fechaHasta)) {
-    ctx.addIssue({
-      code: "custom",
-      path: ["fechaHasta"],
-      message: "fechaHasta no corresponde a una fecha de calendario válida.",
-    });
-  }
-
-  if (
-    datos.fechaDesde &&
-    datos.fechaHasta &&
-    esFechaCalendarioIsoValida(datos.fechaDesde) &&
-    esFechaCalendarioIsoValida(datos.fechaHasta)
-  ) {
-    const desdeMs = Date.parse(`${datos.fechaDesde}T00:00:00Z`);
-    const hastaMs = Date.parse(`${datos.fechaHasta}T00:00:00Z`);
-
-    if (desdeMs > hastaMs) {
-      ctx.addIssue({
-        code: "custom",
-        path: ["fechaDesde"],
-        message: "fechaDesde no puede ser posterior a fechaHasta.",
-      });
-    } else {
-      const diasDiferencia = (hastaMs - desdeMs) / 86_400_000;
-      if (diasDiferencia > MAX_DIAS_RANGO_FECHAS_INCIDENTES) {
-        ctx.addIssue({
-          code: "custom",
-          path: ["fechaHasta"],
-          message: `El rango de fechas no puede superar los ${MAX_DIAS_RANGO_FECHAS_INCIDENTES} días.`,
-        });
-      }
-    }
-  }
-});
+  eventoAtpId: FiltrosSupervisorBaseFields.eventoAtpId.openapi({
+    description: "Filtrar incidentes vinculados a un Evento ATP específico",
+    example: "50000000-0000-4000-8000-000000000001",
+  }),
+  fechaDesde: FiltrosSupervisorBaseFields.fechaDesde.openapi({
+    description:
+      "Inicio inclusivo del rango de fechas de creación en zona America/Santiago (YYYY-MM-DD). Si se indica, prevalece sobre la ventana por defecto de 30 días de vista=supervision.",
+    example: "2026-10-01",
+  }),
+  fechaHasta: FiltrosSupervisorBaseFields.fechaHasta.openapi({
+    description:
+      "Fin inclusivo del rango de fechas de creación en zona America/Santiago (YYYY-MM-DD). Máximo 366 días respecto a fechaDesde.",
+    example: "2026-10-31",
+  }),
+}).superRefine(validarRangoFechasSupervisor);
 
 export type ListarIncidentesQuery = z.infer<typeof ListarIncidentesQuerySchema>;
 
