@@ -65,14 +65,15 @@ El módulo **Eventos ATP** gestiona los puntos críticos, sectores de alta vulne
 15. **Baja Lógica y Protección de Operaciones Activas (H63):**
     - El Administrador (o un usuario con el permiso `eventos_atp:eliminar`) puede dar de baja un Evento ATP registrado por error o que ya no sea requerido.
     - La baja es **estrictamente lógica**: actualiza `activo = false`, `eliminado_en = CURRENT_TIMESTAMP` y `eliminado_por_id = usuario.id` en `evento_atp`. No ejecuta `DELETE` físico ni altera `evento_atp_id` en las entidades históricas.
-    - Antes de aplicar la baja, dentro de una transacción con bloqueo `FOR UPDATE`, se rechaza con `409 Conflict` si existen:
-      - incidentes vinculados en cualquier estado, incluidos `RESUELTO` y `NO_ABORDABLE`;
-      - eventos de prevención activos y no eliminados, sin importar su estado;
-      - operaciones de recuperación no eliminadas, sin importar su estado;
-      - eventos de asistencia social no eliminados, sin importar su estado;
-      - misiones en estado `PLANIFICADA`, `DESPACHADA` o `EN_CURSO`, vinculadas a través de su incidente, evento de prevención u operación de recuperación.
+    - Antes de aplicar la baja, dentro de una transacción con bloqueo `FOR UPDATE`, se rechaza con `409 Conflict` únicamente si existen operaciones activas vinculadas:
+      - incidentes vinculados en estado distinto de `RESUELTO` y `NO_ABORDABLE` (normalizando con `UPPER` y reemplazo de espacios por `_`);
+      - eventos de prevención activos (`activo = true`), no eliminados lógicamente (`eliminado_en IS NULL`) y en estado `PLANIFICADA` o `EN_EJECUCION`;
+      - operaciones de recuperación no eliminadas lógicamente (`eliminado_en IS NULL`) y en estado `PLANIFICADA` o `EN_EJECUCION`;
+      - eventos de asistencia social no eliminados lógicamente (`eliminado_en IS NULL`) y en estado `PENDIENTE`, `ASIGNADO` o `EN_EVALUACION_FIBE`;
+      - misiones en estado `PLANIFICADA`, `DESPACHADA` o `EN_CURSO`, vinculadas a través de su incidente, evento de prevención u operación de recuperación vigente.
+    - Las entidades ya resueltas, completadas, canceladas, finalizadas o descartadas (`RESUELTO`, `NO_ABORDABLE`, `COMPLETADA`, `CANCELADA`, `FINALIZADO`, `DESCARTADO`) no impiden la baja y conservan su `evento_atp_id` para trazabilidad y reportería SENAPRED.
     - El `409` incluye `detalles` con las entidades vinculadas agrupadas y sus totales.
-    - Tras el commit se emite `evento_atp:eliminado` a las salas `admin`, `encargado` y `mapa`, sin broadcast global.
+    - Tras el commit se emite `evento_atp:eliminado` en una sola llamada multi-sala a `admin`, `administrador`, `encargado`, `sala:encargados` y `mapa`, sin broadcast global.
     - Los eventos eliminados se excluyen del listado, detalle, resumen, selectores y de nuevos procesos de vinculación. El código de un evento dado de baja no se reutiliza para preservar la trazabilidad.
 
 ---
