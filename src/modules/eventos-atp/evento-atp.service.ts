@@ -1,19 +1,23 @@
 import { seguridadService } from "@/modules/seguridad/service";
 import {
   PERMISO_CREAR_EVENTO_ATP,
+  PERMISO_EDITAR_EVENTO_ATP,
   PERMISO_ELIMINAR_EVENTO_ATP,
   PERMISO_LEER_EVENTO_ATP,
   PERMISO_VINCULAR_EVENTO_ATP,
 } from "@/modules/seguridad/permisos.constants";
 import { NotFoundError } from "@/modules/seguridad/errors";
 import {
+  emitirEventoAtpActualizado,
   emitirEventoAtpCreado,
   emitirEventoAtpEliminado,
 } from "@/lib/socket";
 import { buildPaginationMeta } from "@/lib/shared/pagination.schema";
 import {
+  ActualizarEventoAtpInputSchema,
   CrearEventoAtpInputSchema,
   ListarEventosAtpQuerySchema,
+  type ActualizarEventoAtpInput,
   type CrearEventoAtpInput,
   type EliminarEventoAtpResponse,
   type EventoAtpDetalle,
@@ -25,6 +29,7 @@ import {
   type ListarEventosAtpResponse,
 } from "./evento-atp.schema";
 import {
+  actualizarEventoAtpRepo,
   contarEntidadesEventoAtp,
   contarVinculosPorEventoAtp,
   eliminarEventoAtpLogicoRepo,
@@ -32,6 +37,7 @@ import {
   listarEventosAtpPaginadosRepo,
   obtenerEventoAtpPorId,
   obtenerVinculosEventoAtp,
+  type DatosActualizarEventoAtpRepo,
   type DatosCrearEventoAtpRepo,
   type FilaEventoAtp,
   type FilaDelegacionEventoAtp,
@@ -149,13 +155,14 @@ const PERMISOS_CONSULTA_EVENTO_ATP = [PERMISO_LEER_EVENTO_ATP];
 const PERMISOS_DETALLE_EVENTO_ATP = [
   PERMISO_LEER_EVENTO_ATP,
   PERMISO_VINCULAR_EVENTO_ATP,
+  PERMISO_EDITAR_EVENTO_ATP,
 ];
 
 const MENSAJE_ACCESO_DENEGADO_CONSULTA_ATP =
   "Acceso denegado. Se requiere el permiso 'eventos_atp:leer' o el rol Administrador para consultar Eventos ATP.";
 
 const MENSAJE_ACCESO_DENEGADO_DETALLE_ATP =
-  "Acceso denegado. Se requiere el permiso 'eventos_atp:leer', 'eventos_atp:vincular' o el rol Administrador para consultar el detalle del Evento ATP.";
+  "Acceso denegado. Se requiere el permiso 'eventos_atp:leer', 'eventos_atp:vincular', 'eventos_atp:editar' o el rol Administrador para consultar el detalle del Evento ATP.";
 
 /**
  * Lista Eventos ATP con filtros y paginación.
@@ -262,6 +269,75 @@ export async function obtenerResumenEventoAtpService(
     ...mapearEventoAtp(registro.evento, registro.delegaciones),
     contadores,
   };
+}
+
+/* ==========================================================================
+   H64 - Edición y cierre de Eventos ATP
+   ========================================================================== */
+
+export const MENSAJE_ACCESO_DENEGADO_EDITAR_EVENTO_ATP =
+  "Acceso denegado. Se requiere el permiso 'eventos_atp:editar' o el rol Administrador para editar Eventos ATP.";
+
+/**
+ * Edita un Evento ATP activo y permite decretar su cierre oficial (H64).
+ *
+ * Reglas:
+ * - Requiere el permiso explícito `eventos_atp:editar` (o rol Administrador).
+ * - La actualización y la sincronización de delegaciones son transaccionales.
+ * - Solo se permite la transición ACTIVO -> FINALIZADO; los eventos cerrados
+ *   quedan en solo lectura.
+ * - Cada edición registra `actualizado_en` y `actualizado_por_id`.
+ * - Emite `evento_atp:actualizado` a las salas administrativas y operativas
+ *   después del commit, sin revertir la edición si el socket falla.
+ */
+export async function actualizarEventoAtpService(
+  id: string,
+  input: ActualizarEventoAtpInput,
+  usuarioId: string
+): Promise<EventoAtpResponse> {
+  const usuario = await seguridadService.validarAccesoRoles(
+    usuarioId,
+    [PERMISO_EDITAR_EVENTO_ATP],
+    MENSAJE_ACCESO_DENEGADO_EDITAR_EVENTO_ATP
+  );
+
+  const datosValidados = ActualizarEventoAtpInputSchema.parse(input);
+
+  const datosParaActualizar: DatosActualizarEventoAtpRepo = {
+    nombre: datosValidados.nombre,
+    descripcion: datosValidados.descripcion,
+    tipoAmenaza: datosValidados.tipoAmenaza,
+    nivelAlerta: datosValidados.nivelAlerta,
+    fechaInicio: datosValidados.fechaInicio
+      ? new Date(datosValidados.fechaInicio)
+      : undefined,
+    fechaTermino: datosValidados.fechaTermino
+      ? new Date(datosValidados.fechaTermino)
+      : undefined,
+    delegacionIds: datosValidados.delegacionIds
+      ? Array.from(new Set(datosValidados.delegacionIds))
+      : undefined,
+    estado: datosValidados.estado,
+  };
+
+  const { evento, delegaciones } = await actualizarEventoAtpRepo(
+    id,
+    datosParaActualizar,
+    usuario.id
+  );
+
+  const respuesta = mapearEventoAtp(evento, delegaciones);
+
+  try {
+    emitirEventoAtpActualizado(respuesta);
+  } catch (error) {
+    console.error(
+      "Error al emitir evento_atp:actualizado tras la edición:",
+      error
+    );
+  }
+
+  return respuesta;
 }
 
 /**

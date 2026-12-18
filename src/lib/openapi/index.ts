@@ -284,6 +284,8 @@ import {
 } from "@/modules/eventos-atp/evento-prevencion.schema";
 
 import {
+  ActualizarEventoAtpInputSchema,
+  ActualizarEventoAtpResponseSchema,
   CrearEventoAtpInputSchema,
   CrearEventoAtpResponseSchema,
   EliminarEventoAtpResponseSchema,
@@ -3866,6 +3868,11 @@ registry.registerPath({
 
 registry.register("ListarEventosAtpResponse", ListarEventosAtpResponseSchema);
 registry.register("ObtenerEventoAtpResponse", ObtenerEventoAtpResponseSchema);
+registry.register("ActualizarEventoAtpInput", ActualizarEventoAtpInputSchema);
+registry.register(
+  "ActualizarEventoAtpResponse",
+  ActualizarEventoAtpResponseSchema
+);
 registry.register(
   "EliminarEventoAtpResponse",
   EliminarEventoAtpResponseSchema
@@ -3940,6 +3947,55 @@ registry.registerPath({
         "Acceso denegado. Requiere permiso eventos_atp:leer, eventos_atp:vincular o rol Administrador",
     },
     404: { description: "Evento ATP no encontrado" },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// PATCH /api/eventos-atp/{id} (H64)
+registry.registerPath({
+  method: "patch",
+  path: "/api/eventos-atp/{id}",
+  summary: "Editar Evento ATP y decretar su cierre oficial",
+  description:
+    "Actualiza parcial o totalmente los datos descriptivos, tipo de amenaza, nivel de alerta, fechas estimadas y delegaciones de un Evento ATP ACTIVO. Permite la transición explícita ACTIVO -> FINALIZADO; al finalizar exige la fecha real de término y valida que sea igual o posterior a la fecha de inicio. Los eventos FINALIZADO o CANCELADO quedan en solo lectura. Registra auditoría (actualizado_en, actualizado_por_id), sincroniza evento_atp_delegacion y emite evento_atp:actualizado a las salas admin, encargado, supervisor y mapa. Requiere el permiso eventos_atp:editar o rol Administrador.",
+  tags: ["Eventos ATP"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: z.string().uuid().openapi({ description: "UUID del Evento ATP" }),
+    }),
+    body: {
+      description:
+        "Campos editables y/o transición a FINALIZADO con fecha real de término",
+      required: true,
+      content: {
+        "application/json": {
+          schema: ActualizarEventoAtpInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Evento ATP actualizado exitosamente",
+      content: {
+        "application/json": { schema: ActualizarEventoAtpResponseSchema },
+      },
+    },
+    400: {
+      description:
+        "Identificador o cuerpo inválido, fechas inconsistentes, delegaciones inexistentes o cierre sin fecha real",
+    },
+    401: { description: "No autenticado" },
+    403: {
+      description:
+        "Acceso denegado. Requiere permiso eventos_atp:editar o rol Administrador",
+    },
+    404: { description: "Evento ATP no encontrado" },
+    409: {
+      description:
+        "El Evento ATP no está ACTIVO y no admite edición; solo se permite la transición ACTIVO -> FINALIZADO",
+    },
     500: { description: "Error interno del servidor" },
   },
 });

@@ -378,6 +378,7 @@ export interface EventoAtpTable {
   eliminado_en: Date | null;
   eliminado_por_id: string | null;
   creado_por_id: string | null;
+  actualizado_por_id: string | null;
   creado_en: Generated<Date>;
   actualizado_en: Generated<Date>;
 }
