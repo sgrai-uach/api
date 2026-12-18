@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { RegistrarFichaFibeInputSchema } from "../asistencia-social.schema";
+import {
+  DetallesEvaluacionSocialSchema,
+  RegistrarFichaFibeInputSchema,
+} from "../asistencia-social.schema";
 
 const mockVerificarPermiso = vi.fn();
 const mockRegistrarFichaFibeRepo = vi.fn();
@@ -31,7 +34,22 @@ vi.mock("@/lib/socket", () => ({
   notificarIncidenteActualizado: vi.fn(),
 }));
 
+vi.mock("@/../scripts/seed/core", () => ({
+  HASH_VALDIVIA_2026: "",
+  db: {},
+  sql: vi.fn(),
+  resolverDelegacion: vi.fn(),
+  resolverFuenteIncidente: vi.fn(),
+  resolverRol: vi.fn(),
+  resolverTipoIncidente: vi.fn(),
+  resolverUsuario: vi.fn(),
+  upsertUsuarioSeed: vi.fn(),
+}));
+
+import { DETALLES_EVALUACION_SEED_H46 } from "@/../scripts/seed/h46";
 import {
+  DatosFichaFibeInconsistentesError,
+  parsearDetallesEvaluacionFila,
   registrarFichaFibeService,
   EventoAsistenciaSocialNotFoundError,
   EstadoEventoAsistenciaSocialInvalidoError,
@@ -296,6 +314,123 @@ describe("HU-71 - Registro de Ficha FIBE (Schema y Servicio)", () => {
       expect(res.nivelDanoVivienda).toBe("MODERADO");
       expect(res.observacionesFibe).toBe("Requiere apoyo de enseres");
       expect(mockEmitirAsistenciaSocialActualizada).toHaveBeenCalledWith(res);
+    });
+
+    it("rechaza edades vacías, nulas o booleanas en RegistrarFichaFibeInputSchema (BUG-H46-API-07)", () => {
+      const res = RegistrarFichaFibeInputSchema.safeParse({
+        folioFibe: "FIBE-2026-0099",
+        integrantes: [
+          { sexo: "H", edad: "" },
+          { sexo: "M", edad: null },
+          { sexo: "H", edad: false },
+        ],
+      });
+      expect(res.success).toBe(false);
+    });
+
+    it("soporta familias[] multifamiliares y lanza DatosFichaFibeInconsistentesError ante desajuste (BUG-H46-API-09)", async () => {
+      const validacion = RegistrarFichaFibeInputSchema.safeParse({
+        folioFibe: "FIBE-2026-0100",
+        personasAfectadas: 3,
+        familias: [
+          { id: "fam-1", integrantes: [{ sexo: "H", edad: 35 }, { sexo: "M", edad: 33 }] },
+          { id: "fam-2", integrantes: [{ sexo: "H", edad: 10 }] },
+        ],
+      });
+      expect(validacion.success).toBe(true);
+
+      const desajuste = RegistrarFichaFibeInputSchema.safeParse({
+        folioFibe: "FIBE-2026-0101",
+        personasAfectadas: 2,
+        familias: [
+          { id: "fam-1", integrantes: [{ sexo: "H", edad: 35 }, { sexo: "M", edad: 33 }] },
+          { id: "fam-2", integrantes: [{ sexo: "H", edad: 10 }] },
+        ],
+      });
+      expect(desajuste.success).toBe(false);
+
+      mockVerificarPermiso.mockResolvedValueOnce({ id: USUARIO_ID, esAdmin: false });
+      mockRegistrarFichaFibeRepo.mockResolvedValueOnce({
+        ok: false,
+        motivo: "DATOS_INCONSISTENTES",
+        detalle: "La cantidad de personas afectadas no coincide con el total de familias.",
+      });
+
+      await expect(
+        registrarFichaFibeService(
+          EVENTO_ID,
+          {
+            folioFibe: "FIBE-2026-0100",
+            familias: [{ id: "fam-1", integrantes: [{ sexo: "H", edad: 35 }] }],
+          },
+          USUARIO_ID
+        )
+      ).rejects.toThrow(DatosFichaFibeInconsistentesError);
+
+      const detallesValido = DetallesEvaluacionSocialSchema.safeParse({
+        familias: [
+          {
+            referencia: "Hogar 1",
+            nucleoFamiliarTotal: 1,
+            nivelCompromisoVivienda: "MODERADO",
+            integrantes: [{ sexo: "H", edad: 38 }],
+          },
+        ],
+        nivelCompromisoVivienda: "MODERADO",
+      });
+      expect(detallesValido.success).toBe(true);
+    });
+
+    it("valida los 7 fixtures de DETALLES_EVALUACION_SEED_H46 contra DetallesEvaluacionSocialSchema y parsearDetallesEvaluacionFila (BUG-H46-API-09)", () => {
+      const claves = ["as1", "as2", "as3", "as4", "as5", "rt1", "rt4"] as const;
+
+      for (const clave of claves) {
+        const fixture = DETALLES_EVALUACION_SEED_H46[clave];
+        const parsedSchema = DetallesEvaluacionSocialSchema.safeParse(fixture);
+        expect(parsedSchema.success, `Fixture ${clave} debe cumplir DetallesEvaluacionSocialSchema`).toBe(
+          true
+        );
+
+        const parsedFila = parsearDetallesEvaluacionFila(
+          fixture as unknown as Record<string, unknown>
+        );
+        expect(parsedFila, `parsearDetallesEvaluacionFila(${clave}) no debe retornar null`).not.toBeNull();
+        expect(parsedFila?.familias?.length).toBe(fixture.familias.length);
+
+        for (const fam of parsedFila?.familias ?? []) {
+          expect(fam.nucleoFamiliarTotal).toBeGreaterThanOrEqual(1);
+          if (fam.integrantes && fam.integrantes.length > 0) {
+            expect(fam.nucleoFamiliarTotal).toBe(fam.integrantes.length);
+          }
+        }
+      }
+    });
+
+    it("hidrata defensivamente en parsearDetallesEvaluacionFila familias legadas con integrantes[] sin nucleoFamiliarTotal (BUG-H46-API-09)", () => {
+      const jsonLegado = {
+        familias: [
+          {
+            referencia: "Hogar Legado",
+            nivelCompromisoVivienda: "MODERADO",
+            integrantes: [
+              { sexo: "H", edad: 70, clasificacionSenapred: "DAMNIFICADAS" },
+              { sexo: "M", edad: 67, clasificacionSenapred: "DAMNIFICADAS" },
+              { sexo: "M", edad: 12, clasificacionSenapred: "DAMNIFICADAS" },
+            ],
+          },
+        ],
+        nivelCompromisoVivienda: "MODERADO",
+      };
+
+      const resultado = parsearDetallesEvaluacionFila(jsonLegado);
+      expect(resultado).not.toBeNull();
+      expect(resultado?.familias).toHaveLength(1);
+      expect(resultado?.familias?.[0]).toMatchObject({
+        referencia: "Hogar Legado",
+        nucleoFamiliarTotal: 3,
+        cantidadNinos: 1,
+        cantidadAdultosMayores: 2,
+      });
     });
   });
 });

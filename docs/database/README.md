@@ -8,6 +8,8 @@ Este documento es la **fuente de verdad técnica y arquitectónica** de la base 
 
 ---
 
+- **Auditoría de Exportaciones SENAPRED (H46 — Migraciones `101_supervisor_permiso_senapred_y_auditoria.ts` y `102_informe_alfa_senapred_oficial.ts`):** Tabla `auditoria_exportacion_reporte` que registra cada generación de Informe Alfa 37G (`tipo_reporte`, `formato` `PDF`/`CSV`, `usuario_id`, `fecha_desde`, `fecha_hasta`, `delegacion_id`, `evento_atp_id`, `filtros_aplicados`, `resumen_metricas`, `nombre_archivo`, `creado_en`), junto con el permiso RBAC `reportes:senapred:exportar` asignado a `SUPERVISOR` y `ADMIN`.
+
 ## 1. Arquitectura y Stack de Persistencia
 
 - **Motor de Base de Datos:** PostgreSQL 16 con extensión espacial **PostGIS 3.4** (EPSG:4326 WGS 84).
@@ -831,11 +833,11 @@ Para mantener la integridad referencial y permitir pruebas end-to-end homogénea
 ```bash
 npm run db:migrate
 ```
-El runner Kysely (`src/lib/db/migrator.ts`) detecta los archivos en `src/lib/db/migrations/` y los aplica en estricto orden correlativo (`001_...` a `100_cierre_caso_social.ts`; los correlativos intermedios pueden estar reservados por otras historias del equipo).
+El runner Kysely (`src/lib/db/migrator.ts`) detecta los archivos en `src/lib/db/migrations/` y los aplica en estricto orden correlativo (`001_...` a `102_informe_alfa_senapred_oficial.ts`; los correlativos intermedios pueden estar reservados por otras historias del equipo).
 
 La migración `081_evento_prevencion_edicion_auditoria.ts` incorpora `fecha_estimada_fin`, `actualizado_por_id` y el índice de auditoría de edición de eventos de prevención (HU-77).
 
-La migración `089_evento_atp_lectura.ts` incorpora el permiso `eventos_atp:leer` para Administrador, Encargado y Supervisor (H62). Las migraciones `097` a `099` registran el permiso `geolocalizacion:mapa:leer`, `delegacion.limite` y la última ubicación persistida en `cuadrilla` (HU-49). La migración `100_cierre_caso_social.ts` agrega `fecha_cierre`, `observaciones_cierre` y el permiso `asistencia_social:fibe:gestionar` para el cierre formal de casos sociales (HU-72).
+La migración `089_evento_atp_lectura.ts` incorpora el permiso `eventos_atp:leer` para Administrador, Encargado y Supervisor (H62). Las migraciones `097` a `099` registran el permiso `geolocalizacion:mapa:leer`, `delegacion.limite` y la última ubicación persistida en `cuadrilla` (HU-49). La migración `100_cierre_caso_social.ts` agrega `fecha_cierre`, `observaciones_cierre` y el permiso `asistencia_social:fibe:gestionar` para el cierre formal de casos sociales (HU-72). Las migraciones `101_supervisor_permiso_senapred_y_auditoria.ts` y `102_informe_alfa_senapred_oficial.ts` implementan el permiso `reportes:senapred:exportar`, la tabla `auditoria_exportacion_reporte` y el correlativo anual del Informe ALFA (H46).
 
 > **Índices multicriterio H51 (Migración `094_indices_filtros_homogeneos_supervisor.ts`):** Crea de forma idempotente `idx_incidente_delegacion_estado_creado_en` (`incidente (delegacion_id, estado, creado_en DESC)`), `idx_incidente_evento_atp_creado_en` (`incidente (evento_atp_id, creado_en DESC) WHERE evento_atp_id IS NOT NULL`) e `idx_mision_estado_creado_en` (`mision (estado, creado_en DESC)`). Asimismo, la migración `063_permiso_incidentes_leer.ts` registra el permiso de solo lectura `incidentes:leer` para `SUPERVISOR` y `ADMIN`.
 

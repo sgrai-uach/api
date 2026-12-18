@@ -11,6 +11,9 @@ import type {
 import {
   consolidarFamiliasCanonicas,
   extraerContactoPrincipalDesdeFamilias,
+  normalizarIntegrantesFamilia,
+  resumirIntegrantesFamilia,
+  type IntegranteFamilia,
   type NivelCompromisoVivienda,
 } from "@/modules/shared/familia-afectada.schema";
 
@@ -1525,6 +1528,8 @@ export interface DatosRegistrarFichaFibeRepo {
   personasAfectadas?: number;
   nivelDanoVivienda?: NivelDanoViviendaFibe;
   observacionesSociales?: string | null;
+  integrantes?: IntegranteFamilia[];
+  familias?: Array<{ id?: string; referencia?: string; integrantes: IntegranteFamilia[] }>;
   usuarioId: string;
   esAdmin?: boolean;
 }
@@ -1540,7 +1545,8 @@ export type ResultadoRegistrarFichaFibeRepo =
         | "EVENTO_NO_ENCONTRADO"
         | "NO_ASIGNADO_AL_USUARIO"
         | "ESTADO_INVALIDO"
-        | "FOLIO_DUPLICADO";
+        | "FOLIO_DUPLICADO"
+        | "DATOS_INCONSISTENTES";
       detalle: string;
     };
 
@@ -1595,6 +1601,38 @@ function esErrorUnicidadFolioFibe(error: unknown): boolean {
  * Registra o actualiza los datos oficiales de la Ficha Básica de Emergencia (FIBE)
  * sobre un evento de asistencia social en estado ASIGNADO o EN_EVALUACION_FIBE (HU-71).
  */
+export function normalizarFamiliaFibePersistida(
+  rawFam: Record<string, unknown>,
+  idx: number
+): Record<string, unknown> {
+  const familia: Record<string, unknown> =
+    rawFam && typeof rawFam === "object" && !Array.isArray(rawFam)
+      ? { ...rawFam }
+      : { id: `fam-fibe-${idx + 1}` };
+
+  const intNorm = normalizarIntegrantesFamilia(familia.integrantes);
+  if (intNorm.length > 0) {
+    const resInt = resumirIntegrantesFamilia(intNorm);
+    familia.integrantes = intNorm;
+    familia.nucleoFamiliarTotal = resInt.total;
+    familia.cantidadNinos = resInt.ninos;
+    familia.cantidadAdultosMayores = resInt.adultosMayores;
+    return familia;
+  }
+
+  delete familia.integrantes;
+  const totalPrevio = Math.max(0, Math.trunc(Number(familia.nucleoFamiliarTotal ?? 0) || 0));
+  const ninos = Math.max(0, Math.trunc(Number(familia.cantidadNinos ?? 0) || 0));
+  const mayores = Math.max(0, Math.trunc(Number(familia.cantidadAdultosMayores ?? 0) || 0));
+  const discap = Math.max(0, Math.trunc(Number(familia.personasDiscapacitadas ?? 0) || 0));
+  const electro = Math.max(0, Math.trunc(Number(familia.personasElectrodependientes ?? 0) || 0));
+
+  familia.nucleoFamiliarTotal = Math.max(1, totalPrevio, ninos + mayores, discap, electro);
+  familia.cantidadNinos = ninos;
+  familia.cantidadAdultosMayores = mayores;
+  return familia;
+}
+
 export async function registrarFichaFibeRepo(
   input: DatosRegistrarFichaFibeRepo
 ): Promise<ResultadoRegistrarFichaFibeRepo> {
@@ -1664,10 +1702,12 @@ export async function registrarFichaFibeRepo(
       };
     }
 
-    const personasFinal =
-      input.personasAfectadas !== undefined
-        ? Math.trunc(input.personasAfectadas)
-        : Number(evento.personas_afectadas ?? 0);
+    const integrantesNormalizados =
+      input.integrantes !== undefined
+        ? normalizarIntegrantesFamilia(input.integrantes)
+        : undefined;
+
+    const familiasInput = input.familias;
 
     const nivelDanoFinal =
       input.nivelDanoVivienda ??
@@ -1680,14 +1720,186 @@ export async function registrarFichaFibeRepo(
         ? input.observacionesSociales?.trim() || null
         : (evento.observaciones_fibe ?? null);
 
+    let personasFinal =
+      input.personasAfectadas !== undefined
+        ? Math.trunc(input.personasAfectadas)
+        : Number(evento.personas_afectadas ?? 0);
+    let familiasFinalCount: number | undefined = undefined;
+    let detallesEvaluacionActualizado: Record<string, unknown> | undefined = undefined;
+
+    if (familiasInput !== undefined || integrantesNormalizados !== undefined) {
+      let baseDetalles: Record<string, unknown> = {};
+      if (typeof evento.detalles_evaluacion === "string") {
+        try {
+          const parsed = JSON.parse(evento.detalles_evaluacion) as unknown;
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            baseDetalles = { ...(parsed as Record<string, unknown>) };
+          }
+        } catch {
+          baseDetalles = {};
+        }
+      } else if (
+        evento.detalles_evaluacion &&
+        typeof evento.detalles_evaluacion === "object" &&
+        !Array.isArray(evento.detalles_evaluacion)
+      ) {
+        baseDetalles = { ...(evento.detalles_evaluacion as Record<string, unknown>) };
+      }
+
+      const familiasPrevias = Array.isArray(baseDetalles.familias)
+        ? (baseDetalles.familias as Array<Record<string, unknown>>)
+        : [];
+
+      let nuevasFamilias: Array<Record<string, unknown>> = [];
+
+      if (familiasInput !== undefined) {
+        nuevasFamilias = familiasInput.map((famIn, idx) => {
+          const famId = famIn.id?.trim();
+          const previa =
+            (famId
+              ? familiasPrevias.find(
+                  (fp) => typeof fp?.id === "string" && fp.id === famId
+                )
+              : undefined) ?? familiasPrevias[idx];
+          const baseFam: Record<string, unknown> =
+            previa && typeof previa === "object"
+              ? { ...previa }
+              : { id: famId || `fam-fibe-${idx + 1}` };
+          if (famIn.referencia !== undefined && famIn.referencia.trim()) {
+            baseFam.referencia = famIn.referencia.trim();
+          }
+          const intNorm = normalizarIntegrantesFamilia(famIn.integrantes);
+          if (intNorm.length > 0) {
+            const resInt = resumirIntegrantesFamilia(intNorm);
+            baseFam.integrantes = intNorm;
+            baseFam.nucleoFamiliarTotal = resInt.total;
+            baseFam.cantidadNinos = resInt.ninos;
+            baseFam.cantidadAdultosMayores = resInt.adultosMayores;
+          } else {
+            const prevInt = normalizarIntegrantesFamilia(baseFam.integrantes);
+            if (prevInt.length > 0 && baseFam.nucleoFamiliarTotal == null) {
+              const resPrev = resumirIntegrantesFamilia(prevInt);
+              baseFam.nucleoFamiliarTotal = resPrev.total;
+              if (baseFam.cantidadNinos == null) baseFam.cantidadNinos = resPrev.ninos;
+              if (baseFam.cantidadAdultosMayores == null) {
+                baseFam.cantidadAdultosMayores = resPrev.adultosMayores;
+              }
+            }
+            delete baseFam.integrantes;
+          }
+          return normalizarFamiliaFibePersistida(baseFam, idx);
+        });
+      } else if (integrantesNormalizados !== undefined) {
+        const resumenInt = resumirIntegrantesFamilia(integrantesNormalizados);
+        const primeraFamilia: Record<string, unknown> =
+          familiasPrevias.length > 0 &&
+          familiasPrevias[0] &&
+          typeof familiasPrevias[0] === "object"
+            ? { ...familiasPrevias[0] }
+            : { id: "fam-fibe-1" };
+
+        if (integrantesNormalizados.length > 0) {
+          primeraFamilia.integrantes = integrantesNormalizados;
+          primeraFamilia.nucleoFamiliarTotal = resumenInt.total;
+          primeraFamilia.cantidadNinos = resumenInt.ninos;
+          primeraFamilia.cantidadAdultosMayores = resumenInt.adultosMayores;
+        } else {
+          const prevInt = normalizarIntegrantesFamilia(primeraFamilia.integrantes);
+          if (prevInt.length > 0 && primeraFamilia.nucleoFamiliarTotal == null) {
+            const resPrev = resumirIntegrantesFamilia(prevInt);
+            primeraFamilia.nucleoFamiliarTotal = resPrev.total;
+            if (primeraFamilia.cantidadNinos == null) {
+              primeraFamilia.cantidadNinos = resPrev.ninos;
+            }
+            if (primeraFamilia.cantidadAdultosMayores == null) {
+              primeraFamilia.cantidadAdultosMayores = resPrev.adultosMayores;
+            }
+          }
+          delete primeraFamilia.integrantes;
+        }
+
+        const primeraNormalizada = normalizarFamiliaFibePersistida(primeraFamilia, 0);
+        const restantesNormalizadas = familiasPrevias
+          .slice(1)
+          .map((fam, i) => normalizarFamiliaFibePersistida(fam, i + 1));
+
+        nuevasFamilias =
+          familiasPrevias.length > 0
+            ? [primeraNormalizada, ...restantesNormalizadas]
+            : integrantesNormalizados.length > 0
+              ? [primeraNormalizada]
+              : [];
+      }
+
+      let totalConsolidado = 0;
+      let ninosConsolidado = 0;
+      let mayoresConsolidado = 0;
+
+      for (const fam of nuevasFamilias) {
+        const intFam = normalizarIntegrantesFamilia(fam.integrantes);
+        if (intFam.length > 0) {
+          const resFam = resumirIntegrantesFamilia(intFam);
+          totalConsolidado += resFam.total;
+          ninosConsolidado += resFam.ninos;
+          mayoresConsolidado += resFam.adultosMayores;
+        } else {
+          totalConsolidado += Math.max(0, Math.trunc(Number(fam.nucleoFamiliarTotal ?? 0) || 0));
+          ninosConsolidado += Math.max(0, Math.trunc(Number(fam.cantidadNinos ?? 0) || 0));
+          mayoresConsolidado += Math.max(
+            0,
+            Math.trunc(Number(fam.cantidadAdultosMayores ?? 0) || 0)
+          );
+        }
+      }
+
+      if (
+        input.personasAfectadas !== undefined &&
+        totalConsolidado > 0 &&
+        Math.trunc(input.personasAfectadas) !== totalConsolidado
+      ) {
+        return {
+          ok: false,
+          motivo: "DATOS_INCONSISTENTES",
+          detalle: `La cantidad de personas afectadas (${Math.trunc(input.personasAfectadas)}) no coincide con el total consolidado de integrantes de las familias (${totalConsolidado}).`,
+        };
+      }
+
+      if (input.personasAfectadas === undefined && totalConsolidado > 0) {
+        personasFinal = totalConsolidado;
+      }
+      if (nuevasFamilias.length > 0) {
+        familiasFinalCount = nuevasFamilias.length;
+      }
+
+      detallesEvaluacionActualizado = {
+        ...baseDetalles,
+        ...(nuevasFamilias.length > 0
+          ? { familias: nuevasFamilias, familiasAfectadas: nuevasFamilias.length }
+          : {}),
+        ...(totalConsolidado > 0
+          ? {
+              nucleoFamiliarTotal: totalConsolidado,
+              cantidadNinos: ninosConsolidado,
+              cantidadAdultosMayores: mayoresConsolidado,
+            }
+          : {}),
+      };
+    }
+
     try {
       await trx
         .updateTable("evento_asistencia_social")
         .set({
           folio_fibe: folioNormalizado,
           personas_afectadas: personasFinal,
+          ...(familiasFinalCount !== undefined
+            ? { familias_afectadas: familiasFinalCount }
+            : {}),
           nivel_dano_vivienda: nivelDanoFinal,
           observaciones_fibe: observacionesFinal,
+          ...(detallesEvaluacionActualizado !== undefined
+            ? { detalles_evaluacion: JSON.stringify(detallesEvaluacionActualizado) }
+            : {}),
           estado: "EN_EVALUACION_FIBE",
           ...(evento.fibe_registrada_en
             ? {}

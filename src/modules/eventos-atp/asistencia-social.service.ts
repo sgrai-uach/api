@@ -50,7 +50,11 @@ import {
   type FamiliaAfectadaSocial,
   type NivelDanoViviendaFibe,
 } from "./asistencia-social.schema";
-import { extraerContactoPrincipalDesdeFamilias } from "@/modules/shared/familia-afectada.schema";
+import {
+  extraerContactoPrincipalDesdeFamilias,
+  normalizarIntegrantesFamilia,
+  resumirIntegrantesFamilia,
+} from "@/modules/shared/familia-afectada.schema";
 
 export class EventoAsistenciaSocialNotFoundError extends Error {
   constructor(message = "El evento de asistencia social solicitado no existe.") {
@@ -128,6 +132,15 @@ export class FolioFibeDuplicadoError extends Error {
   }
 }
 
+export class DatosFichaFibeInconsistentesError extends Error {
+  constructor(
+    message = "Los datos de la Ficha FIBE son inconsistentes con el desglose familiar."
+  ) {
+    super(message);
+    this.name = "DatosFichaFibeInconsistentesError";
+  }
+}
+
 export class EventoAsistenciaSocialIncidenteDuplicadoError extends Error {
   constructor(
     message = "El incidente especificado ya cuenta con un evento de asistencia social activo."
@@ -152,7 +165,7 @@ function esViolacionUnicidadIncidenteAsistenciaSocial(err: unknown): boolean {
  * Deserializa defensivamente la columna JSONB `detalles_evaluacion` desde PostgreSQL.
  * Retorna null cuando el evento fue registrado en modo aproximado o el objeto está vacío.
  */
-function parsearDetallesEvaluacionFila(
+export function parsearDetallesEvaluacionFila(
   raw: Record<string, unknown> | string | null | undefined
 ): DetallesEvaluacionSocial | null {
   if (!raw) return null;
@@ -176,7 +189,34 @@ function parsearDetallesEvaluacionFila(
     return null;
   }
 
-  const parsed = DetallesEvaluacionSocialSchema.safeParse(obj);
+  const objBase = obj as Record<string, unknown>;
+  const objHidratado: Record<string, unknown> = Array.isArray(objBase.familias)
+    ? {
+        ...objBase,
+        familias: objBase.familias.map((fam) => {
+          if (!fam || typeof fam !== "object" || Array.isArray(fam)) return fam;
+          const famObj = fam as Record<string, unknown>;
+          const intNorm = normalizarIntegrantesFamilia(famObj.integrantes);
+          if (intNorm.length === 0) return famObj;
+          const resInt = resumirIntegrantesFamilia(intNorm);
+          return {
+            ...famObj,
+            ...(famObj.nucleoFamiliarTotal === undefined || famObj.nucleoFamiliarTotal === null
+              ? { nucleoFamiliarTotal: resInt.total }
+              : {}),
+            ...(famObj.cantidadNinos === undefined || famObj.cantidadNinos === null
+              ? { cantidadNinos: resInt.ninos }
+              : {}),
+            ...(famObj.cantidadAdultosMayores === undefined ||
+            famObj.cantidadAdultosMayores === null
+              ? { cantidadAdultosMayores: resInt.adultosMayores }
+              : {}),
+          };
+        }),
+      }
+    : objBase;
+
+  const parsed = DetallesEvaluacionSocialSchema.safeParse(objHidratado);
   if (!parsed.success) {
     return null;
   }
@@ -229,20 +269,29 @@ export function consolidarEvaluacionSocialParaPersistencia(
   const familiasEntrada = Array.isArray(detalles.familias) ? detalles.familias : [];
 
   if (familiasEntrada.length > 0) {
-    const familiasLimpias: FamiliaAfectadaSocial[] = familiasEntrada.map((f) => ({
-      ...(f.id?.trim() ? { id: f.id.trim() } : {}),
-      ...(f.referencia?.trim() ? { referencia: f.referencia.trim() } : {}),
-      nucleoFamiliarTotal: Math.trunc(f.nucleoFamiliarTotal),
-      cantidadNinos: Math.trunc(f.cantidadNinos ?? 0),
-      cantidadAdultosMayores: Math.trunc(f.cantidadAdultosMayores ?? 0),
-      personasDiscapacitadas: Math.trunc(f.personasDiscapacitadas ?? 0),
-      personasElectrodependientes: Math.trunc(f.personasElectrodependientes ?? 0),
-      mascotasAfectadas: Math.trunc(f.mascotasAfectadas ?? 0),
-      ...(f.nivelCompromisoVivienda ? { nivelCompromisoVivienda: f.nivelCompromisoVivienda } : {}),
-      ...(f.contactoNombre?.trim() ? { contactoNombre: f.contactoNombre.trim() } : {}),
-      ...(f.contactoTelefono?.trim() ? { contactoTelefono: f.contactoTelefono.trim() } : {}),
-      ...(f.contactoRut?.trim() ? { contactoRut: f.contactoRut.trim() } : {}),
-    }));
+    const familiasLimpias: FamiliaAfectadaSocial[] = familiasEntrada.map((f) => {
+      const integrantes = normalizarIntegrantesFamilia(f.integrantes);
+      const resumenInt =
+        integrantes.length > 0 ? resumirIntegrantesFamilia(integrantes) : null;
+
+      return {
+        ...(f.id?.trim() ? { id: f.id.trim() } : {}),
+        ...(f.referencia?.trim() ? { referencia: f.referencia.trim() } : {}),
+        nucleoFamiliarTotal: resumenInt ? resumenInt.total : Math.trunc(f.nucleoFamiliarTotal),
+        cantidadNinos: resumenInt ? resumenInt.ninos : Math.trunc(f.cantidadNinos ?? 0),
+        cantidadAdultosMayores: resumenInt
+          ? resumenInt.adultosMayores
+          : Math.trunc(f.cantidadAdultosMayores ?? 0),
+        personasDiscapacitadas: Math.trunc(f.personasDiscapacitadas ?? 0),
+        personasElectrodependientes: Math.trunc(f.personasElectrodependientes ?? 0),
+        mascotasAfectadas: Math.trunc(f.mascotasAfectadas ?? 0),
+        ...(f.nivelCompromisoVivienda ? { nivelCompromisoVivienda: f.nivelCompromisoVivienda } : {}),
+        ...(f.contactoNombre?.trim() ? { contactoNombre: f.contactoNombre.trim() } : {}),
+        ...(f.contactoTelefono?.trim() ? { contactoTelefono: f.contactoTelefono.trim() } : {}),
+        ...(f.contactoRut?.trim() ? { contactoRut: f.contactoRut.trim() } : {}),
+        ...(integrantes.length > 0 ? { integrantes } : {}),
+      };
+    });
 
     const totales = familiasLimpias.reduce(
       (acc, fam) => ({
@@ -847,6 +896,8 @@ export async function registrarFichaFibeService(
     personasAfectadas: datosValidados.personasAfectadas,
     nivelDanoVivienda: datosValidados.nivelDanoVivienda,
     observacionesSociales: datosValidados.observacionesSociales,
+    integrantes: datosValidados.integrantes,
+    familias: datosValidados.familias,
     usuarioId: usuario.id,
     esAdmin,
   });
@@ -861,6 +912,8 @@ export async function registrarFichaFibeService(
         throw new EstadoEventoAsistenciaSocialInvalidoError(resultado.detalle);
       case "FOLIO_DUPLICADO":
         throw new FolioFibeDuplicadoError(resultado.detalle);
+      case "DATOS_INCONSISTENTES":
+        throw new DatosFichaFibeInconsistentesError(resultado.detalle);
     }
   }
 
