@@ -740,6 +740,39 @@ export interface MisionHitoTable {
   creado_en: Generated<Date>;
 }
 
+export type FormatoExportacionReporte = "PDF" | "CSV";
+
+export interface AuditoriaExportacionReporteTable {
+  id: Generated<string>;
+  tipo_reporte: ColumnType<string, string | undefined, string>;
+  formato: FormatoExportacionReporte;
+  usuario_id: string;
+  fecha_desde: ColumnType<Date | string | null, string | Date | null | undefined, string | Date | null>;
+  fecha_hasta: ColumnType<Date | string | null, string | Date | null | undefined, string | Date | null>;
+  delegacion_id: string | null;
+  evento_atp_id: string | null;
+  numero_informe?: string | null;
+  anio_informe?: number | null;
+  correlativo_anual?: number | null;
+  payload_informe?: ColumnType<
+    Record<string, unknown>,
+    Record<string, unknown> | string | undefined,
+    Record<string, unknown> | string
+  >;
+  filtros_aplicados: ColumnType<
+    Record<string, unknown>,
+    Record<string, unknown> | string | undefined,
+    Record<string, unknown> | string
+  >;
+  resumen_metricas: ColumnType<
+    Record<string, unknown>,
+    Record<string, unknown> | string | undefined,
+    Record<string, unknown> | string
+  >;
+  nombre_archivo: string;
+  creado_en: Generated<Date>;
+}
+
 export interface Database {
   // Entidades principales (nombres singulares de Kysely)
   recurso: RecursoTable;
@@ -777,6 +810,7 @@ export interface Database {
   token_recuperacion_contrasena: TokenRecuperacionContrasenaTable;
   cuadrilla_integrante: CuadrillaIntegranteTable;
   patrulla_integrante: PatrullaIntegranteTable;
+  auditoria_exportacion_reporte: AuditoriaExportacionReporteTable;
 
   // Aliases plurales para compatibilidad transversal con servicios de H12 y consultas directas
   recursos: RecursoTable;

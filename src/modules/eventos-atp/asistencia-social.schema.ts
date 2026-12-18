@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
 import {
+  IntegranteFamiliaSchema,
   NivelCompromisoViviendaSchema,
   validarCoherenciaFamilia,
 } from "@/modules/shared/familia-afectada.schema";
@@ -94,6 +95,7 @@ export const FamiliaAfectadaSocialSchema = z
       .max(20, "El RUT de contacto preliminar de la familia no puede superar 20 caracteres")
       .nullable()
       .optional(),
+    integrantes: z.array(IntegranteFamiliaSchema).max(500).optional(),
   })
   .superRefine((f, ctx) => {
     validarCoherenciaFamilia(f as Record<string, unknown>, ctx, [], {
@@ -687,6 +689,20 @@ export type DerivarAsistenciaSocialIncidenteResponse = z.infer<
  * Esquema de entrada para registrar o actualizar la Ficha Básica de Emergencia (FIBE)
  * de un caso de asistencia social (HU-71).
  */
+export const FamiliaFibeIntegrantesInputSchema = z
+  .object({
+    id: z.string().trim().max(100).optional(),
+    referencia: z.string().trim().max(120).optional(),
+    integrantes: z
+      .array(IntegranteFamiliaSchema)
+      .max(500, "No puede registrar más de 500 integrantes por familia en un expediente FIBE"),
+  })
+  .openapi("FamiliaFibeIntegrantesInput");
+
+export type FamiliaFibeIntegrantesInput = z.infer<
+  typeof FamiliaFibeIntegrantesInputSchema
+>;
+
 export const RegistrarFichaFibeInputSchema = z
   .object({
     folioFibe: z
@@ -737,6 +753,74 @@ export const RegistrarFichaFibeInputSchema = z
         description: "Observaciones sociales de la emergencia recopiladas en terreno (opcional)",
         example: "Vivienda con filtración severa en techumbre; se coordina entrega de kit básico.",
       }),
+    integrantes: z
+      .array(IntegranteFamiliaSchema)
+      .max(500, "No puede registrar más de 500 integrantes en un expediente FIBE")
+      .optional()
+      .openapi({
+        description:
+          "Desglose de integrantes del hogar con sexo (H/M), edad y clasificación SENAPRED opcional para alimentar el Informe ALFA",
+      }),
+    familias: z
+      .array(FamiliaFibeIntegrantesInputSchema)
+      .max(50, "No puede registrar más de 50 familias en un expediente FIBE")
+      .optional()
+      .openapi({
+        description:
+          "Desglose por familia/hogar cuando el expediente FIBE abarca múltiples familias",
+      }),
+  })
+  .superRefine((datos, ctx) => {
+    if (datos.integrantes !== undefined && datos.familias !== undefined) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["familias"],
+        message:
+          "No envíe 'integrantes' y 'familias' simultáneamente; utilice 'familias' para expedientes multifamiliares.",
+      });
+      return;
+    }
+
+    if (datos.familias !== undefined) {
+      const totalIntegrantes = datos.familias.reduce(
+        (acc, fam) => acc + fam.integrantes.length,
+        0
+      );
+      if (totalIntegrantes > 500) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["familias"],
+          message:
+            "El total acumulado de integrantes entre todas las familias no puede superar 500.",
+        });
+      }
+      if (
+        datos.personasAfectadas !== undefined &&
+        totalIntegrantes > 0 &&
+        datos.personasAfectadas !== totalIntegrantes
+      ) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["personasAfectadas"],
+          message:
+            "La cantidad de personas afectadas debe coincidir con el total de integrantes declarados en las familias.",
+        });
+      }
+    }
+
+    if (
+      datos.integrantes !== undefined &&
+      datos.integrantes.length > 0 &&
+      datos.personasAfectadas !== undefined &&
+      datos.personasAfectadas < datos.integrantes.length
+    ) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["personasAfectadas"],
+        message:
+          "La cantidad de personas afectadas no puede ser menor al número de integrantes declarados.",
+      });
+    }
   })
   .openapi("RegistrarFichaFibeInput");
 
