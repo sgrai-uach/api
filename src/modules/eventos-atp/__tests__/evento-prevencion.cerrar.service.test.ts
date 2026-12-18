@@ -438,7 +438,13 @@ describe("Módulo Eventos ATP - Cierre de Evento de Prevención (H78)", () => {
         longitud: -73.2389,
         delegacion_id: "30000000-0000-4000-8000-000000000002",
       } as never);
-      vi.spyOn(repo, "obtenerMisionYPatrullaDeEventoPrevencion").mockResolvedValueOnce({
+      const spyMisionActiva = vi
+        .spyOn(repo, "obtenerMisionYPatrullaDeEventoPrevencion")
+        .mockResolvedValueOnce(undefined);
+      vi.spyOn(
+        repo,
+        "obtenerMisionYPatrullaDeEventoPrevencionParaCierre"
+      ).mockResolvedValueOnce({
         m_id: misionId,
         m_codigo: "MIS-2026-0100",
         m_titulo: "Despacho preventivo: Limpieza de sumideros",
@@ -487,6 +493,18 @@ describe("Módulo Eventos ATP - Cierre de Evento de Prevención (H78)", () => {
       );
       expect(res.evento.cerradoPorId).toBe(usuarioId);
       expect(res.evento.fechaCierre).not.toBeNull();
+      expect(spyMisionActiva).not.toHaveBeenCalled();
+      expect(res.evento.mision).toMatchObject({
+        id: misionId,
+        codigo: "MIS-2026-0100",
+        estado: "COMPLETADA",
+        tipoMision: "PREVENCION",
+      });
+      expect(res.evento.patrulla).toMatchObject({
+        id: patrullaId,
+        nombre: "Patrulla Alfa",
+        estado: "DISPONIBLE",
+      });
 
       // Restitución: granel descuenta solo lo consumido; individual se restituye íntegro
       expect(spyLiberarGranel).toHaveBeenCalledWith(fakeTrx, recursoGranel, 10, 7);
@@ -528,7 +546,13 @@ describe("Módulo Eventos ATP - Cierre de Evento de Prevención (H78)", () => {
 
       // Sockets post-commit
       expect(spySocketPrevencion).toHaveBeenCalledWith(
-        expect.objectContaining({ id: eventoId, estado: "COMPLETADA", accion: "CERRADA" })
+        expect.objectContaining({
+          id: eventoId,
+          estado: "COMPLETADA",
+          accion: "CERRADA",
+          mision: expect.objectContaining({ id: misionId, estado: "COMPLETADA" }),
+          patrulla: expect.objectContaining({ id: patrullaId, estado: "DISPONIBLE" }),
+        })
       );
       expect(spySocketRecurso).toHaveBeenCalledTimes(2);
       expect(spySocketRecurso).toHaveBeenCalledWith(
@@ -625,7 +649,10 @@ describe("Módulo Eventos ATP - Cierre de Evento de Prevención (H78)", () => {
       } as never);
       vi.spyOn(repo, "buscarDelegacionPorId").mockResolvedValueOnce(undefined);
       vi.spyOn(repo, "buscarPuntoCriticoPorId").mockResolvedValueOnce(undefined);
-      vi.spyOn(repo, "obtenerMisionYPatrullaDeEventoPrevencion").mockResolvedValueOnce(undefined);
+      vi.spyOn(
+        repo,
+        "obtenerMisionYPatrullaDeEventoPrevencionParaCierre"
+      ).mockResolvedValueOnce(undefined);
       vi.spyOn(repo, "listarRecursosAsignadosPrevencion").mockResolvedValueOnce([]);
 
       const spySocketPuntoCritico = vi

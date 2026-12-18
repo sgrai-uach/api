@@ -207,6 +207,36 @@ describe("Repositorio EventoPrevencion - cierre de evento preventivo (H78)", () 
     expect(updateSql).toContain("eliminado_en\" is null");
   });
 
+  it("BUG-H78-API-06: debe obtener misión y patrulla cerrada sin filtrar por estados activos", async () => {
+    mockState.responses.push([
+      {
+        m_id: "mis-1",
+        m_codigo: "MIS-2026-9106",
+        m_titulo: "ReTest CURL HU-30 HU-36 HU-78",
+        m_estado: "COMPLETADA",
+        m_tipo_mision: "PREVENCION",
+        pv_id: "pat-1",
+        pv_nombre: "Patrulla Rápida H21-01",
+        pv_estado: "DISPONIBLE",
+      },
+    ]);
+
+    const res = await repo.obtenerMisionYPatrullaDeEventoPrevencionParaCierre(trx, "ev-1");
+
+    expect(res).toMatchObject({
+      m_id: "mis-1",
+      m_estado: "COMPLETADA",
+      pv_id: "pat-1",
+      pv_estado: "DISPONIBLE",
+    });
+    expect(mockState.queries).toHaveLength(1);
+    const sql = mockState.queries[0].sql.toLowerCase();
+    expect(sql).toContain('left join "patrulla_verificadora"');
+    expect(sql).toContain('"m"."evento_prevencion_id" =');
+    expect(sql).not.toContain('"m"."estado" in');
+    expect(sql).toContain('order by "m"."creado_en" desc, "m"."id" desc');
+  });
+
   it("debe cerrar el evento solo si está EN_EJECUCION y registrar auditoría", async () => {
     const fechaCierre = new Date("2026-12-18T01:00:00.000Z");
     mockState.responses.push([

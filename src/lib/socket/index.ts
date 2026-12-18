@@ -628,11 +628,11 @@ export function emitirCuadrillaCreada(payload: unknown): void {
  * Emite la notificación de cuadrilla actualizada con nueva dotación a las salas operativas (H81 / HU-68).
  */
 export function emitirCuadrillaActualizada(payload: unknown): void {
-  emitirEvento("operaciones", "cuadrilla:actualizada", payload);
-  emitirEvento("encargado", "cuadrilla:actualizada", payload);
-  emitirEvento("sala:encargados", "cuadrilla:actualizada", payload);
-  emitirEvento("supervisor", "cuadrilla:actualizada", payload);
-  emitirEvento("mapa", "cuadrilla:actualizada", payload);
+  emitirEventoASalas(
+    ["operaciones", "encargado", "sala:encargados", "supervisor", "mapa"],
+    "cuadrilla:actualizada",
+    payload
+  );
 }
 
 /**

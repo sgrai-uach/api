@@ -1751,7 +1751,10 @@ export async function cerrarEventoPrevencionService(
     const puntoCritico = eventoCerrado.punto_critico_id
       ? await repo.buscarPuntoCriticoPorId(trx, eventoCerrado.punto_critico_id)
       : null;
-    const misionPatrulla = await repo.obtenerMisionYPatrullaDeEventoPrevencion(trx, eventoId);
+    const misionPatrulla = await repo.obtenerMisionYPatrullaDeEventoPrevencionParaCierre(
+      trx,
+      eventoId
+    );
     const recursosEvento = await repo.listarRecursosAsignadosPrevencion(trx, eventoId);
 
     const eventoRespuesta: EventoPrevencionCerrado = {

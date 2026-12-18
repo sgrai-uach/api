@@ -22,6 +22,7 @@ import {
   emitirPuntoCriticoCreado,
   emitirPuntoCriticoActualizado,
   emitirPuntoCriticoEliminado,
+  emitirEventoPrevencionActualizado,
   notificarPatrullaActualizada,
   SALAS_ASISTENCIA_SOCIAL,
   REDIS_SOCKET_CHANNEL,
@@ -142,6 +143,92 @@ describe("Socket.io Salas Destino - mision:actualizada, incidente:actualizado y 
     expect(roomsEmitidos).toContain("mapa");
     expect(roomsEmitidos).toContain("sala:encargados");
     expect(roomsEmitidos).toContain("supervisor");
+  });
+
+  it("BUG-H78-API-03: emitirCuadrillaActualizada deduplica entrega multi-sala en memoria y Redis", () => {
+    const roomsDestino: unknown[] = [];
+    const emitSalaMock = vi.fn();
+    const emitGlobalMock = vi.fn();
+    const payload = {
+      id: "50000000-0000-4000-8000-000000000001",
+      nombre: "Cuadrilla H21 QA",
+      estado: "DISPONIBLE",
+      actualizadoEn: "2026-12-18T01:00:00.000Z",
+    };
+
+    const ioMock: any = {
+      to: vi.fn((rooms: unknown) => {
+        roomsDestino.push(rooms);
+        return { emit: emitSalaMock };
+      }),
+      emit: emitGlobalMock,
+    };
+    setSocketServer(ioMock);
+
+    emitirCuadrillaActualizada(payload);
+
+    expect(ioMock.to).toHaveBeenCalledTimes(1);
+    expect(roomsDestino).toEqual([
+      ["operaciones", "encargado", "sala:encargados", "supervisor", "mapa"],
+    ]);
+    expect(emitSalaMock).toHaveBeenCalledTimes(1);
+    expect(emitSalaMock).toHaveBeenCalledWith("cuadrilla:actualizada", payload);
+    expect(emitGlobalMock).not.toHaveBeenCalled();
+
+    // Rama Redis Pub/Sub: un único mensaje con todas las salas destino
+    setSocketServer(null as any);
+    process.env.REDIS_URL = "redis://localhost:6379";
+    publishSpy.mockClear();
+
+    emitirCuadrillaActualizada(payload);
+
+    expect(publishSpy).toHaveBeenCalledTimes(1);
+    const mensaje = JSON.parse(String(publishSpy.mock.calls[0]?.[1]));
+    expect(mensaje.event).toBe("cuadrilla:actualizada");
+    expect(mensaje.room).toEqual([
+      "operaciones",
+      "encargado",
+      "sala:encargados",
+      "supervisor",
+      "mapa",
+    ]);
+    expect(mensaje.payload).toEqual(payload);
+  });
+
+  it("H78: emitirEventoPrevencionActualizado incluye la sala específica patrulla:{id} cuando hay patrulla asociada", () => {
+    const roomsDestino: unknown[] = [];
+    const emitSalaMock = vi.fn();
+    setSocketServer({
+      to: vi.fn((rooms: unknown) => {
+        roomsDestino.push(rooms);
+        return { emit: emitSalaMock };
+      }),
+    } as any);
+
+    emitirEventoPrevencionActualizado({
+      id: "prev-h78",
+      codigo: "PREV-2026-9012",
+      nombre: "Cierre con patrulla",
+      estado: "COMPLETADA",
+      accion: "CERRADA",
+      patrulla: {
+        id: "e2100000-0000-4000-8000-000000000001",
+        nombre: "Patrulla Rápida H21-01",
+        estado: "DISPONIBLE",
+      },
+    });
+
+    expect(roomsDestino).toHaveLength(1);
+    expect(roomsDestino[0]).toEqual(
+      expect.arrayContaining([
+        "sala:encargados",
+        "encargado",
+        "mapa",
+        "patrulla:e2100000-0000-4000-8000-000000000001",
+        "sala:patrulla:e2100000-0000-4000-8000-000000000001",
+      ])
+    );
+    expect(emitSalaMock).toHaveBeenCalledTimes(1);
   });
 
   it("HU-86: debe emitir incidente:actualizado también a las salas de unidades asociadas sin duplicados", () => {

@@ -717,6 +717,35 @@ export async function obtenerMisionYPatrullaDeEventoPrevencion(trx: Trx, eventoI
     .executeTakeFirst();
 }
 
+/**
+ * Obtiene la misión y patrulla asociadas a un evento preventivo para construir
+ * la respuesta consolidada del cierre. A diferencia de la consulta de edición,
+ * no filtra por estados activos porque las misiones ya fueron cerradas a
+ * COMPLETADA durante la transacción de cierre (H78 / BUG-H78-API-06).
+ */
+export async function obtenerMisionYPatrullaDeEventoPrevencionParaCierre(
+  trx: Trx,
+  eventoId: string
+) {
+  return await trx
+    .selectFrom("mision as m")
+    .leftJoin("patrulla_verificadora as pv", "pv.id", "m.patrulla_id")
+    .select([
+      "m.id as m_id",
+      "m.codigo as m_codigo",
+      "m.titulo as m_titulo",
+      "m.estado as m_estado",
+      "m.tipo_mision as m_tipo_mision",
+      "pv.id as pv_id",
+      "pv.nombre as pv_nombre",
+      "pv.estado as pv_estado",
+    ])
+    .where("m.evento_prevencion_id", "=", eventoId)
+    .orderBy("m.creado_en", "desc")
+    .orderBy("m.id", "desc")
+    .executeTakeFirst();
+}
+
 export async function actualizarRecursoGranelUso(
   trx: Trx,
   recursoId: string,
