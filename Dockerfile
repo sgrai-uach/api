@@ -4,13 +4,13 @@
 # ==============================================================================
 
 # -- Etapa 1: Dependencias --
-FROM node:24-alpine AS deps
+FROM node:24.11.1-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN npm ci --ignore-scripts
 
 # -- Etapa 2: Build --
-FROM node:24-alpine AS builder
+FROM node:24.11.1-alpine AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
@@ -18,7 +18,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 RUN npm run build
 
 # -- Etapa 3: Runtime --
-FROM node:24-alpine AS runner
+FROM node:24.11.1-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
@@ -53,5 +53,8 @@ EXPOSE 4001
 ENV PORT=4001
 ENV HOSTNAME="0.0.0.0"
 ENV UPLOAD_DIR="/app/uploads"
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:4001/api/health >/dev/null 2>&1 || exit 1
 
 CMD ["npx", "tsx", "src/server.ts"]

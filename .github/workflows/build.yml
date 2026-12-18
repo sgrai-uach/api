@@ -1,13 +1,12 @@
-name: Construir y publicar imágenes de sgrai-api
+name: Construir, auditar y publicar imágenes de sgrai-api
 
 on:
   push:
     branches:
       - main
       - develop
-      - 'feature/**'
-      - 'bugfix/**'
-      - 'hotfix/**'
+    tags:
+      - 'v*'
   pull_request:
     branches:
       - develop
@@ -15,15 +14,42 @@ on:
   workflow_dispatch:
 
 jobs:
+  security-and-quality:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24.11.1'
+          cache: 'npm'
+
+      - name: Instalar dependencias de forma determinista
+        run: npm ci --ignore-scripts
+
+      - name: Auditoría de dependencias de producción (PCG-08)
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Lint, verificación de tipos y pruebas unitarias
+        run: |
+          npm run lint
+          npm run typecheck
+          npm test
+
   build:
+    needs: security-and-quality
     runs-on: ubuntu-latest
     permissions:
       contents: read
       packages: write
+      security-events: write
     steps:
       - uses: actions/checkout@v4
 
       - name: Ingresar a GHCR
+        if: github.event_name != 'pull_request'
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
@@ -33,25 +59,45 @@ jobs:
       - name: Configurar Docker Buildx
         uses: docker/setup-buildx-action@v3
 
-      - name: Extraer metadatos y tags para Docker
+      - name: Extraer metadatos y tags inmutables para Docker
         id: meta
         uses: docker/metadata-action@v5
         with:
           images: ghcr.io/sgrai-uach/api
           tags: |
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
-            type=raw,value=stable,enable=${{ github.ref == 'refs/heads/main' }}
-            type=raw,value=develop,enable=${{ github.ref == 'refs/heads/develop' }}
-            type=ref,event=branch
-            type=ref,event=pr
+            type=semver,pattern={{version}}
             type=sha,format=short,prefix=sha-
 
-      - name: Subir imagen de sgrai-api a ghcr.io/sgrai-uach/api
+      - name: Construir imagen local para escaneo
         uses: docker/build-push-action@v6
         with:
           context: .
           file: Dockerfile
-          push: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+          load: true
+          push: false
+          tags: ghcr.io/sgrai-uach/api:scan-${{ github.sha }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Escaneo de vulnerabilidades en imagen con Trivy (PCG-08)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ghcr.io/sgrai-uach/api:scan-${{ github.sha }}
+          format: table
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: CRITICAL,HIGH
+
+      - name: Publicar imagen inmutable con SBOM y provenance en GHCR
+        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop' || startsWith(github.ref, 'refs/tags/v'))
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          push: true
+          provenance: true
+          sbom: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha

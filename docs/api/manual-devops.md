@@ -73,22 +73,31 @@ Toda la configuración se gestiona mediante variables de entorno bajo los princi
 # Conexión a Base de Datos (en Docker de servidor se usa el nombre del contenedor)
 DATABASE_URL=postgresql://sgrai:sgrai_secret_2026@grupo1_postgres:5432/sgrai
 
-# Memoria Caché y Mensajería Redis
-REDIS_URL=redis://grupo1_redis:6379
+# Memoria Caché y Mensajería Redis (con contraseña obligatoria en producción)
+REDIS_URL=redis://:<REDIS_PASSWORD>@redis:6379
+REDIS_PASSWORD=<generar-secreto-redis>
 
 # Puerto de Escucha HTTP y WebSockets
 PORT=4001
 NODE_ENV=production
 
-# Seguridad y Firma Criptográfica JWT (mínimo 32 caracteres)
-JWT_SECRET=super-secreto-seguridad-sgrai-valdivia-2026-min-32-chars
+# Seguridad y Firma Criptográfica JWT (mínimo 32 bytes aleatorios)
+JWT_SECRET=<generar-con-openssl-rand-base64-48>
 JWT_EXPIRES_IN=8h
 AUTH_MAX_FAILED_ATTEMPTS=5
 AUTH_LOCKOUT_MINUTES=15
 
-# Variables del contenedor PostgreSQL (Compose)
-POSTGRES_USER=sgrai
-POSTGRES_PASSWORD=sgrai_secret_2026
+# Antivirus ClamAV (fail-closed en producción)
+CLAMAV_HOST=clamav
+CLAMAV_PORT=3310
+ANTIVIRUS_ENABLED=true
+ANTIVIRUS_FAIL_OPEN=false
+
+# Variables del contenedor PostgreSQL (Compose, rol de mínimo privilegio sgrai_app)
+POSTGRES_USER=postgres
+POSTGRES_PASSWORD=<secreto-postgres-admin>
+POSTGRES_APP_USER=sgrai_app
+POSTGRES_APP_PASSWORD=<secreto-postgres-app>
 POSTGRES_DB=sgrai
 ```
 
@@ -352,24 +361,29 @@ docker stats --no-stream
 ### 9.1 Matriz de Variables de Entorno (API + Web)
 | Variable | Ámbito | Valor por Defecto / Ejemplo | Propósito Técnico |
 |---|---|---|---|
-| `DATABASE_URL` | `sgrai-api` | `postgresql://sgrai:clave@postgres:5432/sgrai` | Conexión Kysely a PostgreSQL espacial. |
-| `REDIS_URL` | `sgrai-api` | `redis://redis:6379` | Instancia Redis para caché y mensajería. |
-| `PORT` | `sgrai-api` | `4001` (Docker) / `3000` (Local) | Puerto TCP de escucha del servidor HTTP/Socket.io. |
-| `JWT_SECRET` | `sgrai-api` | `<secreto_min_32_chars>` | Clave criptográfica para firmado de tokens JWT. |
+| `DATABASE_URL` | `sgrai-api` | `postgresql://sgrai_app:<clave>@postgres:5432/sgrai` | Conexión Kysely con usuario de mínimo privilegio (`sgrai_app`). |
+| `REDIS_URL` | `sgrai-api` | `redis://:<clave>@redis:6379` | Instancia Redis autenticada para caché y mensajería. |
+| `PORT` | `sgrai-api` | `4001` (Docker) / `3001` (Local) | Puerto TCP de escucha del servidor HTTP/Socket.io. |
+| `JWT_SECRET` | `api/web/web-app` | `<secreto_min_32_bytes>` | Clave criptográfica HMAC-SHA256 para firmado y verificación en proxy. |
 | `JWT_EXPIRES_IN` | `sgrai-api` | `8h` | Duración de sesión de funcionarios. |
+| `ANTIVIRUS_ENABLED` | `sgrai-api` | `true` (Prod) | Activa escaneo ClamAV (`grupo1_clamav:3310`) en modo fail-closed. |
 | `NEXT_PUBLIC_API_URL` | `sgrai-web` | `https://sgrai.inf.uach.cl/api` | Endpoint público de la API consumido por la Web. |
 | `NEXT_PUBLIC_SOCKET_URL` | `sgrai-web` | `https://sgrai.inf.uach.cl` | Servidor WebSocket consumido por `socket.io-client`. |
 | `NEXT_PUBLIC_EMERGENCY_PHONE`| `sgrai-web` | `1451` | Teléfono municipal de emergencias. |
-| `PORT` | `sgrai-web` | `3001` (Servidor) / `3000` (Local) | Puerto de escucha de la plataforma web. |
-| `IMAGE_TAG` | DevOps | `develop` / `latest` / `sha-*` | Tag de las imágenes en `docker-compose.server.yml`. |
+| `PORT` | `sgrai-web` | `3000` | Puerto de escucha de la plataforma web. |
+| `IMAGE_TAG` | DevOps | `sha-<commit>` / `vX.Y.Z` | Tag inmutable obligatorio de las imágenes en `docker-compose.server.yml`. |
 
-### 9.2 Matriz de Servicios y Puertos en Docker
+### 9.2 Matriz de Servicios, Respaldos y Puertos en Docker
 | Contenedor | Repositorio | Puerto Interno | Puerto Host (Dev) | Red Docker | Propósito |
 |---|---|---|---|---|---|
-| `grupo1_backend` | `sgrai-api` | `4001/TCP` | `4001:4001` | `red_taller_software` | API REST y WebSockets |
-| `grupo1_frontend` | `sgrai-web` | `3001/TCP` | `3000:3000` | `red_taller_software` | UI Web y SSR Next.js |
-| `grupo1_postgres` | `sgrai-api` | `5432/TCP` | `5001:5432` | `red_taller_software` | PostgreSQL 16 + PostGIS 3.4 |
-| `grupo1_redis` | `sgrai-api` | `6379/TCP` | `6001:6379` | `red_taller_software` | Memoria caché y colas |
+| `grupo1_backend` | `sgrai-api` | `4001/TCP` | `127.0.0.1:4001:4001` | `red_taller_software`, `sgrai_internal` | API REST y WebSockets |
+| `grupo1_frontend` | `sgrai-web` | `3000/TCP` | `127.0.0.1:3000:3000` | `red_taller_software` | UI Web y SSR Next.js |
+| `grupo1_pwa` | `sgrai-pwa` | `3002/TCP` | `127.0.0.1:3002:3002` | `red_taller_software` | PWA Terreno |
+| `grupo1_postgres` | `sgrai-api` | `5432/TCP` | `127.0.0.1:5001:5432` (Dev) | `sgrai_internal` | PostgreSQL 16 + PostGIS 3.4 |
+| `grupo1_redis` | `sgrai-api` | `6379/TCP` | `127.0.0.1:6001:6379` (Dev) | `sgrai_internal` | Memoria caché autenticada |
+| `grupo1_clamav` | `sgrai-api` | `3310/TCP` | — | `sgrai_internal` | Antivirus de adjuntos |
+
+> **Respaldos operativos (PCG-09):** Utilizar `api/scripts/ops/backup-db.sh` (respaldo diario con hash SHA-256 y cifrado GPG opcional) y `api/scripts/ops/verify-restore.sh` (simulacro mensual de restauración).
 
 ### 9.3 Guía Rápida de Mitigación de Incidentes
 | Síntoma | Causa Probable | Mitigación Inmediata |
