@@ -52,7 +52,7 @@ El módulo **Seguridad** centraliza la autenticación formal de funcionarios, em
 | `DELEGADO_CUADRILLA` | Delegado de Cuadrilla | Jefe operativo en terreno que coordina la cuadrilla y misión |
 | `BRIGADISTA` | Personal Operativo Terreno | Miembro ejecutor de cuadrilla en labores en terreno |
 
-### 2.1 Matriz RBAC de solo lectura del rol `SUPERVISOR` (actualizada con H47)
+### 2.1 Matriz RBAC de solo lectura del rol `SUPERVISOR` (H47 / H48)
 
 El rol `SUPERVISOR` (`20000000-0000-4000-8000-000000000010`) opera bajo principio de mínimo privilegio en modo consulta, sin permisos de creación, edición ni despacho táctico:
 
@@ -60,9 +60,13 @@ El rol `SUPERVISOR` (`20000000-0000-4000-8000-000000000010`) opera bajo principi
 |---|---|---|---|
 | `incidentes:leer` | Incidentes | Consultar listado comunal (`GET /api/incidentes?vista=supervision`), detalle con PII enmascarado (`GET /api/incidentes/{id}`) y adjuntos (`GET /api/evidencia/adjuntos`). | `063_permiso_incidentes_leer.ts` |
 | `recursos:leer` | Recursos y Personal | Consultar inventario logístico en solo lectura (H50). | `018_supervisor_semilla_y_permisos.ts` |
-| `misiones:leer` | Misiones | Consultar detalle y bitácora de misiones operativas. | `011_reporte_terreno_y_adjuntos.ts` |
+| `misiones:leer` | Misiones | Consultar listado, detalle y bitácora de misiones operativas en solo lectura (`GET /api/misiones`, `GET /api/misiones/{id}`, `GET /api/misiones/{id}/hitos`). Reforzado para `SUPERVISOR` en H48. | `011_reporte_terreno_y_adjuntos.ts` / `093_permiso_misiones_leer_supervisor_e_indices.ts` |
 | `recuperacion:leer` | Eventos ATP | Consultar eventos de recuperación en solo lectura. | `043_recuperacion_listado_rbac_e_indices.ts` |
 | `prevencion:eventos:leer` | Eventos ATP | Consultar eventos preventivos en puntos críticos. | `046_eventos_prevencion_permiso_leer_y_borrado_logico.ts` |
+| `dashboard:estadisticas:leer` | Reportería y Analítica | Consultar métricas agregadas del dashboard estadístico (`GET /api/dashboard/estadisticas`, H45). | `095_supervisor_permisos_estadisticas.ts` |
+| `reportes:senapred:exportar` | Reportería y Analítica | Exportar Reporte Oficial SENAPRED Informe Alfa 37G (`GET /api/reportes/senapred/alfa37g`, H46). | `101_supervisor_permiso_senapred_y_auditoria.ts` |
+
+> **Refuerzo H48 / H45 / H46 (Supervisión):** las migraciones `093_permiso_misiones_leer_supervisor_e_indices.ts`, `095_supervisor_permisos_estadisticas.ts` y `101_supervisor_permiso_senapred_y_auditoria.ts` garantizan de forma idempotente los permisos `misiones:leer`, `dashboard:estadisticas:leer` y `reportes:senapred:exportar` para el rol `SUPERVISOR` (y `ADMIN` en H46). El rol `SUPERVISOR` no posee `misiones:asignar` ni permisos de mutación táctica, garantizando acceso estricto de solo lectura y reportería oficial.
 
 > **Reasignación dinámica por Administrador:** El permiso `incidentes:leer` figura en `GET /api/seguridad/permisos` y el perfil `ADMIN` puede asignarlo o revocarlo a cualquier otro rol (por ejemplo, `ENCARGADO` u otros perfiles de consulta) mediante `PUT /api/seguridad/roles/{id}/permisos`. Recordar que dicho endpoint reemplaza la lista completa de permisos del rol.
 

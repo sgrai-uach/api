@@ -1,17 +1,27 @@
 import { seguridadService } from "@/modules/seguridad/service";
 import {
   PERMISO_CREAR_EVENTO_ATP,
+  PERMISO_EDITAR_EVENTO_ATP,
+  PERMISO_ELIMINAR_EVENTO_ATP,
   PERMISO_LEER_EVENTO_ATP,
   PERMISO_VINCULAR_EVENTO_ATP,
 } from "@/modules/seguridad/permisos.constants";
 import { NotFoundError } from "@/modules/seguridad/errors";
-import { emitirEventoAtpCreado } from "@/lib/socket";
+import {
+  emitirEventoAtpActualizado,
+  emitirEventoAtpCreado,
+  emitirEventoAtpEliminado,
+} from "@/lib/socket";
 import { buildPaginationMeta } from "@/lib/shared/pagination.schema";
 import {
+  ActualizarEventoAtpInputSchema,
   CrearEventoAtpInputSchema,
   ListarEventosAtpQuerySchema,
+  type ActualizarEventoAtpInput,
   type CrearEventoAtpInput,
+  type EliminarEventoAtpResponse,
   type EventoAtpDetalle,
+  type EventoAtpEliminadoPayload,
   type EventoAtpResponse,
   type EventoAtpResumen,
   type EventoAtpResumenEntidades,
@@ -19,12 +29,15 @@ import {
   type ListarEventosAtpResponse,
 } from "./evento-atp.schema";
 import {
+  actualizarEventoAtpRepo,
   contarEntidadesEventoAtp,
   contarVinculosPorEventoAtp,
+  eliminarEventoAtpLogicoRepo,
   insertarEventoAtpConDelegaciones,
   listarEventosAtpPaginadosRepo,
   obtenerEventoAtpPorId,
   obtenerVinculosEventoAtp,
+  type DatosActualizarEventoAtpRepo,
   type DatosCrearEventoAtpRepo,
   type FilaEventoAtp,
   type FilaDelegacionEventoAtp,
@@ -130,24 +143,26 @@ export async function crearEventoAtpService(
    ========================================================================== */
 
 /**
- * Permiso de lectura del módulo Eventos ATP (H62).
+ * Permisos de lectura del módulo Eventos ATP (H60 / H62).
  *
- * La lectura se separa de la creación y de la vinculación. El rol
- * Administrador pasa automáticamente; el resto de los perfiles requiere el
- * permiso explícito `eventos_atp:leer`.
+ * H62 separa la lectura del catálogo (`eventos_atp:leer`) de la vinculación
+ * (`eventos_atp:vincular`). El detalle mantiene compatibilidad con H60 para
+ * los selectores y paneles de vinculación. El rol Administrador pasa
+ * automáticamente.
  */
 const PERMISOS_CONSULTA_EVENTO_ATP = [PERMISO_LEER_EVENTO_ATP];
 
 const PERMISOS_DETALLE_EVENTO_ATP = [
   PERMISO_LEER_EVENTO_ATP,
   PERMISO_VINCULAR_EVENTO_ATP,
+  PERMISO_EDITAR_EVENTO_ATP,
 ];
 
 const MENSAJE_ACCESO_DENEGADO_CONSULTA_ATP =
   "Acceso denegado. Se requiere el permiso 'eventos_atp:leer' o el rol Administrador para consultar Eventos ATP.";
 
 const MENSAJE_ACCESO_DENEGADO_DETALLE_ATP =
-  "Acceso denegado. Se requiere el permiso 'eventos_atp:leer', 'eventos_atp:vincular' o el rol Administrador para consultar el detalle del Evento ATP.";
+  "Acceso denegado. Se requiere el permiso 'eventos_atp:leer', 'eventos_atp:vincular', 'eventos_atp:editar' o el rol Administrador para consultar el detalle del Evento ATP.";
 
 /**
  * Lista Eventos ATP con filtros y paginación.
@@ -253,5 +268,129 @@ export async function obtenerResumenEventoAtpService(
   return {
     ...mapearEventoAtp(registro.evento, registro.delegaciones),
     contadores,
+  };
+}
+
+/* ==========================================================================
+   H64 - Edición y cierre de Eventos ATP
+   ========================================================================== */
+
+export const MENSAJE_ACCESO_DENEGADO_EDITAR_EVENTO_ATP =
+  "Acceso denegado. Se requiere el permiso 'eventos_atp:editar' o el rol Administrador para editar Eventos ATP.";
+
+/**
+ * Edita un Evento ATP activo y permite decretar su cierre oficial (H64).
+ *
+ * Reglas:
+ * - Requiere el permiso explícito `eventos_atp:editar` (o rol Administrador).
+ * - La actualización y la sincronización de delegaciones son transaccionales.
+ * - Solo se permite la transición ACTIVO -> FINALIZADO; los eventos cerrados
+ *   quedan en solo lectura.
+ * - Cada edición registra `actualizado_en` y `actualizado_por_id`.
+ * - Emite `evento_atp:actualizado` a las salas administrativas y operativas
+ *   después del commit, sin revertir la edición si el socket falla.
+ */
+export async function actualizarEventoAtpService(
+  id: string,
+  input: ActualizarEventoAtpInput,
+  usuarioId: string
+): Promise<EventoAtpResponse> {
+  const usuario = await seguridadService.validarAccesoRoles(
+    usuarioId,
+    [PERMISO_EDITAR_EVENTO_ATP],
+    MENSAJE_ACCESO_DENEGADO_EDITAR_EVENTO_ATP
+  );
+
+  const datosValidados = ActualizarEventoAtpInputSchema.parse(input);
+
+  const datosParaActualizar: DatosActualizarEventoAtpRepo = {
+    nombre: datosValidados.nombre,
+    descripcion: datosValidados.descripcion,
+    tipoAmenaza: datosValidados.tipoAmenaza,
+    nivelAlerta: datosValidados.nivelAlerta,
+    fechaInicio: datosValidados.fechaInicio
+      ? new Date(datosValidados.fechaInicio)
+      : undefined,
+    fechaTermino: datosValidados.fechaTermino
+      ? new Date(datosValidados.fechaTermino)
+      : undefined,
+    delegacionIds: datosValidados.delegacionIds
+      ? Array.from(new Set(datosValidados.delegacionIds))
+      : undefined,
+    estado: datosValidados.estado,
+  };
+
+  const { evento, delegaciones } = await actualizarEventoAtpRepo(
+    id,
+    datosParaActualizar,
+    usuario.id
+  );
+
+  const respuesta = mapearEventoAtp(evento, delegaciones);
+
+  try {
+    emitirEventoAtpActualizado(respuesta);
+  } catch (error) {
+    console.error(
+      "Error al emitir evento_atp:actualizado tras la edición:",
+      error
+    );
+  }
+
+  return respuesta;
+}
+
+/**
+ * Mensaje institucional de denegación de acceso a la baja lógica.
+ */
+export const MENSAJE_ACCESO_DENEGADO_ELIMINAR_EVENTO_ATP =
+  "Acceso denegado. Se requiere el perfil de Administrador o el permiso eventos_atp:eliminar.";
+
+/**
+ * Aplica la baja lógica de un Evento ATP (H63).
+ *
+ * Reglas:
+ * - Requiere rol Administrador o el permiso explícito `eventos_atp:eliminar`.
+ * - La validación de operaciones activas y la actualización se ejecutan en
+ *   una única transacción con bloqueo FOR UPDATE sobre `evento_atp`.
+ * - Si existen incidentes, prevenciones, recuperaciones, asistencias sociales
+ *   o misiones en estado activo, el repositorio lanza `409 Conflict` con el
+ *   detalle estructurado de las operaciones que impiden la baja. Las entidades
+ *   ya resueltas o cerradas no impiden la baja y conservan su vínculo histórico.
+ * - La emisión WebSocket ocurre después del commit y nunca revierte la baja.
+ */
+export async function eliminarEventoAtpService(
+  id: string,
+  usuarioId: string
+): Promise<EliminarEventoAtpResponse> {
+  const usuario = await seguridadService.validarAccesoRoles(
+    usuarioId,
+    [PERMISO_ELIMINAR_EVENTO_ATP],
+    MENSAJE_ACCESO_DENEGADO_ELIMINAR_EVENTO_ATP
+  );
+
+  const fila = await eliminarEventoAtpLogicoRepo(id, usuario.id);
+
+  const payload: EventoAtpEliminadoPayload = {
+    id: fila.id,
+    codigo: fila.codigo,
+    nombre: fila.nombre,
+    activo: false,
+    eliminadoPorId: fila.eliminado_por_id ?? usuario.id,
+    eliminadoEn: aISO(fila.eliminado_en),
+  };
+
+  try {
+    emitirEventoAtpEliminado(payload);
+  } catch (error) {
+    console.error(
+      "Error al emitir evento_atp:eliminado tras la baja lógica:",
+      error
+    );
+  }
+
+  return {
+    message: "Evento ATP dado de baja lógicamente exitosamente.",
+    data: payload,
   };
 }

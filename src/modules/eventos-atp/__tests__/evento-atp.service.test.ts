@@ -1,14 +1,20 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import {
+  actualizarEventoAtpService,
   crearEventoAtpService,
+  eliminarEventoAtpService,
   listarEventosAtpService,
   obtenerEventoAtpDetalleService,
   obtenerResumenEventoAtpService,
+  MENSAJE_ACCESO_DENEGADO_EDITAR_EVENTO_ATP,
+  MENSAJE_ACCESO_DENEGADO_ELIMINAR_EVENTO_ATP,
   MENSAJE_ACCESO_DENEGADO_EVENTO_ATP,
 } from "../evento-atp.service";
 import { seguridadService } from "@/modules/seguridad/service";
 import {
   PERMISO_CREAR_EVENTO_ATP,
+  PERMISO_EDITAR_EVENTO_ATP,
+  PERMISO_ELIMINAR_EVENTO_ATP,
   PERMISO_LEER_EVENTO_ATP,
 } from "@/modules/seguridad/permisos.constants";
 import * as repository from "../evento-atp.repository";
@@ -27,16 +33,20 @@ vi.mock("@/modules/seguridad/service", () => ({
 }));
 
 vi.mock("../evento-atp.repository", () => ({
+  actualizarEventoAtpRepo: vi.fn(),
   insertarEventoAtpConDelegaciones: vi.fn(),
   listarEventosAtpPaginadosRepo: vi.fn(),
   obtenerEventoAtpPorId: vi.fn(),
   obtenerVinculosEventoAtp: vi.fn(),
   contarVinculosPorEventoAtp: vi.fn(),
   contarEntidadesEventoAtp: vi.fn(),
+  eliminarEventoAtpLogicoRepo: vi.fn(),
 }));
 
 vi.mock("@/lib/socket", () => ({
+  emitirEventoAtpActualizado: vi.fn(),
   emitirEventoAtpCreado: vi.fn(),
+  emitirEventoAtpEliminado: vi.fn(),
 }));
 
 const admin = {
@@ -295,8 +305,8 @@ describe("evento-atp.service - Listado y detalle (H60)", () => {
     expect(resultado.vinculos.incidentes).toHaveLength(1);
     expect(seguridadService.validarAccesoRoles).toHaveBeenCalledWith(
       admin.id,
-      [PERMISO_LEER_EVENTO_ATP, "eventos_atp:vincular"],
-      expect.stringContaining("eventos_atp:vincular")
+      [PERMISO_LEER_EVENTO_ATP, "eventos_atp:vincular", PERMISO_EDITAR_EVENTO_ATP],
+      expect.stringContaining("eventos_atp:editar")
     );
   });
 
@@ -351,5 +361,217 @@ describe("evento-atp.service - Listado y detalle (H60)", () => {
       obtenerResumenEventoAtpService(eventoGuardado.id, admin.id)
     ).rejects.toBeInstanceOf(NotFoundError);
     expect(repository.contarEntidadesEventoAtp).not.toHaveBeenCalled();
+  });
+});
+
+describe("evento-atp.service - Edición y cierre (H64)", () => {
+  const eventoActualizado: repository.FilaEventoAtp = {
+    ...eventoGuardado,
+    nombre: "Sistema Frontal Actualizado",
+    nivel_alerta: "ROJA",
+    fecha_termino: new Date("2026-05-05T18:00:00.000Z"),
+    estado: "FINALIZADO",
+    actualizado_por_id: admin.id,
+    actualizado_en: new Date("2026-05-05T19:00:00.000Z"),
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(seguridadService.validarAccesoRoles).mockResolvedValue(admin);
+    vi.mocked(repository.actualizarEventoAtpRepo).mockResolvedValue({
+      evento: eventoActualizado,
+      delegaciones: [delegacionGuardada],
+    });
+  });
+
+  it("exige el permiso eventos_atp:editar y retorna el evento actualizado", async () => {
+    const resultado = await actualizarEventoAtpService(
+      eventoGuardado.id,
+      {
+        nombre: "Sistema Frontal Actualizado",
+        nivelAlerta: "ROJA",
+        fechaTermino: "2026-05-05T18:00",
+        estado: "FINALIZADO",
+      },
+      admin.id
+    );
+
+    expect(seguridadService.validarAccesoRoles).toHaveBeenCalledWith(
+      admin.id,
+      [PERMISO_EDITAR_EVENTO_ATP],
+      MENSAJE_ACCESO_DENEGADO_EDITAR_EVENTO_ATP
+    );
+    expect(repository.actualizarEventoAtpRepo).toHaveBeenCalledWith(
+      eventoGuardado.id,
+      expect.objectContaining({
+        nombre: "Sistema Frontal Actualizado",
+        nivelAlerta: "ROJA",
+        estado: "FINALIZADO",
+        fechaTermino: new Date("2026-05-05T18:00"),
+      }),
+      admin.id
+    );
+    expect(resultado.estado).toBe("FINALIZADO");
+    expect(resultado.nombre).toBe("Sistema Frontal Actualizado");
+  });
+
+  it("emite evento_atp:actualizado después de editar", async () => {
+    const { emitirEventoAtpActualizado } = await import("@/lib/socket");
+
+    await actualizarEventoAtpService(
+      eventoGuardado.id,
+      { nivelAlerta: "ROJA" },
+      admin.id
+    );
+
+    expect(emitirEventoAtpActualizado).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: eventoGuardado.id,
+        estado: "FINALIZADO",
+      })
+    );
+  });
+
+  it("no revierte la edición si falla la emisión WebSocket", async () => {
+    const { emitirEventoAtpActualizado } = await import("@/lib/socket");
+    vi.mocked(emitirEventoAtpActualizado).mockImplementationOnce(() => {
+      throw new Error("socket caído");
+    });
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await expect(
+      actualizarEventoAtpService(
+        eventoGuardado.id,
+        { nivelAlerta: "ROJA" },
+        admin.id
+      )
+    ).resolves.toMatchObject({ estado: "FINALIZADO" });
+
+    expect(errorSpy).toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
+
+  it("rechaza el cierre sin fecha real antes de llegar al repositorio", async () => {
+    await expect(
+      actualizarEventoAtpService(
+        eventoGuardado.id,
+        { estado: "FINALIZADO" },
+        admin.id
+      )
+    ).rejects.toThrow(/fecha y hora real de término/i);
+
+    expect(repository.actualizarEventoAtpRepo).not.toHaveBeenCalled();
+  });
+});
+
+describe("evento-atp.service - Baja lógica (H63)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(seguridadService.validarAccesoRoles).mockResolvedValue(admin);
+  });
+
+  it("valida el acceso con el permiso eventos_atp:eliminar", async () => {
+    vi.mocked(repository.eliminarEventoAtpLogicoRepo).mockResolvedValueOnce({
+      id: eventoGuardado.id,
+      codigo: eventoGuardado.codigo,
+      nombre: eventoGuardado.nombre,
+      eliminado_en: new Date("2026-12-04T15:30:00.000Z"),
+      eliminado_por_id: admin.id,
+    });
+
+    await eliminarEventoAtpService(eventoGuardado.id, admin.id);
+
+    expect(seguridadService.validarAccesoRoles).toHaveBeenCalledWith(
+      admin.id,
+      [PERMISO_ELIMINAR_EVENTO_ATP],
+      MENSAJE_ACCESO_DENEGADO_ELIMINAR_EVENTO_ATP
+    );
+  });
+
+  it("aplica la baja lógica y emite evento_atp:eliminado con el payload institucional", async () => {
+    vi.mocked(repository.eliminarEventoAtpLogicoRepo).mockResolvedValueOnce({
+      id: eventoGuardado.id,
+      codigo: eventoGuardado.codigo,
+      nombre: eventoGuardado.nombre,
+      eliminado_en: new Date("2026-12-04T15:30:00.000Z"),
+      eliminado_por_id: admin.id,
+    });
+
+    const resultado = await eliminarEventoAtpService(
+      eventoGuardado.id,
+      admin.id
+    );
+
+    expect(repository.eliminarEventoAtpLogicoRepo).toHaveBeenCalledWith(
+      eventoGuardado.id,
+      admin.id
+    );
+    expect(resultado).toMatchObject({
+      message: "Evento ATP dado de baja lógicamente exitosamente.",
+      data: {
+        id: eventoGuardado.id,
+        codigo: "ATP-2026-0001",
+        nombre: eventoGuardado.nombre,
+        activo: false,
+        eliminadoPorId: admin.id,
+        eliminadoEn: "2026-12-04T15:30:00.000Z",
+      },
+    });
+    expect(socket.emitirEventoAtpEliminado).toHaveBeenCalledWith(resultado.data);
+  });
+
+  it("propaga el 409 con dependencias activas y no emite WebSocket", async () => {
+    const dependencias = {
+      incidentes: [
+        {
+          id: "a0000000-0000-4000-8000-000000000001",
+          codigo: "INC-2026-0001",
+          nombre: "Inundación",
+          estado: "EN_ATENCION",
+        },
+      ],
+      eventosPrevencion: [],
+      recuperaciones: [],
+      eventosAsistenciaSocial: [],
+      misiones: [],
+      totales: {
+        incidentes: 1,
+        eventosPrevencion: 0,
+        recuperaciones: 0,
+        eventosAsistenciaSocial: 0,
+        misiones: 0,
+        total: 1,
+      },
+    };
+
+    vi.mocked(repository.eliminarEventoAtpLogicoRepo).mockRejectedValueOnce(
+      new ConflictError(
+        "No es posible dar de baja el Evento ATP porque mantiene entidades vinculadas.",
+        "EVENTO_ATP_CON_OPERACIONES_ACTIVAS",
+        dependencias
+      )
+    );
+
+    await expect(
+      eliminarEventoAtpService(eventoGuardado.id, admin.id)
+    ).rejects.toMatchObject({
+      name: "ConflictError",
+      codigo: "EVENTO_ATP_CON_OPERACIONES_ACTIVAS",
+      detalles: dependencias,
+    });
+
+    expect(socket.emitirEventoAtpEliminado).not.toHaveBeenCalled();
+  });
+
+  it("no emite WebSocket cuando el repositorio no encuentra el evento", async () => {
+    vi.mocked(repository.eliminarEventoAtpLogicoRepo).mockRejectedValueOnce(
+      new NotFoundError("El Evento ATP no existe o ya fue dado de baja.")
+    );
+
+    await expect(
+      eliminarEventoAtpService(eventoGuardado.id, admin.id)
+    ).rejects.toBeInstanceOf(NotFoundError);
+
+    expect(socket.emitirEventoAtpEliminado).not.toHaveBeenCalled();
   });
 });

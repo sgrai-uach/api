@@ -8,6 +8,8 @@ Este documento es la **fuente de verdad técnica y arquitectónica** de la base 
 
 ---
 
+- **Auditoría de Exportaciones SENAPRED (H46 — Migraciones `101_supervisor_permiso_senapred_y_auditoria.ts` y `102_informe_alfa_senapred_oficial.ts`):** Tabla `auditoria_exportacion_reporte` que registra cada generación de Informe Alfa 37G (`tipo_reporte`, `formato` `PDF`/`CSV`, `usuario_id`, `fecha_desde`, `fecha_hasta`, `delegacion_id`, `evento_atp_id`, `filtros_aplicados`, `resumen_metricas`, `nombre_archivo`, `creado_en`), junto con el permiso RBAC `reportes:senapred:exportar` asignado a `SUPERVISOR` y `ADMIN`.
+
 ## 1. Arquitectura y Stack de Persistencia
 
 - **Motor de Base de Datos:** PostgreSQL 16 con extensión espacial **PostGIS 3.4** (EPSG:4326 WGS 84).
@@ -88,7 +90,7 @@ A diferencia de un sistema administrativo tradicional, el SGRAI fue modelado des
 | **Fuente del incidente** | `fuente_incidente` | Migración 003 | Incidentes | Canales de ingreso estandarizados. |
 | **Tipo Incidente** | `tipo_incidente` | Migración 003 | Incidentes | Catálogo de tipos de emergencia. |
 | *(Triage Call Center)* | `aviso_incidente` | Migración 003 | Incidentes | Bandeja de avisos preliminares y detección de duplicados. |
-| **Incidente** | `incidente` | Migración 004 | Incidentes | Registro central formal bajo metodología ICS. |
+| **Incidente** | `incidente` | Migración 004 / 094 | Incidentes | Registro central formal bajo metodología ICS. Índices multicriterio H51 (`idx_incidente_delegacion_estado_creado_en`, `idx_incidente_evento_atp_creado_en`) en Migración `094`. |
 | **Adjunto** | `adjunto` | Migración 004 / 011 | Evidencia | Archivos y fotos vinculadas a avisos, incidentes o reportes de terreno. |
 | **Recurso** | `recurso` | Migración 005 | Recursos | Maquinaria, motobombas y vehículos. |
 | **Patrulla Verificadora** | `patrulla_verificadora`| Migración 006 | Operaciones | Unidades tácticas de evaluación preliminar. |
@@ -96,11 +98,11 @@ A diferencia de un sistema administrativo tradicional, el SGRAI fue modelado des
 | *(Asignación Logística)* | `cuadrilla_recurso` | Migración 006 / 032 | Recursos | Asignación N:M de recursos a cuadrillas con trazabilidad de desvinculación. |
 | *(Dotación de Integrantes)* | `cuadrilla_personal` (vista `cuadrilla_integrante`) | Migración 031 / 032 / 042 | Operaciones | Asignación N:M de funcionarios a cuadrillas con índice de unicidad activa y auditoría. |
 | **Prevención (Puntos Críticos)**| `prevencion` | Migración 006 / 012 / 015 / 016 | Eventos ATP | Puntos críticos, factores de riesgo, edición (HU-55) y borrado lógico (HU-56). |
-| **Misión** | `mision` | Migración 006 | Operaciones | Despacho y seguimiento táctico en terreno. |
-| **Reporte Terreno** | `reporte_terreno` | Migración 011 / 053 / 056 / 074 / 089 / 090 | Evidencia / Misiones | Informe técnico estructurado y evolución tras intervención de patrulla/cuadrilla. |
+| **Misión** | `mision` | Migración 006 / 093 / 094 | Operaciones | Despacho y seguimiento táctico en terreno. Permiso `misiones:leer` e índices multicriterio (`idx_mision_estado_creado_en`, Migración `094`). |
+| **Reporte Terreno** | `reporte_terreno` | Migración 011 / 053 / 056 / 059 / 074 / 089 / 090 | Evidencia / Misiones | Informe técnico estructurado y evolución tras intervención de patrulla/cuadrilla. |
 | **Notificaciones de Misión** | `notificaciones_mision` | Migración 061 / 091 | Misiones / Terreno | Trazabilidad de entrega y lectura en tiempo real para patrullas y cuadrillas. |
 | **Recuperación** | `recuperacion` | Migración 017 / 043 / 045 / 082 / 085 / 086 | Eventos ATP / Recuperación | Eventos e intervenciones territoriales de recuperación (HU-29), listado/drawer (HU-73), edición/auditoría (HU-74) y cierre formal con reintegro de remanentes (`cerrado_por_id`, `recuperacion_recurso.cantidad_consumida`, `cantidad_devuelta`, `devuelto_en`, `descontado_de_uso` y permiso `recuperacion:cerrar`) (HU-75). |
-| **Asistencia Social** | `evento_asistencia_social` | Migración 022 / 083 / 084 / 087 / 088 | Eventos ATP / Asistencia Social | Eventos excepcionales de vulnerabilidad social, derivaciones post-incidente resuelto (HU-25) y requerimientos para levantamiento de ficha FIBE (HU-28 / DGRD). |
+| **Asistencia Social** | `evento_asistencia_social` | Migración 022 / 083 / 084 / 087 / 088 / 100 | Eventos ATP / Asistencia Social | Eventos excepcionales de vulnerabilidad social, derivaciones post-incidente resuelto (HU-25), requerimientos FIBE (HU-28), auditoría de asignación y cierre formal con dictamen (HU-72 / DGRD). |
 | **Disponibilidad (enum)** | `estado_operativo` | Migración 002 / 025 | Operaciones | Enum de disponibilidad del funcionario (`disponible`, `en_mision`, `en_patrulla`, `descanso`, `licencia`, `inactivo`), normalizado a `usuario.estado_operativo` (H11). |
 | **Permisos de Personal** | `permiso` / `rol_permiso` | Migración 030 | Seguridad | `personal:leer`, `personal:crear`, `personal:editar` y `personal:gestionar` (H11). |
 | **Notificaciones de Misión** | `notificaciones_mision` | Migración 061 | Misiones / Terreno | Trazabilidad y máquina de estados auditable (`PENDIENTE_ENVIO`, `ENVIADA`, `RECIBIDA`, `LEIDA`) para órdenes de terreno (HU-35). |
@@ -679,7 +681,7 @@ Almacena el ciclo de vida auditable de las notificaciones de despacho táctico e
 
 ### 3.4 Módulo: Eventos ATP y Asistencia Social
 
-#### Tabla: `evento_asistencia_social` (Eventos Excepcionales y Requerimientos de FIBE - HU-28 / HU-25 / Migraciones 022, 083, 084, 087 y 088)
+#### Tabla: `evento_asistencia_social` (Eventos Excepcionales y Requerimientos de FIBE - HU-28 / HU-25 / HU-72 / Migraciones 022, 083, 084, 087, 088 y 100)
 Gestiona el levantamiento de casos excepcionales de vulnerabilidad social y la derivación de incidentes resueltos para la Ficha Básica de Emergencia (FIBE) en la DGRD, permitiendo su registro directo sin incidente previo o vinculado de manera única (índice único parcial `uq_evento_asistencia_social_incidente_activo` sobre `incidente_id` cuando `incidente_id IS NOT NULL AND eliminado_en IS NULL AND estado <> 'DESCARTADO'`, Migración `084`).
 
 | Columna | Tipo | Nulo | Por Defecto | Descripción / Relación |
@@ -699,6 +701,8 @@ Gestiona el levantamiento de casos excepcionales de vulnerabilidad social y la d
 | `contacto_rut` | `VARCHAR(20)` | SÍ | `NULL` | RUT de contacto del jefe de hogar o informante. |
 | `prioridad` | `VARCHAR(20)` | NO | `'MEDIA'` | Prioridad o severidad asignada (`BAJA`, `MEDIA`, `ALTA`, `CRITICA`). |
 | `estado` | `VARCHAR(30)` | NO | `'PENDIENTE'` | Estado operativo del caso (`PENDIENTE`, `ASIGNADO`, `EN_EVALUACION_FIBE`, `FINALIZADO`, `DESCARTADO`). |
+| `fecha_cierre` | `TIMESTAMPTZ` | SÍ | `NULL` | Fecha y hora del cierre formal del caso (H72). Se completa al pasar a `FINALIZADO`. |
+| `observaciones_cierre` | `TEXT` | SÍ | `NULL` | Resumen opcional del dictamen final registrado al cierre (H72). |
 | `incidente_id` | `UUID` | SÍ | `NULL` | FK a `incidente.id` (ON DELETE SET NULL). Nullable si es generado de manera autónoma. |
 | `delegacion_id` | `UUID` | SÍ | `NULL` | FK a `delegacion.id` territorial (ON DELETE SET NULL). |
 | `asistente_social_id` | `UUID` | SÍ | `NULL` | FK a `usuario.id` (ON DELETE SET NULL). Profesional asistente social asignado al caso. |
@@ -763,9 +767,11 @@ Registra los materiales e instrumentos del inventario logístico despachados hac
 Las siguientes entidades forman parte del diseño conceptual inicial del sistema (ver `Diagrama Entidad-Relación - SGRAI.png`) y se proyectan para su incorporación física en base de datos mediante futuras migraciones Kysely a medida que los módulos respectivos se desarrollen:
 
 #### Entidad: `evento_atp` (Eventos ATP)
-- **Propósito:** Agrupar incidentes y recursos bajo un marco operativo común para eventos adversos mayores (temporales de viento y lluvia, desbordes fluviales, emergencias comunales) o planes preventivos territoriales.
-- **Relaciones:** Relación 1:N con `incidente` (un incidente puede ser provocado por o derivar de un evento ATP) y con `mision` (misiones masivas de despliegue preventivo o de contingencia).
-- **Campos proyectados:** `id` (UUID), `codigo`, `nombre`, `descripcion`, `tipo_evento` (`TEMPORAL_VIENTO`, `TEMPORAL_LLUVIA`, `DESBORDE`, `PREVENTIVO`), `estado` (`ACTIVO`, `FINALIZADO`), `fecha_inicio`, `fecha_termino`, `creado_en`.
+- **Propósito:** Agrupar incidentes, prevenciones, recuperaciones y asistencias sociales bajo un marco oficial de Alerta Temprana Preventiva comunal, eventos adversos mayores (temporales de viento y lluvia, desbordes fluviales, emergencias comunales) o planes preventivos territoriales.
+- **Relaciones:** Relación 1:N con `incidente`, `evento_prevencion`, `recuperacion` y `evento_asistencia_social` mediante la columna `evento_atp_id`. El alcance territorial se modela en `evento_atp_delegacion`; las misiones se vinculan indirectamente mediante la entidad de origen.
+- **Campos implementados:** `id` (UUID), `codigo` (`ATP-AAAA-####`, único), `nombre`, `descripcion`, `tipo_amenaza`, `nivel_alerta` (`VERDE`, `AMARILLA`, `ROJA`), `fecha_inicio`, `fecha_termino`, `estado` (`ACTIVO`, `FINALIZADO`, `CANCELADO`), `activo`, `eliminado_en`, `eliminado_por_id`, `creado_por_id`, `creado_en`, `actualizado_en`, `actualizado_por_id`.
+- **Baja lógica (H63):** la migración `103_evento_atp_baja_logica.ts` agrega `activo`, `eliminado_en` y `eliminado_por_id`. La baja actualiza esos campos sin eliminar físicamente la fila ni los vínculos históricos. El permiso `eventos_atp:eliminar` se asigna al rol Administrador.
+- **Edición y auditoría (H64):** la migración `104_evento_atp_edicion.ts` agrega `actualizado_por_id` (FK a `usuario.id`, `ON DELETE SET NULL`) y el permiso `eventos_atp:editar`, asignado al Administrador. El cierre oficial exige la fecha real de término y mantiene intactos los vínculos históricos.
 
 #### Entidad: `log_mision` (Bitácora / Log de Misión)
 - **Propósito:** Registro cronológico inmutable de hitos, cambios de estado y notas de terreno emitidas por la patrulla o cuadrilla durante el ciclo de vida de la misión.
@@ -875,7 +881,7 @@ Para mantener la integridad referencial y permitir pruebas end-to-end homogénea
 5. **Rechazo Justificado de Misiones:**
    - Si una cuadrilla rechaza una misión (`mision.estado = 'RECHAZADA'`), la columna `mision.justificacion_rechazo` es **estrictamente obligatoria** (no puede ser `NULL` ni string vacío).
 6. **Manejo de Vulnerabilidad Social (FIBE / DGRD):**
-   - No existe tabla ni módulo de "Albergues". La vulnerabilidad social se señaliza mediante el booleano `incidente.requiere_asistencia_social = true` a nivel de incidente, mediante la derivación post-cierre en `POST /api/incidentes/{id}/asistencia-social` (HU-25), o a través del registro autónomo directo en `evento_asistencia_social` (HU-28), derivando exclusivamente al levantamiento de la Ficha Básica de Emergencia (FIBE) y entrega de ayudas con la DGRD (Dirección de Gestión del Riesgo de Desastres).
+   - La gestión social no contempla tablas ni módulos de derivación externa. La vulnerabilidad social se señaliza mediante el booleano `incidente.requiere_asistencia_social = true` a nivel de incidente, mediante la derivación post-cierre en `POST /api/incidentes/{id}/asistencia-social` (HU-25), o a través del registro autónomo directo en `evento_asistencia_social` (HU-28), derivando exclusivamente al levantamiento de la Ficha Básica de Emergencia (FIBE) y entrega de ayudas con la DGRD (Dirección de Gestión del Riesgo de Desastres).
 
 ---
 
@@ -885,11 +891,15 @@ Para mantener la integridad referencial y permitir pruebas end-to-end homogénea
 ```bash
 npm run db:migrate
 ```
-El runner Kysely (`src/lib/db/migrator.ts`) detecta los archivos en `src/lib/db/migrations/` y los aplica en estricto orden correlativo (`001_...` a `099_cuadrilla_ultima_ubicacion.ts`; los correlativos intermedios pueden estar reservados por otras historias del equipo).
+El runner Kysely (`src/lib/db/migrator.ts`) detecta los archivos en `src/lib/db/migrations/` y los aplica en estricto orden correlativo (`001_...` a `104_evento_atp_edicion.ts`; los correlativos intermedios pueden estar reservados por otras historias del equipo).
 
 La migración `081_evento_prevencion_edicion_auditoria.ts` incorpora `fecha_estimada_fin`, `actualizado_por_id` y el índice de auditoría de edición de eventos de prevención (HU-77).
 
-La migración `089_evento_atp_lectura.ts` incorpora el permiso `eventos_atp:leer` para Administrador, Encargado y Supervisor (H62). Las migraciones `097` a `099` registran el permiso `geolocalizacion:mapa:leer`, `delegacion.limite` y la última ubicación persistida en `cuadrilla` (HU-49).
+La migración `089_evento_atp_lectura.ts` incorpora el permiso `eventos_atp:leer` para Administrador, Encargado y Supervisor (H62). Las migraciones `097` a `099` registran el permiso `geolocalizacion:mapa:leer`, `delegacion.limite` y la última ubicación persistida en `cuadrilla` (HU-49). La migración `100_cierre_caso_social.ts` agrega `fecha_cierre`, `observaciones_cierre` y el permiso `asistencia_social:fibe:gestionar` para el cierre formal de casos sociales (HU-72). Las migraciones `101_supervisor_permiso_senapred_y_auditoria.ts` y `102_informe_alfa_senapred_oficial.ts` implementan el permiso `reportes:senapred:exportar`, la tabla `auditoria_exportacion_reporte` y el correlativo anual del Informe ALFA (H46). La migración `104_evento_atp_edicion.ts` agrega la auditoría de edición y el permiso `eventos_atp:editar` (H64).
+
+> **Índices multicriterio H51 (Migración `094_indices_filtros_homogeneos_supervisor.ts`):** Crea de forma idempotente `idx_incidente_delegacion_estado_creado_en` (`incidente (delegacion_id, estado, creado_en DESC)`), `idx_incidente_evento_atp_creado_en` (`incidente (evento_atp_id, creado_en DESC) WHERE evento_atp_id IS NOT NULL`) e `idx_mision_estado_creado_en` (`mision (estado, creado_en DESC)`). Asimismo, la migración `063_permiso_incidentes_leer.ts` registra el permiso de solo lectura `incidentes:leer` para `SUPERVISOR` y `ADMIN`.
+
+La migración `103_evento_atp_baja_logica.ts` agrega las columnas `activo`, `eliminado_en` y `eliminado_por_id` a `evento_atp` y crea el permiso `eventos_atp:eliminar` (H63).
 
 Para cargar límites territoriales oficiales desde un GeoJSON `FeatureCollection` (EPSG:4326):
 ```bash
@@ -908,7 +918,7 @@ Ejecuta el orquestador `scripts/seed/index.ts`, que siembra de forma idempotente
 - puntos críticos de prevención y misión preventiva;
 - eventos de recuperación, misiones e insumos asociados;
 - eventos de prevención en puntos críticos (HU-76);
-- fixtures QA de HU-21 (cuadrillas), HU-38 (prioridad en terreno), HU-41 (rechazo de misión), HU-73 (operativos de recuperación) y HU-74 (edición de operativos).
+- fixtures QA de HU-21 (cuadrillas), HU-38 (prioridad en terreno), HU-41 (rechazo de misión), HU-72 (casos sociales FIBE), HU-73 (operativos de recuperación) y HU-74 (edición de operativos).
 
 `npm run seed` se mantiene como alias del mismo orquestador.
 
@@ -916,6 +926,7 @@ Opciones útiles:
 ```bash
 npm run db:seed -- --only=h38          # solo fixture HU-38
 npm run db:seed -- --only=h41          # solo fixture HU-41
+npm run db:seed -- --only=h72          # fixture de casos sociales FIBE (HU-72)
 npm run db:seed -- --only=h73,h74      # fixtures de recuperación
 npm run db:seed -- --only=h21,h38      # fixtures QA
 npm run db:seed -- --skip=estados      # omitir un módulo
@@ -933,3 +944,13 @@ npm run seed:legacy -- 5 --promover
 3. Utilizar el constructor de esquemas de Kysely (`db.schema.createTable(...)`, `db.schema.alterTable(...)`).
 4. Si se agregan columnas o tablas nuevas, actualizar obligatoriamente la interfaz correspondiente en `src/lib/db/types.ts`.
 5. Mantener la consistencia con las reglas y nombres de este documento.
+
+---
+
+## 8. Índices y Consultas Analíticas del Dashboard Estadístico (H45)
+
+La migración **`095_supervisor_permisos_estadisticas.ts`** registra el permiso `dashboard:estadisticas:leer` para el rol `SUPERVISOR` y crea tres índices analíticos para mantener tiempos de respuesta inferiores a 500 ms en `GET /api/dashboard/estadisticas`:
+
+- `idx_recurso_activos_delegacion_estado` sobre `recurso (delegacion_id, estado) WHERE eliminado_en IS NULL`: acelera el cálculo de consumo de inventario y alertas `BAJO_STOCK`.
+- `idx_incidente_creado_en_delegacion_estado` sobre `incidente (creado_en DESC, delegacion_id, estado)`: acelera las agregaciones mensuales por estado y tipología (`LEFT JOIN tipo_incidente`) en zona `America/Santiago`.
+- `idx_mision_incidente_estado_fechas` sobre `mision (incidente_id, estado, fecha_inicio, fecha_cierre) WHERE incidente_id IS NOT NULL`: acelera el cálculo por CTE (`incidente_tiempos`) de tiempos promedio de respuesta y resolución clasificados por delegación municipal.

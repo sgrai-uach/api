@@ -1,7 +1,9 @@
 import { db } from "@/lib/db";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
+import { ForbiddenError } from "@/modules/seguridad/auth.errors";
 import {
   PERMISO_CREAR_ASISTENCIA_SOCIAL,
+  PERMISO_GESTIONAR_FIBE,
   PERMISO_LEER_ASISTENCIA_SOCIAL,
 } from "@/modules/seguridad/permisos.constants";
 import {
@@ -15,32 +17,44 @@ import {
   insertarEventoAsistenciaSocial,
   listarEventosAsistenciaSocialPaginados,
   contarEventosAsistenciaSocial,
+  finalizarCasoSocialRepo,
   asignarAsistenteSocialEventoRepo,
   derivarIncidenteAAsistenciaSocialRepo,
+  registrarFichaFibeRepo,
   AsistenteSocialRepoError,
   type FilaEventoAsistenciaSocialConRelaciones,
   type DatosInsertarEventoAsistenciaSocialRepo,
 } from "./asistencia-social.repository";
 import { obtenerEstadoEventoAtp } from "./evento-atp.repository";
 import {
+  CasoSocialIdParamSchema,
   CrearEventoAsistenciaSocialInputSchema,
+  FinalizarCasoSocialInputSchema,
   ListarEventosAsistenciaSocialQuerySchema,
   AsignarAsistenteSocialInputSchema,
   DerivarAsistenciaSocialIncidenteInputSchema,
+  RegistrarFichaFibeInputSchema,
   DetallesEvaluacionSocialSchema,
   type CrearEventoAsistenciaSocialInput,
+  type FinalizarCasoSocialInput,
   type ListarEventosAsistenciaSocialQuery,
   type AsignarAsistenteSocialInput,
   type DerivarAsistenciaSocialIncidenteInput,
   type DerivarAsistenciaSocialIncidenteResponse,
+  type RegistrarFichaFibeInput,
   type EventoAsistenciaSocialResponse,
   type ListarEventosAsistenciaSocialResponse,
   type PrioridadEventoAsistenciaSocial,
   type EstadoEventoAsistenciaSocial,
   type DetallesEvaluacionSocial,
   type FamiliaAfectadaSocial,
+  type NivelDanoViviendaFibe,
 } from "./asistencia-social.schema";
-import { extraerContactoPrincipalDesdeFamilias } from "@/modules/shared/familia-afectada.schema";
+import {
+  extraerContactoPrincipalDesdeFamilias,
+  normalizarIntegrantesFamilia,
+  resumirIntegrantesFamilia,
+} from "@/modules/shared/familia-afectada.schema";
 
 export class EventoAsistenciaSocialNotFoundError extends Error {
   constructor(message = "El evento de asistencia social solicitado no existe.") {
@@ -109,6 +123,24 @@ export class EventoAsistenciaSocialEnProcesoError extends Error {
   }
 }
 
+export class FolioFibeDuplicadoError extends Error {
+  constructor(
+    message = "El folio oficial de Ficha FIBE ya se encuentra registrado en otro expediente."
+  ) {
+    super(message);
+    this.name = "FolioFibeDuplicadoError";
+  }
+}
+
+export class DatosFichaFibeInconsistentesError extends Error {
+  constructor(
+    message = "Los datos de la Ficha FIBE son inconsistentes con el desglose familiar."
+  ) {
+    super(message);
+    this.name = "DatosFichaFibeInconsistentesError";
+  }
+}
+
 export class EventoAsistenciaSocialIncidenteDuplicadoError extends Error {
   constructor(
     message = "El incidente especificado ya cuenta con un evento de asistencia social activo."
@@ -129,12 +161,11 @@ function esViolacionUnicidadIncidenteAsistenciaSocial(err: unknown): boolean {
     message.includes("uq_evento_asistencia_social_incidente_activo")
   );
 }
-
 /**
  * Deserializa defensivamente la columna JSONB `detalles_evaluacion` desde PostgreSQL.
  * Retorna null cuando el evento fue registrado en modo aproximado o el objeto está vacío.
  */
-function parsearDetallesEvaluacionFila(
+export function parsearDetallesEvaluacionFila(
   raw: Record<string, unknown> | string | null | undefined
 ): DetallesEvaluacionSocial | null {
   if (!raw) return null;
@@ -158,7 +189,34 @@ function parsearDetallesEvaluacionFila(
     return null;
   }
 
-  const parsed = DetallesEvaluacionSocialSchema.safeParse(obj);
+  const objBase = obj as Record<string, unknown>;
+  const objHidratado: Record<string, unknown> = Array.isArray(objBase.familias)
+    ? {
+        ...objBase,
+        familias: objBase.familias.map((fam) => {
+          if (!fam || typeof fam !== "object" || Array.isArray(fam)) return fam;
+          const famObj = fam as Record<string, unknown>;
+          const intNorm = normalizarIntegrantesFamilia(famObj.integrantes);
+          if (intNorm.length === 0) return famObj;
+          const resInt = resumirIntegrantesFamilia(intNorm);
+          return {
+            ...famObj,
+            ...(famObj.nucleoFamiliarTotal === undefined || famObj.nucleoFamiliarTotal === null
+              ? { nucleoFamiliarTotal: resInt.total }
+              : {}),
+            ...(famObj.cantidadNinos === undefined || famObj.cantidadNinos === null
+              ? { cantidadNinos: resInt.ninos }
+              : {}),
+            ...(famObj.cantidadAdultosMayores === undefined ||
+            famObj.cantidadAdultosMayores === null
+              ? { cantidadAdultosMayores: resInt.adultosMayores }
+              : {}),
+          };
+        }),
+      }
+    : objBase;
+
+  const parsed = DetallesEvaluacionSocialSchema.safeParse(objHidratado);
   if (!parsed.success) {
     return null;
   }
@@ -211,20 +269,29 @@ export function consolidarEvaluacionSocialParaPersistencia(
   const familiasEntrada = Array.isArray(detalles.familias) ? detalles.familias : [];
 
   if (familiasEntrada.length > 0) {
-    const familiasLimpias: FamiliaAfectadaSocial[] = familiasEntrada.map((f) => ({
-      ...(f.id?.trim() ? { id: f.id.trim() } : {}),
-      ...(f.referencia?.trim() ? { referencia: f.referencia.trim() } : {}),
-      nucleoFamiliarTotal: Math.trunc(f.nucleoFamiliarTotal),
-      cantidadNinos: Math.trunc(f.cantidadNinos ?? 0),
-      cantidadAdultosMayores: Math.trunc(f.cantidadAdultosMayores ?? 0),
-      personasDiscapacitadas: Math.trunc(f.personasDiscapacitadas ?? 0),
-      personasElectrodependientes: Math.trunc(f.personasElectrodependientes ?? 0),
-      mascotasAfectadas: Math.trunc(f.mascotasAfectadas ?? 0),
-      ...(f.nivelCompromisoVivienda ? { nivelCompromisoVivienda: f.nivelCompromisoVivienda } : {}),
-      ...(f.contactoNombre?.trim() ? { contactoNombre: f.contactoNombre.trim() } : {}),
-      ...(f.contactoTelefono?.trim() ? { contactoTelefono: f.contactoTelefono.trim() } : {}),
-      ...(f.contactoRut?.trim() ? { contactoRut: f.contactoRut.trim() } : {}),
-    }));
+    const familiasLimpias: FamiliaAfectadaSocial[] = familiasEntrada.map((f) => {
+      const integrantes = normalizarIntegrantesFamilia(f.integrantes);
+      const resumenInt =
+        integrantes.length > 0 ? resumirIntegrantesFamilia(integrantes) : null;
+
+      return {
+        ...(f.id?.trim() ? { id: f.id.trim() } : {}),
+        ...(f.referencia?.trim() ? { referencia: f.referencia.trim() } : {}),
+        nucleoFamiliarTotal: resumenInt ? resumenInt.total : Math.trunc(f.nucleoFamiliarTotal),
+        cantidadNinos: resumenInt ? resumenInt.ninos : Math.trunc(f.cantidadNinos ?? 0),
+        cantidadAdultosMayores: resumenInt
+          ? resumenInt.adultosMayores
+          : Math.trunc(f.cantidadAdultosMayores ?? 0),
+        personasDiscapacitadas: Math.trunc(f.personasDiscapacitadas ?? 0),
+        personasElectrodependientes: Math.trunc(f.personasElectrodependientes ?? 0),
+        mascotasAfectadas: Math.trunc(f.mascotasAfectadas ?? 0),
+        ...(f.nivelCompromisoVivienda ? { nivelCompromisoVivienda: f.nivelCompromisoVivienda } : {}),
+        ...(f.contactoNombre?.trim() ? { contactoNombre: f.contactoNombre.trim() } : {}),
+        ...(f.contactoTelefono?.trim() ? { contactoTelefono: f.contactoTelefono.trim() } : {}),
+        ...(f.contactoRut?.trim() ? { contactoRut: f.contactoRut.trim() } : {}),
+        ...(integrantes.length > 0 ? { integrantes } : {}),
+      };
+    });
 
     const totales = familiasLimpias.reduce(
       (acc, fam) => ({
@@ -324,6 +391,12 @@ export function mapearFilaEventoAsistenciaSocial(
     longitud: Number(fila.longitud),
     prioridad: fila.prioridad as PrioridadEventoAsistenciaSocial,
     estado: fila.estado as EstadoEventoAsistenciaSocial,
+    fechaCierre: fila.fecha_cierre
+      ? fila.fecha_cierre instanceof Date
+        ? fila.fecha_cierre.toISOString()
+        : new Date(fila.fecha_cierre).toISOString()
+      : null,
+    observacionesCierre: fila.observaciones_cierre ?? null,
     contactoNombre: fila.contacto_nombre ?? null,
     contactoTelefono: fila.contacto_telefono ?? null,
     contactoRut: fila.contacto_rut ?? null,
@@ -337,6 +410,32 @@ export function mapearFilaEventoAsistenciaSocial(
     asistenteSocialId: fila.asistente_social_id ?? null,
     asistenteSocialNombre: fila.asistente_social_nombre ?? null,
     detallesEvaluacion: parsearDetallesEvaluacionFila(fila.detalles_evaluacion),
+    ...(fila.folio_fibe !== undefined ? { folioFibe: fila.folio_fibe ?? null } : {}),
+    ...(fila.nivel_dano_vivienda !== undefined
+      ? {
+          nivelDanoVivienda:
+            fila.nivel_dano_vivienda === "GRAVE_INHABITABLE"
+              ? ("MAYOR_NO_HABITABLE" as NivelDanoViviendaFibe)
+              : fila.nivel_dano_vivienda === "SIN_DANO"
+                ? null
+                : ((fila.nivel_dano_vivienda as NivelDanoViviendaFibe | null) ?? null),
+        }
+      : {}),
+    ...(fila.observaciones_fibe !== undefined
+      ? { observacionesFibe: fila.observaciones_fibe ?? null }
+      : {}),
+    ...(fila.fibe_registrada_en !== undefined
+      ? {
+          fibeRegistradaEn: fila.fibe_registrada_en
+            ? fila.fibe_registrada_en instanceof Date
+              ? fila.fibe_registrada_en.toISOString()
+              : new Date(fila.fibe_registrada_en).toISOString()
+            : null,
+        }
+      : {}),
+    ...(fila.fibe_registrada_por_id !== undefined
+      ? { fibeRegistradaPorId: fila.fibe_registrada_por_id ?? null }
+      : {}),
     creadoPor: {
       id: fila.creado_por_id,
       nombre: fila.creado_por_nombre ?? "Encargado de Operaciones",
@@ -533,6 +632,48 @@ export async function listarEventosAsistenciaSocialService(
 }
 
 /**
+ * Cierra oficialmente un caso de asistencia social en evaluación FIBE (HU-72).
+ *
+ * - Restringido al permiso `asistencia_social:fibe:gestionar`.
+ * - Solo permite la transición EN_EVALUACION_FIBE -> FINALIZADO.
+ * - Persiste `fecha_cierre`, el resumen opcional de dictamen y emite el evento
+ *   `asistencia_social:actualizada` hacia el Centro de Mando.
+ */
+export async function finalizarCasoSocialService(
+  id: string,
+  input: FinalizarCasoSocialInput,
+  usuarioId: string
+): Promise<EventoAsistenciaSocialResponse> {
+  const actor = await verificarPermiso(usuarioId, PERMISO_GESTIONAR_FIBE);
+
+  const idValidado = CasoSocialIdParamSchema.parse(id);
+  const datosValidados = FinalizarCasoSocialInputSchema.parse(input);
+  const observaciones =
+    datosValidados.observacionesCierre && datosValidados.observacionesCierre.length > 0
+      ? datosValidados.observacionesCierre
+      : null;
+
+  const filaActualizada = await finalizarCasoSocialRepo(idValidado, observaciones, {
+    id: actor.id,
+    rol: actor.rol,
+  });
+  const respuesta = mapearFilaEventoAsistenciaSocial(filaActualizada);
+
+  try {
+    emitirAsistenciaSocialActualizada(respuesta);
+  } catch (error) {
+    // El cierre ya fue confirmado por la transacción. Un fallo del transporte
+    // en tiempo real no debe convertir la respuesta en un 500 ni revertirlo.
+    console.error(
+      `[HU-72] No fue posible emitir asistencia_social:actualizada para el caso ${respuesta.id}:`,
+      error instanceof Error ? error.message : "error desconocido"
+    );
+  }
+
+  return respuesta;
+}
+
+/**
  * Servicio para asignar un asistente social disponible a un evento en estado PENDIENTE (H31).
  * - Requiere permiso RBAC `asistencia_social:crear`.
  * - Transiciona atómicamente de PENDIENTE a ASIGNADO.
@@ -580,6 +721,7 @@ export async function asignarAsistenteSocialService(
 
   return respuesta;
 }
+
 
 function parsearMetadatosHitoDefensivo(
   raw: Record<string, unknown> | string | null | undefined
@@ -726,4 +868,66 @@ export async function derivarIncidenteAAsistenciaSocialService(
     data: eventoDto,
     hito: hitoDto,
   };
+}
+
+/**
+ * Servicio para registrar o actualizar los datos oficiales de la Ficha Básica de Emergencia (FIBE)
+ * de un caso de asistencia social (HU-71).
+ * - Exige permiso RBAC `asistencia_social:fibe:gestionar`.
+ * - Valida unicidad de `folio_fibe` y transiciona el estado a `EN_EVALUACION_FIBE`.
+ * - Emite evento WebSocket `asistencia_social:actualizada`.
+ */
+export async function registrarFichaFibeService(
+  eventoId: string,
+  input: RegistrarFichaFibeInput,
+  usuarioId: string
+): Promise<EventoAsistenciaSocialResponse> {
+  // 1. Control de Acceso RBAC: Requiere permiso asistencia_social:fibe:gestionar
+  const usuario = await verificarPermiso(usuarioId, PERMISO_GESTIONAR_FIBE);
+  const esAdmin = usuario.rol?.toLowerCase() === "administrador";
+
+  // 2. Validar payload de entrada
+  const datosValidados = RegistrarFichaFibeInputSchema.parse(input);
+
+  // 3. Ejecutar registro atómico en repositorio Kysely
+  const resultado = await registrarFichaFibeRepo({
+    eventoId,
+    folioFibe: datosValidados.folioFibe,
+    personasAfectadas: datosValidados.personasAfectadas,
+    nivelDanoVivienda: datosValidados.nivelDanoVivienda,
+    observacionesSociales: datosValidados.observacionesSociales,
+    integrantes: datosValidados.integrantes,
+    familias: datosValidados.familias,
+    usuarioId: usuario.id,
+    esAdmin,
+  });
+
+  if (!resultado.ok) {
+    switch (resultado.motivo) {
+      case "EVENTO_NO_ENCONTRADO":
+        throw new EventoAsistenciaSocialNotFoundError(resultado.detalle);
+      case "NO_ASIGNADO_AL_USUARIO":
+        throw new ForbiddenError(resultado.detalle);
+      case "ESTADO_INVALIDO":
+        throw new EstadoEventoAsistenciaSocialInvalidoError(resultado.detalle);
+      case "FOLIO_DUPLICADO":
+        throw new FolioFibeDuplicadoError(resultado.detalle);
+      case "DATOS_INCONSISTENTES":
+        throw new DatosFichaFibeInconsistentesError(resultado.detalle);
+    }
+  }
+
+  const respuesta = mapearFilaEventoAsistenciaSocial(resultado.evento);
+
+  // 4. Emitir notificación WebSocket hacia salas correspondientes (resiliente)
+  try {
+    emitirAsistenciaSocialActualizada(respuesta);
+  } catch (socketErr) {
+    console.error(
+      "[AsistenciaSocial] Error al emitir asistencia_social:actualizada tras FIBE:",
+      socketErr
+    );
+  }
+
+  return respuesta;
 }

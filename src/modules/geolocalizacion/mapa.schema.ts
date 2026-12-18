@@ -5,6 +5,15 @@ extendZodWithOpenApi(z);
 
 export const LIMITE_MAXIMO_MAPA = 2000;
 
+/**
+ * Coordenadas base de referencia comunal para Valdivia (DGRD / Plaza de la República), EPSG:4326.
+ */
+export const COORDENADAS_BASE_VALDIVIA = {
+  lat: -39.8142,
+  lng: -73.2459,
+  srid: 4326,
+} as const;
+
 export interface BoundingBox {
   minLng: number;
   minLat: number;
@@ -12,14 +21,19 @@ export interface BoundingBox {
   maxLat: number;
 }
 
+const REGEX_NUMERO_DECIMAL = /^-?\d+(?:\.\d+)?$/;
+
 /**
  * Parsea y valida un string bbox con formato "minLng,minLat,maxLng,maxLat".
+ * Rechaza segmentos vacíos o no numéricos antes de convertir a Number (BUG-H19-API-06).
  * Retorna null si el formato o los rangos WGS84 son inválidos.
  */
 export function parsearBbox(bbox?: string | null): BoundingBox | null {
   if (!bbox) return null;
   const partes = bbox.split(",").map((p) => p.trim());
-  if (partes.length !== 4 || partes.some((p) => p === "")) return null;
+  if (partes.length !== 4 || partes.some((p) => !REGEX_NUMERO_DECIMAL.test(p))) {
+    return null;
+  }
 
   const nums = partes.map(Number);
   if (nums.some((n) => !Number.isFinite(n))) return null;
@@ -49,6 +63,16 @@ export const BboxParamSchema = z
       "Bounding box opcional para acotar el área visible del mapa (minLng,minLat,maxLng,maxLat en EPSG:4326)",
     example: "-73.45,-39.90,-73.15,-39.75",
   });
+
+export const BboxQueryParamSchema = BboxParamSchema;
+
+export const GeoJsonPointSchema = z.object({
+  type: z.literal("Point"),
+  coordinates: z.tuple([z.number(), z.number()]).openapi({
+    description: "Coordenadas [longitud, latitud] en sistema WGS84 (EPSG:4326)",
+    example: [-73.2459, -39.8142],
+  }),
+});
 
 export const MapaFiltroBaseQuerySchema = z.object({
   bbox: BboxParamSchema.optional(),

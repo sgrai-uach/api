@@ -1,6 +1,10 @@
 import { sql, type Kysely, type Transaction } from "kysely";
 import { db } from "@/lib/db";
-import { BadRequestError, ConflictError } from "@/modules/seguridad/errors";
+import {
+  BadRequestError,
+  ConflictError,
+  NotFoundError,
+} from "@/modules/seguridad/errors";
 import type {
   Database,
   EstadoEventoAtp,
@@ -11,7 +15,10 @@ import {
   normalizarFechaDesdeEventoAtp,
   normalizarFechaHastaEventoAtp,
   type ContadoresEntidadesEventoAtp,
+  type DependenciaActivaEventoAtp,
+  type DependenciasActivasEventoAtp,
   type EntidadVinculadaEventoAtp,
+  type MisionActivaEventoAtp,
   type VinculosEventoAtp,
 } from "./evento-atp.schema";
 
@@ -37,7 +44,11 @@ export interface FilaEventoAtp {
   fecha_inicio: Date;
   fecha_termino: Date;
   estado: EstadoEventoAtp;
+  activo?: boolean;
+  eliminado_en?: Date | null;
+  eliminado_por_id?: string | null;
   creado_por_id: string | null;
+  actualizado_por_id?: string | null;
   creado_en: Date;
   actualizado_en: Date;
 }
@@ -125,6 +136,22 @@ export function esViolacionCodigoEventoAtpUnico(error: unknown): boolean {
 }
 
 /**
+ * Bloquea el correlativo anual de Eventos ATP dentro de una transacción.
+ *
+ * Se usa un advisory lock compartido por año para serializar la generación
+ * automática con los códigos manuales que usan el mismo formato
+ * `ATP-AAAA-####`.
+ */
+export async function bloquearCorrelativoAnualEventoAtp(
+  trx: Transaction<Database>,
+  anio: number
+): Promise<void> {
+  await sql`
+    SELECT pg_advisory_xact_lock(hashtext(${`evento_atp_codigo_${anio}`})::bigint);
+  `.execute(trx);
+}
+
+/**
  * Genera el siguiente correlativo anual ATP-YYYY-#### dentro de una transacción.
  *
  * Se usa un advisory lock por año para serializar la generación y evitar
@@ -138,9 +165,7 @@ export async function generarSiguienteCodigoEventoAtp(
   trx: Transaction<Database>,
   anio: number = new Date().getFullYear()
 ): Promise<string> {
-  await sql`
-    SELECT pg_advisory_xact_lock(hashtext(${`evento_atp_codigo_${anio}`})::bigint);
-  `.execute(trx);
+  await bloquearCorrelativoAnualEventoAtp(trx, anio);
 
   const prefijo = `ATP-${anio}-`;
   const patron = `^${prefijo}[0-9]{4,15}$`;
@@ -199,6 +224,19 @@ export async function insertarEventoAtpConDelegaciones(
     let codigo: string;
 
     if (codigoManual) {
+      // Si el código manual usa el formato correlativo ATP-AAAA-####, se toma
+      // también el lock anual. Así la creación manual y la automática quedan
+      // serializadas y no compiten por el mismo correlativo.
+      const coincidenciaCorrelativo = /^ATP-(\d{4})-[0-9]{4,15}$/.exec(
+        codigoManual
+      );
+      if (coincidenciaCorrelativo) {
+        await bloquearCorrelativoAnualEventoAtp(
+          trx,
+          Number(coincidenciaCorrelativo[1])
+        );
+      }
+
       await sql`
         SELECT pg_advisory_xact_lock(hashtext(${`evento_atp_codigo_${codigoManual}`})::bigint);
       `.execute(trx);
@@ -286,6 +324,8 @@ export async function obtenerEventoAtpPorId(
     .selectFrom("evento_atp")
     .selectAll()
     .where("id", "=", id)
+    .where("activo", "=", true)
+    .where("eliminado_en", "is", null)
     .executeTakeFirst();
 
   if (!evento) {
@@ -374,7 +414,10 @@ export async function listarEventosAtpPaginadosRepo(
   paginacion: OpcionesPaginacionAtp
 ) {
   const construirBase = () => {
-    let query = db.selectFrom("evento_atp");
+    let query = db
+      .selectFrom("evento_atp")
+      .where("evento_atp.activo", "=", true)
+      .where("evento_atp.eliminado_en", "is", null);
 
     if (filtros.estado && filtros.estado !== "TODOS") {
       query = query.where("evento_atp.estado", "=", filtros.estado);
@@ -673,8 +716,465 @@ export async function obtenerEstadoEventoAtp(
     .selectFrom("evento_atp")
     .select(["id", "codigo", "estado"])
     .where("id", "=", id)
+    .where("activo", "=", true)
+    .where("eliminado_en", "is", null)
     .forShare()
     .executeTakeFirst();
 
   return fila ?? null;
+}
+
+/* ==========================================================================
+   H64 - Edición y cierre de Eventos ATP
+   ========================================================================== */
+
+export const CODIGO_CONFLICTO_EDICION_EVENTO_ATP =
+  "EVENTO_ATP_NO_EDITABLE";
+
+export interface DatosActualizarEventoAtpRepo {
+  nombre?: string;
+  descripcion?: string;
+  tipoAmenaza?: TipoAmenazaEventoAtp;
+  nivelAlerta?: NivelAlertaEventoAtp;
+  fechaInicio?: Date;
+  fechaTermino?: Date;
+  delegacionIds?: string[];
+  estado?: "ACTIVO" | "FINALIZADO";
+}
+
+/**
+ * Actualiza un Evento ATP activo y, opcionalmente, decreta su cierre oficial.
+ *
+ * Reglas de negocio:
+ * - La fila se bloquea con FOR UPDATE para serializar ediciones concurrentes.
+ * - Solo se permite editar eventos en estado ACTIVO.
+ * - La transición permitida es ACTIVO -> FINALIZADO.
+ * - Al finalizar se exige explícitamente la fecha real de término, que debe ser
+ *   igual o posterior a la fecha de inicio resultante.
+ * - Si se envían delegaciones, se sincroniza la tabla puente por diferencia.
+ * - Cada edición registra `actualizado_en` y `actualizado_por_id`.
+ */
+export async function actualizarEventoAtpRepo(
+  id: string,
+  datos: DatosActualizarEventoAtpRepo,
+  usuarioId: string
+): Promise<ResultadoInsercionEventoAtp> {
+  return await db.transaction().execute(async (trx) => {
+    const actual = await trx
+      .selectFrom("evento_atp")
+      .selectAll()
+      .where("id", "=", id)
+      .forUpdate()
+      .executeTakeFirst();
+
+    if (!actual || actual.activo === false || actual.eliminado_en != null) {
+      throw new NotFoundError(`El Evento ATP '${id}' no existe en el sistema.`);
+    }
+
+    if (actual.estado !== "ACTIVO") {
+      throw new ConflictError(
+        `No es posible editar un Evento ATP en estado ${actual.estado}.`,
+        CODIGO_CONFLICTO_EDICION_EVENTO_ATP
+      );
+    }
+
+    if (datos.estado === "FINALIZADO" && datos.fechaTermino === undefined) {
+      throw new BadRequestError(
+        "Debe ingresar la fecha y hora real de término para finalizar el evento."
+      );
+    }
+
+    const fechaInicio = datos.fechaInicio ?? actual.fecha_inicio;
+    const fechaTermino = datos.fechaTermino ?? actual.fecha_termino;
+
+    if (fechaTermino.getTime() < fechaInicio.getTime()) {
+      throw new BadRequestError(
+        "La fecha y hora de término debe ser mayor o igual a la fecha y hora de inicio."
+      );
+    }
+
+    if (datos.delegacionIds !== undefined) {
+      const { faltantes } = await verificarDelegacionesExisten(
+        datos.delegacionIds,
+        trx
+      );
+
+      if (faltantes.length > 0) {
+        throw new BadRequestError(
+          `Las siguientes delegaciones no existen en el sistema: ${faltantes.join(", ")}.`
+        );
+      }
+
+      const actuales = await trx
+        .selectFrom("evento_atp_delegacion")
+        .select("delegacion_id")
+        .where("evento_atp_id", "=", id)
+        .execute();
+
+      const actualesIds = new Set(actuales.map((fila) => fila.delegacion_id));
+      const nuevosIds = new Set(datos.delegacionIds);
+      const agregar = datos.delegacionIds.filter(
+        (delegacionId) => !actualesIds.has(delegacionId)
+      );
+      const quitar = Array.from(actualesIds).filter(
+        (delegacionId) => !nuevosIds.has(delegacionId)
+      );
+
+      if (agregar.length > 0) {
+        await trx
+          .insertInto("evento_atp_delegacion")
+          .values(
+            agregar.map((delegacionId) => ({
+              evento_atp_id: id,
+              delegacion_id: delegacionId,
+            }))
+          )
+          .execute();
+      }
+
+      if (quitar.length > 0) {
+        await trx
+          .deleteFrom("evento_atp_delegacion")
+          .where("evento_atp_id", "=", id)
+          .where("delegacion_id", "in", quitar)
+          .execute();
+      }
+    }
+
+    const fila = await trx
+      .updateTable("evento_atp")
+      .set({
+        nombre: datos.nombre ?? actual.nombre,
+        descripcion: datos.descripcion ?? actual.descripcion,
+        tipo_amenaza: datos.tipoAmenaza ?? actual.tipo_amenaza,
+        nivel_alerta: datos.nivelAlerta ?? actual.nivel_alerta,
+        fecha_inicio: fechaInicio,
+        fecha_termino: fechaTermino,
+        estado: datos.estado ?? actual.estado,
+        actualizado_en: sql<Date>`CURRENT_TIMESTAMP`,
+        actualizado_por_id: usuarioId,
+      })
+      .where("id", "=", id)
+      .returningAll()
+      .executeTakeFirstOrThrow();
+
+    const delegaciones = await trx
+      .selectFrom("evento_atp_delegacion as ed")
+      .innerJoin("delegacion as d", "d.id", "ed.delegacion_id")
+      .select(["d.id as id", "d.codigo as codigo", "d.nombre as nombre"])
+      .where("ed.evento_atp_id", "=", id)
+      .orderBy("d.nombre", "asc")
+      .execute();
+
+    return {
+      evento: fila as unknown as FilaEventoAtp,
+      delegaciones: delegaciones as unknown as FilaDelegacionEventoAtp[],
+    };
+  });
+}
+
+
+/* ==========================================================================
+   H63 - Validación de dependencias activas y baja lógica
+   ========================================================================== */
+
+export const CODIGO_CONFLICTO_ELIMINACION_EVENTO_ATP =
+  "EVENTO_ATP_CON_OPERACIONES_ACTIVAS";
+
+export interface FilaEventoAtpEliminada {
+  id: string;
+  codigo: string;
+  nombre: string;
+  eliminado_en: Date;
+  eliminado_por_id: string | null;
+}
+
+interface FilaDependencia {
+  id: string;
+  codigo: string;
+  nombre: string | null;
+  estado: string;
+  tipo_mision?: string | null;
+}
+
+function mapearDependencia(fila: FilaDependencia): DependenciaActivaEventoAtp {
+  return {
+    id: fila.id,
+    codigo: fila.codigo,
+    nombre: fila.nombre ?? null,
+    estado: fila.estado ?? "",
+  };
+}
+
+function describirDependencias(
+  etiquetaSingular: string,
+  etiquetaPlural: string,
+  items: Array<{ codigo: string }>
+): string | null {
+  if (items.length === 0) return null;
+  const etiqueta = items.length === 1 ? etiquetaSingular : etiquetaPlural;
+  return `${items.length} ${etiqueta} (${items.map((item) => item.codigo).join(", ")})`;
+}
+
+/**
+ * Construye el mensaje institucional del 409 incluyendo los códigos de las
+ * entidades vinculadas que impiden la baja. El detalle estructurado completo
+ * se entrega en `ConflictError.detalles`.
+ */
+export function construirMensajeDependenciasActivas(
+  codigoEventoAtp: string,
+  dependencias: DependenciasActivasEventoAtp
+): string {
+  const causas = [
+    describirDependencias(
+      "incidente vinculado",
+      "incidentes vinculados",
+      dependencias.incidentes
+    ),
+    describirDependencias(
+      "evento de prevención vinculado",
+      "eventos de prevención vinculados",
+      dependencias.eventosPrevencion
+    ),
+    describirDependencias(
+      "operación de recuperación vinculada",
+      "operaciones de recuperación vinculadas",
+      dependencias.recuperaciones
+    ),
+    describirDependencias(
+      "evento de asistencia social vinculado",
+      "eventos de asistencia social vinculados",
+      dependencias.eventosAsistenciaSocial
+    ),
+    describirDependencias(
+      "misión vinculada",
+      "misiones vinculadas",
+      dependencias.misiones
+    ),
+  ].filter((causa): causa is string => Boolean(causa));
+
+  return `No es posible dar de baja el Evento ATP '${codigoEventoAtp}' porque mantiene operaciones activas vinculadas: ${causas.join(
+    "; "
+  )}. Resuelva o desvincule esas operaciones desde el detalle del Evento ATP antes de reintentar.`;
+}
+
+/**
+ * Consulta las operaciones activas vinculadas al Evento ATP que impiden la baja
+ * lógica (H63).
+ *
+ * Criterios (CA-3 / CA-5):
+ * - Incidentes: cualquier estado distinto de RESUELTO o NO_ABORDABLE. Se
+ *   normaliza con UPPER y reemplazo de espacios por guiones bajos para tolerar
+ *   registros legacy como "Resuelto" o "No Abordable".
+ * - Eventos de prevención: activos, no eliminados lógicamente y en estado
+ *   PLANIFICADA o EN_EJECUCION.
+ * - Recuperaciones: no eliminadas lógicamente y en estado PLANIFICADA o
+ *   EN_EJECUCION.
+ * - Asistencia social: no eliminada lógicamente y en estado PENDIENTE,
+ *   ASIGNADO o EN_EVALUACION_FIBE.
+ * - Misiones: PLANIFICADA, DESPACHADA o EN_CURSO, vinculadas a través de un
+ *   incidente, evento de prevención o recuperación vigentes.
+ *
+ * Las entidades ya resueltas, completadas, canceladas o finalizadas NO impide
+ * la baja y conservan su `evento_atp_id` para trazabilidad y reportería
+ * SENAPRED (CA-5).
+ *
+ * Debe ejecutarse dentro de la transacción que mantiene bloqueado el Evento ATP
+ * con FOR UPDATE, para serializar la baja con las operaciones de vinculación.
+ */
+export async function obtenerDependenciasActivasEventoAtp(
+  trx: Transaction<Database>,
+  eventoAtpId: string
+): Promise<DependenciasActivasEventoAtp> {
+  const incidentes = await trx
+    .selectFrom("incidente")
+    .select([
+      "id as id",
+      "codigo as codigo",
+      "tipo_afectacion as nombre",
+      "estado as estado",
+    ])
+    .where("evento_atp_id", "=", eventoAtpId)
+    .where(
+      sql<boolean>`REPLACE(UPPER(COALESCE(estado, '')), ' ', '_') NOT IN ('RESUELTO', 'NO_ABORDABLE')`
+    )
+    .orderBy("creado_en", "desc")
+    .execute();
+
+  const eventosPrevencion = await trx
+    .selectFrom("evento_prevencion")
+    .select([
+      "id as id",
+      "codigo as codigo",
+      "nombre as nombre",
+      "estado as estado",
+    ])
+    .where("evento_atp_id", "=", eventoAtpId)
+    .where("activo", "=", true)
+    .where("eliminado_en", "is", null)
+    .where("estado", "in", ["PLANIFICADA", "EN_EJECUCION"])
+    .orderBy("creado_en", "desc")
+    .execute();
+
+  const recuperaciones = await trx
+    .selectFrom("recuperacion")
+    .select([
+      "id as id",
+      "codigo as codigo",
+      "nombre as nombre",
+      "estado as estado",
+    ])
+    .where("evento_atp_id", "=", eventoAtpId)
+    .where("eliminado_en", "is", null)
+    .where("estado", "in", ["PLANIFICADA", "EN_EJECUCION"])
+    .orderBy("creado_en", "desc")
+    .execute();
+
+  const eventosAsistenciaSocial = await trx
+    .selectFrom("evento_asistencia_social")
+    .select([
+      "id as id",
+      "codigo as codigo",
+      "tipo_afectacion as nombre",
+      "estado as estado",
+    ])
+    .where("evento_atp_id", "=", eventoAtpId)
+    .where("eliminado_en", "is", null)
+    .where("estado", "in", ["PENDIENTE", "ASIGNADO", "EN_EVALUACION_FIBE"])
+    .orderBy("creado_en", "desc")
+    .execute();
+
+  const misiones = await trx
+    .selectFrom("mision as m")
+    .leftJoin("incidente as i", "i.id", "m.incidente_id")
+    .leftJoin(
+      "evento_prevencion as ep",
+      "ep.id",
+      "m.evento_prevencion_id"
+    )
+    .leftJoin("recuperacion as r", "r.id", "m.recuperacion_id")
+    .select([
+      "m.id as id",
+      "m.codigo as codigo",
+      "m.titulo as nombre",
+      "m.estado as estado",
+      "m.tipo_mision as tipo_mision",
+    ])
+    .where("m.estado", "in", ["PLANIFICADA", "DESPACHADA", "EN_CURSO"])
+    .where((eb) =>
+      eb.or([
+        eb("i.evento_atp_id", "=", eventoAtpId),
+        eb.and([
+          eb("ep.evento_atp_id", "=", eventoAtpId),
+          eb("ep.eliminado_en", "is", null),
+        ]),
+        eb.and([
+          eb("r.evento_atp_id", "=", eventoAtpId),
+          eb("r.eliminado_en", "is", null),
+        ]),
+      ])
+    )
+    .orderBy("m.creado_en", "desc")
+    .execute();
+
+  const incidentesMapeados = incidentes.map(mapearDependencia);
+  const prevencionMapeada = eventosPrevencion.map(mapearDependencia);
+  const recuperacionesMapeadas = recuperaciones.map(mapearDependencia);
+  const asistenciaSocialMapeada = eventosAsistenciaSocial.map(
+    mapearDependencia
+  );
+  const misionesMapeadas: MisionActivaEventoAtp[] = misiones.map((fila) => ({
+    ...mapearDependencia(fila),
+    tipoMision: fila.tipo_mision ?? "",
+  }));
+
+  return {
+    incidentes: incidentesMapeados,
+    eventosPrevencion: prevencionMapeada,
+    recuperaciones: recuperacionesMapeadas,
+    eventosAsistenciaSocial: asistenciaSocialMapeada,
+    misiones: misionesMapeadas,
+    totales: {
+      incidentes: incidentesMapeados.length,
+      eventosPrevencion: prevencionMapeada.length,
+      recuperaciones: recuperacionesMapeadas.length,
+      eventosAsistenciaSocial: asistenciaSocialMapeada.length,
+      misiones: misionesMapeadas.length,
+      total:
+        incidentesMapeados.length +
+        prevencionMapeada.length +
+        recuperacionesMapeadas.length +
+        asistenciaSocialMapeada.length +
+        misionesMapeadas.length,
+    },
+  };
+}
+
+/**
+ * Ejecuta la baja lógica transaccional de un Evento ATP (H63).
+ *
+ * - Bloquea la fila del evento con FOR UPDATE.
+ * - Verifica operaciones activas antes de modificar.
+ * - Aplica `activo = false`, `eliminado_en = CURRENT_TIMESTAMP` y
+ *   `eliminado_por_id = usuarioId`.
+ * - No elimina físicamente el registro ni altera los vínculos históricos.
+ */
+export async function eliminarEventoAtpLogicoRepo(
+  id: string,
+  usuarioId: string
+): Promise<FilaEventoAtpEliminada> {
+  return await db.transaction().execute(async (trx) => {
+    const evento = await trx
+      .selectFrom("evento_atp")
+      .select(["id", "codigo", "nombre"])
+      .where("id", "=", id)
+      .where("activo", "=", true)
+      .where("eliminado_en", "is", null)
+      .forUpdate()
+      .executeTakeFirst();
+
+    if (!evento) {
+      throw new NotFoundError(
+        `El Evento ATP '${id}' no existe o ya fue dado de baja.`
+      );
+    }
+
+    const dependencias = await obtenerDependenciasActivasEventoAtp(trx, id);
+
+    if (dependencias.totales.total > 0) {
+      throw new ConflictError(
+        construirMensajeDependenciasActivas(evento.codigo, dependencias),
+        CODIGO_CONFLICTO_ELIMINACION_EVENTO_ATP,
+        dependencias
+      );
+    }
+
+    const fila = await trx
+      .updateTable("evento_atp")
+      .set({
+        activo: false,
+        eliminado_en: sql<Date>`CURRENT_TIMESTAMP`,
+        eliminado_por_id: usuarioId,
+        actualizado_en: sql<Date>`CURRENT_TIMESTAMP`,
+      })
+      .where("id", "=", id)
+      .where("activo", "=", true)
+      .where("eliminado_en", "is", null)
+      .returning([
+        "id",
+        "codigo",
+        "nombre",
+        "eliminado_en",
+        "eliminado_por_id",
+      ])
+      .executeTakeFirst();
+
+    if (!fila) {
+      throw new NotFoundError(
+        `El Evento ATP '${id}' no existe o ya fue dado de baja.`
+      );
+    }
+
+    return fila as unknown as FilaEventoAtpEliminada;
+  });
 }

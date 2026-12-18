@@ -1,4 +1,9 @@
 import type { PrioridadIncidente } from "@/lib/db/types";
+import {
+  normalizarIntegrantesFamilia,
+  resumirIntegrantesFamilia,
+  type IntegranteFamilia,
+} from "@/modules/shared/familia-afectada.schema";
 
 export type NivelCompromisoVivienda =
   | "SIN_DANO"
@@ -26,6 +31,7 @@ export interface FamiliaAfectadaItem {
   contactoNombre?: string | null;
   contactoTelefono?: string | null;
   contactoRut?: string | null;
+  integrantes?: IntegranteFamilia[];
 }
 
 export interface EvaluacionTerrenoNormalizada {
@@ -121,11 +127,21 @@ export function normalizarEvaluacionTerreno(
 
   if (familiasRaw && familiasRaw.length > 0) {
     familiasNormalizadas = familiasRaw.map((f, idx) => {
-      const fNinos = num(f.cantidadNinos ?? f.cantidad_ninos, 0);
-      const fAdultos = num(f.cantidadAdultosMayores ?? f.cantidad_adultos_mayores, 0);
+      const integrantes = normalizarIntegrantesFamilia(f.integrantes);
+      const resumenInt =
+        integrantes.length > 0 ? resumirIntegrantesFamilia(integrantes) : null;
+
+      const fNinos = resumenInt
+        ? resumenInt.ninos
+        : num(f.cantidadNinos ?? f.cantidad_ninos, 0);
+      const fAdultos = resumenInt
+        ? resumenInt.adultosMayores
+        : num(f.cantidadAdultosMayores ?? f.cantidad_adultos_mayores, 0);
       const fDiscap = num(f.personasDiscapacitadas ?? f.personas_discapacitadas, 0);
       const fElectro = num(f.personasElectrodependientes ?? f.personas_electrodependientes, 0);
-      const fPersDecl = num(f.nucleoFamiliarTotal ?? f.nucleo_familiar_total, 0);
+      const fPersDecl = resumenInt
+        ? resumenInt.total
+        : num(f.nucleoFamiliarTotal ?? f.nucleo_familiar_total, 0);
       const fTotal = fPersDecl;
       const fMascotas = num(f.mascotasAfectadas ?? f.mascotas_afectadas, 0);
       const fCompRaw = String(f.nivelCompromisoVivienda ?? f.nivel_compromiso_vivienda ?? "SIN_DANO").toUpperCase();
@@ -159,6 +175,7 @@ export function normalizarEvaluacionTerreno(
         contactoNombre,
         contactoTelefono,
         contactoRut,
+        ...(integrantes.length > 0 ? { integrantes } : {}),
       };
     });
   }

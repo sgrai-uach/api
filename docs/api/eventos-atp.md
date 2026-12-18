@@ -52,7 +52,7 @@ El módulo **Eventos ATP** gestiona los puntos críticos, sectores de alta vulne
 13. **Marco Oficial del Fenómeno y Alcance Territorial (H61):**
     - El Administrador (o un usuario con el permiso `eventos_atp:crear`) registra un **Evento ATP** con código único, nombre, descripción, tipo de amenaza, nivel de alerta (`VERDE`, `AMARILLA`, `ROJA`), fecha de inicio y término estimado.
     - El evento se persiste en estado `ACTIVO` junto a sus delegaciones afectadas en la tabla puente `evento_atp_delegacion`, dentro de una sola transacción PostgreSQL. Un arreglo vacío de delegaciones representa **alcance comunal centralizado**.
-    - El correlativo `ATP-AAAA-####` se genera de forma atómica mediante un advisory lock anual; también se admite un código manual único normalizado a mayúsculas.
+    - El correlativo `ATP-AAAA-####` se genera de forma atómica mediante un advisory lock anual; los códigos manuales con ese mismo formato también toman el lock anual antes del lock por código. Se admite además un código manual único normalizado a mayúsculas.
     - La creación emite el evento WebSocket `evento_atp:creado` a las salas operativas y administrativas.
 14. **Vinculación y Desvinculación de Entidades (H60):**
     - Incidentes, eventos de prevención, operativos de recuperación y casos de asistencia social pueden vincularse a un Evento ATP **ACTIVO**. La relación es opcional, reversible y se almacena en `evento_atp_id`.
@@ -62,6 +62,19 @@ El módulo **Eventos ATP** gestiona los puntos críticos, sectores de alta vulne
     - Las filas objetivo se bloquean con `FOR UPDATE` en orden determinista y `actualizado_en` se refresca en las cuatro tablas. La respuesta se construye desde los `UPDATE ... RETURNING` reales.
     - Solo se emite `evento_atp:vinculado` cuando hubo filas modificadas, hacia las salas `encargado`, `sala:encargados`, `supervisor` y `mapa`.
     - Estados válidos del Evento ATP: `ACTIVO`, `FINALIZADO`, `CANCELADO`. Solo `ACTIVO` admite nuevas vinculaciones; la desvinculación se permite también en eventos finalizados para corregir asociaciones históricas.
+15. **Baja Lógica y Protección de Operaciones Activas (H63):**
+    - El Administrador (o un usuario con el permiso `eventos_atp:eliminar`) puede dar de baja un Evento ATP registrado por error o que ya no sea requerido.
+    - La baja es **estrictamente lógica**: actualiza `activo = false`, `eliminado_en = CURRENT_TIMESTAMP` y `eliminado_por_id = usuario.id` en `evento_atp`. No ejecuta `DELETE` físico ni altera `evento_atp_id` en las entidades históricas.
+    - Antes de aplicar la baja, dentro de una transacción con bloqueo `FOR UPDATE`, se rechaza con `409 Conflict` únicamente si existen operaciones activas vinculadas:
+      - incidentes vinculados en estado distinto de `RESUELTO` y `NO_ABORDABLE` (normalizando con `UPPER` y reemplazo de espacios por `_`);
+      - eventos de prevención activos (`activo = true`), no eliminados lógicamente (`eliminado_en IS NULL`) y en estado `PLANIFICADA` o `EN_EJECUCION`;
+      - operaciones de recuperación no eliminadas lógicamente (`eliminado_en IS NULL`) y en estado `PLANIFICADA` o `EN_EJECUCION`;
+      - eventos de asistencia social no eliminados lógicamente (`eliminado_en IS NULL`) y en estado `PENDIENTE`, `ASIGNADO` o `EN_EVALUACION_FIBE`;
+      - misiones en estado `PLANIFICADA`, `DESPACHADA` o `EN_CURSO`, vinculadas a través de su incidente, evento de prevención u operación de recuperación vigente.
+    - Las entidades ya resueltas, completadas, canceladas, finalizadas o descartadas (`RESUELTO`, `NO_ABORDABLE`, `COMPLETADA`, `CANCELADA`, `FINALIZADO`, `DESCARTADO`) no impiden la baja y conservan su `evento_atp_id` para trazabilidad y reportería SENAPRED.
+    - El `409` incluye `detalles` con las entidades vinculadas agrupadas y sus totales.
+    - Tras el commit se emite `evento_atp:eliminado` en una sola llamada multi-sala a `admin`, `administrador`, `encargado`, `sala:encargados` y `mapa`, sin broadcast global.
+    - Los eventos eliminados se excluyen del listado, detalle, resumen, selectores y de nuevos procesos de vinculación. El código de un evento dado de baja no se reutiliza para preservar la trazabilidad.
 
 ---
 
@@ -87,22 +100,29 @@ El módulo **Eventos ATP** gestiona los puntos críticos, sectores de alta vulne
 | `GET` | `/api/eventos-atp/asistencia-social` | Listar eventos de asistencia social y casos pendientes de levantamiento FIBE con filtros territoriales y paginación (H28). |
 | `POST` | `/api/eventos-atp/asistencia-social` | Registrar un nuevo evento excepcional de asistencia social para levantamiento de FIBE sin vincular a un incidente formal (H28). |
 | `PATCH` | `/api/eventos-atp/asistencia-social/{id}` | Asignar un asistente social disponible a un evento en estado `PENDIENTE`, transicionando atómicamente a `ASIGNADO` (H31). |
+| `PATCH` | `/api/eventos-atp/asistencia-social/{id}` | Cerrar formalmente un caso social en `EN_EVALUACION_FIBE`, registrando fecha de cierre y dictamen final (H72). |
+| `PATCH` | `/api/eventos-atp/asistencia-social/{id}/fibe` | Registrar o actualizar los datos oficiales de la Ficha Básica de Emergencia (FIBE), validando unicidad de `folio_fibe` y transicionando a `EN_EVALUACION_FIBE` (HU-71). |
 | `POST` | `/api/incidentes/{id}/asistencia-social` | Derivar un incidente en estado `RESUELTO` con afectación de personas o marca social hacia Asistencia Social (DGRD / FIBE), asignando profesional en estado inicial `ASIGNADO` y registrando hito en `mision_hito` (HU-25). |
+
+> **Nota:** el endpoint `PATCH /api/eventos-atp/asistencia-social/{id}` discrimina por cuerpo: `{ "asistenteSocialId": "<uuid>" }` asigna profesional (H31), mientras que `{ "estado": "FINALIZADO", "observacionesCierre": "..." }` cierra el caso social (H72).
 | `POST` | `/api/eventos-atp` | Registrar el marco oficial de un Evento de Alerta Temprana Preventiva con alcance territorial, estado `ACTIVO` y notificación Socket.io (H61). |
 | `GET` | `/api/eventos-atp` | Listar Eventos ATP con paginación H34, filtros por estado, tipo de amenaza, rango de vigencia, delegación y búsqueda, incluyendo el total de entidades vinculadas (H60 / H62). |
 | `GET` | `/api/eventos-atp/{id}/resumen` | Obtener el resumen técnico del Evento ATP y los contadores agregados por tipo de entidad (H62). |
 | `GET` | `/api/eventos-atp/{id}` | Obtener el detalle de un Evento ATP y sus entidades vinculadas agrupadas por tipo (H60). |
+| `PATCH` | `/api/eventos-atp/{id}` | Editar datos, nivel de alerta, fechas y delegaciones de un Evento ATP ACTIVO, o decretar su cierre oficial con fecha real de término (H64). |
 | `POST` | `/api/eventos-atp/{id}/vinculos` | Vincular o reasignar entidades a un Evento ATP ACTIVO (H60). |
 | `DELETE` | `/api/eventos-atp/{id}/vinculos` | Desvincular entidades de un Evento ATP sin eliminar sus registros (H60). |
+| `DELETE` | `/api/eventos-atp/{id}` | Dar de baja lógicamente un Evento ATP cuando no mantiene operaciones activas; conserva los vínculos históricos para auditoría y reportería SENAPRED (H63). |
 
 > Nota: Los contratos OpenAPI 3.0 se autogeneran a partir de los esquemas Zod y están expuestos públicamente en `GET /openapi.json`.
 
-### Permisos de consulta y vinculación (H60 / H62)
+### Permisos de consulta, vinculación y edición (H60 / H62 / H64)
 
 - `POST` y `DELETE /api/eventos-atp/{id}/vinculos` requieren exclusivamente `eventos_atp:vincular`.
 - `GET /api/eventos-atp` y `GET /api/eventos-atp/{id}/resumen` requieren `eventos_atp:leer` o el rol Administrador.
-- `GET /api/eventos-atp/{id}` acepta `eventos_atp:leer` o `eventos_atp:vincular` para mantener compatibilidad con H60.
+- `GET /api/eventos-atp/{id}` acepta `eventos_atp:leer`, `eventos_atp:vincular` o `eventos_atp:editar` para habilitar la precarga del formulario de edición y mantener compatibilidad con H60.
 - La migración `089_evento_atp_lectura.ts` crea `eventos_atp:leer` y lo asigna a **Administrador**, **Encargado del Centro de Mando** y **Supervisor**.
+- `PATCH /api/eventos-atp/{id}` requiere exclusivamente `eventos_atp:editar` o el rol Administrador. La migración `104_evento_atp_edicion.ts` crea el permiso y lo asigna al Administrador.
 - `GET /api/eventos-atp/prevencion` requiere `prevencion:eventos:leer` o `eventos_atp:vincular`.
 - `GET /api/eventos-atp/recuperacion` y `GET /api/eventos-atp/recuperacion/{id}` aceptan `recuperacion:leer`, `misiones:leer`, `recuperacion:crear`, `misiones:asignar` o `eventos_atp:vincular`.
 - Cuando falta autorización en `/vinculos`, el mensaje cita explícitamente el permiso requerido (`eventos_atp:vincular`).
@@ -1234,6 +1254,17 @@ Al registrar exitosamente un evento excepcional de asistencia social (H28) o al 
   - Incorporar de forma inmediata el nuevo caso asignado o pendiente en las bandejas de `encargado` y `asistente_social`.
   - Notificar en tiempo real para iniciar el levantamiento de la Ficha Básica de Emergencia (FIBE) en la DGRD sin recargar la página.
 
+### Evento: `asistencia_social:actualizada`
+
+Al cerrar formalmente un caso de asistencia social (`PATCH /api/eventos-atp/asistencia-social/{id}`), el backend emite:
+
+* **Evento:** `asistencia_social:actualizada`
+* **Salas:** `"asistente_social"`, `"centro_mando"`, `"sala:encargados"`, `"encargado"` y `"administrador"` (emisión multi-sala sin broadcast global, con Redis Pub/Sub cuando no hay servidor Socket.io local).
+* **Payload:** Objeto del caso actualizado (idéntico a la propiedad `data` del `PATCH`), incluyendo `estado: "FINALIZADO"`, `fechaCierre` y `observacionesCierre`.
+* **Propósito en Frontend (`sgrai-web`):**
+  - Actualizar el indicador visual del caso a **FINALIZADO** en la tabla sin recargar.
+  - Reflejar el cierre en el Centro de Mando y en las vistas de Asistencia Social abiertas.
+
 ---
 
 ## 9. Detalle de Endpoints: Asistencia Social y FIBE (H28 / H31)
@@ -1385,6 +1416,8 @@ Consulta los eventos de asistencia social con filtros de estado, delegación, pr
       "longitud": -73.2189,
       "prioridad": "ALTA",
       "estado": "PENDIENTE",
+      "fechaCierre": null,
+      "observacionesCierre": null,
       "contactoNombre": "María González",
       "contactoTelefono": "+56912345678",
       "contactoRut": "12.345.678-9",
@@ -1410,6 +1443,71 @@ Consulta los eventos de asistencia social con filtros de estado, delegación, pr
 ```
 
 ---
+
+### 9.3 `PATCH /api/eventos-atp/asistencia-social/{id}` (H72)
+
+Cierra formalmente un caso de asistencia social que se encuentra en evaluación FIBE. La finalización consolida el expediente social y **no modifica** el estado de los incidentes operativos vinculados.
+
+#### Reglas de Negocio
+
+1. **Control de acceso:** requiere el permiso **`asistencia_social:fibe:gestionar`**. Un usuario con rol **Asistente Social** solo puede cerrar casos cuyo `asistente_social_id` coincida con su propio usuario; Administrador y Encargado conservan alcance global. La violación de alcance responde `403 Forbidden`.
+2. **Transición única:** solo se permite `EN_EVALUACION_FIBE` → `FINALIZADO`. Cualquier otro estado responde `409 Conflict` con `codigo: "ESTADO_NO_FINALIZABLE"` y `detalles.estadoActual`.
+3. **Persistencia atómica y auditoría:** actualiza `estado = 'FINALIZADO'`, `fecha_cierre = CURRENT_TIMESTAMP`, `observaciones_cierre` (opcional), `actualizado_por_id` y `actualizado_en = CURRENT_TIMESTAMP` dentro de una transacción con bloqueo `FOR UPDATE`. Libera al asistente titular a `disponible` solo si no conserva otros casos activos.
+4. **Registro inexistente:** si el caso no existe o fue eliminado lógicamente responde `404 Not Found`.
+5. **Tiempo real:** tras el commit emite `asistencia_social:actualizada` hacia `asistente_social`, `centro_mando`, `sala:encargados`, `encargado` y `administrador` (emisión multi-sala sin broadcast global). Un fallo del transporte no revierte el cierre ni altera el `200`.
+6. **Cuerpo polivalente:** el mismo `PATCH` se usa para asignar (`asistenteSocialId`) o cerrar (`estado`). Enviar ambos o ninguno responde `400 Bad Request`.
+
+#### Cabeceras Requeridas
+
+| Cabecera | Tipo | Obligatorio | Descripción |
+|---|---|---|---|
+| `Authorization` | `Bearer <token>` | Sí | Token del usuario con permiso `asistencia_social:fibe:gestionar`. |
+
+#### Cuerpo de la Petición (JSON Body)
+
+| Campo | Tipo | Obligatorio | Descripción |
+|---|---|---|---|
+| `estado` | `"FINALIZADO"` | Sí | Estado objetivo del cierre. |
+| `observacionesCierre` | `string` | No | Resumen del dictamen final. Máximo 2000 caracteres. |
+
+```json
+{
+  "estado": "FINALIZADO",
+  "observacionesCierre": "Se completa la evaluación FIBE en terreno y se consolida el expediente en el archivo DGRD."
+}
+```
+
+#### Respuestas HTTP
+
+* **`200 OK`:**
+```json
+{
+  "message": "Caso de asistencia social finalizado exitosamente.",
+  "data": {
+    "id": "70000000-0000-4000-8000-000000000001",
+    "codigo": "AS-2026-0001",
+    "estado": "FINALIZADO",
+    "fechaCierre": "2026-11-20T15:30:00.000Z",
+    "observacionesCierre": "Se completa la evaluación FIBE en terreno y se consolida el expediente en el archivo DGRD.",
+    "actualizadoEn": "2026-11-20T15:30:00.000Z"
+  }
+}
+```
+
+* **`400 Bad Request`:** UUID inválido, JSON inválido, cuerpo sin `estado`/`asistenteSocialId` o con ambos, `estado` distinto de `FINALIZADO` u `observacionesCierre` superior a 2000 caracteres.
+* **`401 Unauthorized`:** sin `Authorization: Bearer <token>` válido. `X-User-Id` no se acepta como autenticación.
+* **`403 Forbidden`:** sin permiso `asistencia_social:fibe:gestionar` o, para Asistente Social, caso asignado a otro profesional.
+* **`404 Not Found`:** caso inexistente o eliminado lógicamente.
+* **`409 Conflict`:** el caso no está en `EN_EVALUACION_FIBE`.
+```json
+{
+  "statusCode": 409,
+  "error": "Conflict",
+  "codigo": "ESTADO_NO_FINALIZABLE",
+  "message": "El caso social 'AS-2026-0001' se encuentra en estado 'PENDIENTE' y no puede finalizarse. Solo se permite el cierre desde 'EN_EVALUACION_FIBE'.",
+  "detalles": { "estadoActual": "PENDIENTE" }
+}
+```
 
 ## Detalle de Endpoint: `GET /api/eventos-atp/prevencion` (H76 — Estándar H34)
 
@@ -1471,7 +1569,7 @@ Registra el marco oficial de un **Evento de Alerta Temprana Preventiva** y su al
    - Si se omite `codigo` (o se envía vacío, en blanco o `null`), el backend genera el correlativo anual `ATP-AAAA-####` (ej. `ATP-2026-0001`).
    - Si se envía manualmente, se normaliza a mayúsculas, debe cumplir `^[A-Za-z0-9-]+$` y ser único. Un duplicado retorna `409 Conflict`.
    - La generación automática usa un advisory lock por año y considera **solo** los códigos con sufijo numérico de al menos cuatro dígitos (`^ATP-AAAA-[0-9]{4,}$`), de modo que códigos manuales como `ATP-2026-MAYO` o `ATP-2026-99` no alteran la secuencia.
-   - La unicidad se verifica **dentro de la misma transacción** (advisory lock por código) y la violación `SQLSTATE 23505` sobre `evento_atp_codigo_key` se traduce a `409 Conflict` en lugar de `500 Internal Server Error`.
+   - La unicidad se verifica **dentro de la misma transacción** (advisory lock por código) y la violación `SQLSTATE 23505` sobre `evento_atp_codigo_key` se traduce a `409 Conflict` en lugar de `500 Internal Server Error`. Si el código manual usa el formato `ATP-AAAA-####`, se toma primero el lock anual compartido con la generación automática para evitar colisiones en concurrencia.
 4. **Alcance territorial:** `delegacionIds` es opcional. Un arreglo vacío u omitido representa alcance comunal centralizado. Se permiten una, varias o ninguna delegación, sin duplicados.
 5. **Validación de delegaciones:** todos los UUID enviados deben existir **y estar activos** (`delegacion.activo = true`) en la tabla `delegacion`; la comprobación se ejecuta dentro de la misma transacción de inserción. De lo contrario se retorna `400 Bad Request` con el listado de IDs faltantes.
 6. **Vigencia:** `fechaTermino` debe ser mayor o igual a `fechaInicio`. Ambas fechas deben cumplir el formato ISO-8601 estricto `YYYY-MM-DDTHH:mm[:ss[.sss]][Z|±HH:mm]` con **fecha calendario real** (se rechazan textos arbitrarios como `"abc 1"`, fechas sin hora como `"2026"` y fechas inexistentes como `"2026-02-30"`). Se normalizan a `Date` en la capa de servicio.
@@ -1971,7 +2069,7 @@ Solamente se emite `evento_atp:vinculado` cuando al menos una fila fue modificad
 - El listado admite `estado`, `tipoAmenaza`, `fechaDesde`, `fechaHasta`, `delegacionId`, `busqueda`, `page` y `limit`. Cada elemento incluye `totalVinculados`, calculado con una consulta agrupada por tabla para evitar N+1.
 - El detalle devuelve `vinculos` agrupados en `incidentes`, `eventosPrevencion`, `recuperaciones` y `eventosAsistenciaSocial`, además de `totalVinculados`.
 - El resumen devuelve los contadores agregados por tipo en `contadores`.
-- `GET /api/eventos-atp` y `GET /api/eventos-atp/{id}/resumen` aceptan `eventos_atp:leer` o el rol Administrador. `GET /api/eventos-atp/{id}` también acepta `eventos_atp:vincular` por compatibilidad con H60. La migración `089` asigna lectura a Administrador, Encargado y Supervisor.
+- `GET /api/eventos-atp` y `GET /api/eventos-atp/{id}/resumen` aceptan `eventos_atp:leer` o el rol Administrador. `GET /api/eventos-atp/{id}` también acepta `eventos_atp:vincular` por compatibilidad con H60 y `eventos_atp:editar` para la precarga del formulario de edición (H64). La migración `089` asigna lectura a Administrador, Encargado y Supervisor.
 
 ---
 
@@ -2016,6 +2114,126 @@ Retorna el listado paginado de eventos y misiones preventivas activas (excluyend
 - `400 Bad Request`: `delegacionId` o `eventoAtpId` no es un UUID válido, `estado` fuera del enum permitido, o parámetros de paginación fuera de rango.
 - `401 Unauthorized`: Cabecera de autenticación ausente o token inválido.
 - `403 Forbidden`: El usuario autenticado no posee el permiso `prevencion:eventos:leer` ni `eventos_atp:vincular`.
+
+---
+
+## 17. Detalle de Endpoint: `DELETE /api/eventos-atp/{id}` (H63)
+
+Aplica la baja lógica de un Evento ATP registrado por error o que ya no sea requerido. La baja es estrictamente lógica: actualiza `activo`, `eliminado_en` y `eliminado_por_id` sin eliminar físicamente el registro ni alterar los vínculos históricos de incidentes, prevenciones, recuperaciones, asistencias sociales o misiones.
+
+Solo se bloquea la baja (`409 Conflict`) cuando el Evento ATP mantiene **operaciones activas** en curso. Las entidades ya resueltas, completadas, canceladas o finalizadas **no** impiden la baja y conservan su `evento_atp_id` para trazabilidad y reportería SENAPRED.
+
+### Permiso
+
+- Rol **Administrador**, o permiso explícito **`eventos_atp:eliminar`**.
+- La migración `103_evento_atp_baja_logica.ts` crea el permiso y lo asigna al rol Administrador.
+
+### Reglas de bloqueo (`409 Conflict`)
+
+| Entidad | Condición que impide la baja |
+|---|---|
+| `incidente` | `evento_atp_id = :id` y estado distinto de `RESUELTO` y `NO_ABORDABLE` (se normaliza con `UPPER` y reemplazo de espacios por `_`). |
+| `evento_prevencion` | `evento_atp_id = :id`, `activo = true`, `eliminado_en IS NULL` y estado `PLANIFICADA` o `EN_EJECUCION`. |
+| `recuperacion` | `evento_atp_id = :id`, `eliminado_en IS NULL` y estado `PLANIFICADA` o `EN_EJECUCION`. |
+| `evento_asistencia_social` | `evento_atp_id = :id`, `eliminado_en IS NULL` y estado `PENDIENTE`, `ASIGNADO` o `EN_EVALUACION_FIBE`. |
+| `mision` | `estado IN ('PLANIFICADA','DESPACHADA','EN_CURSO')` y entidad de origen vigente vinculada al ATP (`incidente`, `evento_prevencion` o `recuperacion` no eliminados lógicamente). |
+
+La verificación y la actualización se ejecutan en una única transacción PostgreSQL. El Evento ATP se bloquea con `FOR UPDATE` para serializar la baja con las operaciones de vinculación y creación que usan bloqueo compartido.
+
+### Respuesta `200 OK`
+
+```json
+{
+  "message": "Evento ATP dado de baja lógicamente exitosamente.",
+  "data": {
+    "id": "50000000-0000-4000-8000-000000000001",
+    "codigo": "ATP-2026-0001",
+    "nombre": "Sistema Frontal Mayo 2026",
+    "activo": false,
+    "eliminadoPorId": "00000000-0000-4000-8000-000000000001",
+    "eliminadoEn": "2026-12-04T15:30:00.000Z"
+  }
+}
+```
+
+La baja actualiza `activo = false`, `eliminado_en = CURRENT_TIMESTAMP` y `eliminado_por_id`. No elimina físicamente el registro ni modifica los `evento_atp_id` de las entidades vinculadas: los vínculos históricos permanecen intactos para auditoría y reportería SENAPRED.
+
+### Respuesta `409 Conflict`
+
+```json
+{
+  "statusCode": 409,
+  "error": "Conflict",
+  "codigo": "EVENTO_ATP_CON_OPERACIONES_ACTIVAS",
+  "message": "No es posible dar de baja el Evento ATP 'ATP-2026-0001' porque mantiene operaciones activas vinculadas: 1 incidente vinculado (INC-2026-0001); 1 evento de asistencia social vinculado (AS-2026-0001); 1 misión vinculada (MIS-2026-0001). Resuelva o desvincule esas operaciones antes de reintentar.",
+  "detalles": {
+    "incidentes": [
+      {
+        "id": "a0000000-0000-4000-8000-000000000001",
+        "codigo": "INC-2026-0001",
+        "nombre": "Inundación",
+        "estado": "EN_ATENCION"
+      }
+    ],
+    "eventosPrevencion": [],
+    "recuperaciones": [],
+    "eventosAsistenciaSocial": [
+      {
+        "id": "e0000000-0000-4000-8000-000000000001",
+        "codigo": "AS-2026-0001",
+        "nombre": "Vivienda afectada",
+        "estado": "PENDIENTE"
+      }
+    ],
+    "misiones": [
+      {
+        "id": "d0000000-0000-4000-8000-000000000001",
+        "codigo": "MIS-2026-0001",
+        "nombre": "Atención de emergencia",
+        "estado": "EN_CURSO",
+        "tipoMision": "ATENCION_CUADRILLA"
+      }
+    ],
+    "totales": {
+      "incidentes": 1,
+      "eventosPrevencion": 0,
+      "recuperaciones": 0,
+      "eventosAsistenciaSocial": 1,
+      "misiones": 1,
+      "total": 3
+    }
+  }
+}
+```
+
+### Otros códigos
+
+| Código | Causa |
+|---|---|
+| `400` | UUID inválido. |
+| `401` | Sin autenticación. |
+| `403` | Sin rol Administrador ni permiso `eventos_atp:eliminar`. |
+| `404` | Evento inexistente, inactivo o ya dado de baja. |
+| `500` | Error interno del servidor. |
+
+### Evento WebSocket: `evento_atp:eliminado`
+
+Tras el commit exitoso se emite en una sola llamada multi-sala a `admin`, `administrador`, `encargado`, `sala:encargados` y `mapa`, sin broadcast global:
+
+```json
+{
+  "id": "50000000-0000-4000-8000-000000000001",
+  "codigo": "ATP-2026-0001",
+  "nombre": "Sistema Frontal Mayo 2026",
+  "activo": false,
+  "eliminadoPorId": "00000000-0000-4000-8000-000000000001",
+  "eliminadoEn": "2026-12-04T15:30:00.000Z"
+}
+```
+
+### Contrato OpenAPI
+
+La operación `delete` sobre `/api/eventos-atp/{id}` queda publicada en `GET /openapi.json` con los esquemas `EliminarEventoAtpResponse` y `EventoAtpConflictoEliminacion`, y las respuestas `200`, `400`, `401`, `403`, `404`, `409` y `500`.
 
 ---
 
@@ -2155,9 +2373,6 @@ sequenceDiagram
       }
     ],
     "asignadoEn": "2026-11-19T21:00:00.000Z"
-  }
-}
-```
 
 ### Errores Esperables
 - `400 Bad Request`: UUID inválido, payload vacío/inválido (ej. `recursos: []`), o activo individual (`es_individual = true`) solicitado con `cantidad !== 1`.
@@ -2171,7 +2386,7 @@ sequenceDiagram
 ## Ciclo de Estados y Asignación de Eventos de Asistencia Social (H31 / HU-25)
 ---
 
-## 17. Ciclo de Estados y Asignación de Eventos de Asistencia Social (H31)
+## 18. Ciclo de Estados y Asignación de Eventos de Asistencia Social (H31)
 
 ### Ciclo de Vida del Evento de Asistencia Social
 
@@ -2222,7 +2437,7 @@ Deriva formalmente un incidente cerrado en estado **`RESUELTO`** con afectación
 3. **Upsert Transaccional e Índice Único Parcial (Migración `084`):** Dentro de transacción con bloqueo pesimista (`FOR UPDATE` sobre `incidente`), inserta un nuevo registro en `ASIGNADO` (`201 Created`, `accion: "CREADO"`) o actualiza un registro previo en `PENDIENTE`/`ASIGNADO` (`200 OK`, `accion: "ACTUALIZADO"`). Si el evento vinculado ya se encuentra en `EN_EVALUACION_FIBE` o `FINALIZADO`, rechaza con `409 Conflict`.
 4. **Copiado de Contacto, Dirección y Catastro Preliminar:** Copia dirección, coordenadas PostGIS (`EPSG:4326`), prioridad y contacto del incidente/reportes (`familias[]`, `informante`, `aviso_incidente`, `asterisk_caller_phone`), fijando `incidente.requiere_asistencia_social = true`.
 5. **Trazabilidad en Bitácora (`mision_hito`):** Inserta el hito `DERIVACION_ASISTENCIA_SOCIAL` con el código del evento y profesional asignado (expuesto además en `GET /api/incidentes/{id}` mediante `bitacoraHitos`).
-6. **Regla de Negocio §3.5 (Exclusividad FIBE / DGRD):** No existe módulo ni entidad de albergues; toda vulnerabilidad derivada mediante este flujo corresponde exclusivamente al levantamiento de la **Ficha Básica de Emergencia (FIBE)** y beneficios administrados por la **DGRD**.
+6. **Regla de Negocio §3.5 (Exclusividad FIBE / DGRD):** La gestión social se limita al levantamiento de la **Ficha Básica de Emergencia (FIBE)** y a los beneficios administrados por la **DGRD**; no existen módulos de derivación externa dentro de este flujo.
 7. **Notificación en Tiempo Real:** Emite `asistencia_social:creada` (y `asistencia_social:actualizada` cuando `accion === "ACTUALIZADO"`) hacia `asistente_social`, `encargado`, `sala:encargados`, `centro_mando` y `administrador` (Socket.io y Redis Pub/Sub), además de `incidente:actualizado`.
 
 #### Filtros Adicionales en `GET /api/eventos-atp/asistencia-social`
@@ -2246,6 +2461,25 @@ Asigna formalmente un profesional con rol `ASISTENTE_SOCIAL` en estado operativo
 - `404 Not Found`: El evento o el usuario asistente social no existe.
 - `409 Conflict`: El evento ya no está en estado `PENDIENTE`, el usuario seleccionado no posee rol `ASISTENTE_SOCIAL` / no está en estado `disponible`, o ya mantiene otro evento de asistencia social activo.
 
+### Detalle de Endpoint: `PATCH /api/eventos-atp/asistencia-social/{id}/fibe` (HU-71)
+
+Permite al rol **Asistente Social** (o **Administrador**) registrar o actualizar la información oficial recopilada en terreno de la **Ficha Básica de Emergencia (FIBE)** para un caso social asignado, formalizando la evaluación de vulnerabilidad exclusivamente en la DGRD.
+
+#### Reglas de Negocio Aplicadas
+1. **Control de Acceso RBAC y Pertenencia:** Requiere autenticación JWT (`Authorization: Bearer <token>`), permiso `asistencia_social:fibe:gestionar` (asignado a `ASISTENTE_SOCIAL` y `ADMINISTRADOR`), y que el caso esté asignado al profesional autenticado (`asistente_social_id === usuario.id`), salvo usuarios con rol `Administrador`.
+2. **Estados Permitidos y Transición Atómica:** Mediante transacción PostgreSQL con bloqueo de fila (`FOR UPDATE`), exige que el evento esté en estado `ASIGNADO` o `EN_EVALUACION_FIBE`, actualizando su estado a `EN_EVALUACION_FIBE`.
+3. **Unicidad de Folio FIBE:** Normaliza `folioFibe` (`TRIM` + `UPPER`, al menos un carácter alfanumérico) y valida que no exista otro expediente activo (`eliminado_en IS NULL`) con el mismo folio, respaldado por el índice único parcial `uq_evento_asistencia_social_folio_fibe` (Migración `047`).
+4. **Catálogo Oficial FIBE y Reutilización de Datos Preliminares:** `nivelDanoVivienda` acepta los cuatro niveles oficiales FIBE (`LEVE`, `MODERADO`, `MAYOR_NO_HABITABLE`, `DESTRUCCION_TOTAL`). Si `personasAfectadas` (`1` a `5000`) o `nivelDanoVivienda` se omiten en la petición, el servidor conserva/reutiliza los valores previos del evento social (mapeando `GRAVE_INHABITABLE` preliminar a `MAYOR_NO_HABITABLE`). Si se envían, los actualiza con los datos confirmados en terreno.
+5. **Auditoría y Bitácora:** Registra `fibe_registrada_en`, `fibe_registrada_por_id`, `actualizado_en` y `actualizado_por_id` en `evento_asistencia_social`, y si el caso está vinculado a un incidente con misiones, inserta el hito `REGISTRO_FICHA_FIBE` en `mision_hito`.
+6. **Notificación en Tiempo Real:** Emite `asistencia_social:actualizada` vía Socket.io / Redis Pub/Sub de forma resiliente (`try/catch`).
+
+#### Errores Esperables
+- `400 Bad Request`: UUID inválido, `folioFibe` vacío/sin caracteres alfanuméricos, `personasAfectadas` fuera de rango (`1..5000` o vacío/`null`/booleano) o `nivelDanoVivienda` inválido.
+- `401 Unauthorized`: Ausencia o invalidez del token JWT Bearer.
+- `403 Forbidden`: El usuario no cuenta con el permiso `asistencia_social:fibe:gestionar` o intenta registrar la FIBE de un caso asignado a otro profesional.
+- `404 Not Found`: El evento de asistencia social no existe o fue eliminado.
+- `409 Conflict`: El `folio_fibe` ya existe en otro expediente activo, o el evento está en un estado no editable (`PENDIENTE`, `FINALIZADO`, `DESCARTADO`).
+
 ### Catastro Preliminar por Familia, Coherencia Demográfica y Alcance frente a la FIBE
 
 > **Nota crítica de dominio:** Todos los datos familiares, demográficos y de contacto capturados en `POST /api/eventos-atp/asistencia-social` (`detallesEvaluacion.familias[]`) son **estrictamente preliminares** y **NO corresponden a la FIBE** (*Ficha Básica de Emergencias*), cuyo levantamiento formal por familia corresponde a una historia de usuario aparte.
@@ -2253,3 +2487,96 @@ Asigna formalmente un profesional con rol `ASISTENTE_SOCIAL` en estado operativo
 - **Coherencia demográfica estricta por familia:** `nucleoFamiliarTotal >= 1`, `cantidadNinos + cantidadAdultosMayores <= nucleoFamiliarTotal`, `personasDiscapacitadas <= nucleoFamiliarTotal`, `personasElectrodependientes <= nucleoFamiliarTotal`, `mascotasAfectadas >= 0`, y `contactoRut` validado con Módulo 11 si se informa.
 - **Separación de contacto por familia:** cuando `detallesEvaluacion.familias[]` contiene elementos, cada familia almacena su propio contacto preliminar (`contactoNombre`, `contactoTelefono`, `contactoRut`), se descarta cualquier contacto global aproximado y las columnas raíz `contacto_nombre`, `contacto_telefono` y `contacto_rut` se sincronizan desde la primera familia que registre contacto.
 - **Búsqueda en JSONB:** el filtro `busqueda` en `GET /api/eventos-atp/asistencia-social` busca también sobre el texto serializado de `detalles_evaluacion` (`CAST(detalles_evaluacion AS TEXT) ILIKE`).
+
+---
+
+## 18. Detalle de Endpoint: `PATCH /api/eventos-atp/{id}` (H64)
+
+Edita un Evento ATP activo y permite decretar su cierre oficial. El contrato es parcial: se puede enviar cualquier subconjunto de campos editables, pero al menos uno.
+
+### Permiso
+
+- Rol **Administrador**, o permiso explícito **`eventos_atp:editar`**.
+- La migración `104_evento_atp_edicion.ts` crea el permiso y lo asigna al Administrador.
+- `401` sin autenticación; `403` sin permiso.
+
+### Campos editables
+
+| Campo | Tipo | Regla |
+|---|---|---|
+| `nombre` | string | 3–150 caracteres. |
+| `descripcion` | string | 10–2.000 caracteres. |
+| `tipoAmenaza` | enum | Catálogo homologado H61. |
+| `nivelAlerta` | enum | `VERDE`, `AMARILLA` o `ROJA`. |
+| `fechaInicio` | ISO-8601 | Fecha y hora válida. |
+| `fechaTermino` | ISO-8601 | Estimada mientras `ACTIVO`; real y obligatoria al finalizar. |
+| `delegacionIds` | UUID[] | Reemplaza el alcance territorial. Arreglo vacío = comunal centralizado. |
+| `estado` | enum | Solo `ACTIVO` o `FINALIZADO`. |
+
+El campo `codigo` es inmutable y cualquier intento de enviarlo responde `400`.
+
+### Máquina de estados
+
+```text
+ACTIVO ──── edición de datos ───────────────► ACTIVO
+ACTIVO ──── estado=FINALIZADO + fecha real ─► FINALIZADO
+FINALIZADO ─────────────────────────────────► solo lectura
+CANCELADO ──────────────────────────────────► solo lectura / legado
+```
+
+- Solo se permite `ACTIVO → FINALIZADO`.
+- No se permite reabrir un evento finalizado.
+- El cierre no elimina ni desvincula entidades históricas.
+- El cierre no se bloquea por operaciones activas; esa validación pertenece a H63.
+
+### Reglas transaccionales
+
+1. Se bloquea la fila del Evento ATP con `FOR UPDATE`.
+2. Se valida que el estado actual sea `ACTIVO`.
+3. Se fusionan los campos enviados con el registro actual.
+4. Se valida `fechaTermino >= fechaInicio` sobre los valores resultantes.
+5. Si `estado = FINALIZADO`, se exige que `fechaTermino` venga explícitamente en el payload.
+6. Si se envían delegaciones, se validan activas y se sincroniza `evento_atp_delegacion` por diferencia.
+7. Se actualiza `actualizado_en = CURRENT_TIMESTAMP` y `actualizado_por_id = usuario.id`.
+
+### Respuesta `200 OK`
+
+```json
+{
+  "message": "Evento ATP actualizado exitosamente.",
+  "data": {
+    "id": "50000000-0000-4000-8000-000000000001",
+    "codigo": "ATP-2026-0001",
+    "nombre": "Sistema Frontal Mayo 2026",
+    "descripcion": "Sistema frontal con precipitaciones intensas.",
+    "tipoAmenaza": "METEOROLOGICA",
+    "nivelAlerta": "ROJA",
+    "fechaInicio": "2026-05-01T10:00:00.000Z",
+    "fechaTermino": "2026-05-05T18:00:00.000Z",
+    "estado": "FINALIZADO",
+    "delegaciones": [],
+    "creadoPorId": "00000000-0000-4000-8000-000000000001",
+    "creadoEn": "2026-05-01T09:55:00.000Z",
+    "actualizadoEn": "2026-05-05T19:00:00.000Z"
+  }
+}
+```
+
+### Errores
+
+| Código | Causa |
+|---|---|
+| `400` | UUID inválido, JSON inválido, payload vacío, fechas inconsistentes, cierre sin fecha real, delegaciones inexistentes o duplicadas, `codigo` en el payload. |
+| `401` | Sin autenticación. |
+| `403` | Sin permiso `eventos_atp:editar` ni rol Administrador. |
+| `404` | Evento inexistente. |
+| `409` | Evento `FINALIZADO` o `CANCELADO`; no admite edición. Código `EVENTO_ATP_NO_EDITABLE`. |
+| `500` | Error interno. |
+
+### Evento WebSocket: `evento_atp:actualizado`
+
+Tras el commit exitoso se emite en una sola llamada multi-sala a `admin`, `encargado`, `supervisor` y `mapa`, sin broadcast global. El payload es el objeto completo del Evento ATP actualizado, incluyendo `estado`, `fechaTermino`, `delegaciones` y `actualizadoEn`.
+
+### Contrato OpenAPI
+
+La operación `patch` queda publicada en `GET /openapi.json` con los esquemas `ActualizarEventoAtpInput` y `ActualizarEventoAtpResponse`, y las respuestas `200`, `400`, `401`, `403`, `404`, `409` y `500`.

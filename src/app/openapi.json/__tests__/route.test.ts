@@ -81,6 +81,27 @@ describe("Endpoint GET /openapi.json", () => {
       { BearerAuth: [] },
     ]);
 
+    // Rutas de Eventos ATP - Baja lógica (H63)
+    expect(spec.paths["/api/eventos-atp/{id}"]).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/{id}"].delete).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/{id}"].delete.security).toEqual([
+      { BearerAuth: [] },
+    ]);
+    expect(spec.paths["/api/eventos-atp/{id}"].delete.parameters).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/{id}"].delete.responses["200"]).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/{id}"].delete.responses["400"]).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/{id}"].delete.responses["401"]).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/{id}"].delete.responses["403"]).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/{id}"].delete.responses["404"]).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/{id}"].delete.responses["409"]).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/{id}"].delete.responses["500"]).toBeDefined();
+    expect(spec.components.schemas.EliminarEventoAtpResponse).toBeDefined();
+    expect(spec.components.schemas.EventoAtpConflictoEliminacion).toBeDefined();
+    expect(
+      spec.components.schemas.EventoAtpConflictoEliminacion.properties.codigo
+        .enum
+    ).toContain("EVENTO_ATP_CON_OPERACIONES_ACTIVAS");
+
     // HU-44: Validar constraints y respuestas 403/409 de POST /api/misiones/{id}/apoyo
     const apoyoPost = spec.paths["/api/misiones/{id}/apoyo"]?.post;
     expect(apoyoPost).toBeDefined();
@@ -95,19 +116,39 @@ describe("Endpoint GET /openapi.json", () => {
     expect(apoyoSchema?.properties?.resumenTecnico?.minLength).toBe(5);
     expect(apoyoSchema?.properties?.resumenTecnico?.maxLength).toBe(1000);
 
-    // Validar que todo esquema de seguridad referenciado exista en components.securitySchemes
-    // y que ningún endpoint declare la cabecera heredada x-user-id como obligatoria
+    // Validar que todo esquema de seguridad referenciado exista en components.securitySchemes,
+    // que ningún endpoint declare la cabecera heredada x-user-id como obligatoria,
+    // y que toda operación protegida declare explícitamente BearerAuth
+    const rutasPublicas = new Set([
+      "GET /api/health",
+      "POST /api/seguridad/login",
+      "POST /api/seguridad/recuperar-contrasena",
+      "POST /api/seguridad/restablecer-contrasena",
+      "POST /api/incidentes/avisos",
+      "GET /api/incidentes/avisos/seguimiento/{codigo}",
+      "GET /api/incidentes/tipos",
+      "GET /api/catalogos",
+    ]);
     const esquemasDefinidos = new Set(Object.keys(spec.components.securitySchemes));
-    for (const methods of Object.values(spec.paths) as Array<
-      Record<
+    for (const [pathKey, methods] of Object.entries(spec.paths) as Array<
+      [
         string,
-        {
-          security?: Array<Record<string, unknown>>;
-          parameters?: Array<{ in?: string; name?: string; required?: boolean }>;
-        }
-      >
+        Record<
+          string,
+          {
+            security?: Array<Record<string, unknown>>;
+            parameters?: Array<{ in?: string; name?: string; required?: boolean }>;
+          }
+        >,
+      ]
     >) {
-      for (const op of Object.values(methods)) {
+      for (const [method, op] of Object.entries(methods)) {
+        const opKey = `${method.toUpperCase()} ${pathKey}`;
+        if (!rutasPublicas.has(opKey)) {
+          expect(op?.security, `Operación protegida sin security BearerAuth: ${opKey}`).toEqual([
+            { BearerAuth: [] },
+          ]);
+        }
         if (op?.security) {
           for (const secObj of op.security) {
             for (const schemeName of Object.keys(secObj)) {
@@ -122,6 +163,22 @@ describe("Endpoint GET /openapi.json", () => {
         }
       }
     }
+
+    // HU-86: PATCH /api/incidentes/{id} con cuerpo obligatorio y esquemas de resolución
+    const patchIncidente = spec.paths["/api/incidentes/{id}"]?.patch;
+    expect(patchIncidente).toBeDefined();
+    expect(patchIncidente?.security).toEqual([{ BearerAuth: [] }]);
+    expect(patchIncidente?.requestBody?.required).toBe(true);
+    expect(patchIncidente?.requestBody?.content?.["application/json"]?.schema).toEqual({
+      $ref: "#/components/schemas/ResolverIncidenteInput",
+    });
+    for (const status of ["200", "400", "401", "403", "404", "409", "500"]) {
+      expect(patchIncidente?.responses?.[status]).toBeDefined();
+    }
+    expect(spec.components.schemas.ResolverIncidenteInput).toBeDefined();
+    expect(spec.components.schemas.ResolverIncidenteResponse).toBeDefined();
+    expect(spec.components.schemas.ResolverIncidenteConflicto).toBeDefined();
+    expect(spec.components.schemas.MisionResolucionEstado).toBeDefined();
 
     // Rutas de Recursos y Personal
     expect(spec.paths["/api/cuadrillas"]).toBeDefined();
@@ -288,6 +345,18 @@ describe("Endpoint GET /openapi.json", () => {
     expect(spec.paths["/api/eventos-atp/{id}"].get.security).toEqual([
       { BearerAuth: [] },
     ]);
+
+    // Edición y cierre de Eventos ATP (H64)
+    expect(spec.paths["/api/eventos-atp/{id}"].patch).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/{id}"].patch.security).toEqual([
+      { BearerAuth: [] },
+    ]);
+    expect(spec.paths["/api/eventos-atp/{id}"].patch.responses["200"]).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/{id}"].patch.responses["400"]).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/{id}"].patch.responses["403"]).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/{id}"].patch.responses["409"]).toBeDefined();
+    expect(spec.components.schemas.ActualizarEventoAtpInput).toBeDefined();
+    expect(spec.components.schemas.ActualizarEventoAtpResponse).toBeDefined();
     expect(spec.paths["/api/eventos-atp/{id}/vinculos"].post).toBeDefined();
     expect(spec.paths["/api/eventos-atp/{id}/vinculos"].post.security).toEqual([
       { BearerAuth: [] },
@@ -389,6 +458,21 @@ describe("Endpoint GET /openapi.json", () => {
     expect(spec.paths["/api/misiones/{id}"].get.responses["403"].description).toContain(
       "reportes:crear"
     );
+    // BUG-H48-API-04 y BUG-H48-API-03: sin cabecera fantasma x-user-id/authorization y schemas registrados
+    const misionDetalleParams = spec.paths["/api/misiones/{id}"].get.parameters ?? [];
+    expect(
+      misionDetalleParams.some(
+        (p: { in?: string; name?: string }) =>
+          p.in === "header" && ["x-user-id", "authorization"].includes((p.name ?? "").toLowerCase())
+      )
+    ).toBe(false);
+    expect(spec.components.schemas.MisionDetalleCompleto).toBeDefined();
+    expect(spec.components.schemas.MisionDetalleResponse).toBeDefined();
+    expect(spec.components.schemas.MisionDetalleCompleto.properties.eventoPrevencion).toBeDefined();
+    expect(spec.components.schemas.MisionDetalleCompleto.properties.eventoAtp).toBeDefined();
+    expect(
+      spec.components.schemas.MisionDetalleCompleto.properties.recuperacion.properties.nombre
+    ).toBeDefined();
     expect(spec.paths["/api/misiones/{id}/reporte"]).toBeDefined();
     expect(spec.paths["/api/misiones/{id}/reporte"].post).toBeDefined();
     expect(spec.paths["/api/misiones/{id}/reporte"].post.security).toEqual([
@@ -462,6 +546,7 @@ describe("Endpoint GET /openapi.json", () => {
     const patchAsistencia = spec.paths["/api/eventos-atp/asistencia-social/{id}"]?.patch;
     expect(patchAsistencia).toBeDefined();
     expect(patchAsistencia.security).toEqual([{ BearerAuth: [] }]);
+    expect(patchAsistencia.requestBody?.required).toBe(true);
     const headerParams = (patchAsistencia.parameters ?? []).filter(
       (p: { in?: string; name?: string }) => p.in === "header"
     );
@@ -476,6 +561,7 @@ describe("Endpoint GET /openapi.json", () => {
     expect(
       spec.components.schemas.EventoAsistenciaSocialResponse.properties.asignadoEn
     ).toBeDefined();
+    expect(JSON.stringify(spec)).not.toMatch(/dideco|albergue/i);
 
     // Rutas y esquemas de Derivación a Asistencia Social Post-Incidente (HU-25)
     expect(spec.paths["/api/incidentes/{id}/asistencia-social"]).toBeDefined();
@@ -592,6 +678,53 @@ describe("Endpoint GET /openapi.json", () => {
     expect(spec.components.schemas.PuntoCriticoMapaItem).toBeDefined();
     expect(spec.components.schemas.RecursoMapaItem).toBeDefined();
     expect(spec.components.schemas.DelegacionLimiteItem).toBeDefined();
+
+    // Ruta y esquemas de Reportería y Analítica (H45: Dashboard Estadístico del Supervisor)
+    expect(spec.paths["/api/dashboard/estadisticas"]).toBeDefined();
+    expect(spec.paths["/api/dashboard/estadisticas"].get).toBeDefined();
+    expect(spec.paths["/api/dashboard/estadisticas"].get.security).toEqual([
+      { BearerAuth: [] },
+    ]);
+    expect(spec.paths["/api/dashboard/estadisticas"].get.responses["200"]).toBeDefined();
+    expect(spec.paths["/api/dashboard/estadisticas"].get.responses["400"]).toBeDefined();
+    expect(spec.paths["/api/dashboard/estadisticas"].get.responses["401"]).toBeDefined();
+    expect(spec.paths["/api/dashboard/estadisticas"].get.responses["403"]).toBeDefined();
+    expect(spec.paths["/api/dashboard/estadisticas"].get.responses["500"]).toBeDefined();
+    expect(spec.components.schemas.DashboardEstadisticasResponse).toBeDefined();
+    expect(spec.components.schemas.DashboardKpis).toBeDefined();
+    expect(spec.components.schemas.ResumenInventarioDashboard).toBeDefined();
+    expect(spec.components.schemas.AlertaBajoStockItem).toBeDefined();
+    expect(spec.components.schemas.IncidenteMensualItem).toBeDefined();
+    expect(spec.components.schemas.TiempoDelegacionItem).toBeDefined();
+
+    // Ruta y esquemas de Exportación Informe ALFA SENAPRED (H46)
+    expect(spec.paths["/api/reportes/senapred/alfa37g"]).toBeDefined();
+    expect(spec.paths["/api/reportes/senapred/alfa37g"].get).toBeDefined();
+    expect(spec.paths["/api/reportes/senapred/alfa37g"].post).toBeDefined();
+    expect(spec.paths["/api/reportes/senapred/alfa37g/borrador"]).toBeDefined();
+    expect(spec.paths["/api/reportes/senapred/alfa37g/borrador"].get).toBeDefined();
+    expect(spec.paths["/api/reportes/senapred/alfa37g"].get.security).toEqual([
+      { BearerAuth: [] },
+    ]);
+    expect(spec.paths["/api/reportes/senapred/alfa37g"].post.security).toEqual([
+      { BearerAuth: [] },
+    ]);
+    expect(spec.paths["/api/reportes/senapred/alfa37g"].get.responses["200"]).toBeDefined();
+    expect(spec.paths["/api/reportes/senapred/alfa37g"].get.responses["400"]).toBeDefined();
+    expect(spec.paths["/api/reportes/senapred/alfa37g"].get.responses["401"]).toBeDefined();
+    expect(spec.paths["/api/reportes/senapred/alfa37g"].get.responses["403"]).toBeDefined();
+    expect(spec.paths["/api/reportes/senapred/alfa37g"].get.responses["404"]).toBeDefined();
+    expect(spec.paths["/api/reportes/senapred/alfa37g"].get.responses["500"]).toBeDefined();
+    expect(spec.components.schemas.FormatoSenapred).toBeDefined();
+    expect(spec.components.schemas.FormatoSenapred.enum).toEqual(["pdf", "csv"]);
+    expect(spec.components.schemas.TipoEventoSenapred).toBeDefined();
+    expect(spec.components.schemas.BorradorInformeAlfaResponse).toBeDefined();
+    expect(spec.components.schemas.EmitirInformeAlfaBody).toBeDefined();
+    expect(spec.components.schemas.ExportarSenapredAlfa37gQuery).toBeDefined();
+    expect(spec.components.schemas.IntegranteFamilia).toBeDefined();
+    expect(spec.components.schemas.IntegranteFamilia.properties.edad.type).toBe("integer");
+    expect(spec.components.schemas.IntegranteFamilia.properties.edad.nullable).toBeUndefined();
+    expect(spec.components.schemas.RegistrarFichaFibeInput.properties.familias).toBeDefined();
   });
 });
 

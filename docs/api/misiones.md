@@ -26,7 +26,7 @@ El módulo de **Misiones** articula las acciones tácticas en terreno ejecutadas
    - Cuando una misión es de origen preventivo, el objeto `incidente` retorna `null` y se expone el objeto `prevencion` con la identificación geográfica y territorial del sector.
 
 5. **Relación Territorial por Delegaciones:**
-   - Las misiones se vinculan territorialmente a una delegación municipal a través del incidente atendido o de la base de la cuadrilla/patrulla asignada (`COALESCE(incidente.delegacion_id, cuadrilla.delegacion_id, patrulla_verificadora.delegacion_id)`).
+   - Las misiones se vinculan territorialmente a una delegación municipal mediante resolución `COALESCE(incidente.delegacion_id, evento_prevencion.delegacion_id, prevencion.delegacion_id, recuperacion.delegacion_id, cuadrilla.delegacion_id, patrulla_verificadora.delegacion_id)`.
 
 6. **Resolución de Archivos Multimedia en Arquitectura On-Premise con Caddy:**
    - Las URLs expuestas en el array de adjuntos (`url`) utilizan rutas relativas canónicas (ej. `/uploads/evidencia/...`).
@@ -41,7 +41,7 @@ El módulo de **Misiones** articula las acciones tácticas en terreno ejecutadas
 
 | Método | Endpoint | Permiso Requerido | Propósito |
 |---|---|---|---|
-| `GET` | `/api/misiones` | `misiones:leer` / Sesión válida | Listar misiones tácticas con paginación estándar, metadatos `meta` y filtros multicriterio (H34 / H60, incluye `eventoAtpId`). |
+| `GET` | `/api/misiones` | `misiones:leer` (o terreno PWA) | Listar misiones tácticas con paginación estándar, metadatos `meta` y filtros multicriterio (H34 / H48 Supervisor solo lectura / H60, incluye `eventoAtpId`). |
 | `GET` | `/api/misiones/{id}` | `misiones:leer` | Consultar detalle exhaustivo de una misión por su ID (incidente, cuadrilla/patrulla, tiempos y reportes con adjuntos - HU-17). |
 | `GET` | `/api/misiones/{id}/hitos` | `misiones:leer` | Consultar la línea de tiempo cronológica de hitos (`mision_hito`) formateada en hora local chilena (`America/Santiago`), con responsable y coordenadas GPS (HU-23). |
 | `POST` | `/api/misiones` | `misiones:asignar` | Despacho y asignación de misión operativa a terreno: verificación primaria con patrulla (HU-20) o atención técnica con cuadrilla liberando la patrulla previa (HU-21 / Regla ICS §3.2). |
@@ -62,12 +62,12 @@ El módulo de **Misiones** articula las acciones tácticas en terreno ejecutadas
 
 ## 3. Especificación de Endpoints
 
-### 3.1. `GET /api/misiones` (H34: Listado de Misiones con Filtros para el Encargado)
+### 3.1. `GET /api/misiones` (H34 / H48 / H60: Listado de Misiones con Filtros para Encargado y Supervisor)
 
-Permite al Encargado consultar el catálogo de misiones operativas desplegadas o planificadas en la comuna, filtrando simultáneamente por múltiples criterios combinados con lógica conjuntiva (`AND`).
+Permite al **Encargado** (H34) y al **Supervisor Estratégico** en vista de solo lectura (H48) consultar el catálogo de misiones operativas desplegadas o planificadas en la comuna, filtrando simultáneamente por múltiples criterios combinados con lógica conjuntiva (`AND`).
 
 - **Autenticación requerida:** `Authorization: Bearer <token_jwt>` (requiere sesión de usuario válida en SGRAI).
-- **Permiso RBAC requerido:** `misiones:leer` para el listado general e historial de misiones finalizadas (H24). Las consultas de sincronización de la PWA filtradas por `patrullaId` o `cuadrillaId` aceptan además `misiones:terreno:verificar` o `misiones:terreno:ejecutar` para mantener la compatibilidad operativa de terreno.
+- **Permiso RBAC requerido:** `misiones:leer` para el listado general y el historial de misiones finalizadas (H24). La compatibilidad con `sgrai-pwa` acepta `misiones:terreno:verificar`, `misiones:terreno:ejecutar` o `reportes:crear` únicamente cuando la consulta incluye `patrullaId` o `cuadrillaId` de la propia unidad del usuario, restringe el resultado a misiones activas y excluye siempre `COMPLETADA`. Un perfil de terreno nunca puede consultar el historial ni misiones de otra unidad (`403 Forbidden`).
 
 #### Parámetros de Consulta (Query Params)
 
@@ -78,15 +78,15 @@ Permite al Encargado consultar el catálogo de misiones operativas desplegadas o
 | `estado` | `string` | No | Estado operativo (`PLANIFICADA`, `DESPACHADA`, `EN_CURSO`, `COMPLETADA`, `CANCELADA`, `RECHAZADA`). Para el historial H24 usar `COMPLETADA`. | `COMPLETADA` |
 | `tipoMision` | `string` | No | Tipo táctico (`VERIFICACION`, `ATENCION_CUADRILLA`, `PREVENCION`, `RECUPERACION`, `ASISTENCIA_SOCIAL`). | `ATENCION_CUADRILLA` |
 | `prioridad` | `string` | No | Severidad de la misión (`BAJA`, `MEDIA`, `ALTA`, `CRITICA`). | `ALTA` |
-| `delegacionId` | `UUID` | No | UUID de la delegación territorial asociada. | `30000000-0000-4000-8000-000000000001` |
+| `delegacionId` | `UUID` | No | UUID de la delegación territorial asociada (vía incidente, evento de prevención, punto crítico, recuperación, cuadrilla o patrulla). | `30000000-0000-4000-8000-000000000001` |
 | `incidenteId` | `UUID` | No | UUID del incidente específico atendido. | `a0000000-0000-4000-8000-000000000001` |
 | `cuadrillaId` | `UUID` | No | UUID de la cuadrilla asignada. | `c0000000-0000-4000-8000-000000000001` |
 | `patrullaId` | `UUID` | No | UUID de la patrulla verificadora asignada. | `p0000000-0000-4000-8000-000000000001` |
 | `eventoAtpId` | `UUID` | No | Filtra misiones cuya entidad de origen (`incidente`, `evento_prevencion` o `recuperacion`) está vinculada al Evento ATP indicado (H60). | `50000000-0000-4000-8000-000000000001` |
-| `busqueda` | `string` | No | Búsqueda insensible a mayúsculas sobre código, título o descripción. | `Inundación` |
-| `fechaDesde` | `string` | No | Inicio inclusivo del rango de **fecha de cierre** (`mision.fecha_cierre`) en zona `America/Santiago`, formato `YYYY-MM-DD`. Usado por H24. | `2026-11-01` |
-| `fechaHasta` | `string` | No | Fin inclusivo del rango de **fecha de cierre** en zona `America/Santiago`, formato `YYYY-MM-DD`. El rango máximo es de 366 días. | `2026-11-30` |
-| `ordenarPor` | `string` | No (default: `creadoEn`) | Atributo de ordenamiento (`creadoEn`, `codigo`, `prioridad`, `fechaCierre`). Para H24 usar `fechaCierre`. | `fechaCierre` |
+| `fechaDesde` | `YYYY-MM-DD` | No | Inicio inclusivo del rango en zona `America/Santiago`. Para el historial H24 (`estado=COMPLETADA` u `ordenarPor=fechaCierre`) filtra sobre `mision.fecha_cierre`; en listados activos o generales filtra sobre `mision.creado_en` (H51). | `2026-11-01` |
+| `fechaHasta` | `YYYY-MM-DD` | No | Fin inclusivo del rango en la misma zona y campo que `fechaDesde`. El rango máximo es de 366 días. | `2026-11-30` |
+| `busqueda` | `string` | No | Búsqueda insensible a mayúsculas con sanitización de comodines `%`, `_` y `\` sobre código, título, descripción, códigos/nombres de incidente, prevención, recuperación, Evento ATP y unidad ejecutora (patrulla/cuadrilla). | `Inundación` |
+| `ordenarPor` | `string` | No (default: `creadoEn`) | Atributo de ordenamiento (`creadoEn`, `codigo`, `prioridad`, `fechaCierre`). Para H24 usar `fechaCierre` (con `NULLS LAST` y desempate determinista). | `fechaCierre` |
 | `orden` | `string` | No (default: `desc`) | Dirección (`asc` o `desc`). | `desc` |
 
 #### Ejemplo de Respuesta Exitosa (`HTTP 200 OK`)
@@ -107,6 +107,18 @@ Permite al Encargado consultar el catálogo de misiones operativas desplegadas o
       "trazabilidadNotificacion": null,
       "incidenteId": "a0000000-0000-4000-8000-000000000001",
       "incidenteCodigo": "INC-58291045",
+      "prevencionId": null,
+      "prevencionCodigo": null,
+      "prevencionNombre": null,
+      "eventoPrevencionId": null,
+      "eventoPrevencionCodigo": null,
+      "eventoPrevencionNombre": null,
+      "recuperacionId": null,
+      "recuperacionCodigo": null,
+      "recuperacionNombre": null,
+      "eventoAtpId": null,
+      "eventoAtpCodigo": null,
+      "eventoAtpNombre": null,
       "cuadrillaId": "c0000000-0000-4000-8000-000000000001",
       "cuadrillaNombre": "Cuadrilla Vías y Canales 1",
       "patrullaId": null,
@@ -153,19 +165,28 @@ La respuesta incluye, por cada misión completada:
 | `fechaCierre` | Cierre formal de la misión (ISO 8601). |
 | `evaluadorId` / `evaluadorNombre` | Funcionario evaluador del último informe técnico de terreno. |
 
+Reglas de precisión del listado:
+
+- Los parámetros vacíos o compuestos solo por espacios se ignoran; no producen `400`.
+- El rango de fechas se evalúa como días calendario completos en `America/Santiago`: `>= inicio` y `< inicio del día siguiente`, evitando desplazamientos horarios.
+- El evaluador corresponde al reporte de mayor `version_reporte` y, en empate, al de `creado_en` e `id` más recientes.
+- El orden por `fechaCierre` desempata por `creado_en DESC, id DESC` para que la paginación sea estable.
+
 El detalle completo del informe técnico y sus archivos adjuntos se obtiene con `GET /api/misiones/{id}` (ver sección 3.2).
 
 ---
 
-### 3.2. `GET /api/misiones/{id}` (HU-17: Detalle Completo de Misión)
+### 3.2. `GET /api/misiones/{id}` (HU-17 / H48: Detalle Completo de Misión)
 
-Obtiene la información exhaustiva de una misión operativa específica, incluyendo el incidente asociado o punto de prevención, la cuadrilla o patrulla asignada con sus recursos, la bitácora de tiempos y los reportes de terreno levantados con su evidencia multimedia.
+Obtiene la información exhaustiva de una misión operativa específica, incluyendo el incidente asociado, punto de prevención, `eventoPrevencion`, `recuperacion` (con `nombre`, `recursos` y `reportePatrulla`), `eventoAtp` vinculado, la cuadrilla o patrulla asignada con sus recursos, la bitácora de tiempos y los reportes de terreno levantados con su evidencia multimedia.
+
+- **Autenticación requerida:** `Authorization: Bearer <token_jwt>` (requiere sesión de usuario válida en SGRAI).
+- **Permiso RBAC requerido:** `misiones:leer` (o permisos de terreno `misiones:terreno:verificar`, `misiones:terreno:ejecutar`, `reportes:crear` para `sgrai-pwa`).
 
 #### Cabeceras Obligatorias (Headers)
 | Cabecera | Tipo | Obligatorio | Descripción |
 |---|---|---|---|
-| `Authorization` | Bearer Token | Sí* | Token JWT de sesión o cabecera `X-User-Id`. |
-| `X-User-Id` | UUID | Opcional/Compat | Identificador del usuario que realiza la consulta. Debe poseer permiso `misiones:leer`. |
+| `Authorization` | Bearer Token | Sí | Token JWT de sesión (`Authorization: Bearer <token>`). |
 
 #### Parámetros de Ruta (Path Parameters)
 | Parámetro | Tipo | Obligatorio | Descripción |
@@ -855,7 +876,7 @@ Permite al Centro de Mando (`sgrai-web`) consultar de forma instantánea el snap
 
 ### 3.10. `POST /api/misiones/{id}/reporte` (HU-39 / HU-86: Enviar Informe Técnico de Verificación y Cerrar Misión)
 
-Permite a la patrulla verificadora enviar el informe técnico consolidado de verificación en terreno y cerrar su misión inicial de patrullaje. Absorbe la declaración fundada de no abordabilidad (fusión H39/H86).
+Permite a la patrulla verificadora enviar el informe técnico consolidado de verificación en terreno y cerrar su misión inicial de patrullaje. Absorbe la declaración fundada de no abordabilidad (H39); la resolución formal posterior del incidente se realiza mediante H86 (`PATCH /api/incidentes/{id}`).
 
 - **Autenticación requerida:** `Authorization: Bearer <token_jwt>`
 - **Permiso RBAC requerido:** `reportes:crear`
@@ -935,7 +956,7 @@ Permite al **Delegado de Cuadrilla** completar y enviar desde la aplicación de 
    - Inserta en `reporte_terreno` (`tipo_reporte = 'REPORTE_CUADRILLA'`, `horas_hombre`, `materiales_consumidos`) y vincula adjuntos opcionales (`adjunto_ids` / `adjuntos`, HU-43).
    - Actualiza `mision.estado = 'COMPLETADA'` con `fecha_cierre = CURRENT_TIMESTAMP`.
    - Transiciona `cuadrilla.estado = 'DISPONIBLE'` y restaura `usuario.estado_operativo = 'disponible'` para su dotación (si no posee otra misión activa).
-   - **El incidente no se cierra automáticamente:** permanece en su estado vigente (`EN_ATENCION`) para evaluación final del Encargado (H86); únicamente actualiza `actualizado_en` y marca `requiere_asistencia_social = true` si se solicitó Ficha FIBE.
+   - **El incidente no se cierra automáticamente:** permanece en su estado vigente (`EN_ATENCION`) para evaluación final del Encargado (H86); únicamente actualiza `actualizado_en` y marca `requiere_asistencia_social = true` si se solicitó Ficha FIBE. El cierre definitivo se realiza mediante `PATCH /api/incidentes/{id}` con body `{ "estado": "RESUELTO" }`, documentado en `docs/api/incidentes.md`, y exige que todas las misiones tácticas estén `COMPLETADA` o `CANCELADA`.
    - Registra el hito `'MISION_COMPLETADA'` en `mision_hito`.
 
 #### Cuerpo de la Petición (Request Body)

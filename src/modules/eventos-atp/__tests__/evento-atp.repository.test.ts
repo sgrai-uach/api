@@ -286,8 +286,24 @@ describe("evento-atp.repository - Transacción atómica (H61)", () => {
 
     expect(inserciones).toHaveLength(0);
     expect(
-      sqlEjecutado.some((sql) => sql.includes("pg_advisory_xact_lock"))
-    ).toBe(true);
+      sqlEjecutado.filter((sql) => sql.includes("pg_advisory_xact_lock"))
+    ).toHaveLength(2);
+  });
+
+  it("no toma el lock anual para códigos manuales alfanuméricos no correlativos", async () => {
+    const { trx } = crearTransaccionFalsa({
+      delegaciones: [{ id: delegacion.id, activo: true }],
+    });
+    configurarTransaccion(trx);
+
+    await insertarEventoAtpConDelegaciones({
+      ...datosBase,
+      codigo: "ATP-2026-MAYO",
+    });
+
+    expect(
+      sqlEjecutado.filter((sql) => sql.includes("pg_advisory_xact_lock"))
+    ).toHaveLength(1);
   });
 
   it("debe convertir la violación 23505 del código en ConflictError", async () => {
@@ -464,6 +480,16 @@ describe("evento-atp.repository - Filtros y resumen H62", () => {
 
     expect(resultado.total).toBe(1);
     expect(resultado.eventos).toHaveLength(1);
+    expect(filtrosCapturados).toContainEqual([
+      "evento_atp.activo",
+      "=",
+      true,
+    ]);
+    expect(filtrosCapturados).toContainEqual([
+      "evento_atp.eliminado_en",
+      "is",
+      null,
+    ]);
     expect(filtrosCapturados).toContainEqual([
       "evento_atp.estado",
       "=",

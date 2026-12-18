@@ -107,6 +107,13 @@ import {
 } from "@/modules/incidentes/incidente-kanban.schema";
 
 import {
+  ResolverIncidenteInputSchema,
+  ResolverIncidenteResponseSchema,
+  ResolverIncidenteConflictoSchema,
+  MisionResolucionEstadoSchema,
+} from "@/modules/incidentes/resolucion-incidente.schema";
+
+import {
   TipoIncidenteCatalogoItemSchema,
   ListarTiposIncidenteResponseSchema,
   ReclasificarTipologiaInputSchema,
@@ -186,6 +193,7 @@ import {
 } from "@/modules/eventos-atp/recuperacion.schema";
 
 import {
+  MisionDetalleCompletoSchema,
   MisionDetalleResponseSchema,
   MisionIdParamSchema,
   AceptarMisionInputSchema,
@@ -215,10 +223,39 @@ import {
 } from "@/modules/misiones/mision-llegada.schema";
 
 import {
+  DashboardEstadisticasQuerySchema,
+  DashboardKpisSchema,
+  ResumenInventarioDashboardSchema,
+  AlertaBajoStockItemSchema,
+  IncidenteMensualItemSchema,
+  IncidenteTipologiaItemSchema,
+  TiempoDelegacionItemSchema,
+  DashboardEstadisticasDataSchema,
+  DashboardEstadisticasResponseSchema,
+} from "@/modules/reporteria-y-analitica/dashboard-estadisticas.schema";
+import {
+  BorradorInformeAlfaDataSchema,
+  BorradorInformeAlfaQuerySchema,
+  BorradorInformeAlfaResponseSchema,
+  DanoViviendasSenapredSchema,
+  EmitirInformeAlfaBodySchema,
+  ExportarSenapredAlfa37gQuerySchema,
+  FilaAfectacionPersonasInputSchema,
+  FilaAfectacionPersonasSchema,
+  FormatoSenapredSchema,
+  MatrizAfectacionPersonasInputSchema,
+  MatrizAfectacionPersonasSchema,
+  ReferenciaSgraiBorradorSchema,
+  TipoEventoSenapredSchema,
+} from "@/modules/reporteria-y-analitica/senapred-alfa37g.schema";
+
+import {
   CrearEventoAsistenciaSocialInputSchema,
   ListarEventosAsistenciaSocialQuerySchema,
   EventoAsistenciaSocialResponseSchema,
   ListarEventosAsistenciaSocialResponseSchema,
+  FinalizarCasoSocialInputSchema,
+  FinalizarCasoSocialResponseSchema,
   EventoAsistenciaSocialIdParamSchema,
   AsignarAsistenteSocialInputSchema,
   AsignarAsistenteSocialResponseSchema,
@@ -229,6 +266,8 @@ import {
   DerivarAsistenciaSocialIncidenteInputSchema,
   HitoDerivacionSocialSchema,
   DerivarAsistenciaSocialIncidenteResponseSchema,
+  RegistrarFichaFibeInputSchema,
+  RegistrarFichaFibeResponseSchema,
 } from "@/modules/eventos-atp/asistencia-social.schema";
 
 import {
@@ -245,8 +284,12 @@ import {
 } from "@/modules/eventos-atp/evento-prevencion.schema";
 
 import {
+  ActualizarEventoAtpInputSchema,
+  ActualizarEventoAtpResponseSchema,
   CrearEventoAtpInputSchema,
   CrearEventoAtpResponseSchema,
+  EliminarEventoAtpResponseSchema,
+  EventoAtpConflictoEliminacionSchema,
   EventoAtpResponseSchema,
   ListarEventosAtpQuerySchema,
   ListarEventosAtpResponseSchema,
@@ -262,6 +305,8 @@ import {
   PosicionesActivasResponseSchema,
   ListarPosicionesQuerySchema,
   TelemetriaInactivaPayloadSchema,
+  ActualizarUbicacionPersonalSchema,
+  ActualizarUbicacionPersonalResponseSchema,
 } from "@/modules/geolocalizacion/telemetria.schema";
 
 import {
@@ -274,7 +319,13 @@ import {
   ListarIncidentesMapaQuerySchema,
   IncidenteMapaItemSchema,
   ListarIncidentesMapaResponseSchema,
+  IncidentesMapaGeoJsonResponseSchema,
 } from "@/modules/incidentes/incidente-mapa.schema";
+
+import {
+  ListarRecursosTerrenoMapaQuerySchema,
+  RecursosTerrenoMapaResponseSchema,
+} from "@/modules/recursos-y-personal/terreno-mapa.schema";
 
 import {
   ListarPuntosCriticosMapaQuerySchema,
@@ -505,6 +556,7 @@ registry.registerPath({
   description:
     "Retorna una lista paginada de los recursos registrados en el inventario, incluyendo estado de disponibilidad operativa, cantidades y delegación territorial asociada. Accesible por perfiles con permiso recursos:leer (Administrador, Encargado, Supervisor - HU-50).",
   tags: ["Recursos y Personal"],
+  security: [{ BearerAuth: [] }],
   request: {
     headers: z.object({
       "x-user-id": z.string().uuid().optional().describe("UUID del usuario autenticado (opcional si se envía Authorization: Bearer <token>)"),
@@ -779,6 +831,7 @@ registry.registerPath({
   description:
     "Retorna una lista paginada de avisos ordenados por mayor tiempo de espera calculando minutosEnEspera. Admite filtros combinados por delegación territorial, estado operativo, canal de origen y búsqueda textual libre. Requiere permiso incidentes:avisos:leer.",
   tags: ["Incidentes / Avisos"],
+  security: [{ BearerAuth: [] }],
   request: {
     headers: z.object({
       authorization: z.string().describe("Token Bearer JWT de sesión"),
@@ -809,6 +862,7 @@ registry.registerPath({
   description:
     "Retorna información detallada de un aviso incluyendo coordenadas, informante y evidencia multimedia adjunta.",
   tags: ["Incidentes / Avisos"],
+  security: [{ BearerAuth: [] }],
   request: {
     params: z.object({
       id: z.string().uuid().describe("UUID del aviso"),
@@ -835,6 +889,7 @@ registry.registerPath({
   description:
     "Transforma atómicamente un aviso preliminar en un incidente formal ICS con bloqueo pesimista. Requiere permiso incidentes:avisos:verificar. Admite POST y PATCH.",
   tags: ["Incidentes / Avisos"],
+  security: [{ BearerAuth: [] }],
   request: {
     params: z.object({
       id: z.string().uuid().describe("UUID del aviso a verificar"),
@@ -869,6 +924,7 @@ registry.registerPath({
   description:
     "Descarta un aviso no procedente registrando la justificación obligatoria del operador. Requiere permiso incidentes:avisos:descartar. Admite POST y PATCH.",
   tags: ["Incidentes / Avisos"],
+  security: [{ BearerAuth: [] }],
   request: {
     params: z.object({
       id: z.string().uuid().describe("UUID del aviso"),
@@ -1089,13 +1145,13 @@ registry.registerPath({
   },
 });
 
-// 14. GET /api/incidentes (Tablero Kanban Paginado - HU-15 / Supervisión Solo Lectura - H47)
+// 14. GET /api/incidentes (Tablero Kanban Paginado - HU-15 / Supervisión Solo Lectura - H47 / Filtros H51)
 registry.registerPath({
   method: "get",
   path: "/api/incidentes",
   description:
-    "Retorna el listado paginado de incidentes registrados en el SGRAI con filtros opcionales (estándar H34). Admite vista=kanban (por defecto, tablero del Encargado) o vista=supervision (H47, prioriza estados activos EN_ATENCION → VERIFICANDO → REPORTADO sobre cerrados, ordena por fecha descendente y aplica ventana por defecto de 30 días para cerrados). Requiere permiso incidentes:kanban o incidentes:leer.",
-  summary: "Listar incidentes paginados (Kanban Encargado y Supervisión Solo Lectura)",
+    "Retorna el listado paginado de incidentes registrados en el SGRAI con filtros opcionales homogéneos de supervisión H51 (delegacionId, estado, fechaDesde, fechaHasta, eventoAtpId, busqueda; estándar H34). Admite vista=kanban (por defecto, tablero del Encargado) o vista=supervision (H47, prioriza estados activos EN_ATENCION → VERIFICANDO → REPORTADO sobre cerrados, ordena por fecha descendente y aplica ventana por defecto de 30 días para cerrados). Requiere permiso incidentes:kanban o incidentes:leer.",
+  summary: "Listar incidentes paginados (Kanban Encargado, Supervisión H47 y Filtros H51)",
   tags: ["Incidentes"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -1112,7 +1168,7 @@ registry.registerPath({
     },
     400: { description: "Parámetros de consulta no válidos (incluye rango fechaDesde/fechaHasta inválido)" },
     401: { description: "No autenticado / token Bearer ausente o inválido" },
-    403: { description: "No cuenta con ninguno de los permisos requeridos: incidentes:kanban, incidentes:leer" },
+    403: { description: "No cuenta con ninguno de los permisos requeridos: incidentes:kanban o incidentes:leer" },
     500: { description: "Error interno del servidor" },
   },
 });
@@ -1144,6 +1200,60 @@ registry.registerPath({
     401: { description: "No autenticado" },
     403: { description: "No autorizado / requiere permiso incidentes:kanban o incidentes:leer" },
     404: { description: "Incidente no encontrado" },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// 15a. PATCH /api/incidentes/{id} (HU-86: Resolución formal del incidente)
+registry.register("ResolverIncidenteInput", ResolverIncidenteInputSchema);
+registry.register("ResolverIncidenteResponse", ResolverIncidenteResponseSchema);
+registry.register("ResolverIncidenteConflicto", ResolverIncidenteConflictoSchema);
+registry.register("MisionResolucionEstado", MisionResolucionEstadoSchema);
+
+registry.registerPath({
+  method: "patch",
+  path: "/api/incidentes/{id}",
+  summary: "Declarar formalmente un incidente como RESUELTO (HU-86)",
+  description:
+    "Permite al Encargado del Centro de Mando declarar formalmente un incidente como RESUELTO, cerrando su ciclo operativo. Requiere que el incidente se encuentre en estado EN_ATENCION, que tenga al menos una misión táctica registrada, que no mantenga misiones activas (PLANIFICADA, DESPACHADA, EN_CURSO) y que exista al menos una misión efectiva en estado COMPLETADA o CANCELADA. Las misiones históricas en estado terminal RECHAZADA no bloquean la resolución. Si no tiene misiones (INCIDENTE_SIN_MISIONES), existe alguna misión abierta (MISIONES_ABIERTAS) o todas sus misiones fueron rechazadas sin una efectiva cerrada (INCIDENTE_SIN_MISIONES_EFECTIVAS), responde 409 Conflict con el detalle correspondiente. Persiste atómicamente incidente.estado = 'RESUELTO' y fecha_cierre = CURRENT_TIMESTAMP, y emite el evento WebSocket 'incidente:actualizado' con nuevoEstado = 'RESUELTO' a las salas operativas del Centro de Mando y a las salas de las unidades asociadas. Requiere el permiso RBAC 'incidentes:kanban'.",
+  tags: ["Incidentes"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: z.string().uuid().describe("Identificador UUID del incidente"),
+    }),
+    body: {
+      required: true,
+      description: "Estado terminal al que se desea transicionar el incidente",
+      content: {
+        "application/json": {
+          schema: ResolverIncidenteInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Incidente declarado RESUELTO exitosamente",
+      content: {
+        "application/json": {
+          schema: ResolverIncidenteResponseSchema,
+        },
+      },
+    },
+    400: { description: "Identificador UUID o cuerpo de petición inválido" },
+    401: { description: "No autenticado / token Bearer ausente o inválido" },
+    403: { description: "No autorizado / falta permiso incidentes:kanban" },
+    404: { description: "Incidente no encontrado" },
+    409: {
+      description:
+        "Conflicto: el incidente no está EN_ATENCION, ya fue resuelto, no tiene misiones tácticas registradas, no registra misiones efectivas COMPLETADA/CANCELADA o existen misiones tácticas abiertas",
+      content: {
+        "application/json": {
+          schema: ResolverIncidenteConflictoSchema,
+        },
+      },
+    },
     500: { description: "Error interno del servidor" },
   },
 });
@@ -1201,6 +1311,7 @@ registry.registerPath({
     "Lista y busca empleados y personal del SGRAI con filtros territoriales (delegacionId), estado operativo (disponibilidad actual), cargo, especialidad, rol (rolId o rolCodigo, ej. ASISTENTE_SOCIAL) y búsqueda textual, con paginación estándar y cómputo de casos FIBE asignados (H26). La disponibilidad se expone siempre presente (reside en `usuario.estado_operativo`); `disponible_terreno` es `null` cuando el usuario no possui ficha de terreno.",
   summary: "Listar empleados y personal",
   tags: ["Recursos y Personal"],
+  security: [{ BearerAuth: [] }],
   request: {
     headers: z.object({
       authorization: z.string().describe("Token Bearer JWT de sesión con permiso personal:leer, personal:gestionar o personal:crear"),
@@ -1234,6 +1345,7 @@ registry.registerPath({
     "Registra a un nuevo funcionario o empleado municipal en el sistema SGRAI, aprovisionando su cuenta institucional con su disponibilidad inicial (`usuario.estado_operativo`) y opcionalmente su ficha de terreno si su rol o funciones lo requieren.",
   summary: "Registrar nuevo funcionario",
   tags: ["Recursos y Personal"],
+  security: [{ BearerAuth: [] }],
   request: {
     headers: z.object({
       authorization: z.string().describe("Token Bearer JWT de sesión con rol Administrador"),
@@ -1273,6 +1385,7 @@ registry.registerPath({
     "Modifica los datos de un empleado, actualizando concurrentemente la información general de usuario y la ficha operativa de personal.",
   summary: "Modificar empleado y ficha operativa",
   tags: ["Recursos y Personal"],
+  security: [{ BearerAuth: [] }],
   request: {
     headers: z.object({
       "x-user-id": z.string().optional().describe("UUID del administrador que realiza la modificación"),
@@ -1314,6 +1427,7 @@ registry.registerPath({
     "Consulta los datos detallados de un empleado por ID (usuario_id o personal_id). La disponibilidad (estado operativo) se obtiene de `usuario.estado_operativo`.",
   summary: "Obtener detalle de empleado",
   tags: ["Recursos y Personal"],
+  security: [{ BearerAuth: [] }],
   request: {
     headers: z.object({
       authorization: z.string().describe("Token Bearer JWT de sesión con permiso personal:leer, personal:gestionar o personal:crear"),
@@ -1348,6 +1462,7 @@ registry.registerPath({
     "Ejecuta la baja lógica (soft-delete) de un empleado o funcionario en SGRAI, desactivando al usuario y marcando personal inactivo.",
   summary: "Baja lógica de empleado",
   tags: ["Recursos y Personal"],
+  security: [{ BearerAuth: [] }],
   request: {
     headers: z.object({
       "x-user-id": z.string().optional().describe("UUID del administrador autenticado que ejecuta la baja lógica"),
@@ -1483,13 +1598,13 @@ registry.registerPath({
   },
 });
 
-// 20. GET /api/misiones (H34 / H60: Listado de misiones para Encargado)
+// 20. GET /api/misiones (H34 / H48 / H51 / H60: Listado de misiones para Encargado y Supervisor)
 registry.registerPath({
   method: "get",
   path: "/api/misiones",
-  summary: "Listar misiones operativas con filtros y paginación (H24 / H34)",
+  summary: "Listar misiones operativas con filtros y paginación (H24 / H34 / H48 / H51 / H60)",
   description:
-    "Retorna una lista paginada de misiones operativas del SGRAI. Para el historial de misiones finalizadas (H24), consultar con `estado=COMPLETADA`, ordenar por `fechaCierre` y filtrar con `fechaDesde`/`fechaHasta` sobre la fecha de cierre en zona America/Santiago. Cada ítem incluye el funcionario evaluador del último informe técnico de terreno. Admite además filtros por tipo táctico, prioridad, delegación territorial, Evento ATP y búsqueda textual libre. Requiere permiso `misiones:leer`; las consultas de sincronización de la PWA filtradas por `patrullaId` o `cuadrillaId` aceptan los permisos de terreno para compatibilidad operativa.",
+    "Retorna una lista paginada de misiones operativas del SGRAI para Encargado (H34), Supervisor en modo solo lectura (H48) y el historial de misiones finalizadas H24. Admite filtros homogéneos H51 por estado, tipo táctico, prioridad, delegación territorial efectiva, rango de fechas en zona America/Santiago, Evento ATP (H60) y búsqueda textual sanitizada sobre misión, incidente, evento/prevención, recuperación, Evento ATP y unidad ejecutora. Para el historial H24 (estado=COMPLETADA u ordenarPor=fechaCierre), fechaDesde/fechaHasta filtran sobre mision.fecha_cierre; en listados activos o generales filtran sobre mision.creado_en. Cada ítem incluye el funcionario evaluador del último informe técnico de terreno (mayor version_reporte). Requiere permiso `misiones:leer`. La compatibilidad PWA con permisos de terreno solo permite consultar misiones activas de la propia unidad mediante patrullaId o cuadrillaId, excluyendo COMPLETADA.",
   tags: ["Misiones"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -1508,7 +1623,7 @@ registry.registerPath({
     401: { description: "No autenticado o token ausente/inválido" },
     403: {
       description:
-        "Permisos insuficientes. El listado general e historial requieren `misiones:leer`; las consultas por unidad de terreno aceptan `misiones:terreno:verificar` o `misiones:terreno:ejecutar`.",
+        "Permisos insuficientes. El listado general e historial requieren `misiones:leer`; las consultas PWA por unidad propia aceptan `misiones:terreno:verificar`, `misiones:terreno:ejecutar` o `reportes:crear`, pero nunca habilitan el historial COMPLETADA ni unidades ajenas.",
     },
     500: { description: "Error interno del servidor" },
   },
@@ -1714,23 +1829,18 @@ registry.registerPath({
     500: { description: "Error interno del servidor" },
   },
 });
+registry.register("MisionDetalleCompleto", MisionDetalleCompletoSchema);
+registry.register("MisionDetalleResponse", MisionDetalleResponseSchema);
+
 registry.registerPath({
   method: "get",
   path: "/api/misiones/{id}",
   description:
-    "Obtiene la información exhaustiva de una misión operativa específica, incluyendo el incidente asociado o punto de prevención, la cuadrilla o patrulla asignada con sus recursos, la bitácora de tiempos y los reportes de terreno levantados con su evidencia multimedia.",
+    "Obtiene la información exhaustiva de una misión operativa específica, incluyendo el incidente asociado, punto de prevención, evento de prevención, operativo de recuperación, Evento ATP vinculado, la cuadrilla o patrulla asignada con sus recursos, la bitácora de tiempos y los reportes de terreno levantados con su evidencia multimedia.",
   summary: "Consultar detalle completo de una misión operativa",
   tags: ["Misiones"],
   security: [{ BearerAuth: [] }],
   request: {
-    headers: z.object({
-      authorization: z.string().optional().describe("Token Bearer JWT de sesión"),
-      "x-user-id": z
-        .string()
-        .uuid()
-        .optional()
-        .openapi({ description: "ID del usuario Encargado, Administrador o Supervisor autenticado" }),
-    }),
     params: z.object({
       id: MisionIdParamSchema,
     }),
@@ -2083,6 +2193,7 @@ registry.registerPath({
   description:
     "Aplica un borrado lógico (soft delete) a un punto crítico comunal registrando la fecha, hora y el identificador del usuario Administrador responsable. Impide la eliminación con código 409 Conflict si existen misiones preventivas activas (PLANIFICADA, DESPACHADA, EN_CURSO) o patrullas asignadas. Emite un evento en tiempo real vía Socket.io ('punto_critico:eliminado') para la actualización reactiva del mapa interactivo y la tabla.",
   tags: ["Eventos ATP"],
+  security: [{ BearerAuth: [] }],
   request: {
     params: PuntoCriticoIdParamSchema,
     headers: z.object({
@@ -2496,42 +2607,108 @@ registry.registerPath({
   },
 });
 
-// PATCH /api/eventos-atp/asistencia-social/{id} (H31)
+// PATCH /api/eventos-atp/asistencia-social/{id} (H31 / H72)
+registry.register("FinalizarCasoSocialInput", FinalizarCasoSocialInputSchema);
+registry.register("FinalizarCasoSocialResponse", FinalizarCasoSocialResponseSchema);
+
 registry.registerPath({
   method: "patch",
   path: "/api/eventos-atp/asistencia-social/{id}",
   description:
-    "Asigna un asistente social disponible (rol ASISTENTE_SOCIAL) a un evento de asistencia social en estado PENDIENTE, realizando la transición atómica a ASIGNADO y emitiendo el evento WebSocket asistencia_social:actualizada.",
-  summary: "Asignar asistente social a evento de asistencia social",
+    "Operación polivalente sobre un caso de asistencia social. Si el cuerpo incluye 'asistenteSocialId', asigna un asistente social disponible (rol ASISTENTE_SOCIAL) a un evento en estado PENDIENTE y lo transiciona atómicamente a ASIGNADO (H31 / H25). Si el cuerpo incluye 'estado: FINALIZADO', cierra formalmente un caso en estado EN_EVALUACION_FIBE, persistiendo la fecha de cierre y el dictamen final opcional (H72). Ambos flujos emiten el evento WebSocket asistencia_social:actualizada.",
+  summary: "Asignar asistente social o finalizar caso de asistencia social",
   tags: ["Eventos ATP - Asistencia Social"],
   security: [{ BearerAuth: [] }],
   request: {
+
     params: EventoAsistenciaSocialIdParamSchema,
     body: {
-      description: "UUID del asistente social disponible a asignar",
+      required: true,
+      description:
+        "UUID del asistente social disponible a asignar, o estado FINALIZADO con dictamen opcional para cerrar el caso. No se permite combinar ambos ni omitir ambos campos.",
       content: {
         "application/json": {
-          schema: AsignarAsistenteSocialInputSchema,
+          schema: z.union([
+            AsignarAsistenteSocialInputSchema,
+            FinalizarCasoSocialInputSchema,
+          ]),
         },
       },
     },
   },
   responses: {
     200: {
-      description: "Asistente social asignado exitosamente; evento actualizado a estado ASIGNADO",
+      description:
+        "Asistente social asignado (estado ASIGNADO) o caso social finalizado (estado FINALIZADO)",
       content: {
         "application/json": {
-          schema: AsignarAsistenteSocialResponseSchema,
+          schema: z.union([
+            AsignarAsistenteSocialResponseSchema,
+            FinalizarCasoSocialResponseSchema,
+          ]),
         },
       },
     },
-    400: { description: "Identificador o cuerpo de solicitud inválido" },
-    401: { description: "No autenticado" },
-    403: { description: "Acceso denegado. Se requiere permiso 'asistencia_social:crear'" },
-    404: { description: "Evento de asistencia social o usuario asistente social no encontrado" },
+    400: {
+      description:
+        "Identificador o cuerpo de solicitud inválido, cuerpo ambiguo o sin intención de cierre/asignación, o dictamen superior a 2000 caracteres",
+    },
+    401: {
+      description: "No autenticado. Se requiere 'Authorization: Bearer <token>'.",
+    },
+    403: {
+      description:
+        "Acceso denegado. Se requiere permiso 'asistencia_social:crear' (asignación) o 'asistencia_social:fibe:gestionar' (cierre). En cierre, un Asistente Social solo puede finalizar casos asignados a su propio usuario.",
+    },
+    404: { description: "Evento, caso o usuario asistente social no encontrado" },
     409: {
       description:
-        "Conflicto de estado (evento no está en PENDIENTE) o el usuario seleccionado no tiene rol ASISTENTE_SOCIAL / no está disponible",
+        "Conflicto de estado: el evento no está en PENDIENTE, el asistente no está disponible, o el caso no está en EN_EVALUACION_FIBE (codigo ESTADO_NO_FINALIZABLE)",
+    },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// PATCH /api/eventos-atp/asistencia-social/{id}/fibe (HU-71)
+registry.registerPath({
+  method: "patch",
+  path: "/api/eventos-atp/asistencia-social/{id}/fibe",
+  description:
+    "Registra o actualiza los datos oficiales recopilados en terreno de la Ficha Básica de Emergencia (FIBE) para un caso de asistencia social en estado ASIGNADO o EN_EVALUACION_FIBE, validando unicidad de folio_fibe, transicionando el estado a EN_EVALUACION_FIBE, registrando auditoría y emitiendo asistencia_social:actualizada vía WebSocket.",
+  summary: "Registrar Ficha Básica de Emergencia (FIBE) en caso social (HU-71)",
+  tags: ["Eventos ATP - Asistencia Social"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: EventoAsistenciaSocialIdParamSchema,
+    body: {
+      description:
+        "Folio oficial FIBE obligatorio y datos confirmados de integrantes evaluados, daño en vivienda y observaciones sociales",
+      content: {
+        "application/json": {
+          schema: RegistrarFichaFibeInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Ficha FIBE registrada exitosamente; evento actualizado a estado EN_EVALUACION_FIBE",
+      content: {
+        "application/json": {
+          schema: RegistrarFichaFibeResponseSchema,
+        },
+      },
+    },
+    400: { description: "Identificador o datos de la Ficha FIBE inválidos" },
+    401: { description: "No autenticado" },
+    403: {
+      description:
+        "Acceso denegado. Se requiere permiso 'asistencia_social:fibe:gestionar' y estar asignado al caso (o rol Administrador)",
+    },
+    404: { description: "Evento de asistencia social no encontrado" },
+    409: {
+      description:
+        "Conflicto de negocio: folio_fibe duplicado en el sistema o estado del evento inválido (debe estar en ASIGNADO o EN_EVALUACION_FIBE)",
     },
     500: { description: "Error interno del servidor" },
   },
@@ -3694,6 +3871,19 @@ registry.registerPath({
 
 registry.register("ListarEventosAtpResponse", ListarEventosAtpResponseSchema);
 registry.register("ObtenerEventoAtpResponse", ObtenerEventoAtpResponseSchema);
+registry.register("ActualizarEventoAtpInput", ActualizarEventoAtpInputSchema);
+registry.register(
+  "ActualizarEventoAtpResponse",
+  ActualizarEventoAtpResponseSchema
+);
+registry.register(
+  "EliminarEventoAtpResponse",
+  EliminarEventoAtpResponseSchema
+);
+registry.register(
+  "EventoAtpConflictoEliminacion",
+  EventoAtpConflictoEliminacionSchema
+);
 registry.register(
   "ObtenerResumenEventoAtpResponse",
   ObtenerResumenEventoAtpResponseSchema
@@ -3708,7 +3898,7 @@ registry.registerPath({
   path: "/api/eventos-atp",
   summary: "Listar Eventos ATP",
   description:
-    "Lista los Eventos ATP con paginación, filtros por estado, tipo de amenaza, rango de vigencia, delegación y búsqueda textual. El filtro de fechas se aplica por superposición de vigencia. Devuelve 200 con data vacío y total 0 cuando no hay coincidencias. Requiere el permiso eventos_atp:leer o el rol Administrador.",
+    "Lista los Eventos ATP con paginación, filtros por estado, tipo de amenaza, rango de vigencia, delegación y búsqueda textual. El filtro de fechas se aplica por superposición de vigencia. Devuelve 200 con data vacío y total 0 cuando no hay coincidencias. Requiere el permiso eventos_atp:leer, el permiso eventos_atp:vincular o el rol Administrador.",
   tags: ["Eventos ATP"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -3726,7 +3916,7 @@ registry.registerPath({
     401: { description: "No autenticado" },
     403: {
       description:
-        "Acceso denegado. Requiere permiso eventos_atp:leer o rol Administrador",
+        "Acceso denegado. Requiere permiso eventos_atp:leer, eventos_atp:vincular o rol Administrador",
     },
     500: { description: "Error interno del servidor" },
   },
@@ -3738,7 +3928,7 @@ registry.registerPath({
   path: "/api/eventos-atp/{id}",
   summary: "Detalle de Evento ATP",
   description:
-    "Obtiene el detalle de un Evento ATP junto con las entidades vinculadas agrupadas por tipo (incidentes, prevención, recuperación y asistencia social). Requiere el permiso eventos_atp:leer o el rol Administrador.",
+    "Obtiene el detalle de un Evento ATP junto con las entidades vinculadas agrupadas por tipo (incidentes, prevención, recuperación y asistencia social). Requiere el permiso eventos_atp:leer, el permiso eventos_atp:vincular o el rol Administrador.",
   tags: ["Eventos ATP"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -3757,9 +3947,97 @@ registry.registerPath({
     401: { description: "No autenticado" },
     403: {
       description:
-        "Acceso denegado. Requiere permiso eventos_atp:leer o rol Administrador",
+        "Acceso denegado. Requiere permiso eventos_atp:leer, eventos_atp:vincular o rol Administrador",
     },
     404: { description: "Evento ATP no encontrado" },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// PATCH /api/eventos-atp/{id} (H64)
+registry.registerPath({
+  method: "patch",
+  path: "/api/eventos-atp/{id}",
+  summary: "Editar Evento ATP y decretar su cierre oficial",
+  description:
+    "Actualiza parcial o totalmente los datos descriptivos, tipo de amenaza, nivel de alerta, fechas estimadas y delegaciones de un Evento ATP ACTIVO. Permite la transición explícita ACTIVO -> FINALIZADO; al finalizar exige la fecha real de término y valida que sea igual o posterior a la fecha de inicio. Los eventos FINALIZADO o CANCELADO quedan en solo lectura. Registra auditoría (actualizado_en, actualizado_por_id), sincroniza evento_atp_delegacion y emite evento_atp:actualizado a las salas admin, encargado, supervisor y mapa. Requiere el permiso eventos_atp:editar o rol Administrador.",
+  tags: ["Eventos ATP"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: z.string().uuid().openapi({ description: "UUID del Evento ATP" }),
+    }),
+    body: {
+      description:
+        "Campos editables y/o transición a FINALIZADO con fecha real de término",
+      required: true,
+      content: {
+        "application/json": {
+          schema: ActualizarEventoAtpInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Evento ATP actualizado exitosamente",
+      content: {
+        "application/json": { schema: ActualizarEventoAtpResponseSchema },
+      },
+    },
+    400: {
+      description:
+        "Identificador o cuerpo inválido, fechas inconsistentes, delegaciones inexistentes o cierre sin fecha real",
+    },
+    401: { description: "No autenticado" },
+    403: {
+      description:
+        "Acceso denegado. Requiere permiso eventos_atp:editar o rol Administrador",
+    },
+    404: { description: "Evento ATP no encontrado" },
+    409: {
+      description:
+        "El Evento ATP no está ACTIVO y no admite edición; solo se permite la transición ACTIVO -> FINALIZADO",
+    },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// DELETE /api/eventos-atp/{id} (H63)
+registry.registerPath({
+  method: "delete",
+  path: "/api/eventos-atp/{id}",
+  summary: "Dar de baja lógicamente un Evento ATP",
+  description:
+    "Aplica la baja lógica de un Evento ATP registrado por error o ya no requerido. Requiere rol Administrador o el permiso eventos_atp:eliminar. Antes de modificar el registro valida, dentro de una transacción con bloqueo FOR UPDATE, que no existan operaciones activas vinculadas: incidentes distintos de RESUELTO y NO_ABORDABLE, eventos de prevención en PLANIFICADA o EN_EJECUCION, recuperaciones en PLANIFICADA o EN_EJECUCION, asistencias sociales en PENDIENTE, ASIGNADO o EN_EVALUACION_FIBE y misiones PLANIFICADA, DESPACHADA o EN_CURSO. Si existen operaciones activas responde 409 Conflict con el detalle estructurado de las entidades que impiden la baja. Los incidentes y operaciones ya cerrados no impiden la baja y conservan su evento_atp_id para auditoría y reportería SENAPRED. En caso exitoso aplica activo=false, eliminado_en=CURRENT_TIMESTAMP y eliminado_por_id y emite evento_atp:eliminado a las salas admin, administrador, encargado, sala:encargados y mapa.",
+  tags: ["Eventos ATP"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: z.string().uuid().openapi({ description: "UUID del Evento ATP" }),
+    }),
+  },
+  responses: {
+    200: {
+      description: "Evento ATP dado de baja lógicamente",
+      content: {
+        "application/json": { schema: EliminarEventoAtpResponseSchema },
+      },
+    },
+    400: { description: "Identificador inválido" },
+    401: { description: "No autenticado" },
+    403: {
+      description:
+        "Acceso denegado. Requiere permiso eventos_atp:eliminar o rol Administrador",
+    },
+    404: { description: "Evento ATP no encontrado o ya eliminado" },
+    409: {
+      description:
+        "El Evento ATP mantiene incidentes, prevenciones, recuperaciones o misiones activas vinculadas",
+      content: {
+        "application/json": { schema: EventoAtpConflictoEliminacionSchema },
+      },
+    },
     500: { description: "Error interno del servidor" },
   },
 });
@@ -3770,7 +4048,7 @@ registry.registerPath({
   path: "/api/eventos-atp/{id}/resumen",
   summary: "Resumen de Evento ATP",
   description:
-    "Obtiene los datos del Evento ATP y los contadores agregados de incidentes, eventos de prevención, operativos de recuperación y eventos de asistencia social. Diseñado para el drawer lateral del listado administrativo. Requiere el permiso eventos_atp:leer o el rol Administrador.",
+    "Obtiene los datos del Evento ATP y los contadores agregados de incidentes, eventos de prevención, operativos de recuperación y eventos de asistencia social. Diseñado para el drawer lateral del listado administrativo. Requiere el permiso eventos_atp:leer, el permiso eventos_atp:vincular o el rol Administrador.",
   tags: ["Eventos ATP"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -3791,7 +4069,7 @@ registry.registerPath({
     401: { description: "No autenticado" },
     403: {
       description:
-        "Acceso denegado. Requiere permiso eventos_atp:leer o rol Administrador",
+        "Acceso denegado. Requiere permiso eventos_atp:leer, eventos_atp:vincular o rol Administrador",
     },
     404: { description: "Evento ATP no encontrado" },
     500: { description: "Error interno del servidor" },
@@ -4150,13 +4428,13 @@ registry.registerPath({
   },
 });
 
-// GET /api/incidentes/mapa (HU-49: Capa cartográfica de incidentes activos sin PII)
+// GET /api/incidentes/mapa (HU-49 / H19: Capa cartográfica de incidentes activos sin PII)
 registry.registerPath({
   method: "get",
   path: "/api/incidentes/mapa",
-  summary: "Obtener capa cartográfica de incidentes activos (HU-49)",
+  summary: "Obtener capa cartográfica de incidentes activos (HU-49 / H19)",
   description:
-    "Retorna los incidentes activos georreferenciados (REPORTADO, VERIFICANDO, EN_ATENCION) en solo lectura y sin datos personales del informante. Soporta filtros por bbox (GIST), delegacionId, prioridad y estado (tope 2000). Requiere permiso 'geolocalizacion:mapa:leer' o 'incidentes:kanban'.",
+    "Retorna los incidentes activos georreferenciados (REPORTADO, VERIFICANDO, EN_ATENCION) en solo lectura y sin datos personales del informante. Soporta filtros por bbox (GIST), delegacionId, prioridad, estado, requiereAsistenciaSocial (FIBE), fechaDesde, fechaHasta, eventoAtpId y busqueda (6 criterios homogéneos H51; tope 2000), además de formato ('estandar' por defecto o 'geojson'). Requiere permiso 'geolocalizacion:mapa:leer' o 'incidentes:kanban'.",
   tags: ["Incidentes", "Geolocalizacion"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -4164,16 +4442,84 @@ registry.registerPath({
   },
   responses: {
     200: {
-      description: "Capa de incidentes activos obtenida exitosamente",
+      description: "Capa de incidentes activos obtenida exitosamente (estándar o GeoJSON)",
       content: {
         "application/json": {
-          schema: ListarIncidentesMapaResponseSchema,
+          schema: z.union([
+            ListarIncidentesMapaResponseSchema,
+            IncidentesMapaGeoJsonResponseSchema,
+          ]),
         },
       },
     },
-    400: { description: "Parámetros de consulta inválidos (bbox, delegacionId, estado o prioridad)" },
+    400: { description: "Parámetros de consulta inválidos (bbox, delegacionId, estado, prioridad, rango de fechas o eventoAtpId)" },
     401: { description: "No autenticado o token inválido" },
     403: { description: "Acceso denegado. Requiere permiso 'geolocalizacion:mapa:leer' o 'incidentes:kanban'." },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// GET /api/recursos/terreno/mapa (H19: Capa cartográfica de unidades en terreno en GeoJSON)
+registry.registerPath({
+  method: "get",
+  path: "/api/recursos/terreno/mapa",
+  summary: "Obtener unidades en terreno georreferenciadas en formato GeoJSON (H19)",
+  description:
+    "Retorna un FeatureCollection GeoJSON (EPSG:4326) con patrullas verificadoras, cuadrillas operativas y asistentes sociales en terreno fusionando personal.ultima_ubicacion, tablas de unidad y telemetría activa en Redis. Soporta filtros por tipoUnidad, delegacionId, estado, soloUbicacionReciente y bbox. Requiere permiso 'geolocalizacion:mapa:leer' o 'incidentes:kanban'.",
+  tags: ["Recursos y Personal", "Geolocalizacion"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    query: ListarRecursosTerrenoMapaQuerySchema,
+  },
+  responses: {
+    200: {
+      description: "FeatureCollection GeoJSON de unidades en terreno obtenida exitosamente",
+      content: {
+        "application/json": {
+          schema: RecursosTerrenoMapaResponseSchema,
+        },
+      },
+    },
+    400: { description: "Parámetros de consulta inválidos" },
+    401: { description: "No autenticado" },
+    403: { description: "Acceso denegado. Requiere permiso 'geolocalizacion:mapa:leer' o 'incidentes:kanban'." },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
+// PATCH /api/personal/ubicacion (H19: Actualización puntual de ubicación en terreno)
+registry.registerPath({
+  method: "patch",
+  path: "/api/personal/ubicacion",
+  summary: "Actualizar última ubicación GPS del funcionario autenticado (H19)",
+  description:
+    "Actualiza personal.ultima_ubicacion (PostGIS EPSG:4326) y personal.ultima_actualizacion_ubicacion para el funcionario autenticado (ej. Asistente Social en terreno) y retransmite la posición a la sala WebSocket 'mapa'. Valida usuario activo (401), rol operativo + aptitud en terreno (403) y monotonicidad temporal (409).",
+  tags: ["Recursos y Personal", "Geolocalizacion"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    body: {
+      required: true,
+      content: {
+        "application/json": {
+          schema: ActualizarUbicacionPersonalSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Ubicación personal actualizada exitosamente",
+      content: {
+        "application/json": {
+          schema: ActualizarUbicacionPersonalResponseSchema,
+        },
+      },
+    },
+    400: { description: "Coordenadas inválidas" },
+    401: { description: "No autenticado o usuario inactivo" },
+    403: { description: "Acceso denegado: rol no operativo o personal sin habilitación en terreno" },
+    404: { description: "El usuario no posee ficha en personal" },
+    409: { description: "Conflicto temporal: timestamp anterior a la última ubicación registrada" },
     500: { description: "Error interno del servidor" },
   },
 });
@@ -4259,6 +4605,229 @@ registry.registerPath({
     401: { description: "No autenticado o token inválido" },
     403: { description: "Acceso denegado. Requiere permiso 'geolocalizacion:mapa:leer'." },
     500: { description: "Error interno del servidor" },
+  },
+});
+
+// ==========================================
+// RUTAS REPORTERÍA Y ANALÍTICA (H45)
+// ==========================================
+registry.register("DashboardEstadisticasQuery", DashboardEstadisticasQuerySchema);
+registry.register("DashboardKpis", DashboardKpisSchema);
+registry.register("ResumenInventarioDashboard", ResumenInventarioDashboardSchema);
+registry.register("AlertaBajoStockItem", AlertaBajoStockItemSchema);
+registry.register("IncidenteMensualItem", IncidenteMensualItemSchema);
+registry.register("IncidenteTipologiaItem", IncidenteTipologiaItemSchema);
+registry.register("TiempoDelegacionItem", TiempoDelegacionItemSchema);
+registry.register("DashboardEstadisticasData", DashboardEstadisticasDataSchema);
+registry.register("DashboardEstadisticasResponse", DashboardEstadisticasResponseSchema);
+
+registry.registerPath({
+  method: "get",
+  path: "/api/dashboard/estadisticas",
+  summary: "Obtener estadísticas agregadas del dashboard gerencial (H45)",
+  description:
+    "Retorna KPIs consolidados, nivel de consumo de inventario y alertas BAJO_STOCK, incidentes mensuales por estado y tipología, y tiempos promedio de respuesta y resolución por delegación municipal. Requiere permiso 'dashboard:estadisticas:leer'.",
+  tags: ["Reportería y Analítica"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    query: DashboardEstadisticasQuerySchema,
+  },
+  responses: {
+    200: {
+      description: "Estadísticas del dashboard obtenidas exitosamente",
+      content: {
+        "application/json": {
+          schema: DashboardEstadisticasResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Parámetros de consulta inválidos (rango > 366 días, fechas inválidas o UUID inválido)",
+    },
+    401: {
+      description: "No autenticado / token Bearer ausente o inválido",
+    },
+    403: {
+      description: "Acceso denegado. Se requiere el permiso 'dashboard:estadisticas:leer'.",
+    },
+    500: {
+      description: "Error interno del servidor al calcular estadísticas del dashboard",
+    },
+  },
+});
+
+// ==========================================
+// RUTAS REPORTERÍA SENAPRED ALFA 37G (H46)
+// ==========================================
+registry.register("FormatoSenapred", FormatoSenapredSchema);
+registry.register("TipoEventoSenapred", TipoEventoSenapredSchema);
+registry.register("FilaAfectacionPersonasInput", FilaAfectacionPersonasInputSchema);
+registry.register("FilaAfectacionPersonas", FilaAfectacionPersonasSchema);
+registry.register("MatrizAfectacionPersonasInput", MatrizAfectacionPersonasInputSchema);
+registry.register("MatrizAfectacionPersonas", MatrizAfectacionPersonasSchema);
+registry.register("DanoViviendasSenapred", DanoViviendasSenapredSchema);
+registry.register("ReferenciaSgraiBorrador", ReferenciaSgraiBorradorSchema);
+registry.register("BorradorInformeAlfaQuery", BorradorInformeAlfaQuerySchema);
+registry.register("BorradorInformeAlfaData", BorradorInformeAlfaDataSchema);
+registry.register("BorradorInformeAlfaResponse", BorradorInformeAlfaResponseSchema);
+registry.register("EmitirInformeAlfaBody", EmitirInformeAlfaBodySchema);
+registry.register("ExportarSenapredAlfa37gQuery", ExportarSenapredAlfa37gQuerySchema);
+
+registry.registerPath({
+  method: "get",
+  path: "/api/reportes/senapred/alfa37g/borrador",
+  summary: "Obtener borrador prellenado del Informe ALFA oficial vinculado a Evento ATP (H46)",
+  description:
+    "Consolida los datos de un Evento ATP (incidentes, reportes de terreno, fichas FIBE H71, desglose sexo/edad, cuadrillas y recursos) y retorna el borrador editable de las 10 secciones del Informe ALFA oficial SENAPRED. Requiere permiso 'reportes:senapred:exportar'.",
+  tags: ["Reportería y Analítica"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    query: BorradorInformeAlfaQuerySchema,
+  },
+  responses: {
+    200: {
+      description: "Borrador del Informe ALFA consolidado exitosamente",
+      content: {
+        "application/json": {
+          schema: BorradorInformeAlfaResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Parámetros inválidos (falta eventoAtpId o rango de fechas inválido)",
+    },
+    401: {
+      description: "No autenticado / token Bearer ausente o inválido",
+    },
+    403: {
+      description: "Acceso denegado. Se requiere el permiso 'reportes:senapred:exportar'.",
+    },
+    404: {
+      description: "Evento ATP o delegación municipal no encontrada",
+    },
+    500: {
+      description: "Error interno del servidor al consolidar el borrador del Informe ALFA",
+    },
+  },
+});
+
+registry.registerPath({
+  method: "get",
+  path: "/api/reportes/senapred/alfa37g",
+  summary: "Exportar Informe ALFA oficial SENAPRED vinculado a Evento ATP (H46)",
+  description:
+    "Genera y descarga el Informe ALFA oficial (PDF 1 página horizontal o CSV UTF-8) consolidando automáticamente el Evento ATP especificado. Registra auditoría persistente con correlativo anual. Requiere permiso 'reportes:senapred:exportar'.",
+  tags: ["Reportería y Analítica"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    query: ExportarSenapredAlfa37gQuerySchema,
+  },
+  responses: {
+    200: {
+      description: "Informe ALFA oficial generado y descargado exitosamente",
+      headers: z.object({
+        "Content-Disposition": z.string().openapi({
+          example: 'attachment; filename="informe-alfa-36-a-2026-atp-2026-0001.pdf"',
+        }),
+        "X-Reporte-Auditoria-Id": z.string().uuid().openapi({
+          description: "UUID del registro persistente en auditoria_exportacion_reporte",
+        }),
+        "X-Reporte-Numero-Informe": z.string().openapi({
+          description: "Número oficial correlativo emitido (ej. 36 A/2026)",
+        }),
+      }),
+      content: {
+        "application/pdf": {
+          schema: z.string().openapi({
+            format: "binary",
+            description: "Documento PDF oficial del Informe ALFA (A4 Horizontal, 1 página)",
+          }),
+        },
+        "text/csv": {
+          schema: z.string().openapi({
+            description: "Archivo CSV UTF-8 con BOM delimitado por punto y coma",
+          }),
+        },
+      },
+    },
+    400: {
+      description: "Parámetros inválidos (eventoAtpId ausente, fechas inválidas o formato inválido)",
+    },
+    401: {
+      description: "No autenticado / token Bearer ausente o inválido",
+    },
+    403: {
+      description: "Acceso denegado. Se requiere el permiso 'reportes:senapred:exportar'.",
+    },
+    404: {
+      description: "Evento ATP o delegación municipal no encontrada",
+    },
+    500: {
+      description: "Error interno del servidor al generar el Informe ALFA oficial",
+    },
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/api/reportes/senapred/alfa37g",
+  summary: "Emitir y descargar Informe ALFA oficial SENAPRED con datos revisados (H46)",
+  description:
+    "Emite y descarga el Informe ALFA oficial (PDF 1 página Landscape con logo SENAPRED o CSV UTF-8) utilizando las 10 secciones revisadas/completadas por el Supervisor, registrando auditoría persistente y correlativo anual. Requiere permiso 'reportes:senapred:exportar'.",
+  tags: ["Reportería y Analítica"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    body: {
+      content: {
+        "application/json": {
+          schema: EmitirInformeAlfaBodySchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Informe ALFA oficial emitido y descargado exitosamente",
+      headers: z.object({
+        "Content-Disposition": z.string().openapi({
+          example: 'attachment; filename="informe-alfa-36-a-2026-atp-2026-0001.pdf"',
+        }),
+        "X-Reporte-Auditoria-Id": z.string().uuid().openapi({
+          description: "UUID del registro persistente en auditoria_exportacion_reporte",
+        }),
+        "X-Reporte-Numero-Informe": z.string().openapi({
+          description: "Número oficial correlativo emitido (ej. 36 A/2026)",
+        }),
+      }),
+      content: {
+        "application/pdf": {
+          schema: z.string().openapi({
+            format: "binary",
+            description: "Documento PDF oficial del Informe ALFA (A4 Horizontal, 1 página)",
+          }),
+        },
+        "text/csv": {
+          schema: z.string().openapi({
+            description: "Archivo CSV UTF-8 con BOM delimitado por punto y coma",
+          }),
+        },
+      },
+    },
+    400: {
+      description: "Datos del Informe ALFA inválidos",
+    },
+    401: {
+      description: "No autenticado / token Bearer ausente o inválido",
+    },
+    403: {
+      description: "Acceso denegado. Se requiere el permiso 'reportes:senapred:exportar'.",
+    },
+    404: {
+      description: "Evento ATP o delegación municipal no encontrada",
+    },
+    500: {
+      description: "Error interno del servidor al emitir el Informe ALFA oficial",
+    },
   },
 });
 
