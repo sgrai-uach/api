@@ -1604,9 +1604,9 @@ registry.registerPath({
 registry.registerPath({
   method: "get",
   path: "/api/misiones",
-  summary: "Listar misiones operativas con filtros y paginación (H34 / H48 / H51 / H60)",
+  summary: "Listar misiones operativas con filtros y paginación (H24 / H34 / H48 / H51 / H60)",
   description:
-    "Retorna una lista paginada de misiones operativas del SGRAI para Encargado (H34) y Supervisor en modo solo lectura (H48). Admite filtros combinados homogéneos H51 por estado, tipo táctico, prioridad, delegación territorial (vía incidente, evento de prevención, punto crítico, recuperación o patrulla/cuadrilla), rango de fechas (fechaDesde / fechaHasta en zona America/Santiago), Evento ATP (H60) y búsqueda textual libre. Requiere permiso RBAC 'misiones:leer' (habilitado para SUPERVISOR, ENCARGADO y ADMIN), o permisos de terreno ('misiones:terreno:verificar', 'misiones:terreno:ejecutar', 'reportes:crear') para sincronización móvil.",
+    "Retorna una lista paginada de misiones operativas del SGRAI para Encargado (H34), Supervisor en modo solo lectura (H48) y el historial de misiones finalizadas H24. Admite filtros homogéneos H51 por estado, tipo táctico, prioridad, delegación territorial efectiva, rango de fechas en zona America/Santiago, Evento ATP (H60) y búsqueda textual sanitizada sobre misión, incidente, evento/prevención, recuperación, Evento ATP y unidad ejecutora. Para el historial H24 (estado=COMPLETADA u ordenarPor=fechaCierre), fechaDesde/fechaHasta filtran sobre mision.fecha_cierre; en listados activos o generales filtran sobre mision.creado_en. Cada ítem incluye el funcionario evaluador del último informe técnico de terreno (mayor version_reporte). Requiere permiso `misiones:leer`. La compatibilidad PWA con permisos de terreno solo permite consultar misiones activas de la propia unidad mediante patrullaId o cuadrillaId, excluyendo COMPLETADA.",
   tags: ["Misiones"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -1621,9 +1621,12 @@ registry.registerPath({
         },
       },
     },
-    400: { description: "Parámetros de consulta inválidos" },
+    400: { description: "Parámetros de consulta inválidos (incluye rango fechaDesde/fechaHasta inválido)" },
     401: { description: "No autenticado o token ausente/inválido" },
-    403: { description: "Acceso denegado. No cuenta con el permiso requerido: misiones:leer" },
+    403: {
+      description:
+        "Permisos insuficientes. El listado general e historial requieren `misiones:leer`; las consultas PWA por unidad propia aceptan `misiones:terreno:verificar`, `misiones:terreno:ejecutar` o `reportes:crear`, pero nunca habilitan el historial COMPLETADA ni unidades ajenas.",
+    },
     500: { description: "Error interno del servidor" },
   },
 });

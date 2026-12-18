@@ -1,5 +1,8 @@
 import { buildPaginationMeta } from "@/lib/shared/pagination.schema";
-import { listarMisionesPaginadoRepo } from "./mision-listado.repository";
+import {
+  listarMisionesPaginadoRepo,
+  type OpcionesListadoMisiones,
+} from "./mision-listado.repository";
 import type {
   ListarMisionesQuery,
   ListarMisionesResponse,
@@ -7,9 +10,12 @@ import type {
 } from "./mision-listado.schema";
 
 export async function listarMisionesService(
-  filtros: ListarMisionesQuery
+  filtros: ListarMisionesQuery,
+  opciones?: OpcionesListadoMisiones
 ): Promise<ListarMisionesResponse> {
-  const { filas, total } = await listarMisionesPaginadoRepo(filtros);
+  const { filas, total } = opciones
+    ? await listarMisionesPaginadoRepo(filtros, undefined, opciones)
+    : await listarMisionesPaginadoRepo(filtros);
   const meta = buildPaginationMeta(total, filtros.page, filtros.limit);
 
   const data: MisionItem[] = filas.map((fila) => ({
@@ -59,6 +65,8 @@ export async function listarMisionesService(
     fechaCierre: fila.fecha_cierre
       ? new Date(fila.fecha_cierre).toISOString()
       : null,
+    evaluadorId: fila.evaluador_id ?? null,
+    evaluadorNombre: fila.evaluador_nombre ?? null,
     creadoEn:
       typeof fila.creado_en === "string"
         ? fila.creado_en
