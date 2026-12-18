@@ -200,7 +200,7 @@ describe("Auth Guard y Verificación Estricta de JWT (Cero Retrocompatibilidad)"
     const request = new NextRequest("http://localhost:3000/api/cualquiera");
 
     await expect(exigirUsuarioId(request)).rejects.toThrow(
-      "Se requiere cabecera de autenticación Authorization: Bearer <token>."
+      "Se requiere autenticación válida"
     );
   });
 });
@@ -261,7 +261,7 @@ describe("SeguridadService.login — Reglas de Negocio y Bloqueo de Cuentas", ()
     // Verificar que el token sea un JWT válido
     const payload = await verificarTokenJwt(res.data.token);
     expect(payload.sub).toBe(usuarioMock.id);
-    expect(payload.email).toBe("admin@valdivia.cl");
+    expect(payload.rolCodigo).toBe("ADMIN");
   });
 
   it("debe incrementar intentos_fallidos si la contraseña no coincide", async () => {

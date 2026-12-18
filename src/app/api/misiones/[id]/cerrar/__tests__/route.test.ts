@@ -92,25 +92,12 @@ describe("Route Handler POST /api/misiones/[id]/cerrar (HU-68)", () => {
     expect(misionService.cerrarMisionCuadrillaService).not.toHaveBeenCalled();
   });
 
-  it("BUG-H68-API-01: debe aceptar x-user-id como fallback en entornos no productivos", async () => {
+  it("BUG-H68-API-01 / H-02: debe rechazar con 401 x-user-id sin JWT incluso en entornos no productivos", async () => {
     vi.stubEnv("NODE_ENV", "test");
     vi.mocked(authGuard.extraerUsuarioId).mockResolvedValueOnce(null);
-    vi.mocked(authService.verificarPermiso).mockResolvedValueOnce({
-      id: delegadoUserId,
-      nombre: "Carlos Gómez",
-      rol: "DELEGADO_CUADRILLA",
-    });
-    vi.mocked(misionService.cerrarMisionCuadrillaService).mockResolvedValueOnce({
-      message: "OK",
-      data: {
-        reporteTerreno: { id: "rep-fb" },
-        mision: { id: misionId, estado: "COMPLETADA" },
-        cuadrilla: { id: "c1", nombre: "Cuadrilla 1", estado: "DISPONIBLE", delegacionId: null },
-        incidente: null,
-        recursosActualizados: [],
-        hito: { id: "h1" },
-      },
-    } as never);
+    vi.mocked(authService.verificarPermiso).mockRejectedValueOnce(
+      new UnauthorizedError("Se requiere autenticación válida.")
+    );
 
     const req = new NextRequest(
       `http://localhost:3000/api/misiones/${misionId}/cerrar`,
@@ -126,9 +113,9 @@ describe("Route Handler POST /api/misiones/[id]/cerrar (HU-68)", () => {
     );
 
     const res = await POST(req, { params: Promise.resolve({ id: misionId }) });
-    expect(res.status).toBe(201);
+    expect(res.status).toBe(401);
     expect(authService.verificarPermiso).toHaveBeenCalledWith(
-      delegadoUserId,
+      null,
       PERMISO_EJECUTAR_MISION_TERRENO
     );
   });

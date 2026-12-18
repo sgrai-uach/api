@@ -760,7 +760,20 @@ export async function limpiarPresenciaSalasRedis(): Promise<void> {
   const publisher = getRedisPublisher();
   if (!publisher) return;
   try {
-    const keys = await publisher.keys(`${REDIS_SOCKET_ROOM_PREFIX}*`);
+    const keys: string[] = [];
+    await new Promise<void>((resolve, reject) => {
+      const stream = publisher.scanStream({
+        match: `${REDIS_SOCKET_ROOM_PREFIX}*`,
+        count: 100,
+      });
+      stream.on("data", (batch: string[]) => {
+        if (Array.isArray(batch) && batch.length > 0) {
+          keys.push(...batch);
+        }
+      });
+      stream.on("end", () => resolve());
+      stream.on("error", (err) => reject(err));
+    });
     if (keys.length > 0) {
       await publisher.del(...keys);
     }

@@ -329,7 +329,7 @@ export const LoginRequestSchema = z
       .min(1, "La contraseña es obligatoria")
       .openapi({
         description: "Contraseña en texto plano para autenticación",
-        example: "Valdivia2026!",
+        example: "<ContrasenaSegura1!>",
       }),
   })
   .openapi("LoginRequest");
@@ -434,18 +434,23 @@ export type LoginResponse = z.infer<typeof LoginResponseSchema>;
 
 /**
  * Esquema de validación para la fortaleza de contraseñas institucionales.
- * Mínimo 8 caracteres, máximo 72 (límite bcrypt), al menos una mayúscula, una minúscula y un número.
+ * Mínimo 10 caracteres, máximo 72 bytes UTF-8 (límite bcrypt), mayúscula, minúscula, dígito y carácter especial.
  */
 export const PoliticaPasswordSchema = z
   .string()
-  .min(8, "La contraseña debe tener al menos 8 caracteres")
+  .min(10, "La contraseña debe tener al menos 10 caracteres")
   .max(72, "La contraseña no puede exceder 72 caracteres")
+  .refine((val) => Buffer.byteLength(val, "utf8") <= 72, {
+    message: "La contraseña no puede superar los 72 bytes UTF-8",
+  })
   .regex(/[A-Z]/, "La contraseña debe contener al menos una letra mayúscula")
   .regex(/[a-z]/, "La contraseña debe contener al menos una letra minúscula")
   .regex(/\d/, "La contraseña debe contener al menos un número")
+  .regex(/[^A-Za-z0-9]/, "La contraseña debe contener al menos un carácter especial")
   .openapi({
-    description: "Contraseña segura: 8-72 caracteres, con mayúsculas, minúsculas y dígitos",
-    example: "Valdivia2026!",
+    description:
+      "Contraseña segura: 10-72 bytes, con mayúsculas, minúsculas, dígitos y caracteres especiales",
+    example: "<ContrasenaSegura1!>",
   });
 
 /**
@@ -497,7 +502,7 @@ export const RestablecerContrasenaRequestSchema = z
       .min(1, "La confirmación de contraseña es obligatoria")
       .openapi({
         description: "Confirmación idéntica de la nueva contraseña",
-        example: "Valdivia2026!",
+        example: "<ContrasenaSegura1!>",
       }),
   })
   .refine((data) => data.nuevaPassword === data.confirmacionPassword, {

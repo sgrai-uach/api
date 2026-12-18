@@ -401,8 +401,11 @@ export async function obtenerDetalleIncidenteService(
         evaluador: {
           id: rep.evaluador_id,
           nombre: rep.evaluador_nombre ?? evaluadorFallback,
-          email: rep.evaluador_email ?? null,
-          rut: rep.evaluador_rut ?? null,
+          email: opciones?.enmascararPii ? null : (rep.evaluador_email ?? null),
+          rut:
+            opciones?.enmascararPii && rep.evaluador_rut
+              ? enmascararRutInformante(rep.evaluador_rut)
+              : (rep.evaluador_rut ?? null),
         },
         creadoEn:
           typeof rep.creado_en === "string"
@@ -816,7 +819,9 @@ export async function obtenerDetalleIncidenteService(
           rut: opciones?.enmascararPii
             ? enmascararRutInformante(incidente.informante_rut ?? "")
             : (incidente.informante_rut ?? ""),
-          nombre: incidente.informante_nombre ?? "",
+          nombre: opciones?.enmascararPii
+            ? "Ciudadano(a) reservado"
+            : (incidente.informante_nombre ?? ""),
           telefono: opciones?.enmascararPii
             ? enmascararTelefonoInformante(incidente.informante_telefono ?? null)
             : (incidente.informante_telefono ?? null),

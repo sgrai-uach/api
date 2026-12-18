@@ -163,7 +163,7 @@ describe("HU-10: Registrar Nuevo Funcionario (POST /api/personal)", () => {
       apellidos: "Valenzuela Ríos",
       email: "gonzalo.valenzuela@valdivia.cl",
       telefono: "+56987654321",
-      password: "Password2026",
+      password: "Password2026!",
       rol_id: "20000000-0000-4000-8000-000000000004",
       delegacion_id: "30000000-0000-4000-8000-000000000001",
       cargo: "Operador de Maquinaria",
@@ -184,7 +184,7 @@ describe("HU-10: Registrar Nuevo Funcionario (POST /api/personal)", () => {
       });
       expect(parsed.success).toBe(false);
       if (!parsed.success) {
-        expect(parsed.error.issues[0].message).toContain("al menos 8 caracteres");
+        expect(parsed.error.issues[0].message).toContain("al menos 10 caracteres");
       }
     });
 
@@ -235,7 +235,7 @@ describe("HU-10: Registrar Nuevo Funcionario (POST /api/personal)", () => {
 
   describe("3. Control de Seguridad y Autorización RBAC en Route Handler", () => {
     it("debe responder 401 si no hay token de autenticación", async () => {
-      vi.spyOn(authGuard, "verificarAdministrador").mockRejectedValueOnce(
+      vi.spyOn(authGuard, "verificarCrearPersonal").mockRejectedValueOnce(
         new UnauthorizedError("Se requiere cabecera de autenticación Authorization: Bearer <token>.")
       );
 
@@ -251,7 +251,7 @@ describe("HU-10: Registrar Nuevo Funcionario (POST /api/personal)", () => {
     });
 
     it("debe responder 403 si el usuario autenticado no posee perfil Administrador", async () => {
-      vi.spyOn(authGuard, "verificarAdministrador").mockRejectedValueOnce(
+      vi.spyOn(authGuard, "verificarCrearPersonal").mockRejectedValueOnce(
         new ForbiddenError("Acceso denegado. Se requiere el perfil de Administrador.")
       );
 
@@ -270,7 +270,7 @@ describe("HU-10: Registrar Nuevo Funcionario (POST /api/personal)", () => {
 
   describe("4. Manejo de Errores y Validaciones de Entrada", () => {
     beforeEach(() => {
-      vi.spyOn(authGuard, "verificarAdministrador").mockResolvedValue({
+      vi.spyOn(authGuard, "verificarCrearPersonal").mockResolvedValue({
         id: "00000000-0000-4000-8000-000000000001",
         rut: "11111111-1",
         nombre: "Administrador Municipal",
@@ -326,7 +326,7 @@ describe("HU-10: Registrar Nuevo Funcionario (POST /api/personal)", () => {
           apellidos: "Soto",
           email: "pedro.soto@valdivia.cl",
           telefono: "+56911223344",
-          password: "Password2026",
+          password: "Password2026!",
           rol_id: "20000000-0000-4000-8000-000000000002",
           delegacion_id: "30000000-0000-4000-8000-000000000001",
         }),
@@ -352,7 +352,7 @@ describe("HU-10: Registrar Nuevo Funcionario (POST /api/personal)", () => {
           apellidos: "Soto",
           email: "pedro.soto@valdivia.cl",
           telefono: "+56911223344",
-          password: "Password2026",
+          password: "Password2026!",
           rol_id: "20000000-0000-4000-8000-000000000002",
           delegacion_id: "30000000-0000-4000-8000-000000000001",
         }),
@@ -378,7 +378,7 @@ describe("HU-10: Registrar Nuevo Funcionario (POST /api/personal)", () => {
           apellidos: "Soto",
           email: "pedro.soto@valdivia.cl",
           telefono: "+56911223344",
-          password: "Password2026",
+          password: "Password2026!",
           rol_id: "20000000-0000-4000-8000-000000000099",
           delegacion_id: "30000000-0000-4000-8000-000000000001",
         }),
@@ -404,7 +404,7 @@ describe("HU-10: Registrar Nuevo Funcionario (POST /api/personal)", () => {
           apellidos: "Soto",
           email: "pedro.soto@valdivia.cl",
           telefono: "+56911223344",
-          password: "Password2026",
+          password: "Password2026!",
           rol_id: "20000000-0000-4000-8000-000000000002",
           delegacion_id: "30000000-0000-4000-8000-000000000099",
         }),
@@ -419,7 +419,7 @@ describe("HU-10: Registrar Nuevo Funcionario (POST /api/personal)", () => {
 
   describe("5. Registro Exitoso y Habilitación de Login", () => {
     beforeEach(() => {
-      vi.spyOn(authGuard, "verificarAdministrador").mockResolvedValue({
+      vi.spyOn(authGuard, "verificarCrearPersonal").mockResolvedValue({
         id: "00000000-0000-4000-8000-000000000001",
         rut: "11111111-1",
         nombre: "Administrador Municipal",

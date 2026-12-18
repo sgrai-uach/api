@@ -111,7 +111,23 @@ export class RecuperacionContrasenaRepository {
     nuevoPasswordHash: string;
   }): Promise<void> {
     await db.transaction().execute(async (trx) => {
-      // 1. Invalidar el token consumido y cualquier otro activo del usuario
+      // 1. Bloquear y verificar el token atómicamente (mitiga TOCTOU)
+      const tokenBloqueado = await trx
+        .selectFrom("token_recuperacion_contrasena")
+        .select(["id", "usado_en", "expira_en"])
+        .where("id", "=", datos.tokenId)
+        .forUpdate()
+        .executeTakeFirst();
+
+      if (
+        !tokenBloqueado ||
+        tokenBloqueado.usado_en !== null ||
+        new Date(tokenBloqueado.expira_en).getTime() <= Date.now()
+      ) {
+        throw new Error("TOKEN_YA_CONSUMIDO_O_EXPIRADO");
+      }
+
+      // 2. Invalidar el token consumido y cualquier otro activo del usuario
       await trx
         .updateTable("token_recuperacion_contrasena")
         .set({ usado_en: sql`CURRENT_TIMESTAMP` })
@@ -119,11 +135,12 @@ export class RecuperacionContrasenaRepository {
         .where("usado_en", "is", null)
         .execute();
 
-      // 2. Actualizar contraseña y reiniciar atómicamente contadores de penalización por fuerza bruta
+      // 3. Actualizar contraseña, incrementar token_version (revoca sesiones previas) y reiniciar bloqueos
       await trx
         .updateTable("usuario")
         .set({
           password_hash: datos.nuevoPasswordHash,
+          token_version: sql`COALESCE(token_version, 1) + 1`,
           intentos_fallidos: 0,
           bloqueado_hasta: null,
           actualizado_en: sql`CURRENT_TIMESTAMP`,
@@ -131,7 +148,7 @@ export class RecuperacionContrasenaRepository {
         .where("id", "=", datos.usuarioId)
         .execute();
 
-      // 3. Registrar auditoría institucional en log_cambios_usuarios
+      // 4. Registrar auditoría institucional en log_cambios_usuarios
       await trx
         .insertInto("log_cambios_usuarios")
         .values({
@@ -141,6 +158,7 @@ export class RecuperacionContrasenaRepository {
             evento: "restablecimiento_contrasena",
             metodo: "token_recuperacion_seguro",
             desbloqueo_fuerza_bruta: true,
+            sesiones_revocadas: true,
             fecha: new Date().toISOString(),
           }),
         })

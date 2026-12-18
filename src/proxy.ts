@@ -1,26 +1,39 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
+import {
+  CABECERAS_SEGURIDAD_HTTP,
+  construirCabecerasCors,
+  esOrigenPermitido,
+} from "@/lib/security/cors";
 
 export function proxy(request: NextRequest) {
-  const origin = request.headers.get("origin") || "*";
+  const origin = request.headers.get("origin");
 
-  // Manejo de preflight CORS (OPTIONS)
+  // Manejo de preflight CORS (OPTIONS) estricto sin wildcard ni X-User-Id
   if (request.method === "OPTIONS") {
+    if (origin && !esOrigenPermitido(origin)) {
+      return new NextResponse(null, {
+        status: 403,
+        headers: {
+          Vary: "Origin",
+          ...CABECERAS_SEGURIDAD_HTTP,
+        },
+      });
+    }
+
     return new NextResponse(null, {
       status: 204,
-      headers: {
-        "Access-Control-Allow-Origin": origin,
-        "Access-Control-Allow-Methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
-        "Access-Control-Allow-Headers": "Content-Type, Authorization, X-User-Id, X-Requested-With, *",
+      headers: construirCabecerasCors(origin, {
         "Access-Control-Max-Age": "86400",
-      },
+      }),
     });
   }
 
   const response = NextResponse.next();
-  response.headers.set("Access-Control-Allow-Origin", origin);
-  response.headers.set("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
-  response.headers.set("Access-Control-Allow-Headers", "Content-Type, Authorization, X-User-Id, X-Requested-With, *");
+  const headers = construirCabecerasCors(origin);
+  for (const [key, value] of Object.entries(headers)) {
+    response.headers.set(key, value);
+  }
 
   return response;
 }
@@ -28,5 +41,5 @@ export function proxy(request: NextRequest) {
 export default proxy;
 
 export const config = {
-  matcher: ["/api/:path*", "/openapi.json"],
+  matcher: ["/api/:path*", "/openapi.json", "/uploads/:path*"],
 };

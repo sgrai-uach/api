@@ -3,6 +3,8 @@ import next from "next";
 import { Server as SocketIOServer } from "socket.io";
 import Redis from "ioredis";
 import { loadEnvConfig } from "@next/env";
+import { validarConfiguracionSeguridad } from "./lib/config/env";
+import { esOrigenPermitido } from "./lib/security/cors";
 import { setSocketServer, REDIS_SOCKET_CHANNEL } from "./lib/socket";
 import {
   registrarMiddlewareAuthSocket,
@@ -28,6 +30,7 @@ const app = next({ dev, hostname, port });
 const handle = app.getRequestHandler();
 
 async function bootstrap() {
+  validarConfiguracionSeguridad();
   await app.prepare();
 
   const httpServer = createServer((req, res) => {
@@ -42,14 +45,20 @@ async function bootstrap() {
   >(httpServer, {
     path: "/socket.io/",
     cors: {
-      origin: "*",
+      origin: (origin, callback) => {
+        if (!origin || esOrigenPermitido(origin)) {
+          callback(null, true);
+        } else {
+          callback(new Error("Origen no autorizado por CORS"));
+        }
+      },
       methods: ["GET", "POST"],
       credentials: true,
     },
-    // Recuperación de estado de conexión tras microcortes
+    // Recuperación de estado de conexión tras microcortes (revalidando middlewares JWT)
     connectionStateRecovery: {
       maxDisconnectionDuration: 2 * 60 * 1000,
-      skipMiddlewares: true,
+      skipMiddlewares: false,
     },
   });
 
@@ -93,8 +102,17 @@ async function bootstrap() {
           return;
         }
 
-        const usuarioId = socket.data?.userId ?? "00000000-0000-4000-8000-000000000001";
-        const esAdmin = socket.data?.role === "ADMIN" || !socket.data?.userId;
+        if (!socket.data?.userId) {
+          callback?.({
+            ok: false,
+            error: "Se requiere autenticación JWT para confirmar notificaciones tácticas.",
+          });
+          return;
+        }
+
+        const usuarioId = socket.data.userId;
+        const esAdmin =
+          socket.data.role === "ADMIN" || socket.data.role === "ADMINISTRADOR";
 
         const resultado = await actualizarEstadoNotificacionService(
           payload.notificacionId,

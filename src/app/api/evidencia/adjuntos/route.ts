@@ -18,6 +18,10 @@ import {
   UnauthorizedError,
 } from "@/modules/seguridad/errors";
 import {
+  esUsuarioSoloTerreno,
+  usuarioAutorizadoEnAdjunto,
+} from "@/modules/seguridad/terreno-scope.service";
+import {
   ListarAdjuntosQuerySchema,
   MAX_ADJUNTO_SIZE_BYTES,
   PayloadTooLargeError,
@@ -92,6 +96,19 @@ export async function GET(request: NextRequest) {
         },
         { status: 400 }
       );
+    }
+
+    const { soloTerreno } = await esUsuarioSoloTerreno(usuarioId);
+    if (soloTerreno) {
+      const autorizado = await usuarioAutorizadoEnAdjunto(usuarioId, {
+        incidenteId: validacion.data.incidente_id ?? null,
+        reporteTerrenoId: validacion.data.reporte_terreno_id ?? null,
+      });
+      if (!autorizado) {
+        throw new ForbiddenError(
+          "No tiene autorización para consultar evidencias de un incidente o reporte asignado a otra unidad."
+        );
+      }
     }
 
     const data = await listarEvidenciaService(validacion.data);

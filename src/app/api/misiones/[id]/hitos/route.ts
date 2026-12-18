@@ -3,6 +3,10 @@ import { MisionIdParamSchema } from "@/modules/misiones/mision.schema";
 import { listarHitosMisionService } from "@/modules/misiones/mision-hito.service";
 import { exigirUsuarioId } from "@/modules/seguridad/auth.guard";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
+import {
+  esUsuarioSoloTerreno,
+  usuarioAutorizadoEnMision,
+} from "@/modules/seguridad/terreno-scope.service";
 import { PERMISO_LEER_MISION } from "@/modules/seguridad/permisos.constants";
 import {
   BadRequestError,
@@ -54,6 +58,16 @@ export async function GET(request: NextRequest, context: RouteContext) {
         { message: "No se encontró ninguna misión con el identificador proporcionado." },
         { status: 404 }
       );
+    }
+
+    const { soloTerreno } = await esUsuarioSoloTerreno(usuarioId);
+    if (soloTerreno) {
+      const autorizado = await usuarioAutorizadoEnMision(usuarioId, validacionId.data);
+      if (!autorizado) {
+        throw new ForbiddenError(
+          "No tiene autorización para consultar hitos de una misión asignada a otra unidad."
+        );
+      }
     }
 
     return NextResponse.json(

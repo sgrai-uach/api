@@ -1,12 +1,21 @@
-import { verificarPermiso } from "@/modules/seguridad/auth.service";
 import {
-  PERMISO_LEER_MISION,
+  verificarAlgunPermiso,
+  verificarPermiso,
+} from "@/modules/seguridad/auth.service";
+import {
   PERMISO_CREAR_RECURSO,
   PERMISO_EDITAR_RECURSO,
   PERMISO_ELIMINAR_RECURSO,
+  PERMISO_LEER_MISION,
+  PERMISO_VERIFICAR_MISION_TERRENO,
 } from "@/modules/seguridad/permisos.constants";
 import {
+  esUsuarioSoloTerreno,
+  usuarioPerteneceAPatrulla,
+} from "@/modules/seguridad/terreno-scope.service";
+import {
   ConflictError,
+  ForbiddenError,
   NotFoundError,
   BadRequestError,
 } from "@/modules/seguridad/errors";
@@ -348,7 +357,22 @@ export async function actualizarEstadoPatrullaService(
   input: ActualizarEstadoPatrullaInputDTO,
   usuarioId?: string | null
 ): Promise<ActualizarEstadoPatrullaResponseDTO | null> {
-  await verificarPermiso(usuarioId, PERMISO_LEER_MISION);
+  const actor = await verificarAlgunPermiso(usuarioId, [
+    PERMISO_VERIFICAR_MISION_TERRENO,
+    PERMISO_EDITAR_RECURSO,
+  ]);
+
+  if (!actor.esAdmin && actor.id) {
+    const { soloTerreno } = await esUsuarioSoloTerreno(actor.id);
+    if (soloTerreno) {
+      const pertenece = await usuarioPerteneceAPatrulla(actor.id, id);
+      if (!pertenece) {
+        throw new ForbiddenError(
+          "No tiene autorización para modificar el estado operativo de otra patrulla."
+        );
+      }
+    }
+  }
 
   const existe = await obtenerPatrullaPorIdRepo(id);
   if (!existe || existe.fila.patrulla_activo === false || Boolean(existe.fila.patrulla_eliminado_en)) {

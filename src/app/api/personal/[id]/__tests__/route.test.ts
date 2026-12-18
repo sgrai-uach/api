@@ -2,10 +2,20 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 import { PATCH } from "../route";
 import * as actualizarEmpleadoService from "@/modules/recursos-y-personal/services/actualizar-empleado.service";
+import * as authGuard from "@/modules/seguridad/auth.guard";
 
 describe("PATCH /api/personal/[id] (HU-12)", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.spyOn(authGuard, "verificarGestionarPersonal").mockResolvedValue({
+      id: "00000000-0000-4000-8000-000000000001",
+      rut: "11111111-1",
+      nombre: "Admin",
+      email: "admin@valdivia.cl",
+      rolId: "20000000-0000-4000-8000-000000000001",
+      rolNombre: "Administrador",
+      activo: true,
+    });
   });
 
   it("retorna 400 si el payload contiene datos inválidos", async () => {
@@ -133,7 +143,7 @@ describe("DELETE /api/personal/[id] (HU-13)", () => {
   it("retorna 403 si el usuario que ejecuta no es Administrador", async () => {
     const authGuard = await import("@/modules/seguridad/auth.guard");
     const { ForbiddenError } = await import("@/modules/seguridad/errors");
-    vi.spyOn(authGuard, "verificarAdministrador").mockRejectedValueOnce(
+    vi.spyOn(authGuard, "verificarGestionarPersonal").mockRejectedValueOnce(
       new ForbiddenError("Acceso denegado. Se requiere perfil de Administrador.")
     );
 
@@ -154,7 +164,7 @@ describe("DELETE /api/personal/[id] (HU-13)", () => {
 
   it("retorna 404 si el empleado a dar de baja no existe", async () => {
     const authGuard = await import("@/modules/seguridad/auth.guard");
-    vi.spyOn(authGuard, "verificarAdministrador").mockResolvedValueOnce({
+    vi.spyOn(authGuard, "verificarGestionarPersonal").mockResolvedValueOnce({
       id: "admin-id",
       rut: "11.111.111-1",
       nombre: "Administrador General",
@@ -188,7 +198,7 @@ describe("DELETE /api/personal/[id] (HU-13)", () => {
 
   it("retorna 409 si el empleado se encuentra en una misión o patrulla activa", async () => {
     const authGuard = await import("@/modules/seguridad/auth.guard");
-    vi.spyOn(authGuard, "verificarAdministrador").mockResolvedValueOnce({
+    vi.spyOn(authGuard, "verificarGestionarPersonal").mockResolvedValueOnce({
       id: "admin-id",
       rut: "11.111.111-1",
       nombre: "Administrador General",
@@ -222,7 +232,7 @@ describe("DELETE /api/personal/[id] (HU-13)", () => {
 
   it("retorna 200 y confirma la baja lógica si el usuario es administrador y no hay conflictos", async () => {
     const authGuard = await import("@/modules/seguridad/auth.guard");
-    vi.spyOn(authGuard, "verificarAdministrador").mockResolvedValueOnce({
+    vi.spyOn(authGuard, "verificarGestionarPersonal").mockResolvedValueOnce({
       id: "admin-id",
       rut: "11.111.111-1",
       nombre: "Administrador General",
@@ -259,7 +269,7 @@ describe("DELETE /api/personal/[id] (HU-13)", () => {
 
   it("BUG-H13-API-04: retorna 400 Bad Request si el parámetro :id no es un UUID válido", async () => {
     const authGuard = await import("@/modules/seguridad/auth.guard");
-    vi.spyOn(authGuard, "verificarAdministrador").mockResolvedValueOnce({
+    vi.spyOn(authGuard, "verificarGestionarPersonal").mockResolvedValueOnce({
       id: "00000000-0000-4000-8000-000000000001",
       rut: "11.111.111-1",
       nombre: "Administrador General",

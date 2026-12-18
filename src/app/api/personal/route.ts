@@ -11,7 +11,7 @@ import {
 import { EstadoOperativoInvalidoError } from "@/modules/recursos-y-personal/estado-operativo";
 import { ListarPersonalQuerySchema } from "@/modules/recursos-y-personal/personal-listado.schema";
 import { listarPersonalService } from "@/modules/recursos-y-personal/personal-listado.service";
-import { extraerUsuarioId, verificarAdministrador, verificarAccesoPersonal } from "@/modules/seguridad/auth.guard";
+import { extraerUsuarioId, verificarCrearPersonal, verificarAccesoPersonal } from "@/modules/seguridad/auth.guard";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
 import { PERMISO_LEER_ASISTENCIA_SOCIAL } from "@/modules/seguridad/permisos.constants";
 import { ForbiddenError, UnauthorizedError } from "@/modules/seguridad/errors";
@@ -60,14 +60,11 @@ export async function GET(request: NextRequest) {
 
     const rolCodigo = validacion.data.rolCodigo ?? validacion.data.rol_codigo;
     if (rolCodigo?.toUpperCase() === "ASISTENTE_SOCIAL") {
-      const usuarioId =
-        (await extraerUsuarioId(request)) ||
-        (process.env.NODE_ENV !== "production" ? request.headers.get("x-user-id")?.trim() : null) ||
-        null;
+      const usuarioId = await extraerUsuarioId(request);
 
       if (!usuarioId) {
         return NextResponse.json(
-          { message: "Se requiere cabecera de autenticación Authorization: Bearer <token> o X-User-Id." },
+          { message: "Se requiere autenticación válida (Bearer Token o cookie de sesión)." },
           { status: 401 }
         );
       }
@@ -105,7 +102,7 @@ export async function GET(request: NextRequest) {
  */
 export async function POST(request: NextRequest) {
   try {
-    const admin = await verificarAdministrador(request);
+    const admin = await verificarCrearPersonal(request);
 
     let body: unknown;
     try {

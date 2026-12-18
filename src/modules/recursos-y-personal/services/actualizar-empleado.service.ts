@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { sql } from "kysely";
 import { db } from "@/lib/db";
 import type { EstadoOperativo } from "@/lib/db/types";
 import type { ModificarEmpleadoDTO } from "../schemas/modificar-empleado.schema";
@@ -208,10 +209,20 @@ export async function actualizarEmpleado(
 
     datosUsuario.estado_operativo = estadoOperativoFinal;
 
-    if (Object.keys(datosUsuario).length > 0) {
+    const debeRevocar =
+      dto.rol_id !== undefined ||
+      dto.activo !== undefined ||
+      dto.email !== undefined;
+
+    if (Object.keys(datosUsuario).length > 0 || debeRevocar) {
       await trx
         .updateTable("usuario")
-        .set(datosUsuario)
+        .set({
+          ...datosUsuario,
+          ...(debeRevocar
+            ? { token_version: sql`COALESCE(token_version, 1) + 1` }
+            : {}),
+        })
         .where("id", "=", usuarioId)
         .execute();
     }

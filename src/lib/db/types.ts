@@ -115,6 +115,8 @@ export interface UsuarioTable {
   intentos_fallidos?: ColumnType<number, number | undefined, number>;
   bloqueado_hasta?: Date | null;
   ultimo_acceso?: Date | null;
+  token_version?: ColumnType<number, number | undefined, number>;
+  debe_cambiar_contrasena?: ColumnType<boolean, boolean | undefined, boolean>;
   fecha_ingreso?: string | null;
   fecha_salida?: string | null;
   creado_en: Generated<Date>;
@@ -780,6 +782,20 @@ export interface AuditoriaExportacionReporteTable {
   creado_en: Generated<Date>;
 }
 
+export interface AuditoriaSeguridadTable {
+  id: Generated<string>;
+  evento: string;
+  severidad: ColumnType<string, string | undefined, string>;
+  usuario_id: string | null;
+  ip: string | null;
+  user_agent: string | null;
+  ruta: string | null;
+  metodo: string | null;
+  codigo_http: number | null;
+  detalle_json: unknown | null;
+  creado_en: Generated<Date>;
+}
+
 export interface Database {
   // Entidades principales (nombres singulares de Kysely)
   recurso: RecursoTable;
@@ -818,6 +834,7 @@ export interface Database {
   cuadrilla_integrante: CuadrillaIntegranteTable;
   patrulla_integrante: PatrullaIntegranteTable;
   auditoria_exportacion_reporte: AuditoriaExportacionReporteTable;
+  auditoria_seguridad: AuditoriaSeguridadTable;
 
   // Aliases plurales para compatibilidad transversal con servicios de H12 y consultas directas
   recursos: RecursoTable;

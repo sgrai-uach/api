@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { BadRequestError } from "@/modules/seguridad/errors";
 import { RestablecerContrasenaRequestSchema } from "@/modules/seguridad/schema";
 import { recuperacionContrasenaService } from "@/modules/seguridad/recuperacion-contrasena.service";
+import {
+  obtenerIpCliente,
+  verificarRateLimit,
+} from "@/lib/security/rate-limit";
 
 /**
  * POST /api/seguridad/restablecer-contrasena
@@ -10,6 +14,22 @@ import { recuperacionContrasenaService } from "@/modules/seguridad/recuperacion-
  * Aplica hashing bcrypt (factor 10), invalida el token y reinicia atómicamente los contadores de bloqueo.
  */
 export async function POST(request: NextRequest) {
+  const ip = obtenerIpCliente(request);
+  const rateLimit = await verificarRateLimit({
+    clave: `reset-confirm:ip:${ip}`,
+    limite: 5,
+    ventanaSegundos: 900,
+  });
+  if (!rateLimit.permitido) {
+    return NextResponse.json(
+      { error: "Demasiados intentos de restablecimiento. Intente nuevamente más tarde." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(rateLimit.reintentarEnSegundos) },
+      }
+    );
+  }
+
   try {
     let body: unknown;
     try {

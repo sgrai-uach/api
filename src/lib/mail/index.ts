@@ -13,23 +13,37 @@ export interface EmailSender {
 }
 
 /**
+ * Enmascara tokens de recuperación en el texto de correo antes de imprimirlo en consola de desarrollo.
+ */
+function enmascararTokensEnTexto(texto: string): string {
+  if (process.env.MAIL_LOG_TOKENS_DEV === "true") {
+    return texto;
+  }
+  return texto.replace(/([?&]token=)[^\s&]+/gi, "$1[REDACTED]");
+}
+
+/**
  * Adaptador de envío para entornos de desarrollo y pruebas locales.
- * Muestra el contenido del correo en la consola sin requerir servidor SMTP activo.
+ * Enmascara tokens sensibles en consola por defecto.
  */
 export class ConsoleEmailSender implements EmailSender {
   async send(opciones: EnviarEmailOpciones): Promise<void> {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error(
+        "[SGRAI Mail Error] ConsoleEmailSender está prohibido en producción. Configure MAIL_TRANSPORT=smtp."
+      );
+    }
     console.info("=================================================");
-    console.info("📧 [SGRAI - CORREO SALIENTE]");
-    console.info(`Destinatario : ${opciones.to}`);
+    console.info("📧 [SGRAI - CORREO SALIENTE (DEV)]");
     console.info(`Asunto       : ${opciones.subject}`);
     console.info("-------------------------------------------------");
-    console.info(opciones.text);
+    console.info(enmascararTokensEnTexto(opciones.text));
     console.info("=================================================");
   }
 }
 
 /**
- * Adaptador de envío para entornos con servidor SMTP real o emulador (Mailpit).
+ * Adaptador de envío para entornos con servidor SMTP real.
  */
 export class SmtpEmailSender implements EmailSender {
   private transporter: Transporter;
@@ -69,7 +83,7 @@ let senderInstance: EmailSender | null = null;
 
 /**
  * Obtiene la instancia activa de EmailSender según la variable de entorno MAIL_TRANSPORT.
- * Si MAIL_TRANSPORT es 'smtp', usa el transporte SMTP configurado; en caso contrario, usa la consola.
+ * En producción exige MAIL_TRANSPORT=smtp.
  */
 export function getEmailSender(): EmailSender {
   if (senderInstance) {
@@ -77,6 +91,12 @@ export function getEmailSender(): EmailSender {
   }
 
   const transportType = (process.env.MAIL_TRANSPORT || "console").toLowerCase();
+
+  if (process.env.NODE_ENV === "production" && transportType !== "smtp") {
+    throw new Error(
+      "[SGRAI Mail Error] En producción MAIL_TRANSPORT debe ser 'smtp'."
+    );
+  }
 
   if (transportType === "smtp") {
     senderInstance = new SmtpEmailSender();

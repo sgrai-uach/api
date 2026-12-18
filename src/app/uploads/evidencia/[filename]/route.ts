@@ -1,7 +1,28 @@
-import { promises as fs } from "fs";
+import { createReadStream, promises as fs } from "fs";
 import path from "path";
+import { Readable } from "stream";
 import { NextRequest, NextResponse } from "next/server";
+import { db } from "@/lib/db";
 import { getEvidenciaDir } from "@/modules/evidencia/evidencia.storage";
+import { exigirUsuarioId } from "@/modules/seguridad/auth.guard";
+import { verificarAlgunPermiso } from "@/modules/seguridad/auth.service";
+import { ForbiddenError, UnauthorizedError } from "@/modules/seguridad/errors";
+import {
+  PERMISO_CREAR_REPORTES,
+  PERMISO_KANBAN_INCIDENTES,
+  PERMISO_LEER_ASISTENCIA_SOCIAL,
+  PERMISO_LEER_INCIDENTES,
+  PERMISO_LEER_MISION,
+} from "@/modules/seguridad/permisos.constants";
+import {
+  esUsuarioSoloTerreno,
+  usuarioAutorizadoEnAdjunto,
+} from "@/modules/seguridad/terreno-scope.service";
+import {
+  CABECERAS_SEGURIDAD_HTTP,
+  construirCabecerasCors,
+  esOrigenPermitido,
+} from "@/lib/security/cors";
 
 interface RouteContext {
   params: Promise<{ filename: string }>;
@@ -21,28 +42,37 @@ const MIME_POR_EXTENSION: Record<string, string> = {
 const NOMBRE_ARCHIVO_SEGURO_REGEX = /^[a-zA-Z0-9._-]+$/;
 
 /**
- * Construye cabeceras CORS y de seguridad para servir evidencia multimedia en navegadores y PWA.
+ * Construye cabeceras CORS estrictas (sin wildcard ni reflejo arbitrario) y de seguridad privada.
  */
 function buildMediaHeaders(
   request: NextRequest,
   extra: Record<string, string> = {}
 ): Record<string, string> {
-  const origin = request.headers.get("origin") || "*";
+  const origin = request.headers.get("origin");
   return {
-    "Access-Control-Allow-Origin": origin,
-    "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
-    "Access-Control-Allow-Headers": "Range, Content-Type, Authorization",
-    "Access-Control-Expose-Headers": "Content-Range, Content-Length, Accept-Ranges",
-    "X-Content-Type-Options": "nosniff",
-    ...extra,
+    ...construirCabecerasCors(origin, {
+      "Access-Control-Allow-Methods": "GET, HEAD, OPTIONS",
+      "Access-Control-Allow-Headers": "Range, Content-Type, Authorization",
+      "Access-Control-Expose-Headers": "Content-Range, Content-Length, Accept-Ranges",
+      "Cache-Control": "private, no-store, max-age=0",
+      Pragma: "no-cache",
+      ...extra,
+    }),
   };
 }
 
 /**
  * OPTIONS /uploads/evidencia/[filename]
- * Responde preflight CORS para fetch/pdf.js/Service Worker desde orígenes de frontends.
  */
 export async function OPTIONS(request: NextRequest) {
+  const origin = request.headers.get("origin");
+  if (origin && !esOrigenPermitido(origin)) {
+    return new NextResponse(null, {
+      status: 403,
+      headers: { Vary: "Origin", ...CABECERAS_SEGURIDAD_HTTP },
+    });
+  }
+
   return new NextResponse(null, {
     status: 204,
     headers: buildMediaHeaders(request, {
@@ -54,45 +84,98 @@ export async function OPTIONS(request: NextRequest) {
 /**
  * GET /uploads/evidencia/[filename]
  *
- * Sirve archivos de evidencia almacenados en disco con protección contra path traversal
- * y soporte para Range requests (HTTP 206) necesario para streaming de video en navegadores.
+ * Sirve evidencia multimedia de forma privada:
+ * 1. Exige JWT válido (Bearer o cookie HttpOnly) y revocación vigente.
+ * 2. Verifica permisos RBAC y autorización horizontal por unidad/caso.
+ * 3. Sirve PDFs como attachment con CSP sandbox y usa streaming sin cargar todo en RAM.
  */
 export async function GET(request: NextRequest, context: RouteContext) {
-  const { filename } = await context.params;
-
-  if (!filename || !NOMBRE_ARCHIVO_SEGURO_REGEX.test(filename) || filename.includes("..")) {
-    return NextResponse.json(
-      { message: "Nombre de archivo inválido." },
-      { status: 400, headers: buildMediaHeaders(request) }
-    );
-  }
-
-  const ext = path.extname(filename).toLowerCase();
-  const contentType = MIME_POR_EXTENSION[ext];
-  if (!contentType) {
-    return NextResponse.json(
-      { message: "Tipo de archivo no soportado." },
-      { status: 404, headers: buildMediaHeaders(request) }
-    );
-  }
-
-  const evidenciaDir = path.resolve(getEvidenciaDir());
-  const filePath = path.resolve(evidenciaDir, filename);
-  if (!filePath.startsWith(evidenciaDir + path.sep)) {
-    return NextResponse.json(
-      { message: "Ruta de archivo inválida." },
-      { status: 400, headers: buildMediaHeaders(request) }
-    );
-  }
-
   try {
-    const stat = await fs.stat(filePath);
-    if (!stat.isFile()) {
+    const usuarioId = await exigirUsuarioId(request);
+    const actor = await verificarAlgunPermiso(usuarioId, [
+      PERMISO_CREAR_REPORTES,
+      PERMISO_LEER_MISION,
+      PERMISO_KANBAN_INCIDENTES,
+      PERMISO_LEER_INCIDENTES,
+      PERMISO_LEER_ASISTENCIA_SOCIAL,
+    ]);
+
+    const { filename } = await context.params;
+
+    if (!filename || !NOMBRE_ARCHIVO_SEGURO_REGEX.test(filename) || filename.includes("..")) {
+      return NextResponse.json(
+        { message: "Nombre de archivo inválido." },
+        { status: 400, headers: buildMediaHeaders(request) }
+      );
+    }
+
+    const ext = path.extname(filename).toLowerCase();
+    const contentType = MIME_POR_EXTENSION[ext];
+    if (!contentType) {
+      return NextResponse.json(
+        { message: "Tipo de archivo no soportado." },
+        { status: 404, headers: buildMediaHeaders(request) }
+      );
+    }
+
+    // Verificar existencia en BD y autorización horizontal por unidad
+    const registro = await db
+      .selectFrom("adjunto")
+      .select(["id", "incidente_id", "reporte_terreno_id", "nombre_archivo"])
+      .where((eb) =>
+        eb.or([
+          eb("nombre_archivo", "=", filename),
+          eb("url", "like", `%/${filename}`),
+        ])
+      )
+      .executeTakeFirst();
+
+    if (!registro) {
+      return NextResponse.json(
+        { message: "Evidencia no encontrada." },
+        { status: 404, headers: buildMediaHeaders(request) }
+      );
+    }
+
+    if (!actor.esAdmin) {
+      const { soloTerreno } = await esUsuarioSoloTerreno(actor.id);
+      if (soloTerreno) {
+        const autorizado = await usuarioAutorizadoEnAdjunto(actor.id, {
+          incidenteId: registro.incidente_id,
+          reporteTerrenoId: registro.reporte_terreno_id,
+        });
+        if (!autorizado) {
+          throw new ForbiddenError(
+            "No tiene autorización para acceder a evidencias de una unidad o incidente ajeno."
+          );
+        }
+      }
+    }
+
+    const evidenciaDir = path.resolve(getEvidenciaDir());
+    const filePath = path.resolve(evidenciaDir, filename);
+    if (!filePath.startsWith(evidenciaDir + path.sep)) {
+      return NextResponse.json(
+        { message: "Ruta de archivo inválida." },
+        { status: 400, headers: buildMediaHeaders(request) }
+      );
+    }
+
+    const stat = await fs.stat(filePath).catch(() => null);
+    if (!stat || !stat.isFile()) {
       return NextResponse.json(
         { message: "Archivo no encontrado." },
         { status: 404, headers: buildMediaHeaders(request) }
       );
     }
+
+    const extraPdfHeaders: Record<string, string> =
+      contentType === "application/pdf"
+        ? {
+            "Content-Disposition": `attachment; filename="${filename}"`,
+            "Content-Security-Policy": "sandbox; default-src 'none'",
+          }
+        : {};
 
     const totalSize = stat.size;
     const rangeHeader = request.headers.get("range");
@@ -121,36 +204,42 @@ export async function GET(request: NextRequest, context: RouteContext) {
       }
 
       const chunkSize = end - start + 1;
-      const handle = await fs.open(filePath, "r");
-      try {
-        const buffer = Buffer.alloc(chunkSize);
-        await handle.read(buffer, 0, chunkSize, start);
-        return new NextResponse(buffer, {
-          status: 206,
-          headers: buildMediaHeaders(request, {
-            "Content-Type": contentType,
-            "Content-Length": String(chunkSize),
-            "Content-Range": `bytes ${start}-${end}/${totalSize}`,
-            "Accept-Ranges": "bytes",
-            "Cache-Control": "public, max-age=31536000, immutable",
-          }),
-        });
-      } finally {
-        await handle.close();
-      }
+      const stream = Readable.toWeb(createReadStream(filePath, { start, end })) as ReadableStream;
+      return new NextResponse(stream, {
+        status: 206,
+        headers: buildMediaHeaders(request, {
+          "Content-Type": contentType,
+          "Content-Length": String(chunkSize),
+          "Content-Range": `bytes ${start}-${end}/${totalSize}`,
+          "Accept-Ranges": "bytes",
+          ...extraPdfHeaders,
+        }),
+      });
     }
 
-    const fileBuffer = await fs.readFile(filePath);
-    return new NextResponse(fileBuffer, {
+    const stream = Readable.toWeb(createReadStream(filePath)) as ReadableStream;
+    return new NextResponse(stream, {
       status: 200,
       headers: buildMediaHeaders(request, {
         "Content-Type": contentType,
         "Content-Length": String(totalSize),
         "Accept-Ranges": "bytes",
-        "Cache-Control": "public, max-age=31536000, immutable",
+        ...extraPdfHeaders,
       }),
     });
-  } catch {
+  } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      return NextResponse.json(
+        { message: error.message },
+        { status: 401, headers: buildMediaHeaders(request) }
+      );
+    }
+    if (error instanceof ForbiddenError) {
+      return NextResponse.json(
+        { message: error.message },
+        { status: 403, headers: buildMediaHeaders(request) }
+      );
+    }
     return NextResponse.json(
       { message: "Archivo no encontrado." },
       { status: 404, headers: buildMediaHeaders(request) }

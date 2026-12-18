@@ -16,6 +16,7 @@ import {
 } from "./repository";
 import { EmailSender, getEmailSender } from "@/lib/mail";
 import { generarEmailRecuperacion } from "@/lib/mail/templates/recuperacion-contrasena";
+import { registrarAuditoriaSeguridad } from "@/lib/logging/security-logger";
 
 export const MENSAJE_RECUPERACION_GENERICO =
   "Si el identificador corresponde a una cuenta registrada, se enviará un enlace de recuperación.";
@@ -114,8 +115,8 @@ export class RecuperacionContrasenaService {
       })
       .catch((error) => {
         console.error(
-          `[RecuperacionContrasenaService] Error al despachar correo a ${usuario.email}:`,
-          error
+          "[RecuperacionContrasenaService] Error al despachar correo de recuperación:",
+          error instanceof Error ? error.message : "Error SMTP"
         );
       });
 
@@ -165,11 +166,30 @@ export class RecuperacionContrasenaService {
     // Hashear con bcrypt factor 10
     const nuevoPasswordHash = await bcrypt.hash(input.nuevaPassword, 10);
 
-    // Consumir token y actualizar usuario en transacción atómica
-    await this.repo.consumirTokenYRestablecerContrasena({
-      tokenId: registroToken.tokenId,
+    // Consumir token y actualizar usuario en transacción atómica (protegido contra TOCTOU)
+    try {
+      await this.repo.consumirTokenYRestablecerContrasena({
+        tokenId: registroToken.tokenId,
+        usuarioId: registroToken.usuarioId,
+        nuevoPasswordHash,
+      });
+    } catch (err) {
+      if (
+        err instanceof Error &&
+        err.message === "TOKEN_YA_CONSUMIDO_O_EXPIRADO"
+      ) {
+        throw new BadRequestError(MENSAJE_TOKEN_INVALIDO);
+      }
+      throw err;
+    }
+
+    await registrarAuditoriaSeguridad({
+      evento: "PASSWORD_RESTABLECIDA",
+      severidad: "INFO",
       usuarioId: registroToken.usuarioId,
-      nuevoPasswordHash,
+      ruta: "/api/seguridad/restablecer-contrasena",
+      metodo: "POST",
+      codigoHttp: 200,
     });
 
     return { message: MENSAJE_RESTABLECIMIENTO_EXITOSO };

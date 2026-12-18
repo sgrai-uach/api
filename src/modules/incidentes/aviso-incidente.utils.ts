@@ -42,6 +42,8 @@ export function validarRutChileno(rut: string): boolean {
 /**
  * Normaliza un RUT chileno a formato estándar 'XXXXXXXX-Y'.
  */
+import { randomInt } from "crypto";
+
 export function normalizarRutChileno(rut: string): string {
   const limpio = rut.replace(/[\.\-\s]/g, "").toUpperCase();
   const cuerpo = limpio.slice(0, -1);
@@ -54,7 +56,7 @@ export function normalizarRutChileno(rut: string): string {
  * Ejemplo: "48201943"
  */
 export function generarCodigoSeguimientoNumerico(): string {
-  const numero = Math.floor(10000000 + Math.random() * 90000000);
+  const numero = randomInt(10000000, 100000000);
   return numero.toString();
 }
 
