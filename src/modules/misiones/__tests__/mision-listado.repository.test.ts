@@ -48,12 +48,12 @@ vi.mock("@/lib/db", () => {
 
 import { listarMisionesPaginadoRepo } from "../mision-listado.repository";
 
-describe("mision-listado.repository (BUG-H48-API-02 y BUG-H48-API-05)", () => {
+describe("mision-listado.repository (H24 / H48 / H51)", () => {
   beforeEach(() => {
     compiledQueries.length = 0;
   });
 
-  it("BUG-H48-API-02: filtra delegacionId sobre delegacion.id efectivo sin OR de 6 columnas", async () => {
+  it("filtra delegacionId sobre delegacion.id efectivo sin OR de 6 columnas", async () => {
     const delegacionId = "30000000-0000-4000-8000-000000000001";
     await listarMisionesPaginadoRepo({
       page: 1,
@@ -70,7 +70,7 @@ describe("mision-listado.repository (BUG-H48-API-02 y BUG-H48-API-05)", () => {
     expect(selectQuery.parameters).toContain(delegacionId);
   });
 
-  it("BUG-H48-API-05: ordenarPor=prioridad aplica jerarquía operativa CRITICA > ALTA > MEDIA > BAJA", async () => {
+  it("ordenarPor=prioridad aplica jerarquía operativa CRITICA > ALTA > MEDIA > BAJA", async () => {
     await listarMisionesPaginadoRepo({
       page: 1,
       limit: 10,
@@ -94,23 +94,81 @@ describe("mision-listado.repository (BUG-H48-API-02 y BUG-H48-API-05)", () => {
       orden: "asc",
     });
 
-    const selectAsc = compiledQueries[1];
-    expect(selectAsc.sql).toMatch(/END\s+asc/i);
+    expect(compiledQueries[1].sql).toMatch(/END\s+asc/i);
   });
 
-  it("BUG-H51-API-02: fechaDesde usa ::timestamp AT TIME ZONE 'America/Santiago' (sin desfase de ::date)", async () => {
+  it("H24: filtra por fecha_cierre con ::timestamp en America/Santiago y orden determinista NULLS LAST", async () => {
+    await listarMisionesPaginadoRepo({
+      page: 3,
+      limit: 10,
+      estado: "COMPLETADA",
+      fechaDesde: "2026-11-01",
+      fechaHasta: "2026-11-30",
+      ordenarPor: "fechaCierre",
+      orden: "desc",
+    });
+
+    const selectQuery = compiledQueries[1];
+    expect(selectQuery.sql).toContain('"mision"."fecha_cierre" >=');
+    expect(selectQuery.sql).toContain('"mision"."fecha_cierre" <');
+    expect(selectQuery.sql).toContain("::timestamp AT TIME ZONE 'America/Santiago'");
+    expect(selectQuery.sql).not.toContain("::date AT TIME ZONE 'America/Santiago'");
+    expect(selectQuery.sql).toContain("mision.fecha_cierre desc NULLS LAST");
+    expect(selectQuery.sql).toMatch(
+      /"mision"\."creado_en" desc, "mision"\."id" desc/i
+    );
+    expect(selectQuery.parameters).toEqual(expect.arrayContaining(["COMPLETADA", "2026-11-01", "2026-11-30", 10, 20]));
+  });
+
+  it("listados activos: fechaDesde/fechaHasta usan creado_en y no fecha_cierre", async () => {
     await listarMisionesPaginadoRepo({
       page: 1,
       limit: 20,
-      fechaDesde: "2026-10-05",
-      fechaHasta: "2026-10-05",
+      estado: "EN_CURSO",
+      fechaDesde: "2026-12-01",
+      fechaHasta: "2026-12-31",
       ordenarPor: "creadoEn",
       orden: "desc",
     });
 
     const selectQuery = compiledQueries[1];
-    expect(selectQuery.sql).toContain("::timestamp AT TIME ZONE 'America/Santiago'");
-    expect(selectQuery.sql).not.toContain("::date AT TIME ZONE 'America/Santiago'");
-    expect(selectQuery.parameters).toContain("2026-10-05");
+    expect(selectQuery.sql).toContain('"mision"."creado_en" >=');
+    expect(selectQuery.sql).toContain('"mision"."creado_en" <');
+    expect(selectQuery.sql).not.toContain('"mision"."fecha_cierre" >=');
+  });
+
+  it("proyecta evaluador por mayor version_reporte y desempata por creado_en e id", async () => {
+    await listarMisionesPaginadoRepo({
+      page: 1,
+      limit: 20,
+      ordenarPor: "creadoEn",
+      orden: "desc",
+    });
+
+    const selectQuery = compiledQueries[1];
+    expect(selectQuery.sql).toContain("INNER JOIN usuario u_eval");
+    expect(selectQuery.sql).toContain(
+      "ORDER BY rt_eval.version_reporte DESC NULLS LAST, rt_eval.creado_en DESC, rt_eval.id DESC"
+    );
+    expect(selectQuery.sql).toContain('as "evaluador_nombre"');
+    expect(selectQuery.sql).toContain('as "evaluador_id"');
+  });
+
+  it("excluirCompletada añade condición de estado distinto de COMPLETADA", async () => {
+    await listarMisionesPaginadoRepo(
+      {
+        page: 1,
+        limit: 20,
+        patrullaId: "f1000000-0000-4000-8000-000000000001",
+        ordenarPor: "creadoEn",
+        orden: "desc",
+      },
+      undefined,
+      { excluirCompletada: true }
+    );
+
+    const selectQuery = compiledQueries[1];
+    expect(selectQuery.sql).toContain('"mision"."estado" !=');
+    expect(selectQuery.parameters).toContain("COMPLETADA");
   });
 });

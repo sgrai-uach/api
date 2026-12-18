@@ -3,6 +3,7 @@ import { GET, POST } from "../route";
 import { NextRequest } from "next/server";
 import * as authGuard from "@/modules/seguridad/auth.guard";
 import * as authService from "@/modules/seguridad/auth.service";
+import { seguridadService } from "@/modules/seguridad/service";
 import * as misionListadoService from "@/modules/misiones/mision-listado.service";
 import * as misionService from "@/modules/misiones/mision.service";
 import {
@@ -19,6 +20,13 @@ vi.mock("@/modules/seguridad/auth.guard", () => ({
 
 vi.mock("@/modules/seguridad/auth.service", () => ({
   verificarPermiso: vi.fn(),
+  verificarAlgunPermiso: vi.fn(),
+}));
+
+vi.mock("@/modules/seguridad/service", () => ({
+  seguridadService: {
+    obtenerUsuarioActivo: vi.fn(),
+  },
 }));
 
 vi.mock("@/modules/misiones/mision-listado.service", () => ({
@@ -30,9 +38,36 @@ vi.mock("@/modules/misiones/mision.service", () => ({
   asignarPatrullaVerificacionService: vi.fn(),
 }));
 
-describe("Route Handler GET /api/misiones (Listado Encargado - H34)", () => {
+describe("Route Handler GET /api/misiones (Listado Encargado - H34/H48/H51/H24)", () => {
+  const encargadoId = "00000000-0000-4000-8000-000000000001";
+  const terrenoId = "00000000-0000-4000-8000-000000000004";
+  const patrullaId = "f1000000-0000-4000-8000-000000000001";
+  const cuadrillaId = "c1000000-0000-4000-8000-000000000001";
+  const respuestaListadoVacio = {
+    message: "Listado de misiones obtenido exitosamente",
+    data: [],
+    meta: { total: 0, page: 1, limit: 20, totalPages: 0, hasNext: false, hasPrev: false },
+  };
+
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(authService.verificarPermiso).mockResolvedValue({
+      id: encargadoId,
+      nombre: "Encargado",
+      rol: "Encargado",
+    });
+    vi.mocked(seguridadService.obtenerUsuarioActivo).mockResolvedValue({
+      id: terrenoId,
+      rut: "11.111.111-1",
+      nombre: "Patrulla",
+      email: "patrulla@valdivia.cl",
+      activo: true,
+      rol: { id: "rol", nombre: "Patrulla", codigo: "PATRULLA_VERIFICADORA", esAdmin: false },
+      permisos: ["misiones:terreno:verificar"],
+      unidadId: patrullaId,
+      unidadNombre: "Patrulla Alfa",
+      unidadActiva: true,
+    });
   });
 
   it("debe responder 401 Unauthorized si no hay cabecera de autenticación", async () => {
@@ -47,9 +82,12 @@ describe("Route Handler GET /api/misiones (Listado Encargado - H34)", () => {
   });
 
   it("debe responder 403 Forbidden si el usuario carece de misiones:leer y de permisos de terreno", async () => {
-    vi.mocked(authGuard.extraerUsuarioId).mockResolvedValueOnce("00000000-0000-4000-8000-000000000008");
-    vi.mocked(authService.verificarPermiso).mockRejectedValue(
+    vi.mocked(authGuard.extraerUsuarioId).mockResolvedValueOnce(terrenoId);
+    vi.mocked(authService.verificarPermiso).mockRejectedValueOnce(
       new ForbiddenError("No cuenta con el permiso requerido: misiones:leer")
+    );
+    vi.mocked(authService.verificarAlgunPermiso).mockRejectedValueOnce(
+      new ForbiddenError("No cuenta con ninguno de los permisos requeridos")
     );
 
     const req = new NextRequest("http://localhost:3000/api/misiones", {
@@ -63,12 +101,7 @@ describe("Route Handler GET /api/misiones (Listado Encargado - H34)", () => {
   });
 
   it("debe responder 400 Bad Request si los parámetros son inválidos", async () => {
-    vi.mocked(authGuard.extraerUsuarioId).mockResolvedValueOnce("00000000-0000-4000-8000-000000000001");
-    vi.mocked(authService.verificarPermiso).mockResolvedValueOnce({
-      id: "00000000-0000-4000-8000-000000000001",
-      nombre: "Supervisor",
-      rol: "Supervisor Estratégico",
-    });
+    vi.mocked(authGuard.extraerUsuarioId).mockResolvedValueOnce(encargadoId);
 
     const req = new NextRequest("http://localhost:3000/api/misiones?estado=ESTADO_INVALIDO", {
       headers: { authorization: "Bearer token" },
@@ -80,13 +113,8 @@ describe("Route Handler GET /api/misiones (Listado Encargado - H34)", () => {
     expect(body.message).toContain("Parámetros de consulta inválidos");
   });
 
-  it("debe responder 200 OK con la lista paginada y metadatos para Supervisor con misiones:leer", async () => {
-    vi.mocked(authGuard.extraerUsuarioId).mockResolvedValueOnce("00000000-0000-4000-8000-000000000010");
-    vi.mocked(authService.verificarPermiso).mockResolvedValueOnce({
-      id: "00000000-0000-4000-8000-000000000010",
-      nombre: "Supervisor Estratégico",
-      rol: "Supervisor Estratégico",
-    });
+  it("debe responder 200 OK con lista paginada, evaluador y filtros de cierre H24", async () => {
+    vi.mocked(authGuard.extraerUsuarioId).mockResolvedValueOnce(encargadoId);
     vi.mocked(misionListadoService.listarMisionesService).mockResolvedValueOnce({
       message: "Listado de misiones obtenido exitosamente",
       data: [
@@ -96,82 +124,44 @@ describe("Route Handler GET /api/misiones (Listado Encargado - H34)", () => {
           titulo: "Verificación de anegamiento",
           descripcion: null,
           tipoMision: "VERIFICACION",
-          estado: "EN_CURSO",
+          estado: "COMPLETADA",
           prioridad: "ALTA",
+          incidenteCodigo: "INC-2026-0001",
+          patrullaNombre: "Patrulla Alfa",
+          fechaInicio: "2026-11-02T10:00:00.000Z",
+          fechaCierre: "2026-11-02T12:30:00.000Z",
+          evaluadorId: "00000000-0000-4000-8000-000000000004",
+          evaluadorNombre: "Carlos Gómez",
           creadoEn: "2026-10-04T12:00:00.000Z",
-          actualizadoEn: "2026-10-04T12:00:00.000Z",
+          actualizadoEn: "2026-11-02T12:30:00.000Z",
         },
       ],
-      meta: {
-        total: 1,
-        page: 1,
-        limit: 20,
-        totalPages: 1,
-        hasNext: false,
-        hasPrev: false,
-      },
+      meta: { total: 1, page: 1, limit: 20, totalPages: 1, hasNext: false, hasPrev: false },
     });
 
     const req = new NextRequest(
-      "http://localhost:3000/api/misiones?page=1&limit=20&estado=EN_CURSO&tipoMision=VERIFICACION&delegacionId=30000000-0000-4000-8000-000000000001&busqueda=MIS-0001",
-      {
-        headers: { authorization: "Bearer token" },
-      }
+      "http://localhost:3000/api/misiones?page=1&limit=20&estado=COMPLETADA&fechaDesde=2026-11-01&fechaHasta=2026-11-30&ordenarPor=fechaCierre&orden=desc",
+      { headers: { authorization: "Bearer token" } }
     );
     const res = await GET(req);
 
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.data).toHaveLength(1);
-    expect(body.meta.total).toBe(1);
-    expect(body.data[0].codigo).toBe("MIS-0001");
+    expect(body.data[0].evaluadorNombre).toBe("Carlos Gómez");
     expect(misionListadoService.listarMisionesService).toHaveBeenCalledWith(
       expect.objectContaining({
-        estado: "EN_CURSO",
-        tipoMision: "VERIFICACION",
-        delegacionId: "30000000-0000-4000-8000-000000000001",
-        busqueda: "MIS-0001",
-        page: 1,
-        limit: 20,
+        estado: "COMPLETADA",
+        fechaDesde: "2026-11-01",
+        fechaHasta: "2026-11-30",
+        ordenarPor: "fechaCierre",
+        orden: "desc",
       })
     );
   });
 
-  it("debe responder 200 OK por retrocompatibilidad para operador de terreno con misiones:terreno:verificar", async () => {
-    vi.mocked(authGuard.extraerUsuarioId).mockResolvedValueOnce("00000000-0000-4000-8000-000000000004");
-    vi.mocked(authService.verificarPermiso)
-      .mockRejectedValueOnce(new ForbiddenError("No cuenta con el permiso requerido: misiones:leer"))
-      .mockResolvedValueOnce({
-        id: "00000000-0000-4000-8000-000000000004",
-        nombre: "Líder Patrulla",
-        rol: "Patrulla Verificadora",
-      });
-    vi.mocked(misionListadoService.listarMisionesService).mockResolvedValueOnce({
-      message: "Listado de misiones obtenido exitosamente",
-      data: [],
-      meta: { total: 0, page: 1, limit: 20, totalPages: 0, hasNext: false, hasPrev: false },
-    });
-
-    const req = new NextRequest("http://localhost:3000/api/misiones", {
-      headers: { authorization: "Bearer token" },
-    });
-    const res = await GET(req);
-
-    expect(res.status).toBe(200);
-  });
-
-  it("debe propagar fechaDesde, fechaHasta, eventoAtpId, delegacionId, estado y busqueda al servicio (H51)", async () => {
-    vi.mocked(authGuard.extraerUsuarioId).mockResolvedValueOnce("00000000-0000-4000-8000-000000000010");
-    vi.mocked(authService.verificarPermiso).mockResolvedValueOnce({
-      id: "00000000-0000-4000-8000-000000000010",
-      nombre: "Supervisor",
-      rol: "SUPERVISOR",
-    });
-    vi.mocked(misionListadoService.listarMisionesService).mockResolvedValueOnce({
-      message: "Listado de misiones obtenido exitosamente",
-      data: [],
-      meta: { total: 0, page: 1, limit: 20, totalPages: 0, hasNext: false, hasPrev: false },
-    });
+  it("debe propagar filtros activos y búsqueda para Supervisor con misiones:leer (H51)", async () => {
+    vi.mocked(authGuard.extraerUsuarioId).mockResolvedValueOnce(encargadoId);
+    vi.mocked(misionListadoService.listarMisionesService).mockResolvedValueOnce(respuestaListadoVacio);
 
     const req = new NextRequest(
       "http://localhost:3000/api/misiones?delegacionId=30000000-0000-4000-8000-000000000001&estado=EN_CURSO&fechaDesde=2026-10-01&fechaHasta=2026-10-31&eventoAtpId=50000000-0000-4000-8000-000000000001&busqueda=Picarte",
@@ -192,47 +182,13 @@ describe("Route Handler GET /api/misiones (Listado Encargado - H34)", () => {
     );
   });
 
-  it("debe responder 400 si fechaDesde > fechaHasta o fecha calendario inexistente (H51)", async () => {
-    vi.mocked(authGuard.extraerUsuarioId).mockResolvedValue("00000000-0000-4000-8000-000000000010");
-    vi.mocked(authService.verificarPermiso).mockResolvedValue({
-      id: "00000000-0000-4000-8000-000000000010",
-      nombre: "Supervisor",
-      rol: "SUPERVISOR",
-    });
-
-    const reqRangoInvertido = new NextRequest(
-      "http://localhost:3000/api/misiones?fechaDesde=2026-11-10&fechaHasta=2026-11-01",
-      { headers: { authorization: "Bearer token" } }
-    );
-    const resRangoInvertido = await GET(reqRangoInvertido);
-    expect(resRangoInvertido.status).toBe(400);
-
-    const reqFechaInvalida = new NextRequest(
-      "http://localhost:3000/api/misiones?fechaDesde=2026-02-30",
-      { headers: { authorization: "Bearer token" } }
-    );
-    const resFechaInvalida = await GET(reqFechaInvalida);
-    expect(resFechaInvalida.status).toBe(400);
-  });
-
-  it("BUG-H48-API-01: debe ignorar query params vacíos o con espacios y responder 200 OK", async () => {
-    vi.mocked(authGuard.extraerUsuarioId).mockResolvedValueOnce("00000000-0000-4000-8000-000000000010");
-    vi.mocked(authService.verificarPermiso).mockResolvedValueOnce({
-      id: "00000000-0000-4000-8000-000000000010",
-      nombre: "Supervisor Estratégico",
-      rol: "Supervisor Estratégico",
-    });
-    vi.mocked(misionListadoService.listarMisionesService).mockResolvedValueOnce({
-      message: "Listado de misiones obtenido exitosamente",
-      data: [],
-      meta: { total: 0, page: 1, limit: 20, totalPages: 0, hasNext: false, hasPrev: false },
-    });
+  it("debe ignorar query params vacíos y responder 200 OK", async () => {
+    vi.mocked(authGuard.extraerUsuarioId).mockResolvedValueOnce(encargadoId);
+    vi.mocked(misionListadoService.listarMisionesService).mockResolvedValueOnce(respuestaListadoVacio);
 
     const req = new NextRequest(
       "http://localhost:3000/api/misiones?estado=&tipoMision=&delegacionId=&busqueda=&prioridad=%20%20&eventoAtpId=&fechaDesde=&fechaHasta=",
-      {
-        headers: { authorization: "Bearer token" },
-      }
+      { headers: { authorization: "Bearer token" } }
     );
     const res = await GET(req);
 
@@ -243,6 +199,88 @@ describe("Route Handler GET /api/misiones (Listado Encargado - H34)", () => {
       ordenarPor: "creadoEn",
       orden: "desc",
     });
+  });
+
+  it("debe responder 400 si el rango de fechas es inválido o inexistente", async () => {
+    vi.mocked(authGuard.extraerUsuarioId).mockResolvedValue(encargadoId);
+
+    const reqRangoInvertido = new NextRequest(
+      "http://localhost:3000/api/misiones?fechaDesde=2026-11-10&fechaHasta=2026-11-01",
+      { headers: { authorization: "Bearer token" } }
+    );
+    expect((await GET(reqRangoInvertido)).status).toBe(400);
+
+    const reqFechaInvalida = new NextRequest(
+      "http://localhost:3000/api/misiones?fechaDesde=2026-02-30",
+      { headers: { authorization: "Bearer token" } }
+    );
+    expect((await GET(reqFechaInvalida)).status).toBe(400);
+  });
+
+  it("permite a la PWA consultar misiones activas de su propia unidad excluyendo COMPLETADA", async () => {
+    vi.mocked(authGuard.extraerUsuarioId).mockResolvedValueOnce(terrenoId);
+    vi.mocked(authService.verificarPermiso).mockRejectedValueOnce(
+      new ForbiddenError("No cuenta con el permiso requerido: misiones:leer")
+    );
+    vi.mocked(authService.verificarAlgunPermiso).mockResolvedValueOnce({
+      id: terrenoId,
+      nombre: "Patrulla",
+      rol: "Patrulla",
+      permisos: ["misiones:terreno:verificar"],
+      esAdmin: false,
+    });
+    vi.mocked(misionListadoService.listarMisionesService).mockResolvedValueOnce(respuestaListadoVacio);
+
+    const req = new NextRequest(
+      `http://localhost:3000/api/misiones?patrullaId=${patrullaId}&estado=EN_CURSO`,
+      { headers: { authorization: "Bearer token" } }
+    );
+    const res = await GET(req);
+
+    expect(res.status).toBe(200);
+    expect(authService.verificarAlgunPermiso).toHaveBeenCalledWith(
+      terrenoId,
+      expect.arrayContaining([
+        "misiones:terreno:verificar",
+        "misiones:terreno:ejecutar",
+        "reportes:crear",
+      ])
+    );
+    expect(misionListadoService.listarMisionesService).toHaveBeenCalledWith(
+      expect.objectContaining({ patrullaId, estado: "EN_CURSO" }),
+      { excluirCompletada: true }
+    );
+  });
+
+  it("bloquea historial COMPLETADA, consultas sin unidad y unidades ajenas para perfiles de terreno", async () => {
+    vi.mocked(authGuard.extraerUsuarioId).mockResolvedValue(terrenoId);
+    vi.mocked(authService.verificarPermiso).mockRejectedValue(
+      new ForbiddenError("No cuenta con el permiso requerido: misiones:leer")
+    );
+    vi.mocked(authService.verificarAlgunPermiso).mockResolvedValue({
+      id: terrenoId,
+      nombre: "Patrulla",
+      rol: "Patrulla",
+      permisos: ["misiones:terreno:verificar"],
+      esAdmin: false,
+    });
+
+    const reqHistorial = new NextRequest(
+      `http://localhost:3000/api/misiones?patrullaId=${patrullaId}&estado=COMPLETADA`,
+      { headers: { authorization: "Bearer token" } }
+    );
+    expect((await GET(reqHistorial)).status).toBe(403);
+
+    const reqSinUnidad = new NextRequest("http://localhost:3000/api/misiones", {
+      headers: { authorization: "Bearer token" },
+    });
+    expect((await GET(reqSinUnidad)).status).toBe(403);
+
+    const reqAjena = new NextRequest(
+      `http://localhost:3000/api/misiones?cuadrillaId=${cuadrillaId}`,
+      { headers: { authorization: "Bearer token" } }
+    );
+    expect((await GET(reqAjena)).status).toBe(403);
   });
 });
 

@@ -11,7 +11,8 @@ import {
   asignarPatrullaVerificacionService,
 } from "@/modules/misiones/mision.service";
 import { extraerUsuarioId, verificarAsignarMision } from "@/modules/seguridad/auth.guard";
-import { verificarPermiso } from "@/modules/seguridad/auth.service";
+import { verificarAlgunPermiso, verificarPermiso } from "@/modules/seguridad/auth.service";
+import { seguridadService } from "@/modules/seguridad/service";
 import {
   PERMISO_LEER_MISION,
   PERMISO_VERIFICAR_MISION_TERRENO,
@@ -53,6 +54,10 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    // Perfiles con misiones:leer pueden consultar cualquier listado, incluido el
+    // historial H24. Los perfiles de terreno solo acceden a la sincronización PWA
+    // de su propia unidad y nunca al historial de misiones finalizadas.
+    let esPerfilSoloTerreno = false;
     try {
       await verificarPermiso(usuarioId, PERMISO_LEER_MISION);
     } catch (errorPermiso) {
@@ -60,28 +65,19 @@ export async function GET(request: NextRequest) {
         throw errorPermiso;
       }
 
-      let autorizadoTerreno = false;
-      for (const permisoAlt of [
-        PERMISO_VERIFICAR_MISION_TERRENO,
-        PERMISO_EJECUTAR_MISION_TERRENO,
-        PERMISO_CREAR_REPORTE,
-      ]) {
-        try {
-          const usuarioAlt = await verificarPermiso(usuarioId, permisoAlt);
-          if (usuarioAlt && typeof usuarioAlt.id === "string") {
-            autorizadoTerreno = true;
-            break;
-          }
-        } catch (errAlt) {
-          if (!(errAlt instanceof ForbiddenError)) {
-            throw errAlt;
-          }
+      try {
+        await verificarAlgunPermiso(usuarioId, [
+          PERMISO_VERIFICAR_MISION_TERRENO,
+          PERMISO_EJECUTAR_MISION_TERRENO,
+          PERMISO_CREAR_REPORTE,
+        ]);
+      } catch (errorTerreno) {
+        if (errorTerreno instanceof ForbiddenError) {
+          throw errorPermiso;
         }
+        throw errorTerreno;
       }
-
-      if (!autorizadoTerreno) {
-        throw errorPermiso;
-      }
+      esPerfilSoloTerreno = true;
     }
 
     const searchParams = request.nextUrl.searchParams;
@@ -99,6 +95,38 @@ export async function GET(request: NextRequest) {
         },
         { status: 400 }
       );
+    }
+
+    if (esPerfilSoloTerreno) {
+      const solicitaHistorial =
+        validacion.data.estado === "COMPLETADA" ||
+        validacion.data.ordenarPor === "fechaCierre";
+
+      if (solicitaHistorial) {
+        throw new ForbiddenError("No cuenta con el permiso requerido: misiones:leer");
+      }
+
+      const { patrullaId, cuadrillaId } = validacion.data;
+      if (!patrullaId && !cuadrillaId) {
+        throw new ForbiddenError("No cuenta con el permiso requerido: misiones:leer");
+      }
+
+      const perfil = await seguridadService.obtenerUsuarioActivo(usuarioId);
+      const unidadAutorizada =
+        Boolean(perfil.unidadId) &&
+        (!patrullaId || perfil.unidadId === patrullaId) &&
+        (!cuadrillaId || perfil.unidadId === cuadrillaId);
+
+      if (!unidadAutorizada) {
+        throw new ForbiddenError(
+          "No cuenta con autorización para consultar misiones de otra unidad operativa."
+        );
+      }
+
+      const resultado = await listarMisionesService(validacion.data, {
+        excluirCompletada: true,
+      });
+      return NextResponse.json(resultado, { status: 200 });
     }
 
     const resultado = await listarMisionesService(validacion.data);

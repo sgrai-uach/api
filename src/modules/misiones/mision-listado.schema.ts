@@ -67,12 +67,24 @@ export const ListarMisionesQuerySchema = PaginationQuerySchema.extend({
       "Búsqueda textual sobre código, título o descripción de la misión, incidente, evento de prevención, punto crítico, recuperación, Evento ATP o unidad asignada",
     example: "Inundación",
   }),
-  fechaDesde: FiltrosSupervisorBaseFields.fechaDesde,
-  fechaHasta: FiltrosSupervisorBaseFields.fechaHasta,
-  ordenarPor: z.enum(["creadoEn", "codigo", "prioridad"]).default("creadoEn").openapi({
-    description: "Campo de ordenamiento",
-    example: "creadoEn",
+  fechaDesde: FiltrosSupervisorBaseFields.fechaDesde.openapi({
+    description:
+      "Inicio inclusivo del rango de fechas en zona America/Santiago (YYYY-MM-DD). Para el historial H24 (estado COMPLETADA u ordenarPor fechaCierre) filtra sobre mision.fecha_cierre; en listados activos o generales filtra sobre mision.creado_en.",
+    example: "2026-11-01",
   }),
+  fechaHasta: FiltrosSupervisorBaseFields.fechaHasta.openapi({
+    description:
+      "Fin inclusivo del rango de fechas en zona America/Santiago (YYYY-MM-DD). Máximo 366 días respecto a fechaDesde. Para el historial H24 filtra sobre mision.fecha_cierre; en listados activos o generales sobre mision.creado_en.",
+    example: "2026-11-30",
+  }),
+  ordenarPor: z
+    .enum(["creadoEn", "codigo", "prioridad", "fechaCierre"])
+    .default("creadoEn")
+    .openapi({
+      description:
+        "Campo de ordenamiento. `fechaCierre` se utiliza para el historial de misiones finalizadas (NULLS LAST).",
+      example: "creadoEn",
+    }),
   orden: z.enum(["asc", "desc"]).default("desc").openapi({
     description: "Dirección de ordenamiento",
     example: "desc",
@@ -140,6 +152,24 @@ export const MisionItemSchema = z.object({
   delegacionNombre: z.string().nullable().optional(),
   fechaInicio: z.string().nullable().optional(),
   fechaCierre: z.string().nullable().optional(),
+  evaluadorId: z
+    .string()
+    .uuid()
+    .nullable()
+    .optional()
+    .openapi({
+      description:
+        "UUID del funcionario evaluador del último informe técnico de terreno asociado a la misión (H24)",
+    }),
+  evaluadorNombre: z
+    .string()
+    .nullable()
+    .optional()
+    .openapi({
+      description:
+        "Nombre completo del funcionario evaluador del último informe técnico de terreno asociado a la misión (H24)",
+      example: "Carlos Gómez",
+    }),
   creadoEn: z.string().openapi({ description: "Fecha de registro ISO 8601" }),
   actualizadoEn: z.string().openapi({ description: "Fecha de última modificación ISO 8601" }),
 });

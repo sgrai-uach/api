@@ -85,6 +85,40 @@ describe("Módulo Misiones - Listado de Misiones (H34)", () => {
       const res = ListarMisionesQuerySchema.safeParse({ delegacionId: "123-no-uuid" });
       expect(res.success).toBe(false);
     });
+
+    it("debe validar el rango de fechas de cierre para el historial H24", () => {
+      const valido = ListarMisionesQuerySchema.safeParse({
+        estado: "COMPLETADA",
+        fechaDesde: "2026-11-01",
+        fechaHasta: "2026-11-30",
+        ordenarPor: "fechaCierre",
+        orden: "desc",
+      });
+      expect(valido.success).toBe(true);
+      if (valido.success) {
+        expect(valido.data.fechaDesde).toBe("2026-11-01");
+        expect(valido.data.fechaHasta).toBe("2026-11-30");
+        expect(valido.data.ordenarPor).toBe("fechaCierre");
+      }
+
+      expect(
+        ListarMisionesQuerySchema.safeParse({
+          fechaDesde: "2026-11-30",
+          fechaHasta: "2026-11-01",
+        }).success
+      ).toBe(false);
+
+      expect(
+        ListarMisionesQuerySchema.safeParse({
+          fechaDesde: "2025-01-01",
+          fechaHasta: "2026-06-01",
+        }).success
+      ).toBe(false);
+
+      expect(
+        ListarMisionesQuerySchema.safeParse({ fechaDesde: "2026-02-30" }).success
+      ).toBe(false);
+    });
   });
 
   describe("listarMisionesService", () => {
@@ -122,7 +156,9 @@ describe("Módulo Misiones - Listado de Misiones (H34)", () => {
             delegacion_id: "30000000-0000-4000-8000-000000000001",
             delegacion_nombre: "Norte",
             fecha_inicio: new Date("2026-10-04T12:00:00Z"),
-            fecha_cierre: null,
+            fecha_cierre: new Date("2026-10-04T14:00:00Z"),
+            evaluador_id: "00000000-0000-4000-8000-000000000004",
+            evaluador_nombre: "Carlos Gómez",
             creado_en: new Date("2026-10-04T11:00:00Z"),
             actualizado_en: new Date("2026-10-04T12:00:00Z"),
           },
@@ -152,6 +188,9 @@ describe("Módulo Misiones - Listado de Misiones (H34)", () => {
       expect(res.data[0].trazabilidadNotificacion).toBe("ENVIADA");
       expect(res.data[0].eventoAtpCodigo).toBe("ATP-2026-001");
       expect(res.data[0].fechaInicio).toBe("2026-10-04T12:00:00.000Z");
+      expect(res.data[0].fechaCierre).toBe("2026-10-04T14:00:00.000Z");
+      expect(res.data[0].evaluadorId).toBe("00000000-0000-4000-8000-000000000004");
+      expect(res.data[0].evaluadorNombre).toBe("Carlos Gómez");
     });
 
     it("debe mapear entidades de prevención, recuperación y Evento ATP en el listado", async () => {
