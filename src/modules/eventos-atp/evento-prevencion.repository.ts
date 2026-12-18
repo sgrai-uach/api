@@ -74,24 +74,23 @@ export async function actualizarEstadoPersonalLider(
   usuarioId: string,
   estadoOperativo: EstadoOperativo
 ) {
-  // H11: la disponibilidad reside en `usuario.estado_operativo`
-  await trx
+  // H11: la disponibilidad reside en `usuario.estado_operativo`.
+  // No se altera `personal.disponible_terreno` (aptitud para terreno, no disponibilidad).
+  let query = trx
     .updateTable("usuario")
     .set({ estado_operativo: estadoOperativo })
     .where("id", "=", usuarioId)
-    .where("activo", "=", true)
-    .execute();
+    .where("activo", "=", true);
 
-  if (estadoOperativo === "en_mision") {
-    await trx
-      .updateTable("personal")
-      .set({
-        disponible_terreno: false,
-        updated_at: new Date(),
-      })
-      .where("usuario_id", "=", usuarioId)
-      .execute();
+  if (estadoOperativo === "disponible") {
+    // Al liberar, solo devolver a disponible a quienes estaban en misión,
+    // preservando estados administrativos como licencia o descanso.
+    query = query.where("estado_operativo", "=", "en_mision");
+  } else if (estadoOperativo === "en_mision") {
+    query = query.where("estado_operativo", "in", ["disponible", "en_mision"]);
   }
+
+  await query.execute();
 }
 
 export async function buscarDelegacionPorId(trx: Trx, delegacionId: string) {
@@ -105,7 +104,18 @@ export async function buscarDelegacionPorId(trx: Trx, delegacionId: string) {
 export async function buscarPuntoCriticoPorId(trx: Trx, puntoCriticoId: string) {
   return await trx
     .selectFrom("prevencion")
-    .select(["id", "codigo", "nombre", "activo"])
+    .select([
+      "id",
+      "codigo",
+      "nombre",
+      "descripcion",
+      "activo",
+      "latitud",
+      "longitud",
+      "tipo_riesgo",
+      "prioridad",
+      "delegacion_id",
+    ])
     .where("id", "=", puntoCriticoId)
     .executeTakeFirst();
 }
@@ -452,6 +462,9 @@ export async function listarEventosPrevencionPaginados(
       "ep.longitud as ep_longitud",
       sql<unknown>`ST_AsGeoJSON(ep.ubicacion)::json`.as("ep_ubicacion_geojson"),
       "ep.fecha_estimada_fin as ep_fecha_estimada_fin",
+      "ep.fecha_cierre as ep_fecha_cierre",
+      "ep.observaciones_cierre as ep_observaciones_cierre",
+      "ep.cerrado_por_id as ep_cerrado_por_id",
       "ep.evento_atp_id as ep_evento_atp_id",
       "ep.creado_por_id as ep_creado_por_id",
       "ep.actualizado_por_id as ep_actualizado_por_id",
@@ -704,6 +717,35 @@ export async function obtenerMisionYPatrullaDeEventoPrevencion(trx: Trx, eventoI
     .executeTakeFirst();
 }
 
+/**
+ * Obtiene la misión y patrulla asociadas a un evento preventivo para construir
+ * la respuesta consolidada del cierre. A diferencia de la consulta de edición,
+ * no filtra por estados activos porque las misiones ya fueron cerradas a
+ * COMPLETADA durante la transacción de cierre (H78 / BUG-H78-API-06).
+ */
+export async function obtenerMisionYPatrullaDeEventoPrevencionParaCierre(
+  trx: Trx,
+  eventoId: string
+) {
+  return await trx
+    .selectFrom("mision as m")
+    .leftJoin("patrulla_verificadora as pv", "pv.id", "m.patrulla_id")
+    .select([
+      "m.id as m_id",
+      "m.codigo as m_codigo",
+      "m.titulo as m_titulo",
+      "m.estado as m_estado",
+      "m.tipo_mision as m_tipo_mision",
+      "pv.id as pv_id",
+      "pv.nombre as pv_nombre",
+      "pv.estado as pv_estado",
+    ])
+    .where("m.evento_prevencion_id", "=", eventoId)
+    .orderBy("m.creado_en", "desc")
+    .orderBy("m.id", "desc")
+    .executeTakeFirst();
+}
+
 export async function actualizarRecursoGranelUso(
   trx: Trx,
   recursoId: string,
@@ -854,6 +896,10 @@ export async function buscarEventoPrevencionDetallePorId(eventoId: string) {
       "ep.longitud as ep_longitud",
       sql<unknown>`ST_AsGeoJSON(ep.ubicacion)::json`.as("ep_ubicacion_geojson"),
       "ep.fecha_estimada_fin as ep_fecha_estimada_fin",
+      "ep.fecha_cierre as ep_fecha_cierre",
+      "ep.observaciones_cierre as ep_observaciones_cierre",
+      "ep.cerrado_por_id as ep_cerrado_por_id",
+      "ep.evento_atp_id as ep_evento_atp_id",
       "ep.creado_por_id as ep_creado_por_id",
       "ep.actualizado_por_id as ep_actualizado_por_id",
       "ep.creado_en as ep_creado_en",
@@ -950,3 +996,383 @@ export async function buscarRecursosAsignadosDetallePorEventoPrevencionId(evento
     throw err;
   }
 }
+
+// ==========================================
+// CIERRE DE EVENTO DE PREVENCIÓN (H78)
+// ==========================================
+
+/**
+ * Bloquea el evento de prevención para serializar cierres concurrentes (H78).
+ */
+export async function buscarEventoPrevencionParaCierre(trx: Trx, eventoId: string) {
+  return await trx
+    .selectFrom("evento_prevencion")
+    .selectAll()
+    .where("id", "=", eventoId)
+    .where("eliminado_en", "is", null)
+    .forUpdate()
+    .executeTakeFirst();
+}
+
+/**
+ * Lista las asignaciones de recursos del evento pendientes de restitución,
+ * bloqueando las filas para evitar devoluciones concurrentes (H78).
+ */
+export async function listarAsignacionesPendientesDevolucionPrevencion(
+  trx: Trx,
+  eventoPrevencionId: string
+) {
+  return await trx
+    .selectFrom("evento_prevencion_recurso as epr")
+    .innerJoin("recurso as r", "r.id", "epr.recurso_id")
+    .select([
+      "epr.id",
+      "epr.recurso_id as recursoId",
+      "epr.mision_id as misionId",
+      "epr.cantidad_asignada as cantidadAsignada",
+      "r.nombre as nombre",
+      "r.es_individual as esIndividual",
+    ])
+    .where("epr.evento_prevencion_id", "=", eventoPrevencionId)
+    .where("epr.devuelto_en", "is", null)
+    .orderBy("epr.id", "asc")
+    .forUpdate("epr")
+    .execute();
+}
+
+/**
+ * Marca la trazabilidad de consumo y devolución de una asignación (H78).
+ */
+export async function marcarDevolucionAsignacionPrevencion(
+  trx: Trx,
+  filaId: string,
+  cantidadConsumida: number,
+  cantidadDevuelta: number,
+  devueltoEn: Date
+) {
+  await trx
+    .updateTable("evento_prevencion_recurso")
+    .set({
+      cantidad_consumida: cantidadConsumida,
+      cantidad_devuelta: cantidadDevuelta,
+      devuelto_en: devueltoEn,
+    })
+    .where("id", "=", filaId)
+    .execute();
+}
+
+/**
+ * Libera un activo individual restituyéndolo íntegro al inventario disponible (H78).
+ * Los activos individuales no son consumibles: `cantidad_en_uso` vuelve a 0.
+ */
+export async function liberarRecursoIndividualPrevencion(
+  trx: Trx,
+  recursoId: string,
+  cantidadAsignada = 1
+) {
+  const recurso = await trx
+    .selectFrom("recurso")
+    .select([
+      "id",
+      "nombre",
+      "es_individual",
+      "estado",
+      "cantidad_inventario",
+      "cantidad_en_uso",
+      "cantidad_minima",
+    ])
+    .where("id", "=", recursoId)
+    .where("eliminado_en", "is", null)
+    .executeTakeFirst();
+
+  if (!recurso) return undefined;
+
+  const nuevoEnUso = Math.max(0, Number(recurso.cantidad_en_uso ?? 0) - cantidadAsignada);
+  const inventario = Number(recurso.cantidad_inventario ?? 0);
+  const disponible = Math.max(0, inventario - nuevoEnUso);
+  const cantidadMinima = Number(recurso.cantidad_minima ?? 0);
+
+  let nuevoEstado: EstadoRecurso = recurso.estado;
+  if (recurso.estado !== "EN_MANTENCION") {
+    if (recurso.es_individual) {
+      if (inventario <= 0) {
+        nuevoEstado = "NO_DISPONIBLE";
+      } else if (nuevoEnUso === 0) {
+        nuevoEstado = "DISPONIBLE";
+      } else if (nuevoEnUso >= inventario) {
+        nuevoEstado = "ASIGNADO";
+      } else if (cantidadMinima > 0 && disponible <= cantidadMinima) {
+        nuevoEstado = "BAJO_STOCK";
+      } else {
+        nuevoEstado = "DISPONIBLE";
+      }
+    } else if (disponible === 0) {
+      nuevoEstado = "ASIGNADO";
+    } else if (cantidadMinima > 0 && disponible <= cantidadMinima) {
+      nuevoEstado = "BAJO_STOCK";
+    } else {
+      nuevoEstado = "DISPONIBLE";
+    }
+  }
+
+  return await trx
+    .updateTable("recurso")
+    .set({
+      cantidad_en_uso: nuevoEnUso,
+      estado: nuevoEstado,
+      actualizado_en: new Date(),
+    })
+    .where("id", "=", recursoId)
+    .where("eliminado_en", "is", null)
+    .returning([
+      "id",
+      "nombre",
+      "es_individual",
+      "estado",
+      "cantidad_inventario",
+      "cantidad_en_uso",
+      "cantidad_minima",
+    ])
+    .executeTakeFirst();
+}
+
+/**
+ * Libera la reserva en uso de un recurso a granel y descuenta del inventario
+ * únicamente las unidades efectivamente consumidas (H78).
+ *
+ * Prevención reserva stock vía `cantidad_en_uso` (nunca descuenta `cantidad_inventario`
+ * al asignar), por lo que al cerrar: `cantidad_inventario -= consumida` y
+ * `cantidad_en_uso -= cantidadAsignada`.
+ */
+export async function liberarReservaGranelPrevencion(
+  trx: Trx,
+  recursoId: string,
+  cantidadAsignada: number,
+  cantidadConsumida: number
+) {
+  const recurso = await trx
+    .selectFrom("recurso")
+    .select([
+      "id",
+      "nombre",
+      "es_individual",
+      "estado",
+      "cantidad_inventario",
+      "cantidad_en_uso",
+      "cantidad_minima",
+    ])
+    .where("id", "=", recursoId)
+    .where("eliminado_en", "is", null)
+    .executeTakeFirst();
+
+  if (!recurso) return undefined;
+
+  const enUsoActual = Number(recurso.cantidad_en_uso ?? 0);
+  const liberadoEnUso = Math.min(enUsoActual, cantidadAsignada);
+  const nuevoEnUso = Math.max(0, enUsoActual - liberadoEnUso);
+
+  const nuevoInventario = Math.max(
+    0,
+    Number(recurso.cantidad_inventario ?? 0) - cantidadConsumida
+  );
+
+  const disponible = Math.max(0, nuevoInventario - nuevoEnUso);
+  const cantidadMinima = Number(recurso.cantidad_minima ?? 0);
+
+  let nuevoEstado: EstadoRecurso = recurso.estado;
+  if (recurso.estado !== "EN_MANTENCION") {
+    if (disponible === 0) {
+      nuevoEstado = "NO_DISPONIBLE";
+    } else if (disponible <= cantidadMinima) {
+      nuevoEstado = "BAJO_STOCK";
+    } else {
+      nuevoEstado = "DISPONIBLE";
+    }
+  }
+
+  return await trx
+    .updateTable("recurso")
+    .set({
+      cantidad_inventario: nuevoInventario,
+      cantidad_en_uso: nuevoEnUso,
+      estado: nuevoEstado,
+      actualizado_en: new Date(),
+    })
+    .where("id", "=", recursoId)
+    .where("eliminado_en", "is", null)
+    .returning([
+      "id",
+      "nombre",
+      "es_individual",
+      "estado",
+      "cantidad_inventario",
+      "cantidad_en_uso",
+      "cantidad_minima",
+    ])
+    .executeTakeFirst();
+}
+
+/**
+ * Lista y bloquea las misiones tácticas asociadas al evento preventivo para su cierre (H78).
+ */
+export async function listarMisionesParaCierrePorEventoPrevencionId(
+  trx: Trx,
+  eventoPrevencionId: string
+) {
+  return await trx
+    .selectFrom("mision")
+    .select([
+      "id",
+      "codigo",
+      "titulo",
+      "estado",
+      "tipo_mision",
+      "patrulla_id",
+      "cuadrilla_id",
+      "fecha_inicio",
+    ])
+    .where("evento_prevencion_id", "=", eventoPrevencionId)
+    .orderBy("id", "asc")
+    .forUpdate()
+    .execute();
+}
+
+/**
+ * Transiciona una misión preventiva a COMPLETADA registrando la fecha de cierre (H78).
+ */
+export async function completarMisionPrevencion(
+  trx: Trx,
+  misionId: string,
+  fechaCierre: Date
+) {
+  return await trx
+    .updateTable("mision")
+    .set({
+      estado: "COMPLETADA",
+      fecha_cierre: fechaCierre,
+      actualizado_en: fechaCierre,
+    })
+    .where("id", "=", misionId)
+    .returningAll()
+    .executeTakeFirstOrThrow();
+}
+
+/**
+ * Registra el hito de cierre de mitigación en la bitácora de la misión (H78).
+ */
+export async function registrarHitoCierrePrevencion(
+  trx: Trx,
+  datos: {
+    misionId: string;
+    descripcion: string;
+    registradoPorId: string;
+    latitud?: number | null;
+    longitud?: number | null;
+  }
+) {
+  return await trx
+    .insertInto("mision_hito")
+    .values({
+      mision_id: datos.misionId,
+      hito: "MITIGACION_CONCLUIDA",
+      descripcion: datos.descripcion,
+      registrado_por_id: datos.registradoPorId,
+      latitud: datos.latitud ?? null,
+      longitud: datos.longitud ?? null,
+    })
+    .returningAll()
+    .executeTakeFirstOrThrow();
+}
+
+/**
+ * Declara concluido el evento de prevención con auditoría de cierre (H78).
+ */
+export async function cerrarEventoPrevencion(
+  trx: Trx,
+  eventoId: string,
+  datos: {
+    observacionesCierre: string;
+    cerradoPorId: string;
+    fechaCierre: Date;
+  }
+) {
+  return await trx
+    .updateTable("evento_prevencion")
+    .set({
+      estado: "COMPLETADA",
+      observaciones_cierre: datos.observacionesCierre,
+      cerrado_por_id: datos.cerradoPorId,
+      fecha_cierre: datos.fechaCierre,
+      actualizado_por_id: datos.cerradoPorId,
+      actualizado_en: datos.fechaCierre,
+    })
+    .where("id", "=", eventoId)
+    .where("estado", "=", "EN_EJECUCION")
+    .returningAll()
+    .executeTakeFirstOrThrow();
+}
+
+/**
+ * Bloquea una cuadrilla operativa para evaluar su liberación al cierre (H78).
+ */
+export async function buscarCuadrillaParaBloqueo(trx: Trx, cuadrillaId: string) {
+  return await trx
+    .selectFrom("cuadrilla")
+    .select([
+      "id",
+      "nombre",
+      "estado",
+      "activo",
+      "eliminado_en",
+      "delegacion_id",
+      "usuario_delegado_id",
+    ])
+    .where("id", "=", cuadrillaId)
+    .forUpdate()
+    .executeTakeFirst();
+}
+
+/**
+ * Cuenta misiones activas restantes de una cuadrilla, excluyendo las recién cerradas (H78).
+ */
+export async function contarOtrasMisionesActivasCuadrilla(
+  trx: Trx,
+  cuadrillaId: string,
+  excluirMisionIds: string[]
+): Promise<number> {
+  let query = trx
+    .selectFrom("mision")
+    .select(trx.fn.count<string>("id").as("total"))
+    .where("cuadrilla_id", "=", cuadrillaId)
+    .where("estado", "in", ["PLANIFICADA", "DESPACHADA", "EN_CURSO"]);
+
+  if (excluirMisionIds.length > 0) {
+    query = query.where("id", "not in", excluirMisionIds);
+  }
+
+  const row = await query.executeTakeFirst();
+  return Number(row?.total ?? 0);
+}
+
+/**
+ * Transiciona una cuadrilla operativa a DISPONIBLE al cerrar la misión preventiva (H78).
+ */
+export async function actualizarEstadoCuadrillaDisponible(
+  trx: Trx,
+  cuadrillaId: string,
+  usuarioId: string
+) {
+  return await trx
+    .updateTable("cuadrilla")
+    .set({
+      estado: "DISPONIBLE",
+      actualizado_en: new Date(),
+      actualizado_por_id: usuarioId,
+    })
+    .where("id", "=", cuadrillaId)
+    .where("activo", "=", true)
+    .where("eliminado_en", "is", null)
+    .returning(["id", "nombre", "estado", "delegacion_id"])
+    .executeTakeFirst();
+}
+

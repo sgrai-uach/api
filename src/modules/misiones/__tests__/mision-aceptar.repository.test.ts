@@ -27,6 +27,7 @@ describe("Mision Repository - aceptarMisionPatrullaRepo (HU-36)", () => {
     hitoRegistrado?: Record<string, unknown>;
   }) {
     let selectMisionCount = 0;
+    const updatesPorTabla: Array<{ tabla: string; data: Record<string, unknown> }> = [];
 
     const trx = {
       selectFrom: vi.fn((table: string) => {
@@ -53,14 +54,16 @@ describe("Mision Repository - aceptarMisionPatrullaRepo (HU-36)", () => {
         }
         return {};
       }),
-      updateTable: vi.fn(() => {
+      updateTable: vi.fn((table: string) => {
         const chain: Record<string, unknown> = {};
-        chain.set = vi.fn(() => chain);
+        chain.set = vi.fn((data: Record<string, unknown>) => {
+          updatesPorTabla.push({ tabla: table, data });
+          return chain;
+        });
         chain.where = vi.fn(() => chain);
         chain.returningAll = vi.fn(() => chain);
         chain.execute = vi.fn(async () => []);
         chain.executeTakeFirst = vi.fn(async () => config.misionActualizada);
-        chain.execute = vi.fn(async () => []);
         return chain;
       }),
       insertInto: vi.fn(() => {
@@ -76,7 +79,7 @@ describe("Mision Repository - aceptarMisionPatrullaRepo (HU-36)", () => {
       execute: async <T>(cb: (t: unknown) => Promise<T>) => cb(trx),
     } as never);
 
-    return trx;
+    return Object.assign(trx, { updatesPorTabla });
   }
 
   it("debe ejecutar la transición atómica DESPACHADA -> EN_CURSO e insertar el hito MISION_ACEPTADA", async () => {
@@ -374,6 +377,10 @@ describe("Mision Repository - aceptarMisionPatrullaRepo (HU-36)", () => {
     expect(res.patrulla?.estado).toBe("EN_PREVENCION");
     expect(res.incidente).toBeNull();
     expect(trx.updateTable).toHaveBeenCalledWith("evento_prevencion");
+    expect(
+      (trx as unknown as { updatesPorTabla: Array<{ tabla: string; data: Record<string, unknown> }> })
+        .updatesPorTabla.find((u) => u.tabla === "evento_prevencion")?.data.estado
+    ).toBe("EN_EJECUCION");
   });
 });
 
@@ -558,6 +565,68 @@ describe("Mision Repository - aceptarMisionCuadrilla (HU-40)", () => {
     expect(res.incidente?.estado).toBe("EN_ATENCION");
     expect(res.hito.hito).toBe("MISION_ACEPTADA");
     expect(res.hito.descripcion).toBe("Asignación Aceptada por Cuadrilla");
+  });
+
+  it("debe transicionar el evento preventivo PLANIFICADA -> EN_EJECUCION al aceptar una misión preventiva de cuadrilla", async () => {
+    const now = new Date("2026-11-22T15:00:00.000Z");
+    const eventoPrevencionId = "80000000-0000-4000-8000-000000000002";
+    const { updatesPorTabla } = crearMockTrxCuadrilla({
+      misionExistente: {
+        id: misionId,
+        codigo: "MIS-2026-0007",
+        estado: "DESPACHADA",
+        tipo_mision: "PREVENCION",
+        prioridad: "ALTA",
+        cuadrilla_id: cuadrillaId,
+        patrulla_id: null,
+        incidente_id: null,
+        evento_prevencion_id: eventoPrevencionId,
+        cuadrilla_nombre: "Cuadrilla Mitigación Sur",
+        cuadrilla_estado: "DISPONIBLE",
+        cuadrilla_activo: true,
+        cuadrilla_eliminado_en: null,
+        cuadrilla_delegacion_id: delegacionId,
+        cuadrilla_delegado_id: delegadoId,
+      },
+      misionActualizada: {
+        id: misionId,
+        codigo: "MIS-2026-0007",
+        titulo: "Mitigación preventiva",
+        descripcion: "Limpieza de canal",
+        tipo_mision: "PREVENCION",
+        estado: "EN_CURSO",
+        prioridad: "ALTA",
+        incidente_id: null,
+        patrulla_id: null,
+        cuadrilla_id: cuadrillaId,
+        fecha_inicio: now,
+        actualizado_en: now,
+      },
+      cuadrillaActualizada: {
+        id: cuadrillaId,
+        nombre: "Cuadrilla Mitigación Sur",
+        estado: "EN_MISION",
+        delegacion_id: delegacionId,
+        usuario_delegado_id: delegadoId,
+      },
+      hitoRegistrado: {
+        id: "80000000-0000-4000-8000-000000000012",
+        mision_id: misionId,
+        hito: "MISION_ACEPTADA",
+        descripcion: "Asignación Aceptada por Cuadrilla",
+        registrado_por_id: delegadoId,
+        latitud: null,
+        longitud: null,
+        creado_en: now,
+      },
+    });
+
+    const res = await aceptarMisionPatrullaRepo(misionId, delegadoId, false);
+
+    expect(res.mision.estado).toBe("EN_CURSO");
+    expect(updatesPorTabla.find((u) => u.tabla === "evento_prevencion")?.data.estado).toBe(
+      "EN_EJECUCION"
+    );
   });
 
   it("debe autorizar la aceptación cuando el usuario es integrante activo en cuadrilla_personal", async () => {

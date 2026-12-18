@@ -22,10 +22,16 @@ import {
   emitirPuntoCriticoCreado,
   emitirPuntoCriticoActualizado,
   emitirPuntoCriticoEliminado,
+  emitirEventoPrevencionActualizado,
+  notificarPatrullaActualizada,
   SALAS_ASISTENCIA_SOCIAL,
   REDIS_SOCKET_CHANNEL,
 } from "../index";
-import { esSalaRestringida } from "../telemetria.handler";
+import {
+  esSalaRestringida,
+  procesarMensajeRedisSocket,
+  verificarAutorizacionSala,
+} from "../telemetria.handler";
 
 const publishSpy = vi.fn().mockResolvedValue(1);
 
@@ -137,6 +143,92 @@ describe("Socket.io Salas Destino - mision:actualizada, incidente:actualizado y 
     expect(roomsEmitidos).toContain("mapa");
     expect(roomsEmitidos).toContain("sala:encargados");
     expect(roomsEmitidos).toContain("supervisor");
+  });
+
+  it("BUG-H78-API-03: emitirCuadrillaActualizada deduplica entrega multi-sala en memoria y Redis", () => {
+    const roomsDestino: unknown[] = [];
+    const emitSalaMock = vi.fn();
+    const emitGlobalMock = vi.fn();
+    const payload = {
+      id: "50000000-0000-4000-8000-000000000001",
+      nombre: "Cuadrilla H21 QA",
+      estado: "DISPONIBLE",
+      actualizadoEn: "2026-12-18T01:00:00.000Z",
+    };
+
+    const ioMock: any = {
+      to: vi.fn((rooms: unknown) => {
+        roomsDestino.push(rooms);
+        return { emit: emitSalaMock };
+      }),
+      emit: emitGlobalMock,
+    };
+    setSocketServer(ioMock);
+
+    emitirCuadrillaActualizada(payload);
+
+    expect(ioMock.to).toHaveBeenCalledTimes(1);
+    expect(roomsDestino).toEqual([
+      ["operaciones", "encargado", "sala:encargados", "supervisor", "mapa"],
+    ]);
+    expect(emitSalaMock).toHaveBeenCalledTimes(1);
+    expect(emitSalaMock).toHaveBeenCalledWith("cuadrilla:actualizada", payload);
+    expect(emitGlobalMock).not.toHaveBeenCalled();
+
+    // Rama Redis Pub/Sub: un único mensaje con todas las salas destino
+    setSocketServer(null as any);
+    process.env.REDIS_URL = "redis://localhost:6379";
+    publishSpy.mockClear();
+
+    emitirCuadrillaActualizada(payload);
+
+    expect(publishSpy).toHaveBeenCalledTimes(1);
+    const mensaje = JSON.parse(String(publishSpy.mock.calls[0]?.[1]));
+    expect(mensaje.event).toBe("cuadrilla:actualizada");
+    expect(mensaje.room).toEqual([
+      "operaciones",
+      "encargado",
+      "sala:encargados",
+      "supervisor",
+      "mapa",
+    ]);
+    expect(mensaje.payload).toEqual(payload);
+  });
+
+  it("H78: emitirEventoPrevencionActualizado incluye la sala específica patrulla:{id} cuando hay patrulla asociada", () => {
+    const roomsDestino: unknown[] = [];
+    const emitSalaMock = vi.fn();
+    setSocketServer({
+      to: vi.fn((rooms: unknown) => {
+        roomsDestino.push(rooms);
+        return { emit: emitSalaMock };
+      }),
+    } as any);
+
+    emitirEventoPrevencionActualizado({
+      id: "prev-h78",
+      codigo: "PREV-2026-9012",
+      nombre: "Cierre con patrulla",
+      estado: "COMPLETADA",
+      accion: "CERRADA",
+      patrulla: {
+        id: "e2100000-0000-4000-8000-000000000001",
+        nombre: "Patrulla Rápida H21-01",
+        estado: "DISPONIBLE",
+      },
+    });
+
+    expect(roomsDestino).toHaveLength(1);
+    expect(roomsDestino[0]).toEqual(
+      expect.arrayContaining([
+        "sala:encargados",
+        "encargado",
+        "mapa",
+        "patrulla:e2100000-0000-4000-8000-000000000001",
+        "sala:patrulla:e2100000-0000-4000-8000-000000000001",
+      ])
+    );
+    expect(emitSalaMock).toHaveBeenCalledTimes(1);
   });
 
   it("HU-86: debe emitir incidente:actualizado también a las salas de unidades asociadas sin duplicados", () => {
@@ -313,22 +405,14 @@ describe("Socket.io Salas Destino - mision:actualizada, incidente:actualizado y 
         canal,
         parsed: JSON.parse(msg as string),
       }));
-      expect(
-        canalesPublicados.some(
-          (c) =>
-            c.canal === REDIS_SOCKET_CHANNEL &&
-            c.parsed.event === "asistencia_social:creada" &&
-            c.parsed.room === "asistente_social"
-        )
-      ).toBe(true);
-      expect(
-        canalesPublicados.some(
-          (c) =>
-            c.canal === REDIS_SOCKET_CHANNEL &&
-            c.parsed.event === "asistencia_social:creada" &&
-            c.parsed.room === "encargado"
-        )
-      ).toBe(true);
+      expect(canalesPublicados).toHaveLength(1);
+      const destinos = Array.isArray(canalesPublicados[0]?.parsed.room)
+        ? canalesPublicados[0].parsed.room
+        : [canalesPublicados[0]?.parsed.room];
+      expect(canalesPublicados[0]?.canal).toBe(REDIS_SOCKET_CHANNEL);
+      expect(canalesPublicados[0]?.parsed.event).toBe("asistencia_social:creada");
+      expect(destinos).toContain("asistente_social");
+      expect(destinos).toContain("encargado");
     } finally {
       if (redisAnterior === undefined) {
         delete process.env.REDIS_URL;
@@ -477,11 +561,10 @@ describe("Socket.io Salas Destino - mision:actualizada, incidente:actualizado y 
       actualizadoEn: "2026-11-18T19:00:00.000Z",
     });
 
-    const roomsIncRedis = publishSpy.mock.calls.map(
-      (c) => JSON.parse(String(c[1])).room
-    );
+    const mensajesIncRedis = publishSpy.mock.calls.map((c) => JSON.parse(String(c[1])));
     expect(publishSpy).toHaveBeenCalledWith(REDIS_SOCKET_CHANNEL, expect.any(String));
-    expect(roomsIncRedis).toEqual(["sala:encargados", "encargado", "mapa"]);
+    expect(mensajesIncRedis).toHaveLength(1);
+    expect(mensajesIncRedis[0].room).toEqual(["sala:encargados", "encargado", "mapa"]);
 
     publishSpy.mockClear();
 
@@ -491,10 +574,14 @@ describe("Socket.io Salas Destino - mision:actualizada, incidente:actualizado y 
       estado: "BAJO_STOCK",
     });
 
-    const roomsRecRedis = publishSpy.mock.calls.map(
-      (c) => JSON.parse(String(c[1])).room
-    );
-    expect(roomsRecRedis).toEqual(["encargado", "sala:encargados", "supervisor", "mapa"]);
+    const mensajesRecRedis = publishSpy.mock.calls.map((c) => JSON.parse(String(c[1])));
+    expect(mensajesRecRedis).toHaveLength(1);
+    expect(mensajesRecRedis[0].room).toEqual([
+      "encargado",
+      "sala:encargados",
+      "supervisor",
+      "mapa",
+    ]);
   });
 
   it("BUG-H31-API-03: asistencia_social:creada y actualizada NO hacen broadcast global, usan las mismas 5 salas en memoria/Redis y están restringidas", () => {
@@ -528,18 +615,16 @@ describe("Socket.io Salas Destino - mision:actualizada, incidente:actualizado y 
     publishSpy.mockClear();
 
     emitirAsistenciaSocialCreada({ id: "ev-2", estado: "ASIGNADO" });
-    const roomsCreadaRedis = publishSpy.mock.calls.map(
-      (c) => JSON.parse(String(c[1])).room
-    );
-    expect(roomsCreadaRedis).toEqual([...SALAS_ASISTENCIA_SOCIAL]);
+    const mensajesCreadaRedis = publishSpy.mock.calls.map((c) => JSON.parse(String(c[1])));
+    expect(mensajesCreadaRedis).toHaveLength(1);
+    expect(mensajesCreadaRedis[0].room).toEqual([...SALAS_ASISTENCIA_SOCIAL]);
 
     publishSpy.mockClear();
 
     emitirAsistenciaSocialActualizada({ id: "ev-2", estado: "ASIGNADO" });
-    const roomsActRedis = publishSpy.mock.calls.map(
-      (c) => JSON.parse(String(c[1])).room
-    );
-    expect(roomsActRedis).toEqual([...SALAS_ASISTENCIA_SOCIAL]);
+    const mensajesActRedis = publishSpy.mock.calls.map((c) => JSON.parse(String(c[1])));
+    expect(mensajesActRedis).toHaveLength(1);
+    expect(mensajesActRedis[0].room).toEqual([...SALAS_ASISTENCIA_SOCIAL]);
   });
 
   it("HU-49: emitirPuntoCritico* y emitirRecursoEliminado deben incluir la sala 'mapa' tanto en memoria como en Redis Pub/Sub", () => {
@@ -583,8 +668,16 @@ describe("Socket.io Salas Destino - mision:actualizada, incidente:actualizado y 
     publishSpy.mockClear();
 
     emitirPuntoCriticoActualizado({ id: "pc-2", codigo: "PC-2", nombre: "Sector 2" });
-    const roomsRedis = publishSpy.mock.calls.map((c) => JSON.parse(String(c[1])).room);
-    expect(roomsRedis).toEqual(["encargado", "supervisor", "administrador", "mapa"]);
+    const mensajesRedis = publishSpy.mock.calls.map((c) => JSON.parse(String(c[1])));
+    expect(mensajesRedis).toHaveLength(1);
+    expect(mensajesRedis[0].room).toEqual([
+      "sala:encargados",
+      "encargado",
+      "supervisor",
+      "administrador",
+      "mapa",
+    ]);
+    expect(mensajesRedis[0].room).toContain("sala:encargados");
   });
 
   it("BUG-H49-API-03: notificarIncidenteCreado y emitirAvisoVerificado deben emitir incidente:creado hacia sala 'mapa'", () => {
@@ -619,5 +712,66 @@ describe("Socket.io Salas Destino - mision:actualizada, incidente:actualizado y 
       folio: "FOL-2026-9999",
     });
     expect(roomsEmitidos).toEqual(["call-center", "encargado", "mapa"]);
+  });
+
+  it("H78: notificarPatrullaActualizada emite solo a salas autorizadas sin broadcast global y el handler Redis soporta múltiples salas", async () => {
+    const roomsDestino: unknown[] = [];
+    const emitSalaMock = vi.fn();
+    const emitGlobalMock = vi.fn();
+
+    setSocketServer({
+      to: vi.fn((rooms: unknown) => {
+        roomsDestino.push(rooms);
+        return { emit: emitSalaMock };
+      }),
+      emit: emitGlobalMock,
+    } as any);
+
+    notificarPatrullaActualizada({
+      patrullaId: "pat-h78",
+      nombre: "Patrulla Alfa",
+      estado: "DISPONIBLE",
+      delegacionId: null,
+      usuarioLiderId: null,
+      misionActivaId: null,
+      incidenteId: null,
+      actualizadoEn: "2026-12-18T01:00:00.000Z",
+    });
+
+    expect(emitGlobalMock).not.toHaveBeenCalled();
+    expect(roomsDestino).toHaveLength(1);
+    expect(roomsDestino[0]).toEqual(
+      expect.arrayContaining([
+        "encargado",
+        "sala:encargados",
+        "supervisor",
+        "mapa",
+        "patrulla:pat-h78",
+      ])
+    );
+    expect(emitSalaMock).toHaveBeenCalledTimes(1);
+
+    const emitRedisHandler = vi.fn();
+    const toRedisHandler = vi.fn(() => ({ emit: emitRedisHandler }));
+    const mockIo = { to: toRedisHandler } as any;
+    const mensaje = JSON.stringify({
+      room: ["sala:encargados", "encargado", "mapa"],
+      event: "prevencion:actualizada",
+      payload: { id: "prev-h78", estado: "COMPLETADA" },
+      originInstanceId: "otra-instancia",
+    });
+
+    expect(procesarMensajeRedisSocket(mockIo, mensaje, "instancia-local")).toBe(true);
+    expect(toRedisHandler).toHaveBeenCalledWith(["sala:encargados", "encargado", "mapa"]);
+    expect(emitRedisHandler).toHaveBeenCalledWith("prevencion:actualizada", {
+      id: "prev-h78",
+      estado: "COMPLETADA",
+    });
+
+    const authAnonima = await verificarAutorizacionSala("sala:encargados", {
+      userId: undefined,
+      role: undefined,
+    } as never);
+    expect(authAnonima.ok).toBe(false);
   });
 });
