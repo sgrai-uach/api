@@ -288,6 +288,8 @@ import {
   ActualizarEventoAtpResponseSchema,
   CrearEventoAtpInputSchema,
   CrearEventoAtpResponseSchema,
+  EliminarEventoAtpResponseSchema,
+  EventoAtpConflictoEliminacionSchema,
   EventoAtpResponseSchema,
   ListarEventosAtpQuerySchema,
   ListarEventosAtpResponseSchema,
@@ -3872,6 +3874,14 @@ registry.register(
   ActualizarEventoAtpResponseSchema
 );
 registry.register(
+  "EliminarEventoAtpResponse",
+  EliminarEventoAtpResponseSchema
+);
+registry.register(
+  "EventoAtpConflictoEliminacion",
+  EventoAtpConflictoEliminacionSchema
+);
+registry.register(
   "ObtenerResumenEventoAtpResponse",
   ObtenerResumenEventoAtpResponseSchema
 );
@@ -3885,7 +3895,7 @@ registry.registerPath({
   path: "/api/eventos-atp",
   summary: "Listar Eventos ATP",
   description:
-    "Lista los Eventos ATP con paginación, filtros por estado, tipo de amenaza, rango de vigencia, delegación y búsqueda textual. El filtro de fechas se aplica por superposición de vigencia. Devuelve 200 con data vacío y total 0 cuando no hay coincidencias. Requiere el permiso eventos_atp:leer o el rol Administrador.",
+    "Lista los Eventos ATP con paginación, filtros por estado, tipo de amenaza, rango de vigencia, delegación y búsqueda textual. El filtro de fechas se aplica por superposición de vigencia. Devuelve 200 con data vacío y total 0 cuando no hay coincidencias. Requiere el permiso eventos_atp:leer, el permiso eventos_atp:vincular o el rol Administrador.",
   tags: ["Eventos ATP"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -3903,7 +3913,7 @@ registry.registerPath({
     401: { description: "No autenticado" },
     403: {
       description:
-        "Acceso denegado. Requiere permiso eventos_atp:leer o rol Administrador",
+        "Acceso denegado. Requiere permiso eventos_atp:leer, eventos_atp:vincular o rol Administrador",
     },
     500: { description: "Error interno del servidor" },
   },
@@ -3915,7 +3925,7 @@ registry.registerPath({
   path: "/api/eventos-atp/{id}",
   summary: "Detalle de Evento ATP",
   description:
-    "Obtiene el detalle de un Evento ATP junto con las entidades vinculadas agrupadas por tipo (incidentes, prevención, recuperación y asistencia social). Requiere el permiso eventos_atp:leer o el rol Administrador.",
+    "Obtiene el detalle de un Evento ATP junto con las entidades vinculadas agrupadas por tipo (incidentes, prevención, recuperación y asistencia social). Requiere el permiso eventos_atp:leer, el permiso eventos_atp:vincular o el rol Administrador.",
   tags: ["Eventos ATP"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -3934,7 +3944,7 @@ registry.registerPath({
     401: { description: "No autenticado" },
     403: {
       description:
-        "Acceso denegado. Requiere permiso eventos_atp:leer o rol Administrador",
+        "Acceso denegado. Requiere permiso eventos_atp:leer, eventos_atp:vincular o rol Administrador",
     },
     404: { description: "Evento ATP no encontrado" },
     500: { description: "Error interno del servidor" },
@@ -3990,13 +4000,52 @@ registry.registerPath({
   },
 });
 
+// DELETE /api/eventos-atp/{id} (H63)
+registry.registerPath({
+  method: "delete",
+  path: "/api/eventos-atp/{id}",
+  summary: "Dar de baja lógicamente un Evento ATP",
+  description:
+    "Aplica la baja lógica de un Evento ATP registrado por error o ya no requerido. Requiere rol Administrador o el permiso eventos_atp:eliminar. Antes de modificar el registro valida, dentro de una transacción con bloqueo FOR UPDATE, que no existan operaciones activas vinculadas: incidentes distintos de RESUELTO y NO_ABORDABLE, eventos de prevención en PLANIFICADA o EN_EJECUCION, recuperaciones en PLANIFICADA o EN_EJECUCION, asistencias sociales en PENDIENTE, ASIGNADO o EN_EVALUACION_FIBE y misiones PLANIFICADA, DESPACHADA o EN_CURSO. Si existen operaciones activas responde 409 Conflict con el detalle estructurado de las entidades que impiden la baja. Los incidentes y operaciones ya cerrados no impiden la baja y conservan su evento_atp_id para auditoría y reportería SENAPRED. En caso exitoso aplica activo=false, eliminado_en=CURRENT_TIMESTAMP y eliminado_por_id y emite evento_atp:eliminado a las salas admin, administrador, encargado, sala:encargados y mapa.",
+  tags: ["Eventos ATP"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: z.string().uuid().openapi({ description: "UUID del Evento ATP" }),
+    }),
+  },
+  responses: {
+    200: {
+      description: "Evento ATP dado de baja lógicamente",
+      content: {
+        "application/json": { schema: EliminarEventoAtpResponseSchema },
+      },
+    },
+    400: { description: "Identificador inválido" },
+    401: { description: "No autenticado" },
+    403: {
+      description:
+        "Acceso denegado. Requiere permiso eventos_atp:eliminar o rol Administrador",
+    },
+    404: { description: "Evento ATP no encontrado o ya eliminado" },
+    409: {
+      description:
+        "El Evento ATP mantiene incidentes, prevenciones, recuperaciones o misiones activas vinculadas",
+      content: {
+        "application/json": { schema: EventoAtpConflictoEliminacionSchema },
+      },
+    },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
 // GET /api/eventos-atp/{id}/resumen (H62)
 registry.registerPath({
   method: "get",
   path: "/api/eventos-atp/{id}/resumen",
   summary: "Resumen de Evento ATP",
   description:
-    "Obtiene los datos del Evento ATP y los contadores agregados de incidentes, eventos de prevención, operativos de recuperación y eventos de asistencia social. Diseñado para el drawer lateral del listado administrativo. Requiere el permiso eventos_atp:leer o el rol Administrador.",
+    "Obtiene los datos del Evento ATP y los contadores agregados de incidentes, eventos de prevención, operativos de recuperación y eventos de asistencia social. Diseñado para el drawer lateral del listado administrativo. Requiere el permiso eventos_atp:leer, el permiso eventos_atp:vincular o el rol Administrador.",
   tags: ["Eventos ATP"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -4017,7 +4066,7 @@ registry.registerPath({
     401: { description: "No autenticado" },
     403: {
       description:
-        "Acceso denegado. Requiere permiso eventos_atp:leer o rol Administrador",
+        "Acceso denegado. Requiere permiso eventos_atp:leer, eventos_atp:vincular o rol Administrador",
     },
     404: { description: "Evento ATP no encontrado" },
     500: { description: "Error interno del servidor" },

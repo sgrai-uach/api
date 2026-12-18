@@ -52,7 +52,7 @@ El módulo **Eventos ATP** gestiona los puntos críticos, sectores de alta vulne
 13. **Marco Oficial del Fenómeno y Alcance Territorial (H61):**
     - El Administrador (o un usuario con el permiso `eventos_atp:crear`) registra un **Evento ATP** con código único, nombre, descripción, tipo de amenaza, nivel de alerta (`VERDE`, `AMARILLA`, `ROJA`), fecha de inicio y término estimado.
     - El evento se persiste en estado `ACTIVO` junto a sus delegaciones afectadas en la tabla puente `evento_atp_delegacion`, dentro de una sola transacción PostgreSQL. Un arreglo vacío de delegaciones representa **alcance comunal centralizado**.
-    - El correlativo `ATP-AAAA-####` se genera de forma atómica mediante un advisory lock anual; también se admite un código manual único normalizado a mayúsculas.
+    - El correlativo `ATP-AAAA-####` se genera de forma atómica mediante un advisory lock anual; los códigos manuales con ese mismo formato también toman el lock anual antes del lock por código. Se admite además un código manual único normalizado a mayúsculas.
     - La creación emite el evento WebSocket `evento_atp:creado` a las salas operativas y administrativas.
 14. **Vinculación y Desvinculación de Entidades (H60):**
     - Incidentes, eventos de prevención, operativos de recuperación y casos de asistencia social pueden vincularse a un Evento ATP **ACTIVO**. La relación es opcional, reversible y se almacena en `evento_atp_id`.
@@ -62,6 +62,19 @@ El módulo **Eventos ATP** gestiona los puntos críticos, sectores de alta vulne
     - Las filas objetivo se bloquean con `FOR UPDATE` en orden determinista y `actualizado_en` se refresca en las cuatro tablas. La respuesta se construye desde los `UPDATE ... RETURNING` reales.
     - Solo se emite `evento_atp:vinculado` cuando hubo filas modificadas, hacia las salas `encargado`, `sala:encargados`, `supervisor` y `mapa`.
     - Estados válidos del Evento ATP: `ACTIVO`, `FINALIZADO`, `CANCELADO`. Solo `ACTIVO` admite nuevas vinculaciones; la desvinculación se permite también en eventos finalizados para corregir asociaciones históricas.
+15. **Baja Lógica y Protección de Operaciones Activas (H63):**
+    - El Administrador (o un usuario con el permiso `eventos_atp:eliminar`) puede dar de baja un Evento ATP registrado por error o que ya no sea requerido.
+    - La baja es **estrictamente lógica**: actualiza `activo = false`, `eliminado_en = CURRENT_TIMESTAMP` y `eliminado_por_id = usuario.id` en `evento_atp`. No ejecuta `DELETE` físico ni altera `evento_atp_id` en las entidades históricas.
+    - Antes de aplicar la baja, dentro de una transacción con bloqueo `FOR UPDATE`, se rechaza con `409 Conflict` únicamente si existen operaciones activas vinculadas:
+      - incidentes vinculados en estado distinto de `RESUELTO` y `NO_ABORDABLE` (normalizando con `UPPER` y reemplazo de espacios por `_`);
+      - eventos de prevención activos (`activo = true`), no eliminados lógicamente (`eliminado_en IS NULL`) y en estado `PLANIFICADA` o `EN_EJECUCION`;
+      - operaciones de recuperación no eliminadas lógicamente (`eliminado_en IS NULL`) y en estado `PLANIFICADA` o `EN_EJECUCION`;
+      - eventos de asistencia social no eliminados lógicamente (`eliminado_en IS NULL`) y en estado `PENDIENTE`, `ASIGNADO` o `EN_EVALUACION_FIBE`;
+      - misiones en estado `PLANIFICADA`, `DESPACHADA` o `EN_CURSO`, vinculadas a través de su incidente, evento de prevención u operación de recuperación vigente.
+    - Las entidades ya resueltas, completadas, canceladas, finalizadas o descartadas (`RESUELTO`, `NO_ABORDABLE`, `COMPLETADA`, `CANCELADA`, `FINALIZADO`, `DESCARTADO`) no impiden la baja y conservan su `evento_atp_id` para trazabilidad y reportería SENAPRED.
+    - El `409` incluye `detalles` con las entidades vinculadas agrupadas y sus totales.
+    - Tras el commit se emite `evento_atp:eliminado` en una sola llamada multi-sala a `admin`, `administrador`, `encargado`, `sala:encargados` y `mapa`, sin broadcast global.
+    - Los eventos eliminados se excluyen del listado, detalle, resumen, selectores y de nuevos procesos de vinculación. El código de un evento dado de baja no se reutiliza para preservar la trazabilidad.
 
 ---
 
@@ -99,6 +112,7 @@ El módulo **Eventos ATP** gestiona los puntos críticos, sectores de alta vulne
 | `PATCH` | `/api/eventos-atp/{id}` | Editar datos, nivel de alerta, fechas y delegaciones de un Evento ATP ACTIVO, o decretar su cierre oficial con fecha real de término (H64). |
 | `POST` | `/api/eventos-atp/{id}/vinculos` | Vincular o reasignar entidades a un Evento ATP ACTIVO (H60). |
 | `DELETE` | `/api/eventos-atp/{id}/vinculos` | Desvincular entidades de un Evento ATP sin eliminar sus registros (H60). |
+| `DELETE` | `/api/eventos-atp/{id}` | Dar de baja lógicamente un Evento ATP cuando no mantiene operaciones activas; conserva los vínculos históricos para auditoría y reportería SENAPRED (H63). |
 
 > Nota: Los contratos OpenAPI 3.0 se autogeneran a partir de los esquemas Zod y están expuestos públicamente en `GET /openapi.json`.
 
@@ -108,7 +122,7 @@ El módulo **Eventos ATP** gestiona los puntos críticos, sectores de alta vulne
 - `GET /api/eventos-atp` y `GET /api/eventos-atp/{id}/resumen` requieren `eventos_atp:leer` o el rol Administrador.
 - `GET /api/eventos-atp/{id}` acepta `eventos_atp:leer`, `eventos_atp:vincular` o `eventos_atp:editar` para habilitar la precarga del formulario de edición y mantener compatibilidad con H60.
 - La migración `089_evento_atp_lectura.ts` crea `eventos_atp:leer` y lo asigna a **Administrador**, **Encargado del Centro de Mando** y **Supervisor**.
-- `PATCH /api/eventos-atp/{id}` requiere exclusivamente `eventos_atp:editar` o el rol Administrador. La migración `103_evento_atp_edicion.ts` crea el permiso y lo asigna al Administrador.
+- `PATCH /api/eventos-atp/{id}` requiere exclusivamente `eventos_atp:editar` o el rol Administrador. La migración `104_evento_atp_edicion.ts` crea el permiso y lo asigna al Administrador.
 - `GET /api/eventos-atp/prevencion` requiere `prevencion:eventos:leer` o `eventos_atp:vincular`.
 - `GET /api/eventos-atp/recuperacion` y `GET /api/eventos-atp/recuperacion/{id}` aceptan `recuperacion:leer`, `misiones:leer`, `recuperacion:crear`, `misiones:asignar` o `eventos_atp:vincular`.
 - Cuando falta autorización en `/vinculos`, el mensaje cita explícitamente el permiso requerido (`eventos_atp:vincular`).
@@ -1555,7 +1569,7 @@ Registra el marco oficial de un **Evento de Alerta Temprana Preventiva** y su al
    - Si se omite `codigo` (o se envía vacío, en blanco o `null`), el backend genera el correlativo anual `ATP-AAAA-####` (ej. `ATP-2026-0001`).
    - Si se envía manualmente, se normaliza a mayúsculas, debe cumplir `^[A-Za-z0-9-]+$` y ser único. Un duplicado retorna `409 Conflict`.
    - La generación automática usa un advisory lock por año y considera **solo** los códigos con sufijo numérico de al menos cuatro dígitos (`^ATP-AAAA-[0-9]{4,}$`), de modo que códigos manuales como `ATP-2026-MAYO` o `ATP-2026-99` no alteran la secuencia.
-   - La unicidad se verifica **dentro de la misma transacción** (advisory lock por código) y la violación `SQLSTATE 23505` sobre `evento_atp_codigo_key` se traduce a `409 Conflict` en lugar de `500 Internal Server Error`.
+   - La unicidad se verifica **dentro de la misma transacción** (advisory lock por código) y la violación `SQLSTATE 23505` sobre `evento_atp_codigo_key` se traduce a `409 Conflict` en lugar de `500 Internal Server Error`. Si el código manual usa el formato `ATP-AAAA-####`, se toma primero el lock anual compartido con la generación automática para evitar colisiones en concurrencia.
 4. **Alcance territorial:** `delegacionIds` es opcional. Un arreglo vacío u omitido representa alcance comunal centralizado. Se permiten una, varias o ninguna delegación, sin duplicados.
 5. **Validación de delegaciones:** todos los UUID enviados deben existir **y estar activos** (`delegacion.activo = true`) en la tabla `delegacion`; la comprobación se ejecuta dentro de la misma transacción de inserción. De lo contrario se retorna `400 Bad Request` con el listado de IDs faltantes.
 6. **Vigencia:** `fechaTermino` debe ser mayor o igual a `fechaInicio`. Ambas fechas deben cumplir el formato ISO-8601 estricto `YYYY-MM-DDTHH:mm[:ss[.sss]][Z|±HH:mm]` con **fecha calendario real** (se rechazan textos arbitrarios como `"abc 1"`, fechas sin hora como `"2026"` y fechas inexistentes como `"2026-02-30"`). Se normalizan a `Date` en la capa de servicio.
@@ -2103,6 +2117,126 @@ Retorna el listado paginado de eventos y misiones preventivas activas (excluyend
 
 ---
 
+## 17. Detalle de Endpoint: `DELETE /api/eventos-atp/{id}` (H63)
+
+Aplica la baja lógica de un Evento ATP registrado por error o que ya no sea requerido. La baja es estrictamente lógica: actualiza `activo`, `eliminado_en` y `eliminado_por_id` sin eliminar físicamente el registro ni alterar los vínculos históricos de incidentes, prevenciones, recuperaciones, asistencias sociales o misiones.
+
+Solo se bloquea la baja (`409 Conflict`) cuando el Evento ATP mantiene **operaciones activas** en curso. Las entidades ya resueltas, completadas, canceladas o finalizadas **no** impiden la baja y conservan su `evento_atp_id` para trazabilidad y reportería SENAPRED.
+
+### Permiso
+
+- Rol **Administrador**, o permiso explícito **`eventos_atp:eliminar`**.
+- La migración `103_evento_atp_baja_logica.ts` crea el permiso y lo asigna al rol Administrador.
+
+### Reglas de bloqueo (`409 Conflict`)
+
+| Entidad | Condición que impide la baja |
+|---|---|
+| `incidente` | `evento_atp_id = :id` y estado distinto de `RESUELTO` y `NO_ABORDABLE` (se normaliza con `UPPER` y reemplazo de espacios por `_`). |
+| `evento_prevencion` | `evento_atp_id = :id`, `activo = true`, `eliminado_en IS NULL` y estado `PLANIFICADA` o `EN_EJECUCION`. |
+| `recuperacion` | `evento_atp_id = :id`, `eliminado_en IS NULL` y estado `PLANIFICADA` o `EN_EJECUCION`. |
+| `evento_asistencia_social` | `evento_atp_id = :id`, `eliminado_en IS NULL` y estado `PENDIENTE`, `ASIGNADO` o `EN_EVALUACION_FIBE`. |
+| `mision` | `estado IN ('PLANIFICADA','DESPACHADA','EN_CURSO')` y entidad de origen vigente vinculada al ATP (`incidente`, `evento_prevencion` o `recuperacion` no eliminados lógicamente). |
+
+La verificación y la actualización se ejecutan en una única transacción PostgreSQL. El Evento ATP se bloquea con `FOR UPDATE` para serializar la baja con las operaciones de vinculación y creación que usan bloqueo compartido.
+
+### Respuesta `200 OK`
+
+```json
+{
+  "message": "Evento ATP dado de baja lógicamente exitosamente.",
+  "data": {
+    "id": "50000000-0000-4000-8000-000000000001",
+    "codigo": "ATP-2026-0001",
+    "nombre": "Sistema Frontal Mayo 2026",
+    "activo": false,
+    "eliminadoPorId": "00000000-0000-4000-8000-000000000001",
+    "eliminadoEn": "2026-12-04T15:30:00.000Z"
+  }
+}
+```
+
+La baja actualiza `activo = false`, `eliminado_en = CURRENT_TIMESTAMP` y `eliminado_por_id`. No elimina físicamente el registro ni modifica los `evento_atp_id` de las entidades vinculadas: los vínculos históricos permanecen intactos para auditoría y reportería SENAPRED.
+
+### Respuesta `409 Conflict`
+
+```json
+{
+  "statusCode": 409,
+  "error": "Conflict",
+  "codigo": "EVENTO_ATP_CON_OPERACIONES_ACTIVAS",
+  "message": "No es posible dar de baja el Evento ATP 'ATP-2026-0001' porque mantiene operaciones activas vinculadas: 1 incidente vinculado (INC-2026-0001); 1 evento de asistencia social vinculado (AS-2026-0001); 1 misión vinculada (MIS-2026-0001). Resuelva o desvincule esas operaciones antes de reintentar.",
+  "detalles": {
+    "incidentes": [
+      {
+        "id": "a0000000-0000-4000-8000-000000000001",
+        "codigo": "INC-2026-0001",
+        "nombre": "Inundación",
+        "estado": "EN_ATENCION"
+      }
+    ],
+    "eventosPrevencion": [],
+    "recuperaciones": [],
+    "eventosAsistenciaSocial": [
+      {
+        "id": "e0000000-0000-4000-8000-000000000001",
+        "codigo": "AS-2026-0001",
+        "nombre": "Vivienda afectada",
+        "estado": "PENDIENTE"
+      }
+    ],
+    "misiones": [
+      {
+        "id": "d0000000-0000-4000-8000-000000000001",
+        "codigo": "MIS-2026-0001",
+        "nombre": "Atención de emergencia",
+        "estado": "EN_CURSO",
+        "tipoMision": "ATENCION_CUADRILLA"
+      }
+    ],
+    "totales": {
+      "incidentes": 1,
+      "eventosPrevencion": 0,
+      "recuperaciones": 0,
+      "eventosAsistenciaSocial": 1,
+      "misiones": 1,
+      "total": 3
+    }
+  }
+}
+```
+
+### Otros códigos
+
+| Código | Causa |
+|---|---|
+| `400` | UUID inválido. |
+| `401` | Sin autenticación. |
+| `403` | Sin rol Administrador ni permiso `eventos_atp:eliminar`. |
+| `404` | Evento inexistente, inactivo o ya dado de baja. |
+| `500` | Error interno del servidor. |
+
+### Evento WebSocket: `evento_atp:eliminado`
+
+Tras el commit exitoso se emite en una sola llamada multi-sala a `admin`, `administrador`, `encargado`, `sala:encargados` y `mapa`, sin broadcast global:
+
+```json
+{
+  "id": "50000000-0000-4000-8000-000000000001",
+  "codigo": "ATP-2026-0001",
+  "nombre": "Sistema Frontal Mayo 2026",
+  "activo": false,
+  "eliminadoPorId": "00000000-0000-4000-8000-000000000001",
+  "eliminadoEn": "2026-12-04T15:30:00.000Z"
+}
+```
+
+### Contrato OpenAPI
+
+La operación `delete` sobre `/api/eventos-atp/{id}` queda publicada en `GET /openapi.json` con los esquemas `EliminarEventoAtpResponse` y `EventoAtpConflictoEliminacion`, y las respuestas `200`, `400`, `401`, `403`, `404`, `409` y `500`.
+
+---
+
 ## Detalle de Endpoint: `PATCH /api/eventos-atp/prevencion/{id}` (H77)
 
 Permite al Encargado modificar las tareas planificadas (`descripcion`), nombre (`nombre`), prioridad territorial (`prioridad`), fecha estimada de finalización (`fechaEstimadaFin`) y recursos materiales vinculados (`recursos`) de un evento de prevención activo ante alertas meteorológicas o cambios operacionales.
@@ -2239,9 +2373,6 @@ sequenceDiagram
       }
     ],
     "asignadoEn": "2026-11-19T21:00:00.000Z"
-  }
-}
-```
 
 ### Errores Esperables
 - `400 Bad Request`: UUID inválido, payload vacío/inválido (ej. `recursos: []`), o activo individual (`es_individual = true`) solicitado con `cantidad !== 1`.
@@ -2255,7 +2386,7 @@ sequenceDiagram
 ## Ciclo de Estados y Asignación de Eventos de Asistencia Social (H31 / HU-25)
 ---
 
-## 17. Ciclo de Estados y Asignación de Eventos de Asistencia Social (H31)
+## 18. Ciclo de Estados y Asignación de Eventos de Asistencia Social (H31)
 
 ### Ciclo de Vida del Evento de Asistencia Social
 
@@ -2366,7 +2497,7 @@ Edita un Evento ATP activo y permite decretar su cierre oficial. El contrato es 
 ### Permiso
 
 - Rol **Administrador**, o permiso explícito **`eventos_atp:editar`**.
-- La migración `103_evento_atp_edicion.ts` crea el permiso y lo asigna al Administrador.
+- La migración `104_evento_atp_edicion.ts` crea el permiso y lo asigna al Administrador.
 - `401` sin autenticación; `403` sin permiso.
 
 ### Campos editables

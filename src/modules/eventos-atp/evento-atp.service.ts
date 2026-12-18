@@ -2,6 +2,7 @@ import { seguridadService } from "@/modules/seguridad/service";
 import {
   PERMISO_CREAR_EVENTO_ATP,
   PERMISO_EDITAR_EVENTO_ATP,
+  PERMISO_ELIMINAR_EVENTO_ATP,
   PERMISO_LEER_EVENTO_ATP,
   PERMISO_VINCULAR_EVENTO_ATP,
 } from "@/modules/seguridad/permisos.constants";
@@ -9,6 +10,7 @@ import { NotFoundError } from "@/modules/seguridad/errors";
 import {
   emitirEventoAtpActualizado,
   emitirEventoAtpCreado,
+  emitirEventoAtpEliminado,
 } from "@/lib/socket";
 import { buildPaginationMeta } from "@/lib/shared/pagination.schema";
 import {
@@ -17,7 +19,9 @@ import {
   ListarEventosAtpQuerySchema,
   type ActualizarEventoAtpInput,
   type CrearEventoAtpInput,
+  type EliminarEventoAtpResponse,
   type EventoAtpDetalle,
+  type EventoAtpEliminadoPayload,
   type EventoAtpResponse,
   type EventoAtpResumen,
   type EventoAtpResumenEntidades,
@@ -28,6 +32,7 @@ import {
   actualizarEventoAtpRepo,
   contarEntidadesEventoAtp,
   contarVinculosPorEventoAtp,
+  eliminarEventoAtpLogicoRepo,
   insertarEventoAtpConDelegaciones,
   listarEventosAtpPaginadosRepo,
   obtenerEventoAtpPorId,
@@ -138,11 +143,12 @@ export async function crearEventoAtpService(
    ========================================================================== */
 
 /**
- * Permiso de lectura del módulo Eventos ATP (H62).
+ * Permisos de lectura del módulo Eventos ATP (H60 / H62).
  *
- * La lectura se separa de la creación y de la vinculación. El rol
- * Administrador pasa automáticamente; el resto de los perfiles requiere el
- * permiso explícito `eventos_atp:leer`.
+ * H62 separa la lectura del catálogo (`eventos_atp:leer`) de la vinculación
+ * (`eventos_atp:vincular`). El detalle mantiene compatibilidad con H60 para
+ * los selectores y paneles de vinculación. El rol Administrador pasa
+ * automáticamente.
  */
 const PERMISOS_CONSULTA_EVENTO_ATP = [PERMISO_LEER_EVENTO_ATP];
 
@@ -332,4 +338,59 @@ export async function actualizarEventoAtpService(
   }
 
   return respuesta;
+}
+
+/**
+ * Mensaje institucional de denegación de acceso a la baja lógica.
+ */
+export const MENSAJE_ACCESO_DENEGADO_ELIMINAR_EVENTO_ATP =
+  "Acceso denegado. Se requiere el perfil de Administrador o el permiso eventos_atp:eliminar.";
+
+/**
+ * Aplica la baja lógica de un Evento ATP (H63).
+ *
+ * Reglas:
+ * - Requiere rol Administrador o el permiso explícito `eventos_atp:eliminar`.
+ * - La validación de operaciones activas y la actualización se ejecutan en
+ *   una única transacción con bloqueo FOR UPDATE sobre `evento_atp`.
+ * - Si existen incidentes, prevenciones, recuperaciones, asistencias sociales
+ *   o misiones en estado activo, el repositorio lanza `409 Conflict` con el
+ *   detalle estructurado de las operaciones que impiden la baja. Las entidades
+ *   ya resueltas o cerradas no impiden la baja y conservan su vínculo histórico.
+ * - La emisión WebSocket ocurre después del commit y nunca revierte la baja.
+ */
+export async function eliminarEventoAtpService(
+  id: string,
+  usuarioId: string
+): Promise<EliminarEventoAtpResponse> {
+  const usuario = await seguridadService.validarAccesoRoles(
+    usuarioId,
+    [PERMISO_ELIMINAR_EVENTO_ATP],
+    MENSAJE_ACCESO_DENEGADO_ELIMINAR_EVENTO_ATP
+  );
+
+  const fila = await eliminarEventoAtpLogicoRepo(id, usuario.id);
+
+  const payload: EventoAtpEliminadoPayload = {
+    id: fila.id,
+    codigo: fila.codigo,
+    nombre: fila.nombre,
+    activo: false,
+    eliminadoPorId: fila.eliminado_por_id ?? usuario.id,
+    eliminadoEn: aISO(fila.eliminado_en),
+  };
+
+  try {
+    emitirEventoAtpEliminado(payload);
+  } catch (error) {
+    console.error(
+      "Error al emitir evento_atp:eliminado tras la baja lógica:",
+      error
+    );
+  }
+
+  return {
+    message: "Evento ATP dado de baja lógicamente exitosamente.",
+    data: payload,
+  };
 }

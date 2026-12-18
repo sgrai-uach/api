@@ -20,6 +20,7 @@
 >  
 > **Endpoints Auditados:** `PATCH /api/eventos-atp/{id}`, `GET /api/eventos-atp/{id}`, `GET /api/eventos-atp`, `POST /api/eventos-atp/{id}/vinculos`, `GET /openapi.json`.  
 > **Migración Evaluada:** `103_evento_atp_edicion.ts`.  
+> **Nota de Integración (18/12/2026):** Tras la integración de H63 en `origin/develop`, la migración de edición de H64 fue renumerada de `103_evento_atp_edicion.ts` a `104_evento_atp_edicion.ts` para evitar colisión con `103_evento_atp_baja_logica.ts`. Las referencias históricas a `103_evento_atp_edicion.ts` en este informe corresponden a la evidencia QA previa a dicha renumeración.
 > **Entorno de Pruebas:** Local (Docker PostgreSQL 16 + PostGIS + Redis 7 / Node.js v26.15.0 / Servidor compilado contra base limpia `sgrai_qa_h64_r2` en `http://127.0.0.1:3099`).  
 > **Fecha de Auditoría Inicial (Ronda 1):** 16/12/2026 19:51  
 > **Fecha de Re-Test Final:** 17/12/2026 23:54  

@@ -418,6 +418,38 @@ export function emitirEventoAtpActualizado(payload: unknown): void {
 }
 
 /**
+ * Emite la notificación de baja lógica de un Evento ATP (H63) a las salas
+ * administrativas y operativas `admin`, `administrador`, `encargado`,
+ * `sala:encargados` y `mapa`.
+ */
+export function emitirEventoAtpEliminado(payload: unknown): void {
+  const salas = ["admin", "administrador", "encargado", "sala:encargados", "mapa"];
+
+  const io = getSocketServer();
+  if (io) {
+    // Una sola emisión multi-sala: Socket.io deduplica sockets presentes en más
+    // de una sala y no se realiza broadcast global.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (io.to(salas) as any).emit("evento_atp:eliminado", payload);
+    return;
+  }
+
+  const publisher = getRedisPublisher();
+  if (publisher) {
+    publisher
+      .publish(
+        REDIS_SOCKET_CHANNEL,
+        JSON.stringify({
+          room: salas,
+          event: "evento_atp:eliminado",
+          payload,
+        })
+      )
+      .catch(() => {});
+  }
+}
+
+/**
  * Emite la notificación de nuevo evento de recuperación creado a las vistas de Encargado y al mapa interactivo.
  */
 export function emitirRecuperacionCreada(payload: unknown): void {

@@ -5,6 +5,7 @@ import type {
   DetenerTelemetriaDTO,
   TelemetriaInactivaDTO,
 } from "@/modules/geolocalizacion/telemetria.schema";
+import type { EventoAtpEliminadoPayload } from "@/modules/eventos-atp/evento-atp.schema";
 import type { MisionHitoTimelineItem } from "@/modules/misiones/mision-hito.schema";
 
 export type MisionHitoRegistradoPayload = MisionHitoTimelineItem;
@@ -91,6 +92,7 @@ export interface ServerToClientEvents {
   "evento_atp:creado": (payload: unknown) => void;
   "evento_atp:vinculado": (payload: unknown) => void;
   "evento_atp:actualizado": (payload: unknown) => void;
+  "evento_atp:eliminado": (payload: EventoAtpEliminadoPayload) => void;
   "punto_critico:eliminado": (payload: {
     id: string;
     codigo: string;

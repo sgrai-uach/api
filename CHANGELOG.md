@@ -8,7 +8,7 @@ y los mensajes de commit siguen [Conventional Commits](https://www.conventionalc
 
 ### Añadido — H64: Editar Evento ATP
 
-- Migración `103_evento_atp_edicion.ts`:
+- Migración `104_evento_atp_edicion.ts`:
   - columna `evento_atp.actualizado_por_id` con FK a `usuario.id`;
   - índice `idx_evento_atp_actualizado_por`;
   - permiso `eventos_atp:editar` asignado al rol Administrador.

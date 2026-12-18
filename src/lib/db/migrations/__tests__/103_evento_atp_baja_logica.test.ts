@@ -10,7 +10,7 @@ import {
   type Driver,
   type QueryResult,
 } from "kysely";
-import { up, down } from "../103_evento_atp_edicion";
+import { up, down } from "../103_evento_atp_baja_logica";
 
 class CapturingConnection implements DatabaseConnection {
   constructor(public queries: CompiledQuery[]) {}
@@ -59,8 +59,8 @@ function crearDbDePruebas() {
   return { db, sql: () => driver.queries.map((q) => q.sql).join("\n") };
 }
 
-describe("Migración 103 - Edición de Eventos ATP (H64)", () => {
-  it("agrega actualizado_por_id, índice y permiso eventos_atp:editar", async () => {
+describe("Migración 101 - Baja lógica de Eventos ATP (H63)", () => {
+  it("agrega columnas de baja lógica, índice y permiso eventos_atp:eliminar", async () => {
     const { db, sql } = crearDbDePruebas();
 
     await up(db);
@@ -69,15 +69,21 @@ describe("Migración 103 - Edición de Eventos ATP (H64)", () => {
 
     expect(sqlEjecutado).toContain("ALTER TABLE evento_atp");
     expect(sqlEjecutado).toContain(
-      "ADD COLUMN IF NOT EXISTS actualizado_por_id UUID REFERENCES usuario(id) ON DELETE SET NULL"
+      "ADD COLUMN IF NOT EXISTS activo BOOLEAN NOT NULL DEFAULT true"
     );
-    expect(sqlEjecutado).toContain("idx_evento_atp_actualizado_por");
-    expect(sqlEjecutado).toContain("eventos_atp:editar");
+    expect(sqlEjecutado).toContain(
+      "ADD COLUMN IF NOT EXISTS eliminado_en TIMESTAMPTZ DEFAULT NULL"
+    );
+    expect(sqlEjecutado).toContain(
+      "ADD COLUMN IF NOT EXISTS eliminado_por_id UUID REFERENCES usuario(id) ON DELETE SET NULL"
+    );
+    expect(sqlEjecutado).toContain("idx_evento_atp_eliminado_en");
+    expect(sqlEjecutado).toContain("eventos_atp:eliminar");
     expect(sqlEjecutado).toContain("INSERT INTO rol_permiso");
     expect(sqlEjecutado).toContain("20000000-0000-4000-8000-000000000001");
   });
 
-  it("down elimina asignaciones, permiso, índice y columna", async () => {
+  it("down elimina asignaciones, permiso, índice y columnas", async () => {
     const { db, sql } = crearDbDePruebas();
 
     await down(db);
@@ -86,10 +92,10 @@ describe("Migración 103 - Edición de Eventos ATP (H64)", () => {
 
     expect(sqlEjecutado).toContain("DELETE FROM rol_permiso");
     expect(sqlEjecutado).toContain("DELETE FROM permiso");
-    expect(sqlEjecutado).toContain("eventos_atp:editar");
-    expect(sqlEjecutado).toContain(
-      "DROP INDEX IF EXISTS idx_evento_atp_actualizado_por"
-    );
-    expect(sqlEjecutado).toContain("DROP COLUMN IF EXISTS actualizado_por_id");
+    expect(sqlEjecutado).toContain("eventos_atp:eliminar");
+    expect(sqlEjecutado).toContain("DROP INDEX IF EXISTS idx_evento_atp_eliminado_en");
+    expect(sqlEjecutado).toContain("DROP COLUMN IF EXISTS eliminado_por_id");
+    expect(sqlEjecutado).toContain("DROP COLUMN IF EXISTS eliminado_en");
+    expect(sqlEjecutado).toContain("DROP COLUMN IF EXISTS activo");
   });
 });
