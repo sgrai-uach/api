@@ -2797,6 +2797,19 @@ export async function aceptarMisionPatrullaRepo(
         );
       }
 
+      // (1.1) Si es misión preventiva asociada a un evento en PLANIFICADA, pasarlo a EN_EJECUCION
+      if (misionExistente.evento_prevencion_id) {
+        await trx
+          .updateTable("evento_prevencion")
+          .set({
+            estado: "EN_EJECUCION",
+            actualizado_en: sql`CURRENT_TIMESTAMP`,
+          })
+          .where("id", "=", misionExistente.evento_prevencion_id)
+          .where("estado", "=", "PLANIFICADA")
+          .execute();
+      }
+
       // (2) Actualizar cuadrilla.estado = 'EN_MISION' y sincronizar dotación humana
       const cuadrillaActualizada = await trx
         .updateTable("cuadrilla")
@@ -3021,12 +3034,12 @@ export async function aceptarMisionPatrullaRepo(
       );
     }
 
-    // 5.1. Si es misión preventiva asociada a un evento en PLANIFICADA, pasarlo a EN_CURSO
+    // 5.1. Si es misión preventiva asociada a un evento en PLANIFICADA, pasarlo a EN_EJECUCION
     if (misionExistente.evento_prevencion_id) {
       await trx
         .updateTable("evento_prevencion")
         .set({
-          estado: "EN_CURSO",
+          estado: "EN_EJECUCION",
           actualizado_en: sql`CURRENT_TIMESTAMP`,
         })
         .where("id", "=", misionExistente.evento_prevencion_id)

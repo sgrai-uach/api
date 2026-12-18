@@ -670,7 +670,7 @@ Gestiona operativos y misiones preventivas sobre puntos críticos o sectores vul
 | `nombre` | `VARCHAR(150)` | NO | — | Título descriptivo de la intervención preventiva. |
 | `descripcion` | `TEXT` | NO | — | Tareas planificadas y medidas mitigadoras. |
 | `prioridad` | `VARCHAR(20)` | NO | `'MEDIA'` | Prioridad (`BAJA`, `MEDIA`, `ALTA`, `CRITICA`). |
-| `estado` | `VARCHAR(50)` | NO | `'PLANIFICADA'` | Estado (`PLANIFICADA`, `EN_CURSO`, `COMPLETADA`, `CANCELADA`). |
+| `estado` | `VARCHAR(50)` | NO | `'PLANIFICADA'` | Estado operativo (`PLANIFICADA`, `EN_EJECUCION`, `COMPLETADA`, `CANCELADA`) con `CHECK` constraint de integridad (Migración 105 / H78). |
 | `sector` | `VARCHAR(150)` | SÍ | `NULL` | Sector o población objetivo en Valdivia. |
 | `direccion_texto` | `VARCHAR(255)` | SÍ | `NULL` | Dirección o punto de referencia. |
 | `punto_critico_id` | `UUID` | SÍ | `NULL` | FK a `prevencion.id` (ON DELETE SET NULL). |
@@ -679,6 +679,9 @@ Gestiona operativos y misiones preventivas sobre puntos críticos o sectores vul
 | `longitud` | `DECIMAL(10, 7)` | NO | — | Coordenada X (WGS 84). |
 | `ubicacion` | `GEOMETRY(Point, 4326)` | SÍ | `NULL` | Geometría espacial PostGIS indexada con GiST. |
 | `fecha_estimada_fin` | `TIMESTAMPTZ` | SÍ | `NULL` | Fecha y hora estimada de finalización (Migración 081 / H77). |
+| `fecha_cierre` | `TIMESTAMPTZ` | SÍ | `NULL` | Fecha y hora del cierre formal de la mitigación (Migración 105 / H78). |
+| `observaciones_cierre` | `TEXT` | SÍ | `NULL` | Resumen formal de obras concluidas registrado al cierre (Migración 105 / H78). |
+| `cerrado_por_id` | `UUID` | SÍ | `NULL` | FK a `usuario.id` (ON DELETE SET NULL) del usuario que declaró el cierre (Migración 105 / H78). |
 | `creado_por_id` | `UUID` | NO | — | FK a `usuario.id` (ON DELETE RESTRICT). |
 | `actualizado_por_id` | `UUID` | SÍ | `NULL` | FK a `usuario.id` (ON DELETE SET NULL) del último editor (Migración 081 / H77). |
 | `activo` | `BOOLEAN` | NO | `true` | Estado operativo para borrado lógico (Migración 046 / H76). |
@@ -697,12 +700,16 @@ Registra los materiales e instrumentos del inventario logístico despachados hac
 | `recurso_id` | `UUID` | NO | — | FK a `recurso.id` (ON DELETE RESTRICT). |
 | `mision_id` | `UUID` | SÍ | `NULL` | FK a `mision.id` (ON DELETE SET NULL). Vincula el recurso asignado con su misión preventiva específica (Migración 060 / HU-33). |
 | `cantidad_asignada` | `INTEGER` | NO | — | Cantidad asignada (`CHECK (cantidad_asignada > 0)`). |
+| `cantidad_consumida` | `INTEGER` | SÍ | `NULL` | Unidades consumidas en terreno al cierre (`CHECK (cantidad_consumida >= 0 AND cantidad_consumida <= cantidad_asignada)`, Migración 105 / H78). |
+| `cantidad_devuelta` | `INTEGER` | SÍ | `NULL` | Unidades restituidas al inventario al cierre (`CHECK (cantidad_devuelta >= 0)`, Migración 105 / H78). |
+| `devuelto_en` | `TIMESTAMPTZ` | SÍ | `NULL` | Fecha y hora de la restitución de la asignación (Migración 105 / H78). |
 | `creado_en` | `TIMESTAMPTZ` | NO | `CURRENT_TIMESTAMP` | Fecha y hora de asignación. |
 
 *Índices:*
 - `idx_evento_prev_rec_evento`: `(evento_prevencion_id)`
 - `idx_evento_prev_rec_recurso`: `(recurso_id)`
 - `idx_evento_prevencion_recurso_mision`: `(mision_id)` (Migración 060)
+- `idx_evento_prevencion_cerrado_por`: `(cerrado_por_id)` en `evento_prevencion` (Migración 105 / H78)
 
 ---
 
@@ -835,9 +842,9 @@ Para mantener la integridad referencial y permitir pruebas end-to-end homogénea
 ```bash
 npm run db:migrate
 ```
-El runner Kysely (`src/lib/db/migrator.ts`) detecta los archivos en `src/lib/db/migrations/` y los aplica en estricto orden correlativo (`001_...` a `104_evento_atp_edicion.ts`; los correlativos intermedios pueden estar reservados por otras historias del equipo).
+El runner Kysely (`src/lib/db/migrator.ts`) detecta los archivos en `src/lib/db/migrations/` y los aplica en estricto orden correlativo (`001_...` a `105_evento_prevencion_cierre.ts`; los correlativos intermedios pueden estar reservados por otras historias del equipo).
 
-La migración `081_evento_prevencion_edicion_auditoria.ts` incorpora `fecha_estimada_fin`, `actualizado_por_id` y el índice de auditoría de edición de eventos de prevención (HU-77).
+La migración `081_evento_prevencion_edicion_auditoria.ts` incorpora `fecha_estimada_fin`, `actualizado_por_id` y el índice de auditoría de edición de eventos de prevención (HU-77). La migración `105_evento_prevencion_cierre.ts` (H78) agrega la auditoría de cierre en `evento_prevencion` (`fecha_cierre`, `observaciones_cierre`, `cerrado_por_id`), la trazabilidad de restitución en `evento_prevencion_recurso` (`cantidad_consumida`, `cantidad_devuelta`, `devuelto_en`), normaliza estados históricos `EN_CURSO` a `EN_EJECUCION`, registra el permiso `prevencion:eventos:cerrar` para Encargado y Administrador, y crea el índice `idx_evento_prevencion_cerrado_por`.
 
 La migración `089_evento_atp_lectura.ts` incorpora el permiso `eventos_atp:leer` para Administrador, Encargado y Supervisor (H62). Las migraciones `097` a `099` registran el permiso `geolocalizacion:mapa:leer`, `delegacion.limite` y la última ubicación persistida en `cuadrilla` (HU-49). La migración `100_cierre_caso_social.ts` agrega `fecha_cierre`, `observaciones_cierre` y el permiso `asistencia_social:fibe:gestionar` para el cierre formal de casos sociales (HU-72). Las migraciones `101_supervisor_permiso_senapred_y_auditoria.ts` y `102_informe_alfa_senapred_oficial.ts` implementan el permiso `reportes:senapred:exportar`, la tabla `auditoria_exportacion_reporte` y el correlativo anual del Informe ALFA (H46). La migración `104_evento_atp_edicion.ts` agrega la auditoría de edición y el permiso `eventos_atp:editar` (H64).
 
