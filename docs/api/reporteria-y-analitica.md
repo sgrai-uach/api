@@ -21,6 +21,7 @@ El detalle completo de parámetros de consulta (`periodo`, `delegacionId`, `esta
 
 1. **Zona horaria y rango temporal (`America/Santiago`):**
    - Si no se envían `fechaDesde` ni `fechaHasta`, el endpoint aplica el preset `mes_actual` (desde el día `1` del mes en curso hasta la fecha actual en Chile) o el preset solicitado (`mes_actual`, `trimestre` de últimos 3 meses calendario, `anio` desde el 1 de enero).
+   - Si se envía `fechaDesde` sin `fechaHasta`, se valida el rango efectivo `[fechaDesde, hoy]` en `America/Santiago`, rechazando con `400 Bad Request` fechas posteriores a hoy o rangos mayores a **366 días**.
    - El rango total entre `fechaDesde` y `fechaHasta` no puede superar los **366 días** (estándar H51).
 2. **Inventario y alertas `BAJO_STOCK`:**
    - Se calculan sobre recursos activos (`eliminado_en IS NULL`) aplicando la disponibilidad operativa (`calcularDisponibilidadOperativa`): un recurso está en `BAJO_STOCK` cuando su stock disponible (`cantidad_inventario - cantidad_en_uso`) es mayor que `0` y menor o igual a `cantidad_minima` (con `cantidad_minima > 0`), o cuando su estado base registrado es `BAJO_STOCK`.
@@ -29,7 +30,7 @@ El detalle completo de parámetros de consulta (`periodo`, `delegacionId`, `esta
    - Se rellenan todos los meses calendario del rango (`YYYY-MM`) para mantener series continuas en los gráficos.
    - La tipología prioriza `tipo_incidente.nombre` y hace fallback a `incidente.tipo_afectacion`.
 4. **Tiempos promedio de respuesta y resolución:**
-   - **Respuesta:** diferencia en minutos entre `incidente.creado_en` y la primera misión asociada no cancelada (`COALESCE(mision.fecha_inicio, mision.creado_en)`).
+   - **Respuesta:** diferencia en minutos entre `incidente.creado_en` y la primera misión asociada no cancelada ni rechazada (`mision.estado NOT IN ('CANCELADA', 'RECHAZADA')`, usando `COALESCE(mision.fecha_inicio, mision.creado_en)`).
    - **Resolución:** para incidentes en estado `RESUELTO`, diferencia en minutos entre `incidente.creado_en` y `COALESCE(incidente.fecha_cierre, MAX(mision.fecha_cierre), incidente.actualizado_en)`.
    - Los KPIs globales de tiempo se calculan como promedios ponderados por el número de incidentes medidos en cada delegación.
 

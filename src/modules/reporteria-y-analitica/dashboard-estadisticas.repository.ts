@@ -215,11 +215,11 @@ async function obtenerIncidentesMensualesPorTipologiaRepo(
   const filas = await base
     .select([
       mesExpr.as("mes"),
-      "tipo_incidente.id as tipo_incidente_id",
+      sql<string | null>`MAX(tipo_incidente.id::text)::uuid`.as("tipo_incidente_id"),
       tipologiaExpr.as("tipologia"),
       sql<number>`count(incidente.id)::int`.as("cantidad"),
     ])
-    .groupBy([mesExpr, "tipo_incidente.id", tipologiaExpr])
+    .groupBy([mesExpr, tipologiaExpr])
     .orderBy(mesExpr, "asc")
     .execute();
 
@@ -240,7 +240,7 @@ async function obtenerTiemposPorDelegacionRepo(
       .leftJoin("mision", (join) =>
         join
           .onRef("mision.incidente_id", "=", "incidente.id")
-          .on("mision.estado", "!=", "CANCELADA")
+          .on("mision.estado", "not in", ["CANCELADA", "RECHAZADA"])
       ),
     filtros
   );
@@ -352,6 +352,10 @@ async function obtenerConteoMisionesDashboardRepo(
     );
   }
 
+  if (filtros.estado) {
+    query = query.where("incidente.estado", "=", filtros.estado);
+  }
+
   if (filtros.eventoAtpId) {
     query = query.where((eb) =>
       eb.or([
@@ -370,6 +374,14 @@ async function obtenerConteoMisionesDashboardRepo(
         eb("mision.titulo", "ilike", patron),
         eb("mision.descripcion", "ilike", patron),
         eb("incidente.codigo", "ilike", patron),
+        eb("incidente.folio", "ilike", patron),
+        eb("incidente.tipo_afectacion", "ilike", patron),
+        eb("incidente.descripcion", "ilike", patron),
+        eb("incidente.direccion_texto", "ilike", patron),
+        eb("cuadrilla.nombre", "ilike", patron),
+        eb("patrulla_verificadora.nombre", "ilike", patron),
+        eb("evento_prevencion.nombre", "ilike", patron),
+        eb("recuperacion.nombre", "ilike", patron),
       ])
     );
   }

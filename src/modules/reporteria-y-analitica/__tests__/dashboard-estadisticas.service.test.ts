@@ -173,4 +173,87 @@ describe("obtenerDashboardEstadisticasService (H45)", () => {
     expect(res.data.incidentesPorTipologia).toEqual([]);
     expect(res.data.tiemposPorDelegacion).toEqual([]);
   });
+
+  it("BUG-H45-API-02: consolida tipologías duplicadas entre incidentes catalogados y tipo_incidente_id null", async () => {
+    mockRepo.mockResolvedValueOnce({
+      recursos: [],
+      incidentesMensualesEstado: [
+        {
+          mes: "2026-09",
+          total: 13,
+          reportado: 2,
+          verificando: 2,
+          en_atencion: 3,
+          resuelto: 6,
+          no_abordable: 0,
+        },
+      ],
+      incidentesMensualesTipologia: [
+        {
+          mes: "2026-09",
+          tipo_incidente_id: "40000000-0000-4000-8000-000000000001",
+          tipologia: "Anegamiento",
+          cantidad: 5,
+        },
+        {
+          mes: "2026-09",
+          tipo_incidente_id: null,
+          tipologia: "Anegamiento",
+          cantidad: 1,
+        },
+        {
+          mes: "2026-09",
+          tipo_incidente_id: null,
+          tipologia: "inundación",
+          cantidad: 3,
+        },
+        {
+          mes: "2026-09",
+          tipo_incidente_id: "40000000-0000-4000-8000-000000000002",
+          tipologia: "Inundación",
+          cantidad: 3,
+        },
+        {
+          mes: "2026-09",
+          tipo_incidente_id: null,
+          tipologia: "Caída de árbol",
+          cantidad: 1,
+        },
+      ],
+      tiemposDelegacion: [],
+      conteoMisiones: { misiones_totales: 0, misiones_completadas: 0 },
+    });
+
+    const res = await obtenerDashboardEstadisticasService(
+      { fechaDesde: "2026-09-01", fechaHasta: "2026-09-30" },
+      new Date("2026-12-14T15:00:00.000Z")
+    );
+
+    expect(res.data.incidentesMensuales[0]?.porTipologia).toEqual([
+      { tipologia: "Anegamiento", cantidad: 6 },
+      { tipologia: "Inundación", cantidad: 6 },
+      { tipologia: "Caída de árbol", cantidad: 1 },
+    ]);
+
+    expect(res.data.incidentesPorTipologia).toEqual([
+      {
+        tipoIncidenteId: "40000000-0000-4000-8000-000000000001",
+        tipologia: "Anegamiento",
+        total: 6,
+        porcentaje: 46.2,
+      },
+      {
+        tipoIncidenteId: "40000000-0000-4000-8000-000000000002",
+        tipologia: "Inundación",
+        total: 6,
+        porcentaje: 46.2,
+      },
+      {
+        tipoIncidenteId: null,
+        tipologia: "Caída de árbol",
+        total: 1,
+        porcentaje: 7.7,
+      },
+    ]);
+  });
 });

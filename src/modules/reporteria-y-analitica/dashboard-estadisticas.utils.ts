@@ -122,6 +122,21 @@ export function resolverRangoTemporalDashboard(
 }
 
 /**
+ * Formatea un mes YYYY-MM a etiqueta legible corta en español (ej. "Sep 2026").
+ */
+export function formatearEtiquetaMes(mesYm: string): string {
+  const match = /^(\d{4})-(\d{2})$/.exec(mesYm.trim());
+  if (!match) {
+    return mesYm;
+  }
+  const anio = match[1];
+  const mesStr = match[2];
+  const mesNum = Number(mesStr);
+  const nombreMes = MESES_CORTOS_ES[mesNum - 1] ?? mesStr;
+  return `${nombreMes} ${anio}`;
+}
+
+/**
  * Genera la lista ordenada de todos los meses (YYYY-MM) comprendidos entre fechaDesde y fechaHasta.
  */
 export function generarMesesEnRango(
@@ -150,10 +165,10 @@ export function generarMesesEnRango(
 
   while ((anio < anioFin || (anio === anioFin && mes <= mesFin)) && iteraciones < 24) {
     const mesStr = String(mes).padStart(2, "0");
-    const nombreMes = MESES_CORTOS_ES[mes - 1] ?? mesStr;
+    const claveMes = `${anio}-${mesStr}`;
     meses.push({
-      mes: `${anio}-${mesStr}`,
-      etiqueta: `${nombreMes} ${anio}`,
+      mes: claveMes,
+      etiqueta: formatearEtiquetaMes(claveMes),
     });
 
     mes += 1;

@@ -14,10 +14,15 @@ import {
   calcularPorcentaje,
   calcularPromedioPonderado,
   determinarEstadoOperativoRecursoDashboard,
+  formatearEtiquetaMes,
   generarMesesEnRango,
   redondearDecimal,
   resolverRangoTemporalDashboard,
 } from "./dashboard-estadisticas.utils";
+
+function normalizarClaveTipologia(nombre: string): string {
+  return nombre.trim().toLocaleLowerCase("es");
+}
 
 export async function obtenerDashboardEstadisticasService(
   query: DashboardEstadisticasQuery,
@@ -145,7 +150,7 @@ export async function obtenerDashboardEstadisticasService(
   );
   const mapaTipologiaPorMes = new Map<
     string,
-    Array<{ tipologia: string; cantidad: number }>
+    Map<string, { tipologia: string; cantidad: number; tieneCatalogo: boolean }>
   >();
 
   const mapaTipologiaGlobal = new Map<
@@ -154,18 +159,41 @@ export async function obtenerDashboardEstadisticasService(
   >();
 
   for (const fila of crudo.incidentesMensualesTipologia) {
-    const listaMes = mapaTipologiaPorMes.get(fila.mes) ?? [];
-    listaMes.push({ tipologia: fila.tipologia, cantidad: fila.cantidad });
-    mapaTipologiaPorMes.set(fila.mes, listaMes);
+    const tipologiaLimpia = fila.tipologia.trim() || "Sin tipología";
+    const claveTipologia = normalizarClaveTipologia(tipologiaLimpia);
 
-    const claveGlobal = `${fila.tipo_incidente_id ?? "NONE"}::${fila.tipologia}`;
-    const prevGlobal = mapaTipologiaGlobal.get(claveGlobal);
+    let mapaMes = mapaTipologiaPorMes.get(fila.mes);
+    if (!mapaMes) {
+      mapaMes = new Map();
+      mapaTipologiaPorMes.set(fila.mes, mapaMes);
+    }
+
+    const prevMes = mapaMes.get(claveTipologia);
+    if (prevMes) {
+      prevMes.cantidad += fila.cantidad;
+      if (!prevMes.tieneCatalogo && fila.tipo_incidente_id !== null) {
+        prevMes.tipologia = tipologiaLimpia;
+        prevMes.tieneCatalogo = true;
+      }
+    } else {
+      mapaMes.set(claveTipologia, {
+        tipologia: tipologiaLimpia,
+        cantidad: fila.cantidad,
+        tieneCatalogo: fila.tipo_incidente_id !== null,
+      });
+    }
+
+    const prevGlobal = mapaTipologiaGlobal.get(claveTipologia);
     if (prevGlobal) {
       prevGlobal.total += fila.cantidad;
+      if (!prevGlobal.tipoIncidenteId && fila.tipo_incidente_id) {
+        prevGlobal.tipoIncidenteId = fila.tipo_incidente_id;
+        prevGlobal.tipologia = tipologiaLimpia;
+      }
     } else {
-      mapaTipologiaGlobal.set(claveGlobal, {
+      mapaTipologiaGlobal.set(claveTipologia, {
         tipoIncidenteId: fila.tipo_incidente_id,
-        tipologia: fila.tipologia,
+        tipologia: tipologiaLimpia,
         total: fila.cantidad,
       });
     }
@@ -175,7 +203,7 @@ export async function obtenerDashboardEstadisticasService(
   const clavesMeses = new Set(mesesRango.map((m) => m.mes));
   for (const fila of crudo.incidentesMensualesEstado) {
     if (!clavesMeses.has(fila.mes)) {
-      mesesRango.push({ mes: fila.mes, etiqueta: fila.mes });
+      mesesRango.push({ mes: fila.mes, etiqueta: formatearEtiquetaMes(fila.mes) });
     }
   }
 
@@ -207,9 +235,9 @@ export async function obtenerDashboardEstadisticasService(
     incidentesPorEstado.RESUELTO += porEstado.RESUELTO;
     incidentesPorEstado.NO_ABORDABLE += porEstado.NO_ABORDABLE;
 
-    const tipologiasMes = [...(mapaTipologiaPorMes.get(mes) ?? [])].sort(
-      (a, b) => b.cantidad - a.cantidad
-    );
+    const tipologiasMes = Array.from(mapaTipologiaPorMes.get(mes)?.values() ?? [])
+      .map(({ tipologia, cantidad }) => ({ tipologia, cantidad }))
+      .sort((a, b) => b.cantidad - a.cantidad || a.tipologia.localeCompare(b.tipologia, "es"));
 
     return {
       mes,
