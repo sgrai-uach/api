@@ -10,7 +10,7 @@ import {
   type Driver,
   type QueryResult,
 } from "kysely";
-import { up, down } from "../100_evento_atp_edicion";
+import { up, down } from "../103_evento_atp_edicion";
 
 class CapturingConnection implements DatabaseConnection {
   constructor(public queries: CompiledQuery[]) {}
@@ -59,7 +59,7 @@ function crearDbDePruebas() {
   return { db, sql: () => driver.queries.map((q) => q.sql).join("\n") };
 }
 
-describe("Migración 100 - Edición de Eventos ATP (H64)", () => {
+describe("Migración 103 - Edición de Eventos ATP (H64)", () => {
   it("agrega actualizado_por_id, índice y permiso eventos_atp:editar", async () => {
     const { db, sql } = crearDbDePruebas();
 

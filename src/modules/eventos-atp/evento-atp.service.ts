@@ -149,13 +149,14 @@ const PERMISOS_CONSULTA_EVENTO_ATP = [PERMISO_LEER_EVENTO_ATP];
 const PERMISOS_DETALLE_EVENTO_ATP = [
   PERMISO_LEER_EVENTO_ATP,
   PERMISO_VINCULAR_EVENTO_ATP,
+  PERMISO_EDITAR_EVENTO_ATP,
 ];
 
 const MENSAJE_ACCESO_DENEGADO_CONSULTA_ATP =
   "Acceso denegado. Se requiere el permiso 'eventos_atp:leer' o el rol Administrador para consultar Eventos ATP.";
 
 const MENSAJE_ACCESO_DENEGADO_DETALLE_ATP =
-  "Acceso denegado. Se requiere el permiso 'eventos_atp:leer', 'eventos_atp:vincular' o el rol Administrador para consultar el detalle del Evento ATP.";
+  "Acceso denegado. Se requiere el permiso 'eventos_atp:leer', 'eventos_atp:vincular', 'eventos_atp:editar' o el rol Administrador para consultar el detalle del Evento ATP.";
 
 /**
  * Lista Eventos ATP con filtros y paginación.

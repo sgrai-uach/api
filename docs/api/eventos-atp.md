@@ -106,9 +106,9 @@ El módulo **Eventos ATP** gestiona los puntos críticos, sectores de alta vulne
 
 - `POST` y `DELETE /api/eventos-atp/{id}/vinculos` requieren exclusivamente `eventos_atp:vincular`.
 - `GET /api/eventos-atp` y `GET /api/eventos-atp/{id}/resumen` requieren `eventos_atp:leer` o el rol Administrador.
-- `GET /api/eventos-atp/{id}` acepta `eventos_atp:leer` o `eventos_atp:vincular` para mantener compatibilidad con H60.
+- `GET /api/eventos-atp/{id}` acepta `eventos_atp:leer`, `eventos_atp:vincular` o `eventos_atp:editar` para habilitar la precarga del formulario de edición y mantener compatibilidad con H60.
 - La migración `089_evento_atp_lectura.ts` crea `eventos_atp:leer` y lo asigna a **Administrador**, **Encargado del Centro de Mando** y **Supervisor**.
-- `PATCH /api/eventos-atp/{id}` requiere exclusivamente `eventos_atp:editar` o el rol Administrador. La migración `100_evento_atp_edicion.ts` crea el permiso y lo asigna al Administrador.
+- `PATCH /api/eventos-atp/{id}` requiere exclusivamente `eventos_atp:editar` o el rol Administrador. La migración `103_evento_atp_edicion.ts` crea el permiso y lo asigna al Administrador.
 - `GET /api/eventos-atp/prevencion` requiere `prevencion:eventos:leer` o `eventos_atp:vincular`.
 - `GET /api/eventos-atp/recuperacion` y `GET /api/eventos-atp/recuperacion/{id}` aceptan `recuperacion:leer`, `misiones:leer`, `recuperacion:crear`, `misiones:asignar` o `eventos_atp:vincular`.
 - Cuando falta autorización en `/vinculos`, el mensaje cita explícitamente el permiso requerido (`eventos_atp:vincular`).
@@ -2055,7 +2055,7 @@ Solamente se emite `evento_atp:vinculado` cuando al menos una fila fue modificad
 - El listado admite `estado`, `tipoAmenaza`, `fechaDesde`, `fechaHasta`, `delegacionId`, `busqueda`, `page` y `limit`. Cada elemento incluye `totalVinculados`, calculado con una consulta agrupada por tabla para evitar N+1.
 - El detalle devuelve `vinculos` agrupados en `incidentes`, `eventosPrevencion`, `recuperaciones` y `eventosAsistenciaSocial`, además de `totalVinculados`.
 - El resumen devuelve los contadores agregados por tipo en `contadores`.
-- `GET /api/eventos-atp` y `GET /api/eventos-atp/{id}/resumen` aceptan `eventos_atp:leer` o el rol Administrador. `GET /api/eventos-atp/{id}` también acepta `eventos_atp:vincular` por compatibilidad con H60. La migración `089` asigna lectura a Administrador, Encargado y Supervisor.
+- `GET /api/eventos-atp` y `GET /api/eventos-atp/{id}/resumen` aceptan `eventos_atp:leer` o el rol Administrador. `GET /api/eventos-atp/{id}` también acepta `eventos_atp:vincular` por compatibilidad con H60 y `eventos_atp:editar` para la precarga del formulario de edición (H64). La migración `089` asigna lectura a Administrador, Encargado y Supervisor.
 
 ---
 
@@ -2366,7 +2366,7 @@ Edita un Evento ATP activo y permite decretar su cierre oficial. El contrato es 
 ### Permiso
 
 - Rol **Administrador**, o permiso explícito **`eventos_atp:editar`**.
-- La migración `100_evento_atp_edicion.ts` crea el permiso y lo asigna al Administrador.
+- La migración `103_evento_atp_edicion.ts` crea el permiso y lo asigna al Administrador.
 - `401` sin autenticación; `403` sin permiso.
 
 ### Campos editables

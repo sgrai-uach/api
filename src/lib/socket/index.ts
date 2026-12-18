@@ -393,11 +393,12 @@ export function emitirEventoAtpVinculado(payload: unknown): void {
 export function emitirEventoAtpActualizado(payload: unknown): void {
   const salas = ["admin", "encargado", "supervisor", "mapa"];
 
-  if (ioInstance) {
+  const io = getSocketServer();
+  if (io) {
     // Una sola emisión multi-sala: Socket.io deduplica los sockets presentes en
     // más de una sala y no realiza broadcast global.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (ioInstance.to(salas) as any).emit("evento_atp:actualizado", payload);
+    (io.to(salas) as any).emit("evento_atp:actualizado", payload);
     return;
   }
 
