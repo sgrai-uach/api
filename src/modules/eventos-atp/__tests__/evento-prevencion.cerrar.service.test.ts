@@ -15,6 +15,11 @@ import * as misionRepo from "@/modules/misiones/mision.repository";
 import { ConsumoInvalidoError } from "../recuperacion.service";
 import { db } from "@/lib/db";
 import * as socketModule from "@/lib/socket";
+import { detenerTelemetriaUnidadService } from "@/modules/geolocalizacion/telemetria.service";
+
+vi.mock("@/modules/geolocalizacion/telemetria.service", () => ({
+  detenerTelemetriaUnidadService: vi.fn().mockResolvedValue({ eliminada: false }),
+}));
 
 describe("Módulo Eventos ATP - Cierre de Evento de Prevención (H78)", () => {
   const eventoId = "80000000-0000-4000-8000-000000000001";
@@ -55,6 +60,17 @@ describe("Módulo Eventos ATP - Cierre de Evento de Prevención (H78)", () => {
         resumenCierre: "Listo",
       });
       expect(res.success).toBe(false);
+    });
+
+    it("debe normalizar recursoId en mayúsculas a minúsculas en consumos", () => {
+      const res = CerrarEventoPrevencionInputSchema.safeParse({
+        resumenCierre: "Mitigación concluida con UUID en mayúsculas.",
+        consumos: [{ recursoId: `  ${recursoGranel.toUpperCase()}  `, cantidadConsumida: 2 }],
+      });
+      expect(res.success).toBe(true);
+      if (res.success) {
+        expect(res.data.consumos[0]?.recursoId).toBe(recursoGranel);
+      }
     });
 
     it("debe rechazar recursoId duplicado en consumos", () => {
@@ -356,7 +372,7 @@ describe("Módulo Eventos ATP - Cierre de Evento de Prevención (H78)", () => {
       } as never);
 
       vi.spyOn(recuperacionRepo, "contarOtrasMisionesActivasPatrulla").mockResolvedValueOnce(0);
-      vi.spyOn(repo, "buscarPatrullaPorId").mockResolvedValue({
+      vi.spyOn(repo, "buscarPatrullaParaBloqueo").mockResolvedValue({
         id: patrullaId,
         nombre: "Patrulla Alfa",
         estado: "EN_PREVENCION",
@@ -414,7 +430,13 @@ describe("Módulo Eventos ATP - Cierre de Evento de Prevención (H78)", () => {
         id: puntoCriticoId,
         codigo: "PC-ANG-01",
         nombre: "Colector Angachilla",
+        descripcion: "Zona baja propensa a anegamiento",
+        tipo_riesgo: "Inundación",
+        prioridad: "ALTA",
         activo: true,
+        latitud: -39.8456,
+        longitud: -73.2389,
+        delegacion_id: "30000000-0000-4000-8000-000000000002",
       } as never);
       vi.spyOn(repo, "obtenerMisionYPatrullaDeEventoPrevencion").mockResolvedValueOnce({
         m_id: misionId,
@@ -497,6 +519,9 @@ describe("Módulo Eventos ATP - Cierre de Evento de Prevención (H78)", () => {
         nombre: "Patrulla Alfa",
         estado: "DISPONIBLE",
       });
+      expect(res.patrullasLiberadas).toEqual([
+        { id: patrullaId, nombre: "Patrulla Alfa", estado: "DISPONIBLE" },
+      ]);
       expect(res.cuadrillasLiberadas).toEqual([
         { id: cuadrillaId, nombre: "Cuadrilla Mitigación Sur", estado: "DISPONIBLE" },
       ]);
@@ -506,6 +531,21 @@ describe("Módulo Eventos ATP - Cierre de Evento de Prevención (H78)", () => {
         expect.objectContaining({ id: eventoId, estado: "COMPLETADA", accion: "CERRADA" })
       );
       expect(spySocketRecurso).toHaveBeenCalledTimes(2);
+      expect(spySocketRecurso).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: recursoGranel,
+          recursoId: recursoGranel,
+          esIndividual: false,
+          cantidadInventario: 43,
+          cantidadEnUso: 0,
+          cantidadDisponible: 43,
+          cantidadMinima: 5,
+          actualizadoEn: expect.any(String),
+        })
+      );
+      const payloadRecurso = spySocketRecurso.mock.calls[0]?.[0] as Record<string, unknown>;
+      expect(payloadRecurso).not.toHaveProperty("es_individual");
+      expect(payloadRecurso).not.toHaveProperty("cantidad_en_uso");
       expect(spySocketPatrulla).toHaveBeenCalledWith(
         expect.objectContaining({ patrullaId, estado: "DISPONIBLE", misionActivaId: null })
       );
@@ -520,7 +560,24 @@ describe("Módulo Eventos ATP - Cierre de Evento de Prevención (H78)", () => {
           id: puntoCriticoId,
           eventoPrevencionId: eventoId,
           estadoEvento: "COMPLETADA",
+          accion: "EVENTO_PREVENCION_CERRADO",
+          tipoRiesgo: "Inundación",
+          prioridad: "ALTA",
+          activo: true,
+          latitud: -39.8456,
+          longitud: -73.2389,
+          delegacionId: "30000000-0000-4000-8000-000000000002",
         })
+      );
+      expect(detenerTelemetriaUnidadService).toHaveBeenCalledWith(
+        "PATRULLA",
+        patrullaId,
+        "UNIDAD_DISPONIBLE"
+      );
+      expect(detenerTelemetriaUnidadService).toHaveBeenCalledWith(
+        "CUADRILLA",
+        cuadrillaId,
+        "UNIDAD_DISPONIBLE"
       );
     });
 

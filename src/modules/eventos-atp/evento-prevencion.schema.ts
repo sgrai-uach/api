@@ -607,10 +607,15 @@ export type EventoPrevencionDetalleResponse = z.infer<
  * Los activos individuales (herramientas, vehículos) no son consumibles y se reintegran íntegros.
  */
 export const ConsumoRecursoCierrePrevencionSchema = z.object({
-  recursoId: z.string().uuid("El identificador del recurso debe ser un UUID válido").openapi({
-    description: "UUID del recurso asignado al evento de prevención",
-    example: "00000000-0000-4000-8000-000000000001",
-  }),
+  recursoId: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .uuid("El identificador del recurso debe ser un UUID válido")
+    .openapi({
+      description: "UUID del recurso asignado al evento de prevención",
+      example: "00000000-0000-4000-8000-000000000001",
+    }),
   cantidadConsumida: z
     .number()
     .int("La cantidad consumida debe ser un número entero")
@@ -738,7 +743,11 @@ export const CerrarEventoPrevencionResponseDataSchema = z.object({
     description: "Misiones tácticas preventivas cerradas en la transacción",
   }),
   patrullaLiberada: UnidadLiberadaPrevencionSchema.nullable().openapi({
-    description: "Patrulla verificadora liberada a DISPONIBLE (si aplica)",
+    description:
+      "Patrulla verificadora liberada a DISPONIBLE (si aplica). Campo legado equivalente a la primera entrada de patrullasLiberadas.",
+  }),
+  patrullasLiberadas: z.array(UnidadLiberadaPrevencionSchema).openapi({
+    description: "Patrullas verificadoras liberadas a DISPONIBLE (si aplica)",
   }),
   cuadrillasLiberadas: z.array(UnidadLiberadaPrevencionSchema).openapi({
     description: "Cuadrillas operativas liberadas a DISPONIBLE (si aplica)",

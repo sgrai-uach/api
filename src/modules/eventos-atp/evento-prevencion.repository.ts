@@ -74,24 +74,23 @@ export async function actualizarEstadoPersonalLider(
   usuarioId: string,
   estadoOperativo: EstadoOperativo
 ) {
-  // H11: la disponibilidad reside en `usuario.estado_operativo`
-  await trx
+  // H11: la disponibilidad reside en `usuario.estado_operativo`.
+  // No se altera `personal.disponible_terreno` (aptitud para terreno, no disponibilidad).
+  let query = trx
     .updateTable("usuario")
     .set({ estado_operativo: estadoOperativo })
     .where("id", "=", usuarioId)
-    .where("activo", "=", true)
-    .execute();
+    .where("activo", "=", true);
 
-  if (estadoOperativo === "en_mision") {
-    await trx
-      .updateTable("personal")
-      .set({
-        disponible_terreno: false,
-        updated_at: new Date(),
-      })
-      .where("usuario_id", "=", usuarioId)
-      .execute();
+  if (estadoOperativo === "disponible") {
+    // Al liberar, solo devolver a disponible a quienes estaban en misión,
+    // preservando estados administrativos como licencia o descanso.
+    query = query.where("estado_operativo", "=", "en_mision");
+  } else if (estadoOperativo === "en_mision") {
+    query = query.where("estado_operativo", "in", ["disponible", "en_mision"]);
   }
+
+  await query.execute();
 }
 
 export async function buscarDelegacionPorId(trx: Trx, delegacionId: string) {
@@ -105,7 +104,18 @@ export async function buscarDelegacionPorId(trx: Trx, delegacionId: string) {
 export async function buscarPuntoCriticoPorId(trx: Trx, puntoCriticoId: string) {
   return await trx
     .selectFrom("prevencion")
-    .select(["id", "codigo", "nombre", "activo"])
+    .select([
+      "id",
+      "codigo",
+      "nombre",
+      "descripcion",
+      "activo",
+      "latitud",
+      "longitud",
+      "tipo_riesgo",
+      "prioridad",
+      "delegacion_id",
+    ])
     .where("id", "=", puntoCriticoId)
     .executeTakeFirst();
 }
@@ -1043,7 +1053,10 @@ export async function liberarRecursoIndividualPrevencion(
       "cantidad_minima",
     ])
     .where("id", "=", recursoId)
-    .executeTakeFirstOrThrow();
+    .where("eliminado_en", "is", null)
+    .executeTakeFirst();
+
+  if (!recurso) return undefined;
 
   const nuevoEnUso = Math.max(0, Number(recurso.cantidad_en_uso ?? 0) - cantidadAsignada);
   const inventario = Number(recurso.cantidad_inventario ?? 0);
@@ -1052,9 +1065,21 @@ export async function liberarRecursoIndividualPrevencion(
 
   let nuevoEstado: EstadoRecurso = recurso.estado;
   if (recurso.estado !== "EN_MANTENCION") {
-    if (disponible === 0) {
+    if (recurso.es_individual) {
+      if (inventario <= 0) {
+        nuevoEstado = "NO_DISPONIBLE";
+      } else if (nuevoEnUso === 0) {
+        nuevoEstado = "DISPONIBLE";
+      } else if (nuevoEnUso >= inventario) {
+        nuevoEstado = "ASIGNADO";
+      } else if (cantidadMinima > 0 && disponible <= cantidadMinima) {
+        nuevoEstado = "BAJO_STOCK";
+      } else {
+        nuevoEstado = "DISPONIBLE";
+      }
+    } else if (disponible === 0) {
       nuevoEstado = "ASIGNADO";
-    } else if (disponible <= cantidadMinima) {
+    } else if (cantidadMinima > 0 && disponible <= cantidadMinima) {
       nuevoEstado = "BAJO_STOCK";
     } else {
       nuevoEstado = "DISPONIBLE";
@@ -1069,6 +1094,7 @@ export async function liberarRecursoIndividualPrevencion(
       actualizado_en: new Date(),
     })
     .where("id", "=", recursoId)
+    .where("eliminado_en", "is", null)
     .returning([
       "id",
       "nombre",
@@ -1078,7 +1104,7 @@ export async function liberarRecursoIndividualPrevencion(
       "cantidad_en_uso",
       "cantidad_minima",
     ])
-    .executeTakeFirstOrThrow();
+    .executeTakeFirst();
 }
 
 /**
@@ -1107,7 +1133,10 @@ export async function liberarReservaGranelPrevencion(
       "cantidad_minima",
     ])
     .where("id", "=", recursoId)
-    .executeTakeFirstOrThrow();
+    .where("eliminado_en", "is", null)
+    .executeTakeFirst();
+
+  if (!recurso) return undefined;
 
   const enUsoActual = Number(recurso.cantidad_en_uso ?? 0);
   const liberadoEnUso = Math.min(enUsoActual, cantidadAsignada);
@@ -1141,6 +1170,7 @@ export async function liberarReservaGranelPrevencion(
       actualizado_en: new Date(),
     })
     .where("id", "=", recursoId)
+    .where("eliminado_en", "is", null)
     .returning([
       "id",
       "nombre",
@@ -1150,7 +1180,7 @@ export async function liberarReservaGranelPrevencion(
       "cantidad_en_uso",
       "cantidad_minima",
     ])
-    .executeTakeFirstOrThrow();
+    .executeTakeFirst();
 }
 
 /**

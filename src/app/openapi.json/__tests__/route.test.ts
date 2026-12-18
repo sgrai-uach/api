@@ -710,6 +710,24 @@ describe("Endpoint GET /openapi.json", () => {
     expect(spec.components.schemas.IntegranteFamilia.properties.edad.type).toBe("integer");
     expect(spec.components.schemas.IntegranteFamilia.properties.edad.nullable).toBeUndefined();
     expect(spec.components.schemas.RegistrarFichaFibeInput.properties.familias).toBeDefined();
+
+    // H78: POST /api/eventos-atp/prevencion/{id}/cerrar
+    const cerrarPrevencion = spec.paths["/api/eventos-atp/prevencion/{id}/cerrar"]?.post;
+    expect(cerrarPrevencion).toBeDefined();
+    expect(cerrarPrevencion?.security).toEqual([{ BearerAuth: [] }]);
+    expect(cerrarPrevencion?.requestBody?.required).toBe(true);
+    expect(
+      cerrarPrevencion?.requestBody?.content?.["application/json"]?.schema
+    ).toBeDefined();
+    for (const status of ["200", "400", "401", "403", "404", "409", "500"]) {
+      expect(cerrarPrevencion?.responses?.[status]).toBeDefined();
+    }
+    expect(spec.components.schemas.CerrarEventoPrevencionInput).toBeDefined();
+    expect(spec.components.schemas.CerrarEventoPrevencionResponse).toBeDefined();
+    expect(
+      spec.components.schemas.CerrarEventoPrevencionResponse?.properties?.data?.properties
+        ?.patrullasLiberadas
+    ).toBeDefined();
   });
 });
 

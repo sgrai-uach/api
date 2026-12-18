@@ -51,6 +51,7 @@ import {
   tieneConexionEnSala,
 } from "@/lib/socket";
 import { emitirMisionHitoRegistrado } from "@/modules/misiones/mision-hito.service";
+import { detenerTelemetriaUnidadService } from "@/modules/geolocalizacion/telemetria.service";
 
 export class PatrullaNoDisponibleError extends Error {
   constructor(message: string) {
@@ -1349,12 +1350,13 @@ export function calcularRestitucionPrevencion(
 
   for (const fila of asignaciones) {
     const cant = Number(fila.cantidadAsignada);
-    const actual = mapaAgrupado.get(fila.recursoId);
+    const recursoIdNorm = String(fila.recursoId).trim().toLowerCase();
+    const actual = mapaAgrupado.get(recursoIdNorm);
     if (actual) {
       actual.totalAsignada += cant;
       actual.filas.push({ id: fila.id, cantidadAsignada: cant });
     } else {
-      mapaAgrupado.set(fila.recursoId, {
+      mapaAgrupado.set(recursoIdNorm, {
         nombre: fila.nombre,
         esIndividual: Boolean(fila.esIndividual),
         totalAsignada: cant,
@@ -1365,12 +1367,13 @@ export function calcularRestitucionPrevencion(
 
   const mapaConsumos = new Map<string, number>();
   for (const c of consumos) {
-    if (!mapaAgrupado.has(c.recursoId)) {
+    const recursoIdNorm = String(c.recursoId).trim().toLowerCase();
+    if (!mapaAgrupado.has(recursoIdNorm)) {
       throw new ConsumoInvalidoError(
         `El recurso '${c.recursoId}' no está asignado a este evento de prevención.`
       );
     }
-    mapaConsumos.set(c.recursoId, c.cantidadConsumida);
+    mapaConsumos.set(recursoIdNorm, c.cantidadConsumida);
   }
 
   const resultados: RestitucionCalculadaPrevencion[] = [];
@@ -1514,6 +1517,8 @@ export async function cerrarEventoPrevencionService(
       }
 
       if (recursoActualizado) {
+        const cantidadInventario = Number(recursoActualizado.cantidad_inventario);
+        const cantidadEnUso = Number(recursoActualizado.cantidad_en_uso ?? 0);
         recursosRestituidos.push({
           recursoId: item.recursoId,
           nombre: item.nombre,
@@ -1521,11 +1526,22 @@ export async function cerrarEventoPrevencionService(
           cantidadAsignada: item.cantidadAsignada,
           cantidadConsumida: item.cantidadConsumida,
           cantidadDevuelta: item.remanente,
-          cantidadInventario: Number(recursoActualizado.cantidad_inventario),
-          cantidadEnUso: Number(recursoActualizado.cantidad_en_uso ?? 0),
+          cantidadInventario,
+          cantidadEnUso,
           estadoRecurso: recursoActualizado.estado,
         });
-        recursosParaSocket.push(recursoActualizado as unknown as Record<string, unknown>);
+        recursosParaSocket.push({
+          id: recursoActualizado.id,
+          recursoId: recursoActualizado.id,
+          nombre: recursoActualizado.nombre,
+          esIndividual: Boolean(recursoActualizado.es_individual),
+          estado: recursoActualizado.estado,
+          cantidadInventario,
+          cantidadEnUso,
+          cantidadDisponible: Math.max(0, cantidadInventario - cantidadEnUso),
+          cantidadMinima: Number(recursoActualizado.cantidad_minima ?? 0),
+          actualizadoEn: fechaCierre.toISOString(),
+        });
       }
     }
 
@@ -1615,8 +1631,9 @@ export async function cerrarEventoPrevencionService(
     // 6. Liberar patrullas verificadoras si no poseen otras misiones activas
     const patrullasParaSocket: Parameters<typeof notificarPatrullaActualizada>[0][] = [];
     let patrullaLiberada: UnidadLiberadaPrevencion | null = null;
+    const patrullasLiberadas: UnidadLiberadaPrevencion[] = [];
 
-    for (const patrullaId of patrullasCandidatasIds) {
+    for (const patrullaId of Array.from(patrullasCandidatasIds).sort()) {
       const otrasMisiones = await contarOtrasMisionesActivasPatrulla(
         trx,
         patrullaId,
@@ -1624,7 +1641,7 @@ export async function cerrarEventoPrevencionService(
       );
       if (otrasMisiones > 0) continue;
 
-      const patrulla = await repo.buscarPatrullaPorId(trx, patrullaId);
+      const patrulla = await repo.buscarPatrullaParaBloqueo(trx, patrullaId);
       if (!patrulla || patrulla.estado === "NO_DISPONIBLE") continue;
 
       const patrullaActualizada = await repo.actualizarEstadoPatrulla(
@@ -1651,12 +1668,14 @@ export async function cerrarEventoPrevencionService(
         }
       }
 
+      const unidadLiberada: UnidadLiberadaPrevencion = {
+        id: patrullaActualizada.id,
+        nombre: patrullaActualizada.nombre,
+        estado: patrullaActualizada.estado,
+      };
+      patrullasLiberadas.push(unidadLiberada);
       if (!patrullaLiberada) {
-        patrullaLiberada = {
-          id: patrullaActualizada.id,
-          nombre: patrullaActualizada.nombre,
-          estado: patrullaActualizada.estado,
-        };
+        patrullaLiberada = unidadLiberada;
       }
 
       patrullasParaSocket.push({
@@ -1675,7 +1694,7 @@ export async function cerrarEventoPrevencionService(
     const cuadrillasLiberadas: UnidadLiberadaPrevencion[] = [];
     const cuadrillasParaSocket: Record<string, unknown>[] = [];
 
-    for (const cuadrillaId of cuadrillasCandidatasIds) {
+    for (const cuadrillaId of Array.from(cuadrillasCandidatasIds).sort()) {
       const cuadrilla = await repo.buscarCuadrillaParaBloqueo(trx, cuadrillaId);
       if (
         !cuadrilla ||
@@ -1799,6 +1818,7 @@ export async function cerrarEventoPrevencionService(
       recursosRestituidos,
       misionesCerradas,
       patrullaLiberada,
+      patrullasLiberadas,
       cuadrillasLiberadas,
     };
 
@@ -1807,8 +1827,13 @@ export async function cerrarEventoPrevencionService(
           id: puntoCritico.id,
           codigo: puntoCritico.codigo,
           nombre: puntoCritico.nombre,
-          latitud: Number(eventoCerrado.latitud),
-          longitud: Number(eventoCerrado.longitud),
+          descripcion: puntoCritico.descripcion ?? null,
+          tipoRiesgo: puntoCritico.tipo_riesgo ?? null,
+          prioridad: puntoCritico.prioridad ?? null,
+          activo: Boolean(puntoCritico.activo),
+          latitud: Number(puntoCritico.latitud),
+          longitud: Number(puntoCritico.longitud),
+          delegacionId: puntoCritico.delegacion_id ?? null,
           eventoPrevencionId: eventoCerrado.id,
           eventoPrevencionCodigo: eventoCerrado.codigo,
           estadoEvento: "COMPLETADA",
@@ -1839,6 +1864,13 @@ export async function cerrarEventoPrevencionService(
 
     for (const patrullaEvt of patrullasParaSocket) {
       notificarPatrullaActualizada(patrullaEvt);
+      await Promise.resolve(
+        detenerTelemetriaUnidadService(
+          "PATRULLA",
+          patrullaEvt.patrullaId,
+          "UNIDAD_DISPONIBLE"
+        )
+      ).catch(() => {});
     }
 
     for (const misionEvt of misionesParaSocket) {
@@ -1847,6 +1879,16 @@ export async function cerrarEventoPrevencionService(
 
     for (const cuadrillaEvt of cuadrillasParaSocket) {
       emitirCuadrillaActualizada(cuadrillaEvt);
+      const cuadrillaId = typeof cuadrillaEvt.id === "string" ? cuadrillaEvt.id : null;
+      if (cuadrillaId) {
+        await Promise.resolve(
+          detenerTelemetriaUnidadService(
+            "CUADRILLA",
+            cuadrillaId,
+            "UNIDAD_DISPONIBLE"
+          )
+        ).catch(() => {});
+      }
     }
 
     if (puntoCriticoParaSocket) {

@@ -193,6 +193,7 @@ export function notificarActualizacionSeguimiento(datos: SeguimientoEstadoPayloa
 const SALAS_INCIDENTE_ACTUALIZADO = ["sala:encargados", "encargado", "mapa"] as const;
 const SALAS_RECURSO_ACTUALIZADO = ["encargado", "sala:encargados", "supervisor", "mapa"] as const;
 const SALAS_MAPA_OPERATIVO = [
+  "sala:encargados",
   "encargado",
   "supervisor",
   "administrador",
@@ -204,11 +205,13 @@ function emitirEventoASalas(
   event: string,
   payload: unknown
 ): boolean {
+  const roomsUnicas = Array.from(new Set(rooms));
   const io = getSocketServer();
   if (io) {
     try {
+      // Emisión multi-sala: Socket.io deduplica sockets suscritos a más de una sala.
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (io.to([...rooms]) as any).emit(event, payload);
+      (io.to(roomsUnicas) as any).emit(event, payload);
       return true;
     } catch (error) {
       console.error(`Error al emitir '${event}' vía Socket.io:`, error);
@@ -218,18 +221,18 @@ function emitirEventoASalas(
 
   const publisher = getRedisPublisher();
   if (publisher) {
-    for (const room of rooms) {
-      publisher
-        .publish(
-          REDIS_SOCKET_CHANNEL,
-          JSON.stringify({
-            room,
-            event,
-            payload,
-          })
-        )
-        .catch(() => { });
-    }
+    // Un único mensaje con todas las salas destino, simétrico a la emisión en memoria
+    // y sin duplicar entregas en clientes suscritos a múltiples salas.
+    publisher
+      .publish(
+        REDIS_SOCKET_CHANNEL,
+        JSON.stringify({
+          room: roomsUnicas,
+          event,
+          payload,
+        })
+      )
+      .catch(() => { });
     return true;
   }
 
@@ -533,28 +536,7 @@ function emitirEventoAsistenciaSocial(
   evento: "asistencia_social:creada" | "asistencia_social:actualizada",
   payload: unknown
 ): void {
-  const io = getSocketServer();
-  if (io) {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (io.to([...SALAS_ASISTENCIA_SOCIAL]) as any).emit(evento, payload);
-    return;
-  }
-
-  const publisher = getRedisPublisher();
-  if (publisher) {
-    for (const room of SALAS_ASISTENCIA_SOCIAL) {
-      publisher
-        .publish(
-          REDIS_SOCKET_CHANNEL,
-          JSON.stringify({
-            room,
-            event: evento,
-            payload,
-          })
-        )
-        .catch(() => {});
-    }
-  }
+  emitirEventoASalas(SALAS_ASISTENCIA_SOCIAL, evento, payload);
 }
 
 /**

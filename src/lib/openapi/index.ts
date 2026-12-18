@@ -3030,6 +3030,7 @@ registry.registerPath({
   request: {
     params: EventoPrevencionIdParamSchema,
     body: {
+      required: true,
       description:
         "Resumen formal de obras concluidas y detalle opcional de unidades consumidas por recurso",
       content: {
