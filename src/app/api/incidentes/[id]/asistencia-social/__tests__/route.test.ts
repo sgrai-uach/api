@@ -27,6 +27,8 @@ describe("Route Handler POST /api/incidentes/[id]/asistencia-social (HU-25)", ()
       longitud: -73.238,
       prioridad: "MEDIA",
       estado: "ASIGNADO",
+      fechaCierre: null,
+      observacionesCierre: null,
       contactoNombre: "Juan Pérez González",
       contactoTelefono: "+56991112233",
       contactoRut: "12.345.678-5",

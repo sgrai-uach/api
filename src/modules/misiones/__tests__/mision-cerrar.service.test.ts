@@ -25,6 +25,7 @@ vi.mock("@/lib/socket", () => ({
   emitirCuadrillaActualizada: vi.fn(),
   emitirRecursoActualizado: vi.fn(),
   notificarMisionRechazada: vi.fn(),
+  notificarMisionHitoRegistrado: vi.fn(),
 }));
 
 describe("Mision Service - cerrarMisionCuadrillaService (HU-68)", () => {
@@ -192,6 +193,12 @@ describe("Mision Service - cerrarMisionCuadrillaService (HU-68)", () => {
         id: recursoId,
         cantidadInventario: 88,
         cantidadEnUso: 18,
+      })
+    );
+    expect(socketLib.notificarMisionHitoRegistrado).toHaveBeenCalledWith(
+      expect.objectContaining({
+        misionId,
+        hito: "MISION_COMPLETADA",
       })
     );
   });

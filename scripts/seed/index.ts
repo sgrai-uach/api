@@ -10,8 +10,11 @@ import { sembrarFixtureH21 } from "../seed-h21";
 import { sembrarFixtureH25 } from "./h25";
 import { sembrarFixtureH38 } from "./h38";
 import { sembrarFixtureH41 } from "./h41";
+import { sembrarFixtureH46 } from "./h46";
 import { sembrarFixtureH73 } from "../seed-h73";
 import { sembrarFixtureH74 } from "../seed-h74";
+import { sembrarFixtureH72 } from "./h72";
+import { sembrarUbicacionesMapaH19 } from "../seed-h19-mapa";
 import { sembrarLimitesDelegacionesAproximados } from "./limites-delegaciones-dev";
 
 interface SeedModule {
@@ -91,6 +94,11 @@ const MODULES: SeedModule[] = [
     run: () => sembrarFixtureH41(),
   },
   {
+    id: "h46",
+    descripcion: "Fixture QA HU-46: Eventos ATP, integrantes sexo/edad, FIBE y datos completos para Informe ALFA SENAPRED",
+    run: () => sembrarFixtureH46(),
+  },
+  {
     id: "h73",
     descripcion: "Fixture QA HU-73: operativos de recuperación post-desastre",
     run: () => sembrarFixtureH73(),
@@ -99,6 +107,17 @@ const MODULES: SeedModule[] = [
     id: "h74",
     descripcion: "Fixture QA HU-74: planificación y reasignación de operativos",
     run: () => sembrarFixtureH74(),
+  },
+  {
+    id: "h72",
+    descripcion:
+      "Fixture QA HU-72: casos sociales FIBE, finalizados y descartados",
+    run: () => sembrarFixtureH72(),
+  },
+  {
+    id: "h19",
+    descripcion: "Ubicaciones georreferenciadas de prueba para mapa interactivo (H19)",
+    run: () => sembrarUbicacionesMapaH19(),
   },
   {
     id: "limites-dev",
@@ -118,6 +137,8 @@ function imprimirAyuda(): void {
   console.log("  npm run db:seed -- --only=h38        Ejecuta solo el módulo indicado");
   console.log("  npm run db:seed -- --only=h21,h38    Ejecuta varios módulos");
   console.log("  npm run db:seed -- --only=h41        Fixture H41 (rechazo de cuadrilla)");
+  console.log("  npm run db:seed -- --only=h46        Fixture H46 (Informe ALFA SENAPRED y sexo/edad)");
+  console.log("  npm run db:seed -- --only=h72        Fixture H72 (cierre de casos sociales)");
   console.log("  npm run db:seed -- --only=h25        Fixture H25 (asistencia social post-incidente)");
   console.log("  npm run db:seed -- --skip=estados    Omite módulos");
   console.log("  npm run db:seed -- --clean           Limpia fixtures QA y vuelve a sembrar");

@@ -13,6 +13,7 @@ vi.mock("../mision.repository", () => ({
 vi.mock("@/lib/socket", () => ({
   notificarMisionActualizada: vi.fn(),
   notificarIncidenteActualizado: vi.fn(),
+  notificarMisionHitoRegistrado: vi.fn(),
   emitirCuadrillaActualizada: vi.fn(),
   emitirRecursoActualizado: vi.fn(),
 }));
@@ -97,10 +98,7 @@ describe("Mision Service - aceptarMisionService (HU-36)", () => {
       estado: "EN_CURSO",
       tipoMision: "VERIFICACION",
       patrullaId,
-      patrullaNombre: "Patrulla Rápida Costa-1",
       incidenteId,
-      incidenteCodigo: "INC-2026-0001",
-      prioridad: "ALTA",
       fechaInicio,
       hito: {
         id: "70000000-0000-4000-8000-000000000001",
@@ -111,6 +109,14 @@ describe("Mision Service - aceptarMisionService (HU-36)", () => {
       },
       actualizadoEn: fechaInicio,
     });
+    expect(socketLib.notificarMisionHitoRegistrado).toHaveBeenCalledWith(
+      expect.objectContaining({
+        misionId,
+        hito: "MISION_ACEPTADA",
+        etiqueta: "Misión Aceptada",
+        tieneCoordenadas: true,
+      })
+    );
   });
 
   it("debe propagar ConflictError (409) si la misión ya fue aceptada o no está en estado DESPACHADA (control de concurrencia)", async () => {

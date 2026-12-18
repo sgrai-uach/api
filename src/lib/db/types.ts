@@ -329,11 +329,18 @@ export interface EventoAsistenciaSocialTable {
   delegacion_id: string | null;
   asistente_social_id: string | null;
   evento_atp_id: string | null;
+  fecha_cierre: Date | null;
+  observaciones_cierre: string | null;
   detalles_evaluacion?: ColumnType<
     Record<string, unknown> | null,
     Record<string, unknown> | string | null | undefined,
     Record<string, unknown> | string | null
   >;
+  folio_fibe: string | null;
+  nivel_dano_vivienda: string | null;
+  observaciones_fibe: string | null;
+  fibe_registrada_en: Date | null;
+  fibe_registrada_por_id: string | null;
   creado_por_id: string;
   asignado_por_id: string | null;
   asignado_en: Date | null;
@@ -367,7 +374,11 @@ export interface EventoAtpTable {
   fecha_inicio: Date;
   fecha_termino: Date;
   estado: ColumnType<EstadoEventoAtp, EstadoEventoAtp | undefined, EstadoEventoAtp>;
+  activo: ColumnType<boolean, boolean | undefined, boolean>;
+  eliminado_en: Date | null;
+  eliminado_por_id: string | null;
   creado_por_id: string | null;
+  actualizado_por_id: string | null;
   creado_en: Generated<Date>;
   actualizado_en: Generated<Date>;
 }
@@ -736,6 +747,39 @@ export interface MisionHitoTable {
   creado_en: Generated<Date>;
 }
 
+export type FormatoExportacionReporte = "PDF" | "CSV";
+
+export interface AuditoriaExportacionReporteTable {
+  id: Generated<string>;
+  tipo_reporte: ColumnType<string, string | undefined, string>;
+  formato: FormatoExportacionReporte;
+  usuario_id: string;
+  fecha_desde: ColumnType<Date | string | null, string | Date | null | undefined, string | Date | null>;
+  fecha_hasta: ColumnType<Date | string | null, string | Date | null | undefined, string | Date | null>;
+  delegacion_id: string | null;
+  evento_atp_id: string | null;
+  numero_informe?: string | null;
+  anio_informe?: number | null;
+  correlativo_anual?: number | null;
+  payload_informe?: ColumnType<
+    Record<string, unknown>,
+    Record<string, unknown> | string | undefined,
+    Record<string, unknown> | string
+  >;
+  filtros_aplicados: ColumnType<
+    Record<string, unknown>,
+    Record<string, unknown> | string | undefined,
+    Record<string, unknown> | string
+  >;
+  resumen_metricas: ColumnType<
+    Record<string, unknown>,
+    Record<string, unknown> | string | undefined,
+    Record<string, unknown> | string
+  >;
+  nombre_archivo: string;
+  creado_en: Generated<Date>;
+}
+
 export interface Database {
   // Entidades principales (nombres singulares de Kysely)
   recurso: RecursoTable;
@@ -773,6 +817,7 @@ export interface Database {
   token_recuperacion_contrasena: TokenRecuperacionContrasenaTable;
   cuadrilla_integrante: CuadrillaIntegranteTable;
   patrulla_integrante: PatrullaIntegranteTable;
+  auditoria_exportacion_reporte: AuditoriaExportacionReporteTable;
 
   // Aliases plurales para compatibilidad transversal con servicios de H12 y consultas directas
   recursos: RecursoTable;

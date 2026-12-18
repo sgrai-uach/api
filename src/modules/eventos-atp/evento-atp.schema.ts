@@ -186,7 +186,7 @@ const vacioAUndefined = (valor: unknown): unknown =>
  * Rechaza cualquier cadena que no sea ISO-8601 válido con fecha calendario
  * real. Se normaliza a Date en la capa de servicio.
  */
-const FechaHoraEventoAtpSchema = z
+export const FechaHoraEventoAtpSchema = z
   .string()
   .trim()
   .min(1, "La fecha y hora es obligatoria")
@@ -370,7 +370,8 @@ export const EventoAtpResponseSchema = z.object({
     example: "2026-05-01T10:00:00.000Z",
   }),
   fechaTermino: z.string().datetime().openapi({
-    description: "Fecha y hora de término estimada en formato ISO-8601",
+    description:
+      "Fecha y hora de término en formato ISO-8601. Es estimada mientras el evento está ACTIVO y representa la fecha real de cierre cuando está FINALIZADO.",
     example: "2026-05-03T18:00:00.000Z",
   }),
   estado: EstadoEventoAtpSchema.openapi({
@@ -680,3 +681,271 @@ export type VincularEntidadesResponse = z.infer<
   typeof VincularEntidadesResponseSchema
 >;
 
+/* ==========================================================================
+   H64 - Edición y cierre de Eventos ATP
+   ========================================================================== */
+
+/**
+ * Estados admitidos en la edición de un Evento ATP.
+ *
+ * H64 solo implementa la transición explícita ACTIVO -> FINALIZADO. El estado
+ * CANCELADO se conserva como legado y no se puede asignar desde este endpoint.
+ */
+export const EstadoEventoAtpEditableSchema = z.enum([
+  "ACTIVO",
+  "FINALIZADO",
+]);
+
+export type EstadoEventoAtpEditable = z.infer<
+  typeof EstadoEventoAtpEditableSchema
+>;
+
+/**
+ * Entrada para editar un Evento ATP (H64).
+ *
+ * El contrato es parcial: cualquier subconjunto de campos editables. El
+ * servicio fusiona el payload con el registro actual antes de validar fechas
+ * y estado. `codigo` no es editable y su envío se rechaza por `.strict()`.
+ */
+export const ActualizarEventoAtpInputSchema = z
+  .object({
+    nombre: z
+      .string()
+      .trim()
+      .min(3, "El nombre del evento debe tener al menos 3 caracteres")
+      .max(150, "El nombre del evento no puede superar los 150 caracteres")
+      .optional()
+      .openapi({
+        description: "Nuevo nombre descriptivo del fenómeno",
+        example: "Sistema Frontal Mayo 2026 - Actualizado",
+      }),
+    descripcion: z
+      .string()
+      .trim()
+      .min(10, "La descripción debe tener al menos 10 caracteres")
+      .max(2000, "La descripción no puede superar los 2000 caracteres")
+      .optional()
+      .openapi({
+        description: "Nueva descripción detallada del fenómeno",
+      }),
+    tipoAmenaza: TipoAmenazaEventoAtpSchema.optional().openapi({
+      description: "Nuevo tipo de amenaza homologado",
+      example: "METEOROLOGICA",
+    }),
+    nivelAlerta: NivelAlertaEventoAtpSchema.optional().openapi({
+      description: "Nuevo nivel oficial de alerta comunal",
+      example: "ROJA",
+    }),
+    fechaInicio: FechaHoraEventoAtpSchema.optional().openapi({
+      description: "Nueva fecha y hora de inicio del evento",
+      example: "2026-05-01T10:00",
+    }),
+    fechaTermino: FechaHoraEventoAtpSchema.optional().openapi({
+      description:
+        "Nueva fecha y hora de término. Mientras el evento está ACTIVO es estimada; al pasar a FINALIZADO debe enviarse obligatoriamente como fecha real de cierre.",
+      example: "2026-05-04T18:00",
+    }),
+    delegacionIds: z
+      .array(
+        z
+          .string()
+          .uuid("El identificador de delegación debe ser un UUID válido")
+      )
+      .optional()
+      .openapi({
+        description:
+          "Conjunto completo de delegaciones afectadas. Un arreglo vacío representa alcance comunal centralizado.",
+        example: ["30000000-0000-4000-8000-000000000001"],
+      }),
+    estado: EstadoEventoAtpEditableSchema.optional().openapi({
+      description:
+        "Estado objetivo. Solo se permite ACTIVO o la transición explícita a FINALIZADO.",
+      example: "FINALIZADO",
+    }),
+  })
+  .strict()
+  .superRefine((datos, ctx) => {
+    if (Object.keys(datos).length === 0) {
+      ctx.addIssue({
+        code: "custom",
+        message: "Debe proporcionar al menos un campo para actualizar.",
+      });
+      return;
+    }
+
+    if (
+      datos.estado === "FINALIZADO" &&
+      datos.fechaTermino === undefined
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["fechaTermino"],
+        message:
+          "Debe ingresar la fecha y hora real de término para finalizar el evento",
+      });
+    }
+
+    if (
+      datos.fechaInicio !== undefined &&
+      datos.fechaTermino !== undefined &&
+      esFechaHoraEventoAtpValida(datos.fechaInicio) &&
+      esFechaHoraEventoAtpValida(datos.fechaTermino) &&
+      Date.parse(datos.fechaTermino) < Date.parse(datos.fechaInicio)
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["fechaTermino"],
+        message:
+          "La fecha y hora de término debe ser mayor o igual a la fecha y hora de inicio",
+      });
+    }
+
+    if (datos.delegacionIds) {
+      const unicas = new Set(datos.delegacionIds);
+      if (unicas.size !== datos.delegacionIds.length) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["delegacionIds"],
+          message: "No se puede repetir una misma delegación en el evento",
+        });
+      }
+    }
+  });
+
+export type ActualizarEventoAtpInput = z.infer<
+  typeof ActualizarEventoAtpInputSchema
+>;
+
+/**
+ * Respuesta HTTP 200 de la edición de un Evento ATP.
+ */
+export const ActualizarEventoAtpResponseSchema = z.object({
+  message: z.string().openapi({
+    example: "Evento ATP actualizado exitosamente.",
+  }),
+  data: EventoAtpResponseSchema,
+});
+
+export type ActualizarEventoAtpResponse = z.infer<
+  typeof ActualizarEventoAtpResponseSchema
+>;
+
+
+/* ==========================================================================
+   H63 - Baja lógica de Eventos ATP
+   ========================================================================== */
+
+/**
+ * Entidad vinculada que impide la baja lógica de un Evento ATP.
+ */
+export const DependenciaActivaEventoAtpSchema = z.object({
+  id: z.string().uuid().openapi({
+    description: "Identificador de la entidad vinculada",
+  }),
+  codigo: z.string().openapi({
+    description: "Código institucional de la entidad",
+    example: "INC-2026-0001",
+  }),
+  nombre: z.string().nullable().openapi({
+    description: "Nombre o clasificación descriptiva de la entidad",
+    example: "Inundación",
+  }),
+  estado: z.string().openapi({
+    description: "Estado operativo actual de la entidad",
+    example: "EN_ATENCION",
+  }),
+});
+
+export type DependenciaActivaEventoAtp = z.infer<
+  typeof DependenciaActivaEventoAtpSchema
+>;
+
+/**
+ * Misión activa vinculada indirectamente al Evento ATP a través de su entidad
+ * de origen (incidente, evento de prevención o recuperación).
+ */
+export const MisionActivaEventoAtpSchema = DependenciaActivaEventoAtpSchema.extend({
+  tipoMision: z.string().openapi({
+    description: "Tipo de misión táctica",
+    example: "ATENCION_CUADRILLA",
+  }),
+});
+
+export type MisionActivaEventoAtp = z.infer<
+  typeof MisionActivaEventoAtpSchema
+>;
+
+/**
+ * Conjunto detallado de operaciones activas que bloquean la baja del Evento ATP.
+ *
+ * Solo se incluyen las entidades vigentes: los incidentes `RESUELTO` o
+ * `NO_ABORDABLE` y las entidades ya completadas, canceladas o finalizadas no
+ * impiden la baja y conservan su vínculo histórico.
+ */
+export const DependenciasActivasEventoAtpSchema = z.object({
+  incidentes: z.array(DependenciaActivaEventoAtpSchema),
+  eventosPrevencion: z.array(DependenciaActivaEventoAtpSchema),
+  recuperaciones: z.array(DependenciaActivaEventoAtpSchema),
+  eventosAsistenciaSocial: z.array(DependenciaActivaEventoAtpSchema),
+  misiones: z.array(MisionActivaEventoAtpSchema),
+  totales: z.object({
+    incidentes: z.number().int().nonnegative(),
+    eventosPrevencion: z.number().int().nonnegative(),
+    recuperaciones: z.number().int().nonnegative(),
+    eventosAsistenciaSocial: z.number().int().nonnegative(),
+    misiones: z.number().int().nonnegative(),
+    total: z.number().int().nonnegative(),
+  }),
+});
+
+export type DependenciasActivasEventoAtp = z.infer<
+  typeof DependenciasActivasEventoAtpSchema
+>;
+
+/**
+ * Payload institucional emitido por WebSocket tras una baja lógica exitosa.
+ */
+export const EventoAtpEliminadoPayloadSchema = z.object({
+  id: z.string().uuid(),
+  codigo: z.string(),
+  nombre: z.string(),
+  activo: z.literal(false),
+  eliminadoPorId: z.string().uuid(),
+  eliminadoEn: z.string().datetime(),
+});
+
+export type EventoAtpEliminadoPayload = z.infer<
+  typeof EventoAtpEliminadoPayloadSchema
+>;
+
+/**
+ * Respuesta HTTP 200 de la baja lógica de un Evento ATP.
+ */
+export const EliminarEventoAtpResponseSchema = z.object({
+  message: z.string().openapi({
+    example: "Evento ATP dado de baja lógicamente exitosamente.",
+  }),
+  data: EventoAtpEliminadoPayloadSchema,
+});
+
+export type EliminarEventoAtpResponse = z.infer<
+  typeof EliminarEventoAtpResponseSchema
+>;
+
+/**
+ * Cuerpo HTTP 409 con el detalle de las entidades vinculadas que impiden la baja.
+ */
+export const EventoAtpConflictoEliminacionSchema = z.object({
+  statusCode: z.literal(409),
+  error: z.literal("Conflict"),
+  codigo: z.literal("EVENTO_ATP_CON_OPERACIONES_ACTIVAS"),
+  message: z.string().openapi({
+    example:
+      "No es posible dar de baja el Evento ATP 'ATP-2026-0001' porque mantiene operaciones activas vinculadas.",
+  }),
+  detalles: DependenciasActivasEventoAtpSchema,
+});
+
+export type EventoAtpConflictoEliminacion = z.infer<
+  typeof EventoAtpConflictoEliminacionSchema
+>;

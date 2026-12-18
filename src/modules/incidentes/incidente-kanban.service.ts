@@ -176,11 +176,75 @@ export async function listarIncidentesKanbanService(
   };
 }
 
+export interface ObtenerDetalleIncidenteOpciones {
+  /**
+   * Cuando es true (ej. perfiles de solo lectura con `incidentes:leer` sin `incidentes:kanban`),
+   * enmascara el RUT y teléfono del informante y omite metadatos telefónicos de Asterisk (H47).
+   */
+  enmascararPii?: boolean;
+}
+
+/**
+ * Enmascara un RUT chileno preservando los dígitos iniciales y el dígito verificador.
+ * Ej.: "12.345.678-9" -> "12.***.***-9", "9876543-k" -> "9.***.***-K".
+ */
+export function enmascararRutInformante(rut: string): string {
+  const limpio = rut.trim();
+  if (!limpio) return "";
+
+  const sinPuntos = limpio.replace(/\./g, "").replace(/\s+/g, "");
+  const partes = sinPuntos.split("-");
+  let cuerpo: string;
+  let dv: string;
+
+  if (partes.length === 2 && partes[0].length > 0 && partes[1].length > 0) {
+    cuerpo = partes[0];
+    dv = partes[1].toUpperCase();
+  } else if (sinPuntos.length >= 2) {
+    cuerpo = sinPuntos.slice(0, -1);
+    dv = sinPuntos.slice(-1).toUpperCase();
+  } else {
+    return "***";
+  }
+
+  if (cuerpo.length < 3) {
+    return `***-${dv}`;
+  }
+
+  const prefijo = cuerpo.length >= 8 ? cuerpo.slice(0, 2) : cuerpo.slice(0, 1);
+  return `${prefijo}.***.***-${dv}`;
+}
+
+/**
+ * Enmascara un teléfono chileno preservando el prefijo internacional (si aplica) y los últimos 4 dígitos.
+ * Ej.: "+56911223344" -> "+56 9 **** 3344", "911223344" -> "**** 3344".
+ */
+export function enmascararTelefonoInformante(telefono: string | null): string | null {
+  if (!telefono) return null;
+  const limpio = telefono.trim();
+  if (!limpio) return null;
+
+  const digitos = limpio.replace(/\D/g, "");
+  if (digitos.length < 4) {
+    return "****";
+  }
+
+  const ultimosCuatro = digitos.slice(-4);
+  if (digitos.startsWith("569") && digitos.length >= 11) {
+    return `+56 9 **** ${ultimosCuatro}`;
+  }
+  if (digitos.startsWith("56") && digitos.length >= 10) {
+    return `+56 **** ${ultimosCuatro}`;
+  }
+  return `**** ${ultimosCuatro}`;
+}
+
 /**
  * Obtiene la información exhaustiva de un incidente incluyendo informante, misiones, patrulla, cuadrilla y recursos.
  */
 export async function obtenerDetalleIncidenteService(
-  id: string
+  id: string,
+  opciones?: ObtenerDetalleIncidenteOpciones
 ): Promise<IncidenteDetalle | null> {
   const resultado = await obtenerIncidenteDetallePorIdRepo(id);
   if (!resultado) {
@@ -744,14 +808,18 @@ export async function obtenerDetalleIncidenteService(
       : null,
     motivoNoAbordable: incidente.motivo_no_abordable ?? null,
     fuenteOrigen: incidente.fuente_origen,
-    asteriskCallId: incidente.asterisk_call_id,
-    asteriskCallerPhone: incidente.asterisk_caller_phone,
+    asteriskCallId: opciones?.enmascararPii ? null : incidente.asterisk_call_id,
+    asteriskCallerPhone: opciones?.enmascararPii ? null : incidente.asterisk_caller_phone,
     informante: incidente.informante_id
       ? {
           id: incidente.informante_id,
-          rut: incidente.informante_rut ?? "",
+          rut: opciones?.enmascararPii
+            ? enmascararRutInformante(incidente.informante_rut ?? "")
+            : (incidente.informante_rut ?? ""),
           nombre: incidente.informante_nombre ?? "",
-          telefono: incidente.informante_telefono ?? null,
+          telefono: opciones?.enmascararPii
+            ? enmascararTelefonoInformante(incidente.informante_telefono ?? null)
+            : (incidente.informante_telefono ?? null),
         }
       : null,
     delegacion: incidente.delegacion_id

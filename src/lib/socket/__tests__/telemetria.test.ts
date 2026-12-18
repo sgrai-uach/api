@@ -347,8 +347,8 @@ describe("Socket.io Telemetría — Unitarias Broker Redis e Integración Real (
       expect(resSpoof.ok).toBe(false);
       expect(resSpoof.codigo).toBe("NO_AUTENTICADO");
 
-      // Usuario autenticado SIN permiso geolocalizacion:mapa:leer debe ser rechazado en sala 'mapa' (HU-49)
-      vi.spyOn(authService, "verificarPermiso").mockRejectedValueOnce(
+      // Usuario autenticado SIN permiso geolocalizacion:mapa:leer ni incidentes:kanban debe ser rechazado en sala 'mapa'
+      vi.spyOn(authService, "verificarAlgunPermiso").mockRejectedValueOnce(
         new ForbiddenError(`No cuenta con el permiso requerido: ${PERMISO_VER_MAPA}`)
       );
       const sinPermisoClient = await SimuladorSocketIOClient.conectar(port, tokenPatrulla);
@@ -361,11 +361,12 @@ describe("Socket.io Telemetría — Unitarias Broker Redis e Integración Real (
 
       // BUG-H49-API-03: revalidar permiso en re-join si fue revocado tras una suscripción previa
       const spyPerm = vi
-        .spyOn(authService, "verificarPermiso")
+        .spyOn(authService, "verificarAlgunPermiso")
         .mockResolvedValueOnce({
           id: "d1000000-0000-4000-8000-000000000001",
           nombre: "Patrulla",
           rol: "Patrulla",
+          permisos: [PERMISO_VER_MAPA],
         })
         .mockRejectedValueOnce(
           new ForbiddenError(`No cuenta con el permiso requerido: ${PERMISO_VER_MAPA}`)

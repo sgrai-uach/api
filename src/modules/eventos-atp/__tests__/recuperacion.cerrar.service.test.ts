@@ -371,6 +371,7 @@ describe("Módulo Eventos ATP - Cierre de Operativo de Recuperación (HU-75)", (
       const spySocketRecurso = vi.spyOn(socketModule, "emitirRecursoActualizado").mockImplementation(() => {});
       const spySocketPatrulla = vi.spyOn(socketModule, "notificarPatrullaActualizada").mockImplementation(() => {});
       const spySocketMision = vi.spyOn(socketModule, "notificarMisionActualizada").mockImplementation(() => {});
+      const spySocketHito = vi.spyOn(socketModule, "notificarMisionHitoRegistrado").mockImplementation(() => {});
 
       const res = await cerrarRecuperacionService(
         recuperacionId,
@@ -418,6 +419,13 @@ describe("Módulo Eventos ATP - Cierre de Operativo de Recuperación (HU-75)", (
       );
       expect(spySocketMision).toHaveBeenCalledWith(
         expect.objectContaining({ misionId, estado: "COMPLETADA" })
+      );
+      expect(spySocketHito).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: "hito-1",
+          misionId,
+          hito: "OPERATIVO_CONCLUIDO",
+        })
       );
     });
 

@@ -5,6 +5,10 @@ import type {
   DetenerTelemetriaDTO,
   TelemetriaInactivaDTO,
 } from "@/modules/geolocalizacion/telemetria.schema";
+import type { EventoAtpEliminadoPayload } from "@/modules/eventos-atp/evento-atp.schema";
+import type { MisionHitoTimelineItem } from "@/modules/misiones/mision-hito.schema";
+
+export type MisionHitoRegistradoPayload = MisionHitoTimelineItem;
 
 export interface TelemetriaAckResponse {
   ok: boolean;
@@ -87,6 +91,8 @@ export interface ServerToClientEvents {
   "punto_critico:creado": (payload: unknown) => void;
   "evento_atp:creado": (payload: unknown) => void;
   "evento_atp:vinculado": (payload: unknown) => void;
+  "evento_atp:actualizado": (payload: unknown) => void;
+  "evento_atp:eliminado": (payload: EventoAtpEliminadoPayload) => void;
   "punto_critico:eliminado": (payload: {
     id: string;
     codigo: string;
@@ -138,21 +144,8 @@ export interface ServerToClientEvents {
     prioridad?: string;
     asignadoEn: string;
   }) => void;
-  "mision:hito_registrado": (payload: {
-    misionId: string;
-    codigoMision: string;
-    hito: string;
-    descripcion: string;
-    latitud: number;
-    longitud: number;
-    registradoPor: {
-      id: string;
-      nombre: string;
-    };
-    registradoEn: string;
-    nuevoEstadoMision: string;
-  }) => void;
   "mision:rechazada": (payload: MisionRechazadaPayload) => void;
+  "mision:hito_registrado": (payload: MisionHitoRegistradoPayload) => void;
   "mision:reasignada": (payload: {
     recuperacionId: string;
     misionId: string;
@@ -172,7 +165,7 @@ export interface ServerToClientEvents {
     incidenteId?: string | null;
     incidenteCodigo?: string | null;
     prioridad?: string | null;
-    fechaInicio: string | null;
+    fechaInicio?: string | null;
     fechaCierre?: string | null;
     hito: {
       id: string;

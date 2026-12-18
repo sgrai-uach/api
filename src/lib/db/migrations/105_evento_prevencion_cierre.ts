@@ -1,7 +1,7 @@
 import { sql, type Kysely } from "kysely";
 
 /**
- * Migración 101 — Cierre formal de Eventos de Prevención (H78).
+ * Migración 105 — Cierre formal de Eventos de Prevención (H78).
  *
  * 1. Agrega auditoría de conclusión en `evento_prevencion`
  *    (cerrado_por_id, observaciones_cierre, fecha_cierre).
@@ -11,6 +11,25 @@ import { sql, type Kysely } from "kysely";
  *    Administrador y Encargado.
  */
 export async function up(db: Kysely<unknown>): Promise<void> {
+  // 0. Normalizar estados históricos de eventos preventivos:
+  //    - EN_CURSO (bug de aceptación de misión HU-36) -> EN_EJECUCION
+  //    - PLANIFICADA con misión preventiva EN_CURSO (aceptación de cuadrilla) -> EN_EJECUCION
+  await sql`
+    UPDATE evento_prevencion ep
+    SET estado = 'EN_EJECUCION'
+    WHERE ep.estado = 'EN_CURSO'
+       OR (
+         ep.estado = 'PLANIFICADA'
+         AND EXISTS (
+           SELECT 1
+           FROM mision m
+           WHERE m.evento_prevencion_id = ep.id
+             AND m.tipo_mision = 'PREVENCION'
+             AND m.estado = 'EN_CURSO'
+         )
+       );
+  `.execute(db);
+
   // 1. Auditoría de conclusión del evento preventivo
   await sql`
     ALTER TABLE evento_prevencion
@@ -25,6 +44,20 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .on("evento_prevencion")
     .column("cerrado_por_id")
     .execute();
+
+  // 1b. Restringir los estados válidos del evento preventivo para evitar regresiones
+  await sql`
+    DO $$
+    BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'chk_evento_prevencion_estado'
+      ) THEN
+        ALTER TABLE evento_prevencion
+        ADD CONSTRAINT chk_evento_prevencion_estado
+        CHECK (estado IN ('PLANIFICADA', 'EN_EJECUCION', 'COMPLETADA', 'CANCELADA'));
+      END IF;
+    END $$;
+  `.execute(db);
 
   // 2. Trazabilidad de consumo y restitución de recursos del evento preventivo
   await sql`
@@ -129,6 +162,7 @@ export async function down(db: Kysely<unknown>): Promise<void> {
 
   await sql`
     ALTER TABLE evento_prevencion
+    DROP CONSTRAINT IF EXISTS chk_evento_prevencion_estado,
     DROP COLUMN IF EXISTS fecha_cierre,
     DROP COLUMN IF EXISTS observaciones_cierre,
     DROP COLUMN IF EXISTS cerrado_por_id;

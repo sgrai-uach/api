@@ -8,7 +8,7 @@ import {
   type CompiledQuery,
   type DatabaseConnection,
 } from "kysely";
-import { up, down } from "../101_evento_prevencion_cierre";
+import { up, down } from "../105_evento_prevencion_cierre";
 
 function crearDbDePruebas() {
   const queries: CompiledQuery[] = [];
@@ -34,7 +34,7 @@ function crearDbDePruebas() {
   return { db, sql: () => queries.map((q) => q.sql).join("\n") };
 }
 
-describe("Migración 101 - Cierre de Evento de Prevención (H78)", () => {
+describe("Migración 105 - Cierre de Evento de Prevención (H78)", () => {
   it("debe agregar auditoría de cierre en evento_prevencion e índice de cerrado_por", async () => {
     const { db, sql } = crearDbDePruebas();
 
@@ -46,6 +46,8 @@ describe("Migración 101 - Cierre de Evento de Prevención (H78)", () => {
     expect(sqlEjecutado).toContain("observaciones_cierre TEXT DEFAULT NULL");
     expect(sqlEjecutado).toContain("fecha_cierre TIMESTAMPTZ DEFAULT NULL");
     expect(sqlEjecutado).toContain("idx_evento_prevencion_cerrado_por");
+    expect(sqlEjecutado).toContain("UPDATE evento_prevencion");
+    expect(sqlEjecutado).toContain("chk_evento_prevencion_estado");
   });
 
   it("debe agregar trazabilidad de restitución en evento_prevencion_recurso con constraints", async () => {
@@ -86,6 +88,7 @@ describe("Migración 101 - Cierre de Evento de Prevención (H78)", () => {
     expect(sqlEjecutado).toContain("DROP CONSTRAINT IF EXISTS chk_evento_prevencion_recurso_consumida");
     expect(sqlEjecutado).toContain("DROP COLUMN IF EXISTS cantidad_consumida");
     expect(sqlEjecutado).toContain("idx_evento_prevencion_cerrado_por");
+    expect(sqlEjecutado).toContain("DROP CONSTRAINT IF EXISTS chk_evento_prevencion_estado");
     expect(sqlEjecutado).toContain("DROP COLUMN IF EXISTS cerrado_por_id");
   });
 });

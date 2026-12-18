@@ -10,7 +10,7 @@ import {
   type Driver,
   type QueryResult,
 } from "kysely";
-import { up, down } from "../089_reporte_terreno_detalle_apoyo";
+import { up, down } from "../103_evento_atp_baja_logica";
 
 class CapturingConnection implements DatabaseConnection {
   constructor(public queries: CompiledQuery[]) {}
@@ -20,16 +20,20 @@ class CapturingConnection implements DatabaseConnection {
     return { rows: [] };
   }
 
-  async *streamQuery(): AsyncIterableIterator<never> {}
+  async *streamQuery(): AsyncIterableIterator<never> {
+    // No se emiten filas en las pruebas de migración
+  }
 }
 
 class CapturingDriver implements Driver {
   public queries: CompiledQuery[] = [];
 
   async init(): Promise<void> {}
+
   async acquireConnection(): Promise<DatabaseConnection> {
     return new CapturingConnection(this.queries);
   }
+
   async beginTransaction(): Promise<void> {}
   async commitTransaction(): Promise<void> {}
   async rollbackTransaction(): Promise<void> {}
@@ -55,24 +59,43 @@ function crearDbDePruebas() {
   return { db, sql: () => driver.queries.map((q) => q.sql).join("\n") };
 }
 
-describe("Migración 089 - Detalle de apoyo requerido en reporte_terreno (HU-44)", () => {
-  it("debe agregar la columna detalle_apoyo_requerido, crear el índice parcial y asegurar el permiso reportes:crear", async () => {
+describe("Migración 101 - Baja lógica de Eventos ATP (H63)", () => {
+  it("agrega columnas de baja lógica, índice y permiso eventos_atp:eliminar", async () => {
     const { db, sql } = crearDbDePruebas();
+
     await up(db);
 
-    const sqlEjecutado = sql().toLowerCase();
-    expect(sqlEjecutado).toContain("alter table reporte_terreno");
-    expect(sqlEjecutado).toContain("add column if not exists detalle_apoyo_requerido text null");
-    expect(sqlEjecutado).toContain("idx_reporte_terreno_apoyo_adicional");
-    expect(sqlEjecutado).toContain("reportes:crear");
+    const sqlEjecutado = sql();
+
+    expect(sqlEjecutado).toContain("ALTER TABLE evento_atp");
+    expect(sqlEjecutado).toContain(
+      "ADD COLUMN IF NOT EXISTS activo BOOLEAN NOT NULL DEFAULT true"
+    );
+    expect(sqlEjecutado).toContain(
+      "ADD COLUMN IF NOT EXISTS eliminado_en TIMESTAMPTZ DEFAULT NULL"
+    );
+    expect(sqlEjecutado).toContain(
+      "ADD COLUMN IF NOT EXISTS eliminado_por_id UUID REFERENCES usuario(id) ON DELETE SET NULL"
+    );
+    expect(sqlEjecutado).toContain("idx_evento_atp_eliminado_en");
+    expect(sqlEjecutado).toContain("eventos_atp:eliminar");
+    expect(sqlEjecutado).toContain("INSERT INTO rol_permiso");
+    expect(sqlEjecutado).toContain("20000000-0000-4000-8000-000000000001");
   });
 
-  it("debe revertir índice y columna detalle_apoyo_requerido en down()", async () => {
+  it("down elimina asignaciones, permiso, índice y columnas", async () => {
     const { db, sql } = crearDbDePruebas();
+
     await down(db);
 
-    const sqlEjecutado = sql().toLowerCase();
-    expect(sqlEjecutado).toContain("drop index if exists idx_reporte_terreno_apoyo_adicional");
-    expect(sqlEjecutado).toContain("drop column if exists detalle_apoyo_requerido");
+    const sqlEjecutado = sql();
+
+    expect(sqlEjecutado).toContain("DELETE FROM rol_permiso");
+    expect(sqlEjecutado).toContain("DELETE FROM permiso");
+    expect(sqlEjecutado).toContain("eventos_atp:eliminar");
+    expect(sqlEjecutado).toContain("DROP INDEX IF EXISTS idx_evento_atp_eliminado_en");
+    expect(sqlEjecutado).toContain("DROP COLUMN IF EXISTS eliminado_por_id");
+    expect(sqlEjecutado).toContain("DROP COLUMN IF EXISTS eliminado_en");
+    expect(sqlEjecutado).toContain("DROP COLUMN IF EXISTS activo");
   });
 });

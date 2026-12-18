@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { z } from "zod";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import { verificarAlgunPermiso } from "@/modules/seguridad/auth.service";
+import { normalizarQueryParams } from "@/lib/shared/supervisor-filters.schema";
 import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/errors";
 
 /**
@@ -23,7 +24,7 @@ export async function manejarGetCapaMapa<TSchema extends z.ZodTypeAny>(params: {
     const usuarioId = await extraerUsuarioId(params.req);
     await verificarAlgunPermiso(usuarioId, params.permisosAceptados);
 
-    const rawQuery = Object.fromEntries(params.req.nextUrl.searchParams.entries());
+    const rawQuery = normalizarQueryParams(params.req.nextUrl.searchParams);
     const validacion = params.querySchema.safeParse(rawQuery);
     if (!validacion.success) {
       return NextResponse.json(
