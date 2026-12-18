@@ -81,6 +81,27 @@ describe("Endpoint GET /openapi.json", () => {
       { BearerAuth: [] },
     ]);
 
+    // Rutas de Eventos ATP - Baja lógica (H63)
+    expect(spec.paths["/api/eventos-atp/{id}"]).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/{id}"].delete).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/{id}"].delete.security).toEqual([
+      { BearerAuth: [] },
+    ]);
+    expect(spec.paths["/api/eventos-atp/{id}"].delete.parameters).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/{id}"].delete.responses["200"]).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/{id}"].delete.responses["400"]).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/{id}"].delete.responses["401"]).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/{id}"].delete.responses["403"]).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/{id}"].delete.responses["404"]).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/{id}"].delete.responses["409"]).toBeDefined();
+    expect(spec.paths["/api/eventos-atp/{id}"].delete.responses["500"]).toBeDefined();
+    expect(spec.components.schemas.EliminarEventoAtpResponse).toBeDefined();
+    expect(spec.components.schemas.EventoAtpConflictoEliminacion).toBeDefined();
+    expect(
+      spec.components.schemas.EventoAtpConflictoEliminacion.properties.codigo
+        .enum
+    ).toContain("EVENTO_ATP_CON_OPERACIONES_ACTIVAS");
+
     // HU-44: Validar constraints y respuestas 403/409 de POST /api/misiones/{id}/apoyo
     const apoyoPost = spec.paths["/api/misiones/{id}/apoyo"]?.post;
     expect(apoyoPost).toBeDefined();
