@@ -2,6 +2,7 @@ import { sql, type Transaction } from "kysely";
 import { db } from "@/lib/db";
 import type { Database, EstadoOperativo, EstadoRecurso } from "@/lib/db/types";
 import type { ListarEventosPrevencionQuery } from "./evento-prevencion.schema";
+import { registrarHitoMisionEnTrx } from "@/modules/misiones/mision-hito.repository";
 
 export type Trx = Transaction<Database>;
 
@@ -127,26 +128,6 @@ export async function obtenerRecursosParaBloqueo(trx: Trx, recursoIds: string[])
     .where("eliminado_en", "is", null)
     .orderBy("id", "asc")
     .forUpdate()
-    .execute();
-}
-
-export async function descontarStockRecurso(trx: Trx, recursoId: string, cantidad: number) {
-  return await trx
-    .updateTable("recurso")
-    .set((eb) => ({
-      cantidad_inventario: eb("cantidad_inventario", "-", cantidad),
-    }))
-    .where("id", "=", recursoId)
-    .execute();
-}
-
-export async function devolverStockRecurso(trx: Trx, recursoId: string, cantidad: number) {
-  return await trx
-    .updateTable("recurso")
-    .set((eb) => ({
-      cantidad_inventario: eb("cantidad_inventario", "+", cantidad),
-    }))
-    .where("id", "=", recursoId)
     .execute();
 }
 
@@ -321,6 +302,26 @@ export async function insertarMisionPrevencion(trx: Trx, data: InsertarMisionPre
     .executeTakeFirstOrThrow();
 }
 
+export async function registrarHitoMisionPrevencion(
+  trx: Trx,
+  datos: {
+    misionId: string;
+    descripcion: string;
+    registradoPorId: string;
+    latitud?: number | null;
+    longitud?: number | null;
+  }
+) {
+  return registrarHitoMisionEnTrx(trx, {
+    misionId: datos.misionId,
+    hito: "DESPACHADA",
+    descripcion: datos.descripcion,
+    registradoPorId: datos.registradoPorId,
+    latitud: datos.latitud ?? null,
+    longitud: datos.longitud ?? null,
+  });
+}
+
 export async function actualizarEstadoEventoPrevencionEnCurso(
   trx: Trx,
   eventoId: string,
@@ -342,22 +343,23 @@ export async function insertarHitoDespachoMisionPrevencion(
   trx: Trx,
   misionId: string,
   patrullaNombre: string,
-  usuarioId: string
+  usuarioId: string,
+  coordenadas?: { latitud?: number | null; longitud?: number | null }
 ) {
-  return await trx
-    .insertInto("mision_hito")
-    .values({
-      mision_id: misionId,
-      hito: "DESPACHADA",
-      descripcion: `Misión preventiva asignada y despachada a la patrulla ${patrullaNombre}.`,
-      registrado_por_id: usuarioId,
-    })
-    .execute();
+  return registrarHitoMisionEnTrx(trx, {
+    misionId,
+    hito: "DESPACHADA",
+    descripcion: `Misión preventiva asignada y despachada a la patrulla ${patrullaNombre}.`,
+    registradoPorId: usuarioId,
+    latitud: coordenadas?.latitud ?? null,
+    longitud: coordenadas?.longitud ?? null,
+  });
 }
 
 export interface AsignacionRecursoData {
   eventoPrevencionId: string;
   recursoId: string;
+  misionId?: string | null;
   cantidad: number;
 }
 
@@ -372,6 +374,7 @@ export async function insertarRecursosPrevencion(
       asignaciones.map((a) => ({
         evento_prevencion_id: a.eventoPrevencionId,
         recurso_id: a.recursoId,
+        ...(a.misionId !== undefined ? { mision_id: a.misionId } : {}),
         cantidad_asignada: a.cantidad,
       }))
     )
@@ -591,6 +594,7 @@ export async function listarRecursosAsignadosPrevencion(trx: Trx, eventoId: stri
     .select([
       "epr.recurso_id as recursoId",
       "r.nombre as nombre",
+      "epr.mision_id as misionId",
       "epr.cantidad_asignada as cantidadAsignada",
     ])
     .where("epr.evento_prevencion_id", "=", eventoId)
@@ -676,6 +680,7 @@ export async function sincronizarMisionPrevencion(
     .updateTable("mision")
     .set(valoresUpdate)
     .where("evento_prevencion_id", "=", eventoId)
+    .where("estado", "in", ["PLANIFICADA", "DESPACHADA", "EN_CURSO"])
     .execute();
 }
 
@@ -694,6 +699,7 @@ export async function obtenerMisionYPatrullaDeEventoPrevencion(trx: Trx, eventoI
       "pv.estado as pv_estado",
     ])
     .where("m.evento_prevencion_id", "=", eventoId)
+    .where("m.estado", "in", ["PLANIFICADA", "DESPACHADA", "EN_CURSO"])
     .orderBy("m.creado_en", "desc")
     .executeTakeFirst();
 }
@@ -716,7 +722,7 @@ export async function actualizarRecursoGranelUso(
     .where("id", "=", recursoId)
     .executeTakeFirstOrThrow();
 
-  const nuevoEnUso = Number(recurso.cantidad_en_uso ?? 0) + cantidadAsignada;
+  const nuevoEnUso = Math.max(0, Number(recurso.cantidad_en_uso ?? 0) + cantidadAsignada);
   const inventario = Number(recurso.cantidad_inventario);
   const cantidadMinima = Number(recurso.cantidad_minima ?? 0);
   const nuevoDisponible = Math.max(0, inventario - nuevoEnUso);
@@ -754,6 +760,27 @@ export async function actualizarRecursoIndividualAsignado(trx: Trx, recursoId: s
     .set({
       cantidad_en_uso: 1,
       estado: "ASIGNADO",
+      actualizado_en: new Date(),
+    })
+    .where("id", "=", recursoId)
+    .returning([
+      "id",
+      "nombre",
+      "es_individual",
+      "estado",
+      "cantidad_inventario",
+      "cantidad_en_uso",
+      "cantidad_minima",
+    ])
+    .executeTakeFirstOrThrow();
+}
+
+export async function actualizarRecursoIndividualDisponible(trx: Trx, recursoId: string) {
+  return await trx
+    .updateTable("recurso")
+    .set({
+      cantidad_en_uso: 0,
+      estado: "DISPONIBLE",
       actualizado_en: new Date(),
     })
     .where("id", "=", recursoId)

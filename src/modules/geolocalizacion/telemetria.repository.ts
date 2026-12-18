@@ -1,5 +1,6 @@
 import { sql, type Kysely } from "kysely";
 import { db, type Database } from "@/lib/db";
+import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/errors";
 import type { TipoUnidadTelemetria } from "./telemetria.schema";
 
 export type CodigoRechazoTelemetria =
@@ -102,6 +103,53 @@ export async function verificarPertenenciaUnidadRepo(params: {
     return { autorizada: true, unidadNombre: patrulla.nombre };
   }
 
+  if (params.tipoUnidad === "ASISTENTE_SOCIAL") {
+    const asistente = await db
+      .selectFrom("personal")
+      .innerJoin("usuario", "usuario.id", "personal.usuario_id")
+      .innerJoin("rol", "rol.id", "usuario.rol_id")
+      .select([
+        "personal.id as personal_id",
+        "personal.disponible_terreno",
+        "usuario.id as usuario_id",
+        "usuario.nombre as usuario_nombre",
+        "rol.codigo as rol_codigo",
+      ])
+      .where((eb) =>
+        eb.or([
+          eb("personal.id", "=", params.unidadId),
+          eb("personal.usuario_id", "=", params.unidadId),
+        ])
+      )
+      .executeTakeFirst();
+
+    if (!asistente) {
+      return {
+        autorizada: false,
+        codigo: "UNIDAD_NO_ENCONTRADA",
+        mensaje: `El perfil de asistente social '${params.unidadId}' no existe en personal.`,
+      };
+    }
+
+    if (!esAdmin && asistente.usuario_id !== params.usuarioId) {
+      return {
+        autorizada: false,
+        codigo: "SIN_PERTENENCIA_UNIDAD",
+        mensaje: "El usuario autenticado no corresponde al perfil de asistente social indicado.",
+      };
+    }
+
+    if (!esAdmin && asistente.rol_codigo !== "ASISTENTE_SOCIAL") {
+      return {
+        autorizada: false,
+        codigo: "SIN_PERTENENCIA_UNIDAD",
+        mensaje: "El usuario autenticado no posee el rol ASISTENTE_SOCIAL.",
+      };
+    }
+
+    return { autorizada: true, unidadNombre: asistente.usuario_nombre };
+  }
+
   const cuadrilla = await db
     .selectFrom("cuadrilla")
     .select(["id", "nombre", "usuario_delegado_id"])
@@ -199,6 +247,34 @@ export async function verificarHabilitacionTelemetriaUnidadRepo(params: {
     };
   }
 
+  if (params.tipoUnidad === "ASISTENTE_SOCIAL") {
+    const personal = await db
+      .selectFrom("personal")
+      .innerJoin("usuario", "usuario.id", "personal.usuario_id")
+      .select(["personal.id", "personal.disponible_terreno", "usuario.nombre", "usuario.estado_operativo"])
+      .where((eb) =>
+        eb.or([
+          eb("personal.id", "=", params.unidadId),
+          eb("personal.usuario_id", "=", params.unidadId),
+        ])
+      )
+      .executeTakeFirst();
+
+    if (!personal || !personal.disponible_terreno || personal.estado_operativo === "inactivo") {
+      return {
+        habilitada: false,
+        codigo: "UNIDAD_DISPONIBLE",
+        mensaje: "El asistente social no se encuentra habilitado para transmisión de ubicación en terreno.",
+      };
+    }
+
+    return {
+      habilitada: true,
+      misionActivaId: personal.id,
+      unidadNombre: personal.nombre,
+    };
+  }
+
   const cuadrilla = await db
     .selectFrom("cuadrilla")
     .select(["id", "nombre", "estado"])
@@ -238,6 +314,137 @@ export async function verificarHabilitacionTelemetriaUnidadRepo(params: {
 }
 
 /**
+ * Sincroniza la última ubicación GPS conocida en `personal.ultima_ubicacion` (EPSG:4326)
+ * respetando monotonicidad temporal.
+ */
+export async function sincronizarUbicacionPersonalRepo(params: {
+  usuarioId: string;
+  lat: number;
+  lng: number;
+  timestamp: string;
+}): Promise<void> {
+  const fechaActualizacion = new Date(params.timestamp);
+  await sql`
+    UPDATE personal
+    SET
+      ultima_ubicacion = ST_SetSRID(ST_MakePoint(${params.lng}, ${params.lat}), 4326),
+      ultima_actualizacion_ubicacion = ${fechaActualizacion}
+    WHERE usuario_id = ${params.usuarioId}::uuid
+      AND (
+        ultima_actualizacion_ubicacion IS NULL
+        OR ultima_actualizacion_ubicacion <= ${fechaActualizacion}
+      )
+  `.execute(db);
+}
+
+export interface PersonalUbicacionActualizadaDTO {
+  personalId: string;
+  usuarioId: string;
+  nombre: string;
+  rolCodigo: string | null;
+  lat: number;
+  lng: number;
+  ultimaActualizacionUbicacion: string;
+}
+
+export type ResultadoActualizacionUbicacionPersonal =
+  | { ok: true; data: PersonalUbicacionActualizadaDTO }
+  | { ok: false; motivo: "NO_PERSONAL" }
+  | { ok: false; motivo: "TIMESTAMP_OBSOLETO"; ultimaActualizacionUbicacion: string };
+
+const ROLES_TERRENO_PERMITIDOS = new Set([
+  "ADMIN",
+  "ADMINISTRADOR",
+  "ASISTENTE_SOCIAL",
+  "PATRULLA_VERIFICADORA",
+  "DELEGADO_CUADRILLA",
+]);
+
+/**
+ * Actualiza directamente `personal.ultima_ubicacion` desde endpoint REST (ej. Asistentes Sociales),
+ * validando usuario activo (401), rol operativo + aptitud `disponible_terreno` (403) y
+ * monotonicidad temporal contra `ultima_actualizacion_ubicacion`.
+ */
+export async function actualizarUbicacionPersonalDirectaRepo(params: {
+  usuarioId: string;
+  lat: number;
+  lng: number;
+  timestamp: string;
+}): Promise<ResultadoActualizacionUbicacionPersonal> {
+  const usuario = await db
+    .selectFrom("usuario")
+    .leftJoin("rol", "rol.id", "usuario.rol_id")
+    .select(["usuario.id", "usuario.activo", "usuario.nombre", "rol.codigo as rol_codigo"])
+    .where("usuario.id", "=", params.usuarioId)
+    .executeTakeFirst();
+
+  if (!usuario || !usuario.activo) {
+    throw new UnauthorizedError(
+      "El usuario autenticado no existe o se encuentra inactivo en el sistema."
+    );
+  }
+
+  const personal = await db
+    .selectFrom("personal")
+    .select(["id", "disponible_terreno", "ultima_actualizacion_ubicacion"])
+    .where("usuario_id", "=", params.usuarioId)
+    .executeTakeFirst();
+
+  if (!personal) {
+    return { ok: false, motivo: "NO_PERSONAL" };
+  }
+
+  const rolCodigo = (usuario.rol_codigo ?? "").trim().toUpperCase();
+  if (!ROLES_TERRENO_PERMITIDOS.has(rolCodigo) || !personal.disponible_terreno) {
+    throw new ForbiddenError(
+      "El usuario no posee rol operativo ni habilitación en terreno para actualizar ubicación."
+    );
+  }
+
+  const fechaActualizacion = new Date(params.timestamp);
+
+  const actualizado = await db
+    .updateTable("personal")
+    .set({
+      ultima_ubicacion: sql`ST_SetSRID(ST_MakePoint(${params.lng}, ${params.lat}), 4326)` as unknown as string,
+      ultima_actualizacion_ubicacion: fechaActualizacion,
+    })
+    .where("usuario_id", "=", params.usuarioId)
+    .where((eb) =>
+      eb.or([
+        eb("ultima_actualizacion_ubicacion", "is", null),
+        eb("ultima_actualizacion_ubicacion", "<=", fechaActualizacion),
+      ])
+    )
+    .returning(["id", "usuario_id", "ultima_actualizacion_ubicacion"])
+    .executeTakeFirst();
+
+  if (!actualizado) {
+    return {
+      ok: false,
+      motivo: "TIMESTAMP_OBSOLETO",
+      ultimaActualizacionUbicacion:
+        personal.ultima_actualizacion_ubicacion?.toISOString() ?? fechaActualizacion.toISOString(),
+    };
+  }
+
+  return {
+    ok: true,
+    data: {
+      personalId: actualizado.id,
+      usuarioId: actualizado.usuario_id,
+      nombre: usuario.nombre ?? "Personal en terreno",
+      rolCodigo: usuario.rol_codigo ?? null,
+      lat: params.lat,
+      lng: params.lng,
+      ultimaActualizacionUbicacion: (
+        actualizado.ultima_actualizacion_ubicacion ?? fechaActualizacion
+      ).toISOString(),
+    },
+  };
+}
+
+/**
  * Persiste la última posición GPS conocida de una patrulla o cuadrilla en PostgreSQL
  * respetando monotonicidad temporal (no sobrescribe lecturas más recientes).
  */
@@ -251,6 +458,9 @@ export async function persistirUltimaPosicionUnidadRepo(
   },
   executor: Kysely<unknown> = db as unknown as Kysely<unknown>
 ): Promise<void> {
+  if (params.tipoUnidad === "ASISTENTE_SOCIAL") {
+    return;
+  }
   const tabla =
     params.tipoUnidad === "PATRULLA" ? "patrulla_verificadora" : "cuadrilla";
   const fecha = new Date(params.timestamp);
@@ -370,7 +580,9 @@ export async function listarUnidadesEnTerrenoMapaRepo(
   executor: Kysely<Database> = db
 ): Promise<FilaUnidadEnTerrenoMapa[]> {
   const tipos: TipoUnidadTelemetria[] = filtros.tipoUnidad
-    ? [filtros.tipoUnidad]
+    ? filtros.tipoUnidad === "ASISTENTE_SOCIAL"
+      ? []
+      : [filtros.tipoUnidad]
     : ["PATRULLA", "CUADRILLA"];
 
   const grupos = await Promise.all(

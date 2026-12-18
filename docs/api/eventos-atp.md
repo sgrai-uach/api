@@ -87,7 +87,11 @@ El módulo **Eventos ATP** gestiona los puntos críticos, sectores de alta vulne
 | `GET` | `/api/eventos-atp/asistencia-social` | Listar eventos de asistencia social y casos pendientes de levantamiento FIBE con filtros territoriales y paginación (H28). |
 | `POST` | `/api/eventos-atp/asistencia-social` | Registrar un nuevo evento excepcional de asistencia social para levantamiento de FIBE sin vincular a un incidente formal (H28). |
 | `PATCH` | `/api/eventos-atp/asistencia-social/{id}` | Asignar un asistente social disponible a un evento en estado `PENDIENTE`, transicionando atómicamente a `ASIGNADO` (H31). |
+| `PATCH` | `/api/eventos-atp/asistencia-social/{id}` | Cerrar formalmente un caso social en `EN_EVALUACION_FIBE`, registrando fecha de cierre y dictamen final (H72). |
+| `PATCH` | `/api/eventos-atp/asistencia-social/{id}/fibe` | Registrar o actualizar los datos oficiales de la Ficha Básica de Emergencia (FIBE), validando unicidad de `folio_fibe` y transicionando a `EN_EVALUACION_FIBE` (HU-71). |
 | `POST` | `/api/incidentes/{id}/asistencia-social` | Derivar un incidente en estado `RESUELTO` con afectación de personas o marca social hacia Asistencia Social (DGRD / FIBE), asignando profesional en estado inicial `ASIGNADO` y registrando hito en `mision_hito` (HU-25). |
+
+> **Nota:** el endpoint `PATCH /api/eventos-atp/asistencia-social/{id}` discrimina por cuerpo: `{ "asistenteSocialId": "<uuid>" }` asigna profesional (H31), mientras que `{ "estado": "FINALIZADO", "observacionesCierre": "..." }` cierra el caso social (H72).
 | `POST` | `/api/eventos-atp` | Registrar el marco oficial de un Evento de Alerta Temprana Preventiva con alcance territorial, estado `ACTIVO` y notificación Socket.io (H61). |
 | `GET` | `/api/eventos-atp` | Listar Eventos ATP con paginación H34, filtros por estado, tipo de amenaza, rango de vigencia, delegación y búsqueda, incluyendo el total de entidades vinculadas (H60 / H62). |
 | `GET` | `/api/eventos-atp/{id}/resumen` | Obtener el resumen técnico del Evento ATP y los contadores agregados por tipo de entidad (H62). |
@@ -1236,6 +1240,17 @@ Al registrar exitosamente un evento excepcional de asistencia social (H28) o al 
   - Incorporar de forma inmediata el nuevo caso asignado o pendiente en las bandejas de `encargado` y `asistente_social`.
   - Notificar en tiempo real para iniciar el levantamiento de la Ficha Básica de Emergencia (FIBE) en la DGRD sin recargar la página.
 
+### Evento: `asistencia_social:actualizada`
+
+Al cerrar formalmente un caso de asistencia social (`PATCH /api/eventos-atp/asistencia-social/{id}`), el backend emite:
+
+* **Evento:** `asistencia_social:actualizada`
+* **Salas:** `"asistente_social"`, `"centro_mando"`, `"sala:encargados"`, `"encargado"` y `"administrador"` (emisión multi-sala sin broadcast global, con Redis Pub/Sub cuando no hay servidor Socket.io local).
+* **Payload:** Objeto del caso actualizado (idéntico a la propiedad `data` del `PATCH`), incluyendo `estado: "FINALIZADO"`, `fechaCierre` y `observacionesCierre`.
+* **Propósito en Frontend (`sgrai-web`):**
+  - Actualizar el indicador visual del caso a **FINALIZADO** en la tabla sin recargar.
+  - Reflejar el cierre en el Centro de Mando y en las vistas de Asistencia Social abiertas.
+
 ---
 
 ## 9. Detalle de Endpoints: Asistencia Social y FIBE (H28 / H31)
@@ -1387,6 +1402,8 @@ Consulta los eventos de asistencia social con filtros de estado, delegación, pr
       "longitud": -73.2189,
       "prioridad": "ALTA",
       "estado": "PENDIENTE",
+      "fechaCierre": null,
+      "observacionesCierre": null,
       "contactoNombre": "María González",
       "contactoTelefono": "+56912345678",
       "contactoRut": "12.345.678-9",
@@ -1410,6 +1427,119 @@ Consulta los eventos de asistencia social con filtros de estado, delegación, pr
   "totalPaginas": 1
 }
 ```
+
+---
+
+### 9.3 `PATCH /api/eventos-atp/asistencia-social/{id}` (H72)
+
+Cierra formalmente un caso de asistencia social que se encuentra en evaluación FIBE. La finalización consolida el expediente social y **no modifica** el estado de los incidentes operativos vinculados.
+
+#### Reglas de Negocio
+
+1. **Control de acceso:** requiere el permiso **`asistencia_social:fibe:gestionar`**. Un usuario con rol **Asistente Social** solo puede cerrar casos cuyo `asistente_social_id` coincida con su propio usuario; Administrador y Encargado conservan alcance global. La violación de alcance responde `403 Forbidden`.
+2. **Transición única:** solo se permite `EN_EVALUACION_FIBE` → `FINALIZADO`. Cualquier otro estado responde `409 Conflict` con `codigo: "ESTADO_NO_FINALIZABLE"` y `detalles.estadoActual`.
+3. **Persistencia atómica y auditoría:** actualiza `estado = 'FINALIZADO'`, `fecha_cierre = CURRENT_TIMESTAMP`, `observaciones_cierre` (opcional), `actualizado_por_id` y `actualizado_en = CURRENT_TIMESTAMP` dentro de una transacción con bloqueo `FOR UPDATE`. Libera al asistente titular a `disponible` solo si no conserva otros casos activos.
+4. **Registro inexistente:** si el caso no existe o fue eliminado lógicamente responde `404 Not Found`.
+5. **Tiempo real:** tras el commit emite `asistencia_social:actualizada` hacia `asistente_social`, `centro_mando`, `sala:encargados`, `encargado` y `administrador` (emisión multi-sala sin broadcast global). Un fallo del transporte no revierte el cierre ni altera el `200`.
+6. **Cuerpo polivalente:** el mismo `PATCH` se usa para asignar (`asistenteSocialId`) o cerrar (`estado`). Enviar ambos o ninguno responde `400 Bad Request`.
+
+#### Cabeceras Requeridas
+
+| Cabecera | Tipo | Obligatorio | Descripción |
+|---|---|---|---|
+| `Authorization` | `Bearer <token>` | Sí | Token del usuario con permiso `asistencia_social:fibe:gestionar`. |
+
+#### Cuerpo de la Petición (JSON Body)
+
+| Campo | Tipo | Obligatorio | Descripción |
+|---|---|---|---|
+| `estado` | `"FINALIZADO"` | Sí | Estado objetivo del cierre. |
+| `observacionesCierre` | `string` | No | Resumen del dictamen final. Máximo 2000 caracteres. |
+
+```json
+{
+  "estado": "FINALIZADO",
+  "observacionesCierre": "Se completa la evaluación FIBE en terreno y se consolida el expediente en el archivo DGRD."
+}
+```
+
+#### Respuestas HTTP
+
+* **`200 OK`:**
+```json
+{
+  "message": "Caso de asistencia social finalizado exitosamente.",
+  "data": {
+    "id": "70000000-0000-4000-8000-000000000001",
+    "codigo": "AS-2026-0001",
+    "estado": "FINALIZADO",
+    "fechaCierre": "2026-11-20T15:30:00.000Z",
+    "observacionesCierre": "Se completa la evaluación FIBE en terreno y se consolida el expediente en el archivo DGRD.",
+    "actualizadoEn": "2026-11-20T15:30:00.000Z"
+  }
+}
+```
+
+* **`400 Bad Request`:** UUID inválido, JSON inválido, cuerpo sin `estado`/`asistenteSocialId` o con ambos, `estado` distinto de `FINALIZADO` u `observacionesCierre` superior a 2000 caracteres.
+* **`401 Unauthorized`:** sin `Authorization: Bearer <token>` válido. `X-User-Id` no se acepta como autenticación.
+* **`403 Forbidden`:** sin permiso `asistencia_social:fibe:gestionar` o, para Asistente Social, caso asignado a otro profesional.
+* **`404 Not Found`:** caso inexistente o eliminado lógicamente.
+* **`409 Conflict`:** el caso no está en `EN_EVALUACION_FIBE`.
+```json
+{
+  "statusCode": 409,
+  "error": "Conflict",
+  "codigo": "ESTADO_NO_FINALIZABLE",
+  "message": "El caso social 'AS-2026-0001' se encuentra en estado 'PENDIENTE' y no puede finalizarse. Solo se permite el cierre desde 'EN_EVALUACION_FIBE'.",
+  "detalles": { "estadoActual": "PENDIENTE" }
+}
+```
+
+## Detalle de Endpoint: `GET /api/eventos-atp/prevencion` (H76 — Estándar H34)
+
+Retorna el listado paginado de eventos y misiones preventivas activas (excluyendo registros con borrado lógico `activo = false` o `eliminado_en IS NOT NULL`), incluyendo delegación municipal, estado, unidad a cargo (patrulla verificadora o cuadrilla), fechas operativas, recursos asignados y detalle georreferenciado PostGIS del punto crítico asociado.
+
+### Reglas de Negocio Aplicadas
+- **Despacho preventivo sin incidente previo** (`GEMINI.md` §6): Los eventos preventivos pueden existir vinculados a un punto crítico (`prevencion`) o mediante coordenadas libres sin incidente formal previo.
+- **Control de Acceso (RBAC):** Requiere permiso `prevencion:eventos:leer` (asignado a `Administrador`, `Encargado` y `Supervisor`).
+- **Estándar H34 (`docs/api/estandar-filtros-listados.md`):** Paginación mediante `page` (default `1`) y `limit` (default `20`, máximo `100`), devolviendo `data` y `meta`.
+- **Lista vacía:** Si no hay registros coincidentes, responde `200 OK` con `data: []` y `meta.total: 0`.
+
+### Parámetros de Consulta (Query Params)
+
+| Parámetro | Tipo | Requerido | Default | Descripción |
+|---|---|---|---|---|
+| `page` | `number` | No | `1` | Número de página (1-indexed). |
+| `limit` | `number` | No | `20` | Cantidad de elementos por página (máximo `100`). |
+| `delegacionId` | `UUID` | No | - | Filtra por UUID de la delegación municipal asignada. |
+| `estado` | `string` | No | - | Filtra por estado operativo (`PLANIFICADA`, `EN_CURSO`, `COMPLETADA`, `CANCELADA`). |
+| `busqueda` | `string` | No | - | Búsqueda case-insensitive sobre código, nombre, sector o código/nombre del punto crítico asociado. |
+
+### Errores Esperables
+- `400 Bad Request`: `delegacionId` no es un UUID válido, `estado` fuera del enum permitido, o parámetros de paginación fuera de rango.
+- `401 Unauthorized`: Cabecera de autenticación ausente o token inválido.
+- `403 Forbidden`: El usuario autenticado no posee el permiso `prevencion:eventos:leer`.
+
+
+---
+
+## Detalle de Endpoint: `PATCH /api/eventos-atp/prevencion/{id}` (H77)
+
+Permite al Encargado modificar las tareas planificadas (`descripcion`), nombre (`nombre`), prioridad territorial (`prioridad`), fecha estimada de finalización (`fechaEstimadaFin`) y recursos materiales vinculados (`recursos`) de un evento de prevención activo ante alertas meteorológicas o cambios operacionales.
+
+### Reglas de Negocio Aplicadas
+- **Control de Acceso (RBAC):** Requiere permiso `prevencion:eventos:crear` (`401 Unauthorized` / `403 Forbidden`).
+- **Restricción de Estado (`409 Conflict`):** La edición está bloqueada si el evento se encuentra en estado `COMPLETADA` o `CANCELADA`, o si fue desactivado lógicamente (`activo = false`). Solo son editables eventos activos en estado `PLANIFICADA` o `EN_EJECUCION`.
+- **Reasignación Diferencial de Recursos e Inventario:** Si se envía el arreglo `recursos`, el sistema calcula el *delta* respecto a los recursos actualmente asignados en `evento_prevencion_recurso`: devuelve stock a bodega para recursos removidos o reducidos, y valida disponibilidad con bloqueo transaccional (`FOR UPDATE`) antes de descontar incrementos (`409 Conflict` si el stock es insuficiente). Si se omite `recursos`, las asignaciones actuales no se alteran; enviar `recursos: []` desvincula todos los materiales devolviendo su stock.
+- **Sincronización con Misión y Tiempo Real:** Los cambios en `nombre`, `descripcion` y `prioridad` se sincronizan con la misión táctica asociada (`mision.evento_prevencion_id`), y tras el commit se emite el evento Socket.io `"prevencion:actualizada"` a las salas operativas (`sala:encargados`, `encargado`, `mapa` y sala de la patrulla asignada).
+- **Auditoría:** Cada actualización registra `actualizado_en` y `actualizado_por_id` con el UUID del usuario autenticado.
+
+### Errores Esperables
+- `400 Bad Request`: `id` no es UUID válido, cuerpo JSON malformado, payload vacío (sin campos a actualizar) o validaciones Zod fallidas.
+- `401 Unauthorized`: Cabecera de autenticación ausente o token inválido.
+- `403 Forbidden`: El usuario autenticado no posee el permiso `prevencion:eventos:crear`.
+- `404 Not Found`: El evento de prevención o alguno de los recursos solicitados no existe (o fue eliminado).
+- `409 Conflict`: El evento se encuentra en estado `COMPLETADA`, `CANCELADA` o `activo = false`, o bien no existe stock suficiente en bodega para incrementar un recurso.
 
 ---
 
@@ -1943,6 +2073,8 @@ El filtro `eventoAtpId` se combina con el resto de criterios mediante `AND`. Si 
 
 ---
 
+<!-- NOTA DE MANTENCIÓN: bloque de documentación de prevención duplicado (H76/H77/HU-33). Se conserva sin cambios durante la resolución del merge develop/HU-77; su deduplicación queda pendiente como limpieza documental. -->
+
 ## 16. Detalle de Endpoint: `GET /api/eventos-atp/prevencion` (H76 — Estándar H34)
 
 Retorna el listado paginado de eventos y misiones preventivas activas (excluyendo registros con borrado lógico `activo = false` o `eliminado_en IS NOT NULL`), incluyendo delegación municipal, estado, `eventoAtpId` vinculado, unidad a cargo (patrulla verificadora o cuadrilla), fechas operativas, recursos asignados y detalle georreferenciado PostGIS del punto crítico asociado.
@@ -1977,7 +2109,7 @@ Permite al Encargado modificar las tareas planificadas (`descripcion`), nombre (
 
 ### Reglas de Negocio Aplicadas
 - **Control de Acceso (RBAC):** Requiere permiso `prevencion:eventos:crear` (`401 Unauthorized` / `403 Forbidden`).
-- **Restricción de Estado (`409 Conflict`):** La edición está bloqueada si el evento se encuentra en estado `COMPLETADA` o `CANCELADA`, o si fue desactivado lógicamente (`activo = false`). Solo son editables eventos activos en estado `PLANIFICADA` o `EN_CURSO`.
+- **Restricción de Estado (`409 Conflict`):** La edición está bloqueada si el evento se encuentra en estado `COMPLETADA` o `CANCELADA`, o si fue desactivado lógicamente (`activo = false`). Solo son editables eventos activos en estado `PLANIFICADA` o `EN_EJECUCION`.
 - **Reasignación Diferencial de Recursos e Inventario:** Si se envía el arreglo `recursos`, el sistema calcula el *delta* respecto a los recursos actualmente asignados en `evento_prevencion_recurso`: devuelve stock a bodega para recursos removidos o reducidos, y valida disponibilidad con bloqueo transaccional (`FOR UPDATE`) antes de descontar incrementos (`409 Conflict` si el stock es insuficiente). Si se omite `recursos`, las asignaciones actuales no se alteran; enviar `recursos: []` desvincula todos los materiales devolviendo su stock.
 - **Sincronización con Misión y Tiempo Real:** Los cambios en `nombre`, `descripcion` y `prioridad` se sincronizan con la misión táctica asociada (`mision.evento_prevencion_id`), y tras el commit se emite el evento Socket.io `"prevencion:actualizada"` a las salas operativas (`sala:encargados`, `encargado`, `mapa` y sala de la patrulla asignada).
 - **Auditoría:** Cada actualización registra `actualizado_en` y `actualizado_por_id` con el UUID del usuario autenticado.
@@ -2174,7 +2306,7 @@ Deriva formalmente un incidente cerrado en estado **`RESUELTO`** con afectación
 3. **Upsert Transaccional e Índice Único Parcial (Migración `084`):** Dentro de transacción con bloqueo pesimista (`FOR UPDATE` sobre `incidente`), inserta un nuevo registro en `ASIGNADO` (`201 Created`, `accion: "CREADO"`) o actualiza un registro previo en `PENDIENTE`/`ASIGNADO` (`200 OK`, `accion: "ACTUALIZADO"`). Si el evento vinculado ya se encuentra en `EN_EVALUACION_FIBE` o `FINALIZADO`, rechaza con `409 Conflict`.
 4. **Copiado de Contacto, Dirección y Catastro Preliminar:** Copia dirección, coordenadas PostGIS (`EPSG:4326`), prioridad y contacto del incidente/reportes (`familias[]`, `informante`, `aviso_incidente`, `asterisk_caller_phone`), fijando `incidente.requiere_asistencia_social = true`.
 5. **Trazabilidad en Bitácora (`mision_hito`):** Inserta el hito `DERIVACION_ASISTENCIA_SOCIAL` con el código del evento y profesional asignado (expuesto además en `GET /api/incidentes/{id}` mediante `bitacoraHitos`).
-6. **Regla de Negocio §3.5 (Exclusividad FIBE / DGRD):** No existe módulo ni entidad de albergues; toda vulnerabilidad derivada mediante este flujo corresponde exclusivamente al levantamiento de la **Ficha Básica de Emergencia (FIBE)** y beneficios administrados por la **DGRD**.
+6. **Regla de Negocio §3.5 (Exclusividad FIBE / DGRD):** La gestión social se limita al levantamiento de la **Ficha Básica de Emergencia (FIBE)** y a los beneficios administrados por la **DGRD**; no existen módulos de derivación externa dentro de este flujo.
 7. **Notificación en Tiempo Real:** Emite `asistencia_social:creada` (y `asistencia_social:actualizada` cuando `accion === "ACTUALIZADO"`) hacia `asistente_social`, `encargado`, `sala:encargados`, `centro_mando` y `administrador` (Socket.io y Redis Pub/Sub), además de `incidente:actualizado`.
 
 #### Filtros Adicionales en `GET /api/eventos-atp/asistencia-social`
@@ -2197,6 +2329,25 @@ Asigna formalmente un profesional con rol `ASISTENTE_SOCIAL` en estado operativo
 - `403 Forbidden`: El usuario no cuenta con el permiso `asistencia_social:crear`.
 - `404 Not Found`: El evento o el usuario asistente social no existe.
 - `409 Conflict`: El evento ya no está en estado `PENDIENTE`, el usuario seleccionado no posee rol `ASISTENTE_SOCIAL` / no está en estado `disponible`, o ya mantiene otro evento de asistencia social activo.
+
+### Detalle de Endpoint: `PATCH /api/eventos-atp/asistencia-social/{id}/fibe` (HU-71)
+
+Permite al rol **Asistente Social** (o **Administrador**) registrar o actualizar la información oficial recopilada en terreno de la **Ficha Básica de Emergencia (FIBE)** para un caso social asignado, formalizando la evaluación de vulnerabilidad exclusivamente en la DGRD.
+
+#### Reglas de Negocio Aplicadas
+1. **Control de Acceso RBAC y Pertenencia:** Requiere autenticación JWT (`Authorization: Bearer <token>`), permiso `asistencia_social:fibe:gestionar` (asignado a `ASISTENTE_SOCIAL` y `ADMINISTRADOR`), y que el caso esté asignado al profesional autenticado (`asistente_social_id === usuario.id`), salvo usuarios con rol `Administrador`.
+2. **Estados Permitidos y Transición Atómica:** Mediante transacción PostgreSQL con bloqueo de fila (`FOR UPDATE`), exige que el evento esté en estado `ASIGNADO` o `EN_EVALUACION_FIBE`, actualizando su estado a `EN_EVALUACION_FIBE`.
+3. **Unicidad de Folio FIBE:** Normaliza `folioFibe` (`TRIM` + `UPPER`, al menos un carácter alfanumérico) y valida que no exista otro expediente activo (`eliminado_en IS NULL`) con el mismo folio, respaldado por el índice único parcial `uq_evento_asistencia_social_folio_fibe` (Migración `047`).
+4. **Catálogo Oficial FIBE y Reutilización de Datos Preliminares:** `nivelDanoVivienda` acepta los cuatro niveles oficiales FIBE (`LEVE`, `MODERADO`, `MAYOR_NO_HABITABLE`, `DESTRUCCION_TOTAL`). Si `personasAfectadas` (`1` a `5000`) o `nivelDanoVivienda` se omiten en la petición, el servidor conserva/reutiliza los valores previos del evento social (mapeando `GRAVE_INHABITABLE` preliminar a `MAYOR_NO_HABITABLE`). Si se envían, los actualiza con los datos confirmados en terreno.
+5. **Auditoría y Bitácora:** Registra `fibe_registrada_en`, `fibe_registrada_por_id`, `actualizado_en` y `actualizado_por_id` en `evento_asistencia_social`, y si el caso está vinculado a un incidente con misiones, inserta el hito `REGISTRO_FICHA_FIBE` en `mision_hito`.
+6. **Notificación en Tiempo Real:** Emite `asistencia_social:actualizada` vía Socket.io / Redis Pub/Sub de forma resiliente (`try/catch`).
+
+#### Errores Esperables
+- `400 Bad Request`: UUID inválido, `folioFibe` vacío/sin caracteres alfanuméricos, `personasAfectadas` fuera de rango (`1..5000` o vacío/`null`/booleano) o `nivelDanoVivienda` inválido.
+- `401 Unauthorized`: Ausencia o invalidez del token JWT Bearer.
+- `403 Forbidden`: El usuario no cuenta con el permiso `asistencia_social:fibe:gestionar` o intenta registrar la FIBE de un caso asignado a otro profesional.
+- `404 Not Found`: El evento de asistencia social no existe o fue eliminado.
+- `409 Conflict`: El `folio_fibe` ya existe en otro expediente activo, o el evento está en un estado no editable (`PENDIENTE`, `FINALIZADO`, `DESCARTADO`).
 
 ### Catastro Preliminar por Familia, Coherencia Demográfica y Alcance frente a la FIBE
 

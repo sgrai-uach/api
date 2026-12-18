@@ -45,6 +45,7 @@ vi.mock("@/lib/socket", () => ({
   emitirAsistenciaSocialCreada: vi.fn(),
   emitirAsistenciaSocialActualizada: vi.fn(),
   notificarIncidenteActualizado: vi.fn(),
+  notificarMisionHitoRegistrado: vi.fn(),
 }));
 
 describe("asistencia-social.service - Lógica de Negocio y RBAC (H28)", () => {
@@ -81,6 +82,8 @@ describe("asistencia-social.service - Lógica de Negocio y RBAC (H28)", () => {
     longitud: inputCrear.longitud,
     prioridad: "ALTA",
     estado: "PENDIENTE",
+    fecha_cierre: null,
+    observaciones_cierre: null,
     contacto_nombre: inputCrear.contactoNombre,
     contacto_telefono: inputCrear.contactoTelefono,
     contacto_rut: inputCrear.contactoRut,
@@ -605,6 +608,12 @@ describe("asistencia-social.service - Lógica de Negocio y RBAC (H28)", () => {
           codigo: "INC-2026-0006",
           nuevoEstado: "RESUELTO",
           requiereAsistenciaSocial: true,
+        })
+      );
+      expect(socket.notificarMisionHitoRegistrado).toHaveBeenCalledWith(
+        expect.objectContaining({
+          misionId: hitoDerivadoMock.mision_id,
+          hito: "DERIVACION_ASISTENCIA_SOCIAL",
         })
       );
     });

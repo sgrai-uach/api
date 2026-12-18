@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ListarMisionesQuerySchema } from "@/modules/misiones/mision-listado.schema";
 import { listarMisionesService } from "@/modules/misiones/mision-listado.service";
+import { normalizarQueryParams } from "@/lib/shared/supervisor-filters.schema";
 import {
   AsignarCuadrillaMisionInputSchema,
   CrearMisionVerificacionSchema,
@@ -10,6 +11,13 @@ import {
   asignarPatrullaVerificacionService,
 } from "@/modules/misiones/mision.service";
 import { extraerUsuarioId, verificarAsignarMision } from "@/modules/seguridad/auth.guard";
+import { verificarPermiso } from "@/modules/seguridad/auth.service";
+import {
+  PERMISO_LEER_MISION,
+  PERMISO_VERIFICAR_MISION_TERRENO,
+  PERMISO_EJECUTAR_MISION_TERRENO,
+  PERMISO_CREAR_REPORTE,
+} from "@/modules/seguridad/permisos.constants";
 import {
   UnauthorizedError,
   ForbiddenError,
@@ -30,6 +38,8 @@ import {
  * - incidenteId: UUID de incidente asociado
  * - cuadrillaId: UUID de cuadrilla asignada
  * - patrullaId: UUID de patrulla verificadora asignada
+ * - eventoAtpId: UUID de Evento ATP vinculado
+ * - fechaDesde / fechaHasta: Rango inclusivo de fechas (YYYY-MM-DD, America/Santiago)
  * - busqueda: Búsqueda textual sobre código, título o descripción
  * - page, limit: Paginación estándar SGRAI
  */
@@ -43,8 +53,39 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    try {
+      await verificarPermiso(usuarioId, PERMISO_LEER_MISION);
+    } catch (errorPermiso) {
+      if (!(errorPermiso instanceof ForbiddenError)) {
+        throw errorPermiso;
+      }
+
+      let autorizadoTerreno = false;
+      for (const permisoAlt of [
+        PERMISO_VERIFICAR_MISION_TERRENO,
+        PERMISO_EJECUTAR_MISION_TERRENO,
+        PERMISO_CREAR_REPORTE,
+      ]) {
+        try {
+          const usuarioAlt = await verificarPermiso(usuarioId, permisoAlt);
+          if (usuarioAlt && typeof usuarioAlt.id === "string") {
+            autorizadoTerreno = true;
+            break;
+          }
+        } catch (errAlt) {
+          if (!(errAlt instanceof ForbiddenError)) {
+            throw errAlt;
+          }
+        }
+      }
+
+      if (!autorizadoTerreno) {
+        throw errorPermiso;
+      }
+    }
+
     const searchParams = request.nextUrl.searchParams;
-    const queryRaw = Object.fromEntries(searchParams.entries());
+    const queryRaw = normalizarQueryParams(searchParams);
 
     const validacion = ListarMisionesQuerySchema.safeParse(queryRaw);
     if (!validacion.success) {

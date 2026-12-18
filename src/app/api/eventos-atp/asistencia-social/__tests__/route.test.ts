@@ -41,6 +41,8 @@ describe("Route Handlers /api/eventos-atp/asistencia-social (H28)", () => {
     longitud: payloadValido.longitud,
     prioridad: "ALTA",
     estado: "PENDIENTE",
+    fechaCierre: null,
+    observacionesCierre: null,
     contactoNombre: payloadValido.contactoNombre,
     contactoTelefono: payloadValido.contactoTelefono,
     contactoRut: null,

@@ -128,4 +128,62 @@ describe("Capa Cartográfica de Incidentes (HU-49)", () => {
     expect(jsonStr).not.toContain("telefono");
     expect(jsonStr).not.toContain("rut");
   });
+
+  it("BUG-H51-WEB-01: valida los 6 filtros H51 en ListarIncidentesMapaQuerySchema y rechaza fechas inválidas, rangos > 366 días o búsquedas > 120 chars", () => {
+    expect(
+      ListarIncidentesMapaQuerySchema.safeParse({
+        delegacionId: "30000000-0000-4000-8000-000000000001",
+        estado: "VERIFICANDO",
+        fechaDesde: "2026-10-01",
+        fechaHasta: "2026-10-31",
+        eventoAtpId: "50000000-0000-4000-8000-000000000001",
+        busqueda: "  Picarte  ",
+      }).success
+    ).toBe(true);
+
+    expect(
+      ListarIncidentesMapaQuerySchema.safeParse({ fechaDesde: "2026-02-30" }).success
+    ).toBe(false);
+    expect(
+      ListarIncidentesMapaQuerySchema.safeParse({
+        fechaDesde: "2026-11-10",
+        fechaHasta: "2026-11-01",
+      }).success
+    ).toBe(false);
+    expect(
+      ListarIncidentesMapaQuerySchema.safeParse({
+        fechaDesde: "2025-01-01",
+        fechaHasta: "2026-01-03",
+      }).success
+    ).toBe(false);
+    expect(
+      ListarIncidentesMapaQuerySchema.safeParse({
+        busqueda: "x".repeat(121),
+      }).success
+    ).toBe(false);
+  });
+
+  it("BUG-H51-WEB-01: genera SQL con evento_atp_id, zona America/Santiago y búsqueda ILIKE sanitizada en conteo y filas", async () => {
+    const { db, queries } = crearDbCaptura();
+
+    await repo.listarIncidentesMapaRepo(
+      {
+        eventoAtpId: "50000000-0000-4000-8000-000000000001",
+        fechaDesde: "2026-10-01",
+        fechaHasta: "2026-10-31",
+        busqueda: "100%_test\\ok",
+      },
+      db
+    );
+
+    expect(queries.length).toBe(2);
+    for (const query of queries) {
+      expect(query.sql).toContain("evento_atp_id");
+      expect(query.sql).toContain("AT TIME ZONE 'America/Santiago'");
+      expect(query.sql).toContain("INTERVAL '1 day'");
+      expect(query.sql).toContain("ilike");
+      expect(query.parameters).toContain("50000000-0000-4000-8000-000000000001");
+      expect(query.parameters).toContain("%100\\%\\_test\\\\ok%");
+    }
+  });
 });
