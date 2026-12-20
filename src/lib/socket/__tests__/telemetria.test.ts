@@ -361,7 +361,9 @@ describe("Socket.io Telemetría — Unitarias Broker Redis e Integración Real (
 
       // BUG-H49-API-03: revalidar permiso en re-join si fue revocado tras una suscripción previa
       const spyPerm = vi
-        .spyOn(authService, "verificarAlgunPermiso")
+        .spyOn(authService, "verificarAlgunPermiso");
+      spyPerm.mockClear();
+      spyPerm
         .mockResolvedValueOnce({
           id: "d1000000-0000-4000-8000-000000000001",
           nombre: "Patrulla",
