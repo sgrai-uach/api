@@ -13,5 +13,4 @@ certificates
 *.key
 *.crt
 *.p12
-scripts/seed*
 coverage

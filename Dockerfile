@@ -4,19 +4,19 @@
 # ==============================================================================
 
 # -- Etapa 1: Dependencias completas (build) --
-FROM node:24.11.1-alpine AS deps
+FROM node:24-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts
 
 # -- Etapa 1b: Solo dependencias de producción --
-FROM node:24.11.1-alpine AS prod-deps
+FROM node:24-alpine AS prod-deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --ignore-scripts
 
 # -- Etapa 2: Build --
-FROM node:24.11.1-alpine AS builder
+FROM node:24-alpine AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
@@ -25,13 +25,17 @@ RUN npm run build && \
     npx esbuild src/server.ts --bundle --platform=node --target=node24 --format=cjs --outfile=dist/server.cjs --packages=external
 
 # -- Etapa 3: Runtime --
-FROM node:24.11.1-alpine AS runner
+FROM node:24-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 
-RUN apk add --no-cache ffmpeg
+RUN apk upgrade --no-cache && \
+    apk add --no-cache ffmpeg && \
+    rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+           /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack \
+           /opt/yarn* /usr/local/bin/yarn /usr/local/bin/yarnpkg
 
 RUN addgroup --system --gid 1001 nodejs
 RUN adduser --system --uid 1001 nextjs
@@ -41,7 +45,8 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 # Custom server compilado y scripts operativos
 COPY --from=builder --chown=nextjs:nodejs /app/dist/server.cjs ./dist/server.cjs
-COPY --from=builder --chown=nextjs:nodejs /app/scripts ./scripts
+COPY --from=builder --chown=nextjs:nodejs /app/scripts/db ./scripts/db
+COPY --from=builder --chown=nextjs:nodejs /app/scripts/ops ./scripts/ops
 COPY --from=builder --chown=nextjs:nodejs /app/package.json ./
 COPY --from=builder --chown=nextjs:nodejs /app/next.config.ts ./
 # Solo dependencias de producción (sin tsx, vitest, typescript ni devDependencies)
