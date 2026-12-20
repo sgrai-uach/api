@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { NextRequest } from "next/server";
 import {
+  hashearIdentificadorRateLimit,
   obtenerIpCliente,
   verificarRateLimit,
   setRateLimitDbExecutorForTesting,
@@ -84,6 +85,67 @@ describe("Regresión PCG Informe 2 y Controles PCG-01..PCG-09", () => {
     expect(r2.status).toBe(200);
     expect(r3.status).toBe(429);
     expect(r3.headers.get("Retry-After")).toBe("120");
+  });
+
+  it("Obs 03: hashearIdentificadorRateLimit normaliza variantes de RUT y comparte bucket en /login", async () => {
+    const h1 = hashearIdentificadorRateLimit("11.111.111-K");
+    const h2 = hashearIdentificadorRateLimit("11111111-k");
+    const h3 = hashearIdentificadorRateLimit(" 11.111.111-k ");
+    expect(h1).toBe(h2);
+    expect(h2).toBe(h3);
+
+    process.env.RATE_LIMIT_TEST_ENABLED = "true";
+    process.env.AUTH_RATE_LIMIT_MAX = "100";
+    process.env.AUTH_ACCOUNT_RATE_LIMIT_MAX = "100";
+    process.env.AUTH_PAIR_RATE_LIMIT_MAX = "2";
+
+    const contadoresCompartidos = new Map<string, number>();
+    setRateLimitDbExecutorForTesting(async (clave) => {
+      const next = (contadoresCompartidos.get(clave) ?? 0) + 1;
+      contadoresCompartidos.set(clave, next);
+      return { count: next, reintentarEnSegundos: 90 };
+    });
+
+    vi.spyOn(seguridadService, "login").mockResolvedValue({
+      data: {
+        token: "jwt-test",
+        tipoToken: "Bearer",
+        expiraEn: new Date(Date.now() + 3600_000).toISOString(),
+        usuario: {
+          id: "00000000-0000-4000-8000-000000000001",
+          rut: "11111111-K",
+          nombre: "Test",
+          email: "test@valdivia.cl",
+          rolId: "20000000-0000-4000-8000-000000000001",
+          rolNombre: "Administrador",
+          rolCodigo: "ADMIN",
+          delegacionId: null,
+          permisos: [],
+        },
+      },
+    });
+
+    const makeReq = (identificador: string) =>
+      new NextRequest("http://localhost:3001/api/seguridad/login", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-real-ip": "198.51.100.30",
+        },
+        body: JSON.stringify({
+          identificador,
+          password: "Valdivia2026!",
+        }),
+      });
+
+    const r1 = await loginHandler(makeReq("11.111.111-k"));
+    const r2 = await loginHandler(makeReq("11111111-K"));
+    const r3 = await loginHandler(makeReq(" 11.111.111-K "));
+
+    expect(r1.status).toBe(200);
+    expect(r2.status).toBe(200);
+    expect(r3.status).toBe(429);
+    expect(r3.headers.get("Retry-After")).toBe("90");
   });
 
   it("Obs 03: falla en modo fail-closed en producción cuando Redis y PostgreSQL están caídos", async () => {

@@ -92,10 +92,17 @@ export function obtenerIpCliente(request: NextRequest): string {
 /**
  * Genera un identificador seudonimizado (SHA-256 truncado) para claves de rate-limit
  * por cuenta, evitando almacenar PII en Redis o PostgreSQL.
+ * Normaliza correos (trim + lowercase) y RUTs (elimina puntos y espacios + lowercase)
+ * para evitar evasión de buckets mediante variaciones de formato.
  */
 export function hashearIdentificadorRateLimit(valor: string): string {
+  const limpio = valor.trim();
+  const canonico = limpio.includes("@")
+    ? limpio.toLowerCase()
+    : limpio.replace(/\./g, "").replace(/\s+/g, "").toLowerCase();
+
   return createHash("sha256")
-    .update(valor.trim().toLowerCase())
+    .update(canonico)
     .digest("hex")
     .slice(0, 24);
 }
