@@ -1,6 +1,7 @@
 import Redis, { type RedisOptions } from "ioredis";
 
 let redisClient: Redis | null = null;
+let isTestingClientOverride = false;
 let pendingConnectPromise: Promise<boolean> | null = null;
 
 const DEFAULT_REDIS_OPTIONS: RedisOptions = {
@@ -19,6 +20,15 @@ const DEFAULT_REDIS_OPTIONS: RedisOptions = {
  * Si Redis no está configurado o falla la conexión, retorna null permitiendo degradación elegante.
  */
 export function getRedisClient(): Redis | null {
+  if (isTestingClientOverride) {
+    if (redisClient && redisClient.status === "end") {
+      redisClient = null;
+      isTestingClientOverride = false;
+    } else {
+      return redisClient;
+    }
+  }
+
   const redisUrl = process.env.REDIS_URL;
   if (!redisUrl) {
     return null;
@@ -118,6 +128,7 @@ export async function ensureRedisReady(timeoutMs = 300): Promise<boolean> {
  */
 export function setRedisClientForTesting(client: Redis | null): void {
   redisClient = client;
+  isTestingClientOverride = client !== null;
   pendingConnectPromise = null;
 }
 
@@ -125,6 +136,7 @@ export function setRedisClientForTesting(client: Redis | null): void {
  * Cierra la conexión del cliente Redis compartido.
  */
 export async function closeRedisClient(): Promise<void> {
+  isTestingClientOverride = false;
   if (redisClient) {
     try {
       await redisClient.quit();
