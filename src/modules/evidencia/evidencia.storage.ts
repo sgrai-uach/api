@@ -240,28 +240,38 @@ export async function optimizarVideo(
   const outputPath = path.join(os.tmpdir(), `sgrai_out_${tmpId}.mp4`);
 
   try {
-    await execFileAsync("ffmpeg", ["-version"]);
+    await execFileAsync("ffmpeg", ["-version"], {
+      timeout: 5000,
+      maxBuffer: 256 * 1024,
+    });
     await fs.writeFile(inputPath, buffer);
-    await execFileAsync("ffmpeg", [
-      "-y",
-      "-i",
-      inputPath,
-      "-vf",
-      "scale='min(1280,iw)':-2",
-      "-c:v",
-      "libx264",
-      "-preset",
-      "fast",
-      "-crf",
-      "28",
-      "-c:a",
-      "aac",
-      "-b:a",
-      "96k",
-      "-movflags",
-      "+faststart",
-      outputPath,
-    ]);
+    await execFileAsync(
+      "ffmpeg",
+      [
+        "-y",
+        "-i",
+        inputPath,
+        "-vf",
+        "scale='min(1280,iw)':-2",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "fast",
+        "-crf",
+        "28",
+        "-c:a",
+        "aac",
+        "-b:a",
+        "96k",
+        "-movflags",
+        "+faststart",
+        outputPath,
+      ],
+      {
+        timeout: 30_000,
+        maxBuffer: 1024 * 1024,
+      }
+    );
 
     const optimizado = await fs.readFile(outputPath);
     if (optimizado.length > 0 && optimizado.length < buffer.length) {

@@ -135,7 +135,7 @@ Cualquier cambio breaking requiere coordinacion explicita con los equipos de fro
 
 ## Documentacion de la API
 
-La documentacion tecnica de cada modulo se encuentra en `docs/api/`. Se crea y actualiza como parte del mismo PR que agrega o modifica endpoints.
+La documentacion tecnica de cada modulo se encuentra en `sgrai-docs` (`docs/api/`). Se crea y actualiza como parte del mismo PR que agrega o modifica endpoints.
 
 ---
 

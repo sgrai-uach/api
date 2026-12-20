@@ -1,6 +1,7 @@
 import { verificarAlgunPermiso } from "@/modules/seguridad/auth.service";
 import {
-  PERMISO_LEER_MISION,
+  PERMISO_ASIGNAR_MISION,
+  PERMISO_KANBAN_INCIDENTES,
   PERMISO_VER_MAPA,
 } from "@/modules/seguridad/permisos.constants";
 import {
@@ -289,7 +290,8 @@ export async function listarPosicionesMapaService(
 ): Promise<{ data: PosicionUnidadActivaDTO[]; meta: MapaCapaMeta }> {
   await verificarAlgunPermiso(usuarioId, [
     PERMISO_VER_MAPA,
-    PERMISO_LEER_MISION,
+    PERMISO_ASIGNAR_MISION,
+    PERMISO_KANBAN_INCIDENTES,
   ]);
 
   const bbox = parsearBbox(filtros?.bbox);

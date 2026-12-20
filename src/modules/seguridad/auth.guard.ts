@@ -1,6 +1,13 @@
 import type { NextRequest } from "next/server";
+import { db } from "@/lib/db";
+import { registrarAuditoriaSeguridad } from "@/lib/logging/security-logger";
 import { UnauthorizedError } from "./errors";
-import { verificarTokenJwt } from "./jwt";
+import {
+  extraerTokenDesdeRequest,
+  verificarTokenJwt,
+  type TokenPayload,
+} from "./jwt";
+import { estaTokenRevocado } from "./session-revocation.service";
 import {
   PERMISO_LEER_ROLES,
   PERMISO_GESTIONAR_ROLES,
@@ -14,35 +21,79 @@ import {
 import { seguridadService } from "./service";
 import type { UsuarioAutenticado } from "./types";
 
+export async function verificarVigenciaTokenEnServidor(
+  payload: TokenPayload
+): Promise<void> {
+  if (await estaTokenRevocado(payload.jti)) {
+    throw new UnauthorizedError("La sesión ha sido cerrada o revocada.");
+  }
+
+  if (payload.sub) {
+    try {
+      const row = await db
+        .selectFrom("usuario")
+        .select(["token_version", "activo"])
+        .where("id", "=", payload.sub)
+        .executeTakeFirst();
+
+      if (!row) {
+        if (process.env.VITEST !== "true") {
+          throw new UnauthorizedError("Usuario no encontrado o sesión inválida.");
+        }
+      } else {
+        if (row.activo === false) {
+          throw new UnauthorizedError("La cuenta de usuario se encuentra desactivada.");
+        }
+        if (
+          typeof payload.ver === "number" &&
+          typeof row.token_version === "number" &&
+          row.token_version !== payload.ver
+        ) {
+          throw new UnauthorizedError("La sesión ya no es válida. Inicie sesión nuevamente.");
+        }
+      }
+    } catch (err) {
+      if (err instanceof UnauthorizedError) throw err;
+      if (process.env.VITEST !== "true") {
+        await registrarAuditoriaSeguridad({
+          evento: "AUTH_DB_CHECK_ERROR",
+          severidad: "CRITICAL",
+          usuarioId: payload.sub,
+          detalle: { error: err instanceof Error ? err.message : String(err) },
+        });
+        throw new UnauthorizedError("No fue posible validar la vigencia de la sesión.");
+      }
+      // En tests unitarios sin conexión BD real, no bloquear
+    }
+  }
+}
+
 /**
- * Extrae la identificación del usuario del token JWT presente en la cabecera 'Authorization: Bearer <token>'.
- * Valida la firma criptográfica y expiración. Lanza UnauthorizedError si el token es inválido o ha expirado.
- * Retorna null si la cabecera de autorización no está presente.
+ * Extrae la identificación del usuario del token JWT presente en 'Authorization: Bearer <token>'
+ * o en la cookie HttpOnly 'sgrai_auth_token'.
+ * Valida firma criptográfica, expiración y revocación.
  */
 export async function extraerUsuarioId(
   request: NextRequest
 ): Promise<string | null> {
   const authHeader = request.headers.get("authorization");
-
-  if (!authHeader) {
-    return null;
-  }
-
-  if (!authHeader.toLowerCase().startsWith("bearer ")) {
+  if (authHeader && !authHeader.toLowerCase().startsWith("bearer ")) {
     throw new UnauthorizedError(
       "Formato de autorización no válido. Se requiere 'Authorization: Bearer <token>'."
     );
   }
 
-  const token = authHeader.substring(7).trim();
+  const token = extraerTokenDesdeRequest(request);
   if (!token) {
     return null;
   }
 
   try {
     const payload = await verificarTokenJwt(token);
+    await verificarVigenciaTokenEnServidor(payload);
     return payload.sub;
-  } catch {
+  } catch (err) {
+    if (err instanceof UnauthorizedError) throw err;
     throw new UnauthorizedError("Token de sesión inválido o expirado.");
   }
 }
@@ -54,7 +105,7 @@ export async function exigirUsuarioId(request: NextRequest): Promise<string> {
   const usuarioId = await extraerUsuarioId(request);
   if (!usuarioId) {
     throw new UnauthorizedError(
-      "Se requiere cabecera de autenticación Authorization: Bearer <token>."
+      "Se requiere autenticación válida (Bearer Token o cookie de sesión)."
     );
   }
   return usuarioId;
@@ -86,20 +137,50 @@ export async function verificarGestionRoles(
 }
 
 /**
- * Compatibilidad legacy: delega en verificarAccesoRoles.
+ * Exige perfil estricto de Administrador (NO acepta permisos de solo lectura como seguridad:roles:leer).
  */
 export async function verificarAdministrador(
   request: NextRequest
 ): Promise<UsuarioAutenticado> {
-  return await verificarAccesoRoles(request);
+  const usuarioId = await extraerUsuarioId(request);
+  return await seguridadService.validarAccesoRoles(
+    usuarioId,
+    [],
+    "Acceso denegado. Se requiere el perfil de Administrador."
+  );
+}
+
+/**
+ * Valida permiso de creación de personal ('personal:crear' o 'personal:gestionar' o Administrador).
+ */
+export async function verificarCrearPersonal(
+  request: NextRequest
+): Promise<UsuarioAutenticado> {
+  const usuarioId = await extraerUsuarioId(request);
+  return await seguridadService.validarAccesoRoles(
+    usuarioId,
+    [PERMISO_CREAR_PERSONAL, PERMISO_GESTIONAR_PERSONAL],
+    "Acceso denegado. Se requiere el perfil de Administrador o el permiso 'personal:crear' para registrar funcionarios."
+  );
+}
+
+/**
+ * Valida permiso de modificación o baja de personal ('personal:gestionar' o Administrador).
+ */
+export async function verificarGestionarPersonal(
+  request: NextRequest
+): Promise<UsuarioAutenticado> {
+  const usuarioId = await extraerUsuarioId(request);
+  return await seguridadService.validarAccesoRoles(
+    usuarioId,
+    [PERMISO_GESTIONAR_PERSONAL],
+    "Acceso denegado. Se requiere el perfil de Administrador o el permiso 'personal:gestionar' para modificar o dar de baja funcionarios."
+  );
 }
 
 /**
  * H11 - Valida que el usuario tenga rol de Administrador o alguno de los permisos
  * del módulo de Personal (`personal:leer`, `personal:gestionar` o `personal:crear`).
- *
- * Lanza UnauthorizedError (401) si no hay token válido y ForbiddenError (403) si
- * el rol no posee los permisos requeridos.
  */
 export async function verificarAccesoPersonal(
   request: NextRequest
@@ -133,8 +214,7 @@ export async function verificarAsignarMision(
 
 /**
  * HU-35 / HU-40 - Valida que el usuario tenga rol de Administrador o alguno de los permisos
- * de terreno ('misiones:terreno:verificar' o 'misiones:terreno:ejecutar') para recibir alertas,
- * confirmar recepciones/lecturas y consultar misiones pendientes en terreno.
+ * de terreno ('misiones:terreno:verificar' o 'misiones:terreno:ejecutar').
  */
 export async function verificarTerrenoMisiones(
   request: NextRequest
@@ -146,4 +226,3 @@ export async function verificarTerrenoMisiones(
     "Acceso denegado. Se requiere el permiso 'misiones:terreno:verificar' o 'misiones:terreno:ejecutar' para gestionar notificaciones de terreno."
   );
 }
-

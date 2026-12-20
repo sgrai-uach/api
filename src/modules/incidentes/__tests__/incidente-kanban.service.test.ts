@@ -1411,7 +1411,7 @@ describe("Servicio de Tablero Kanban e Incidentes", () => {
         { enmascararPii: true }
       );
 
-      expect(detalle?.informante?.nombre).toBe("María González");
+      expect(detalle?.informante?.nombre).toBe("Ciudadano(a) reservado");
       expect(detalle?.informante?.rut).toBe("12.***.***-K");
       expect(detalle?.informante?.telefono).toBe("+56 9 **** 4321");
       expect(detalle?.asteriskCallId).toBeNull();

@@ -36,11 +36,8 @@ interface RouteContext {
  */
 export async function POST(request: NextRequest, context: RouteContext) {
   try {
-    // 1. Validar autenticación (Bearer token; fallback x-user-id solo fuera de producción) y permiso RBAC `reportes:crear`
-    const tokenUserId = await extraerUsuarioId(request);
-    const headerUserId =
-      process.env.NODE_ENV !== "production" ? request.headers.get("x-user-id") : null;
-    const usuarioId = tokenUserId || headerUserId;
+    // 1. Validar autenticación (Bearer token o cookie HttpOnly) y permiso RBAC `reportes:crear`
+    const usuarioId = await extraerUsuarioId(request);
 
     const usuarioAutenticado = await verificarPermiso(
       usuarioId,

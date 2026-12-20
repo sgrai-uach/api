@@ -1,21 +1,28 @@
+import { randomUUID } from "crypto";
+import type { NextRequest } from "next/server";
 import { SignJWT, jwtVerify } from "jose";
+import { obtenerJwtSecret } from "@/lib/config/env";
+
+export const AUTH_COOKIE_NAME = "sgrai_auth_token";
+export const JWT_ISSUER = "sgrai-api";
+export const JWT_AUDIENCE = "sgrai-clients";
 
 export interface TokenPayload {
   sub: string;
-  rut: string;
-  email: string;
+  rut?: string;
+  email?: string;
   rolId: string;
   rolCodigo: string;
   rolNombre: string;
   delegacionId: string | null;
+  jti?: string;
+  ver?: number;
+  exp?: number;
   [key: string]: unknown;
 }
 
 function obtenerClaveSecreta(): Uint8Array {
-  const secret =
-    process.env.JWT_SECRET ||
-    "super-secreto-seguridad-sgrai-valdivia-2026-min-32-chars";
-  return new TextEncoder().encode(secret);
+  return new TextEncoder().encode(obtenerJwtSecret());
 }
 
 function obtenerTiempoExpiracion(): string {
@@ -23,36 +30,96 @@ function obtenerTiempoExpiracion(): string {
 }
 
 /**
- * Genera un token JWT firmado criptográficamente (HS256) con los claims del usuario y fecha de expiración.
+ * Extrae el token JWT desde la cabecera 'Authorization: Bearer <token>' o desde la cookie HttpOnly.
+ */
+export function extraerTokenDesdeRequest(request: NextRequest): string | null {
+  const authHeader = request.headers.get("authorization");
+  if (authHeader) {
+    if (authHeader.toLowerCase().startsWith("bearer ")) {
+      const token = authHeader.substring(7).trim();
+      if (token) return token;
+    }
+    return null;
+  }
+
+  const cookieToken = request.cookies?.get(AUTH_COOKIE_NAME)?.value?.trim();
+  return cookieToken || null;
+}
+
+/**
+ * Construye opciones estándar de cookie de sesión HttpOnly para NextResponse.cookies.set.
+ */
+export function obtenerOpcionesCookieSesion(maxAgeSeconds: number) {
+  const isProd = process.env.NODE_ENV === "production";
+  const secure = process.env.COOKIE_SECURE === "true" || isProd;
+  return {
+    httpOnly: true,
+    secure,
+    sameSite: "lax" as const,
+    path: "/",
+    maxAge: Math.max(0, maxAgeSeconds),
+  };
+}
+
+/**
+ * Genera un token JWT firmado criptográficamente (HS256) con JTI único y versión de token.
  */
 export async function generarTokenJwt(
   payload: TokenPayload,
   expiresIn?: string
-): Promise<{ token: string; expiraEn: string }> {
+): Promise<{ token: string; expiraEn: string; jti: string; maxAgeSeconds: number }> {
   const secretKey = obtenerClaveSecreta();
   const duracion = expiresIn || obtenerTiempoExpiracion();
+  const jti = payload.jti || randomUUID();
 
-  const jwt = await new SignJWT({ ...payload })
+  const claimsLimpios = {
+    sub: payload.sub,
+    rolId: payload.rolId,
+    rolCodigo: payload.rolCodigo,
+    rolNombre: payload.rolNombre,
+    delegacionId: payload.delegacionId,
+    ver: typeof payload.ver === "number" ? payload.ver : 1,
+  };
+
+  const jwt = await new SignJWT(claimsLimpios)
     .setProtectedHeader({ alg: "HS256" })
+    .setIssuer(JWT_ISSUER)
+    .setAudience(JWT_AUDIENCE)
+    .setJti(jti)
     .setIssuedAt()
     .setExpirationTime(duracion)
     .sign(secretKey);
 
-  const { payload: verified } = await jwtVerify(jwt, secretKey);
-  const expiraEn = verified.exp
-    ? new Date(verified.exp * 1000).toISOString()
-    : new Date(Date.now() + 8 * 3600 * 1000).toISOString();
+  const { payload: verified } = await jwtVerify(jwt, secretKey, {
+    issuer: JWT_ISSUER,
+    audience: JWT_AUDIENCE,
+  });
 
-  return { token: jwt, expiraEn };
+  const expSeconds = verified.exp ?? Math.floor(Date.now() / 1000) + 8 * 3600;
+  const maxAgeSeconds = Math.max(1, expSeconds - Math.floor(Date.now() / 1000));
+  const expiraEn = new Date(expSeconds * 1000).toISOString();
+
+  return { token: jwt, expiraEn, jti, maxAgeSeconds };
 }
 
 /**
- * Verifica la firma y vigencia de un token JWT y retorna su payload tipado.
+ * Verifica la firma, vigencia y claims del token JWT.
  * Lanza error si el token es inválido, manipulado o ha expirado.
  */
 export async function verificarTokenJwt(token: string): Promise<TokenPayload> {
   const secretKey = obtenerClaveSecreta();
-  const { payload } = await jwtVerify(token, secretKey);
+  const { payload } = await jwtVerify(token, secretKey, {
+    algorithms: ["HS256"],
+    issuer: JWT_ISSUER,
+    audience: JWT_AUDIENCE,
+  });
+
+  if (payload.iss && payload.iss !== JWT_ISSUER) {
+    throw new Error("Emisor de token inválido.");
+  }
+  if (payload.aud && payload.aud !== JWT_AUDIENCE) {
+    throw new Error("Audiencia de token inválida.");
+  }
 
   return {
     sub: payload.sub as string,
@@ -62,5 +129,8 @@ export async function verificarTokenJwt(token: string): Promise<TokenPayload> {
     rolCodigo: (payload.rolCodigo as string) ?? "",
     rolNombre: (payload.rolNombre as string) ?? "",
     delegacionId: (payload.delegacionId as string | null) ?? null,
+    jti: typeof payload.jti === "string" ? payload.jti : undefined,
+    ver: typeof payload.ver === "number" ? payload.ver : undefined,
+    exp: typeof payload.exp === "number" ? payload.exp : undefined,
   };
 }

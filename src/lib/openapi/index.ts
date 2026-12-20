@@ -560,9 +560,6 @@ registry.registerPath({
   tags: ["Recursos y Personal"],
   security: [{ BearerAuth: [] }],
   request: {
-    headers: z.object({
-      "x-user-id": z.string().uuid().optional().describe("UUID del usuario autenticado (opcional si se envía Authorization: Bearer <token>)"),
-    }),
     query: ListarRecursosQuerySchema,
   },
   responses: {
@@ -1389,9 +1386,6 @@ registry.registerPath({
   tags: ["Recursos y Personal"],
   security: [{ BearerAuth: [] }],
   request: {
-    headers: z.object({
-      "x-user-id": z.string().optional().describe("UUID del administrador que realiza la modificación"),
-    }),
     params: z.object({
       id: z.string().uuid().describe("UUID del usuario o de la ficha de personal"),
     }),
@@ -1466,9 +1460,6 @@ registry.registerPath({
   tags: ["Recursos y Personal"],
   security: [{ BearerAuth: [] }],
   request: {
-    headers: z.object({
-      "x-user-id": z.string().optional().describe("UUID del administrador autenticado que ejecuta la baja lógica"),
-    }),
     params: z.object({
       id: z.string().uuid().describe("UUID del usuario o de la ficha de personal"),
     }),
@@ -1643,11 +1634,6 @@ registry.registerPath({
   request: {
     headers: z.object({
       authorization: z.string().optional().describe("Token Bearer JWT de sesión"),
-      "x-user-id": z
-        .string()
-        .uuid()
-        .optional()
-        .describe("UUID del usuario autenticado con permiso misiones:asignar (entorno pruebas)"),
     }),
     body: {
       required: true,
@@ -1915,11 +1901,6 @@ registry.registerPath({
   request: {
     headers: z.object({
       authorization: z.string().optional().describe("Token Bearer JWT de sesión"),
-      "x-user-id": z
-        .string()
-        .uuid()
-        .optional()
-        .describe("ID del usuario delegado en sesión (opcional para desarrollo)"),
     }),
     params: z.object({
       id: MisionIdParamSchema,
@@ -2203,11 +2184,6 @@ registry.registerPath({
         .string()
         .optional()
         .describe("Token Bearer JWT de sesión"),
-      "x-user-id": z
-        .string()
-        .uuid()
-        .optional()
-        .describe("UUID del usuario Administrador autenticado"),
     }),
   },
   responses: {
@@ -3365,13 +3341,6 @@ registry.registerPath({
     params: z.object({
       id: PatrullaIdParamSchema,
     }),
-    headers: z.object({
-      "x-user-id": z
-        .string()
-        .uuid()
-        .optional()
-        .openapi({ description: "UUID del usuario autenticado (opcional si se envía Bearer token)" }),
-    }),
   },
   responses: {
     200: {
@@ -3502,7 +3471,6 @@ registry.registerPath({
     params: CuadrillaIdParamSchema,
     headers: z.object({
       authorization: z.string().optional().describe("Token Bearer JWT de sesión"),
-      "x-user-id": z.string().optional().describe("UUID del usuario autenticado (entorno pruebas)"),
     }),
   },
   responses: {
@@ -3595,7 +3563,6 @@ registry.registerPath({
     params: CuadrillaIdParamSchema,
     headers: z.object({
       authorization: z.string().optional().describe("Token Bearer JWT de sesión"),
-      "x-user-id": z.string().optional().describe("UUID del usuario autenticado (entorno pruebas)"),
     }),
   },
   responses: {

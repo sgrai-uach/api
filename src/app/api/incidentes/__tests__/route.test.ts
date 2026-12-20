@@ -175,7 +175,8 @@ describe("Route Handler GET /api/incidentes (Tablero Kanban y Supervisión H47)"
         fechaHasta: "2026-10-31",
         eventoAtpId: "50000000-0000-4000-8000-000000000001",
         busqueda: "Picarte",
-      })
+      }),
+      { enmascararPii: true }
     );
   });
 
@@ -218,7 +219,8 @@ describe("Route Handler GET /api/incidentes (Tablero Kanban y Supervisión H47)"
         fechaHasta: "2026-10-31",
         page: 1,
         limit: 20,
-      })
+      }),
+      { enmascararPii: true }
     );
   });
 
@@ -288,11 +290,14 @@ describe("Route Handler GET /api/incidentes (Tablero Kanban y Supervisión H47)"
     const res = await GET(req);
 
     expect(res.status).toBe(200);
-    expect(kanbanService.listarIncidentesKanbanService).toHaveBeenCalledWith({
-      vista: "supervision",
-      page: 1,
-      limit: 20,
-    });
+    expect(kanbanService.listarIncidentesKanbanService).toHaveBeenCalledWith(
+      {
+        vista: "supervision",
+        page: 1,
+        limit: 20,
+      },
+      { enmascararPii: true }
+    );
   });
 
   it("BUG-H51-API-05: rechaza busqueda mayor a 120 caracteres con 400 Bad Request", async () => {

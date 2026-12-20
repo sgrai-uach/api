@@ -42,7 +42,7 @@ describe("auth.service - verificarPermiso", () => {
     vi.mocked(db.selectFrom).mockReturnValue({ innerJoin: innerJoinMock } as unknown as ReturnType<typeof db.selectFrom>);
 
     await expect(verificarPermiso(usuarioIdValido, "misiones:terreno:verificar")).rejects.toThrow(
-      `Usuario con ID '${usuarioIdValido}' no existe o no está autorizado.`
+      "Usuario no existe o no está autorizado."
     );
   });
 

@@ -11,6 +11,7 @@ import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
 import { PERMISO_LISTAR_AVISOS } from "@/modules/seguridad/permisos.constants";
 import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/errors";
+import { obtenerIpCliente, verificarRateLimit } from "@/lib/security/rate-limit";
 
 /**
  * GET /api/incidentes/avisos
@@ -69,6 +70,22 @@ export async function GET(request: NextRequest) {
  * Registro de reporte guiado del chatbot o aviso preliminar.
  */
 export async function POST(req: NextRequest) {
+  const ip = obtenerIpCliente(req);
+  const rateLimit = await verificarRateLimit({
+    clave: `avisos:post:ip:${ip}`,
+    limite: 10,
+    ventanaSegundos: 600,
+  });
+  if (!rateLimit.permitido) {
+    return NextResponse.json(
+      { message: "Demasiados reportes enviados en poco tiempo. Intente más tarde." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(rateLimit.reintentarEnSegundos) },
+      }
+    );
+  }
+
   try {
     let body: unknown;
     try {
@@ -94,9 +111,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 2. Probar validación alternativa (aviso general para Call Center con coordenadas explícitas)
+    // 2. Probar validación alternativa (aviso general para Call Center con JWT autorizado)
     const validacionGeneral = CrearAvisoInputSchema.safeParse(body);
     if (validacionGeneral.success) {
+      const usuarioId = await extraerUsuarioId(req);
+      if (!usuarioId) {
+        return NextResponse.json(
+          { message: "Se requiere autenticación para el ingreso directo de avisos Call Center." },
+          { status: 401 }
+        );
+      }
+      await verificarPermiso(usuarioId, PERMISO_LISTAR_AVISOS);
       const avisoCreado = await incidentesService.crearAviso(validacionGeneral.data);
       return NextResponse.json(
         {

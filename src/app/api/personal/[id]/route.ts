@@ -15,7 +15,7 @@ import {
   EmpleadoEnMisionActivaError,
 } from "@/modules/recursos-y-personal/services/eliminar-empleado.service";
 import { EstadoOperativoInvalidoError } from "@/modules/recursos-y-personal/estado-operativo";
-import { extraerUsuarioId, verificarAdministrador, verificarAccesoPersonal } from "@/modules/seguridad/auth.guard";
+import { verificarGestionarPersonal, verificarAccesoPersonal } from "@/modules/seguridad/auth.guard";
 import { ForbiddenError, UnauthorizedError } from "@/modules/seguridad/errors";
 
 interface RouteParams {
@@ -119,6 +119,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
  */
 export async function PATCH(request: NextRequest, { params }: RouteParams) {
   try {
+    const usuarioAutenticado = await verificarGestionarPersonal(request);
     const { id } = await params;
 
     const idValido = z.string().uuid().safeParse(id);
@@ -134,9 +135,8 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
     const body = await request.json();
     const datosValidados = ModificarEmpleadoSchema.parse(body);
-    const modificadoPorId = await extraerUsuarioId(request);
 
-    const empleado = await actualizarEmpleado(id, datosValidados, modificadoPorId);
+    const empleado = await actualizarEmpleado(id, datosValidados, usuarioAutenticado.id);
 
     return NextResponse.json({
       message: "Datos del empleado actualizados exitosamente",
@@ -144,6 +144,20 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       data: empleado,
     });
   } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      return NextResponse.json(
+        { error: error.message, message: error.message },
+        { status: 401 }
+      );
+    }
+
+    if (error instanceof ForbiddenError) {
+      return NextResponse.json(
+        { error: error.message, message: error.message },
+        { status: 403 }
+      );
+    }
+
     if (error instanceof ZodError) {
       const detalles = error.issues.map((i) => ({
         campo: i.path.join("."),
@@ -204,7 +218,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
  */
 export async function DELETE(request: NextRequest, { params }: RouteParams) {
   try {
-    const usuarioAutenticado = await verificarAdministrador(request);
+    const usuarioAutenticado = await verificarGestionarPersonal(request);
 
     const { id } = await params;
 

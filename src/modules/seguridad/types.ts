@@ -87,4 +87,5 @@ export interface UsuarioLoginRaw {
   rol_id: string;
   rol_nombre: string;
   rol_codigo: string;
+  token_version?: number;
 }

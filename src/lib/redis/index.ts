@@ -1,6 +1,7 @@
 import Redis, { type RedisOptions } from "ioredis";
 
 let redisClient: Redis | null = null;
+let pendingConnectPromise: Promise<boolean> | null = null;
 
 const DEFAULT_REDIS_OPTIONS: RedisOptions = {
   maxRetriesPerRequest: 2,
@@ -75,10 +76,49 @@ export function createRedisClient(customOptions?: RedisOptions): Redis | null {
 }
 
 /**
+ * Garantiza que el cliente Redis compartido intente conectarse si `lazyConnect`
+ * lo dejó en espera (`wait`) o desconectado, sin bloquear indefinidamente.
+ */
+export async function ensureRedisReady(timeoutMs = 300): Promise<boolean> {
+  const client = getRedisClient();
+  if (!client) return false;
+  if (client.status === "ready") return true;
+
+  if (pendingConnectPromise) {
+    return pendingConnectPromise;
+  }
+
+  pendingConnectPromise = (async () => {
+    try {
+      if (
+        client.status === "wait" ||
+        client.status === "close" ||
+        client.status === "end"
+      ) {
+        await Promise.race([
+          client.connect().catch(() => undefined),
+          new Promise<void>((resolve) => setTimeout(resolve, timeoutMs)),
+        ]);
+      } else if (client.status === "connecting" || client.status === "reconnecting") {
+        await new Promise<void>((resolve) => setTimeout(resolve, Math.min(timeoutMs, 150)));
+      }
+      return client.status === "ready";
+    } catch {
+      return false;
+    } finally {
+      pendingConnectPromise = null;
+    }
+  })();
+
+  return pendingConnectPromise;
+}
+
+/**
  * Permite inyectar un cliente Redis (o null) en entornos de prueba unitaria.
  */
 export function setRedisClientForTesting(client: Redis | null): void {
   redisClient = client;
+  pendingConnectPromise = null;
 }
 
 /**

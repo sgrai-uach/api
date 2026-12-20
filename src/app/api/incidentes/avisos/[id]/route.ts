@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
 import {
   ConflictError,
   incidentesService,
@@ -24,6 +25,12 @@ export async function GET(
 ) {
   try {
     const { id } = await context.params;
+    if (!z.string().uuid().safeParse(id).success) {
+      return NextResponse.json(
+        { error: "El identificador del aviso debe ser un UUID válido" },
+        { status: 400 }
+      );
+    }
 
     const usuarioId = await extraerUsuarioId(request);
     await verificarPermiso(usuarioId, "incidentes:avisos:leer");

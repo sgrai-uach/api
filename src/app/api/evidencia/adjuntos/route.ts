@@ -18,6 +18,10 @@ import {
   UnauthorizedError,
 } from "@/modules/seguridad/errors";
 import {
+  esUsuarioSoloTerreno,
+  usuarioAutorizadoEnAdjunto,
+} from "@/modules/seguridad/terreno-scope.service";
+import {
   ListarAdjuntosQuerySchema,
   MAX_ADJUNTO_SIZE_BYTES,
   PayloadTooLargeError,
@@ -28,6 +32,7 @@ import {
   listarEvidenciaService,
   subirEvidenciaService,
 } from "@/modules/evidencia/evidencia.service";
+import { obtenerIpCliente, verificarRateLimit } from "@/lib/security/rate-limit";
 
 function mapearErrorHttpEvidencia(error: unknown, contexto: string): NextResponse {
   if (error instanceof UnauthorizedError) {
@@ -94,6 +99,19 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    const { soloTerreno } = await esUsuarioSoloTerreno(usuarioId);
+    if (soloTerreno) {
+      const autorizado = await usuarioAutorizadoEnAdjunto(usuarioId, {
+        incidenteId: validacion.data.incidente_id ?? null,
+        reporteTerrenoId: validacion.data.reporte_terreno_id ?? null,
+      });
+      if (!autorizado) {
+        throw new ForbiddenError(
+          "No tiene autorización para consultar evidencias de un incidente o reporte asignado a otra unidad."
+        );
+      }
+    }
+
     const data = await listarEvidenciaService(validacion.data);
     return NextResponse.json({ data }, { status: 200 });
   } catch (error: unknown) {
@@ -114,6 +132,31 @@ export async function POST(request: NextRequest) {
   try {
     const usuarioId = await exigirUsuarioId(request);
     const usuario = await verificarPermiso(usuarioId, PERMISO_CREAR_REPORTES);
+
+    const ip = obtenerIpCliente(request);
+    const ventanaSegundos = Number(process.env.UPLOAD_RATE_LIMIT_WINDOW_SEC || "300");
+    const limiteSubidas = Number(process.env.UPLOAD_RATE_LIMIT_MAX || "30");
+
+    const [rlUsuario, rlIp] = await Promise.all([
+      verificarRateLimit({
+        clave: `upload:user:${usuarioId}`,
+        limite: limiteSubidas,
+        ventanaSegundos,
+      }),
+      verificarRateLimit({
+        clave: `upload:ip:${ip}`,
+        limite: limiteSubidas * 2,
+        ventanaSegundos,
+      }),
+    ]);
+
+    if (!rlUsuario.permitido || !rlIp.permitido) {
+      const retryAfter = Math.max(rlUsuario.reintentarEnSegundos, rlIp.reintentarEnSegundos, 1);
+      return NextResponse.json(
+        { message: "Límite de subida de evidencias excedido. Intente nuevamente más tarde." },
+        { status: 429, headers: { "Retry-After": String(retryAfter) } }
+      );
+    }
 
     const contentType = request.headers.get("content-type") || "";
     if (!contentType.includes("multipart/form-data")) {

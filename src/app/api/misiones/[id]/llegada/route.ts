@@ -33,11 +33,8 @@ interface RouteContext {
  */
 export async function POST(request: NextRequest, context: RouteContext) {
   try {
-    // 1. Extraer usuario autenticado (Bearer Token; fallback x-user-id solo fuera de producción)
-    const tokenUserId = await extraerUsuarioId(request);
-    const headerUserId =
-      process.env.NODE_ENV !== "production" ? request.headers.get("x-user-id") : null;
-    const usuarioId = tokenUserId || headerUserId;
+    // 1. Extraer usuario autenticado (Bearer Token o cookie HttpOnly)
+    const usuarioId = await extraerUsuarioId(request);
 
     const usuarioAutenticado = await verificarPermiso(
       usuarioId,

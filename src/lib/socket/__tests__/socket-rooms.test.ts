@@ -37,10 +37,12 @@ const publishSpy = vi.fn().mockResolvedValue(1);
 
 vi.mock("ioredis", () => {
   return {
-    default: vi.fn().mockImplementation(() => ({
-      on: vi.fn(),
-      publish: publishSpy,
-    })),
+    default: vi.fn(function () {
+      return {
+        on: vi.fn(),
+        publish: publishSpy,
+      };
+    }),
   };
 });
 

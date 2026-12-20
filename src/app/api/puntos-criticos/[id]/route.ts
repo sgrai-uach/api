@@ -22,11 +22,7 @@ interface RouteContext {
 }
 
 async function obtenerUsuarioId(req: NextRequest): Promise<string | null> {
-  const authHeader = req.headers.get("authorization");
-  if (authHeader) {
-    return await extraerUsuarioIdGuard(req);
-  }
-  return process.env.NODE_ENV !== "production" ? req.headers.get("x-user-id") : null;
+  return await extraerUsuarioIdGuard(req);
 }
 
 /**

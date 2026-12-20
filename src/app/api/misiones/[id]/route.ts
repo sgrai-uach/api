@@ -4,6 +4,10 @@ import { MisionIdParamSchema } from "@/modules/misiones/mision.schema";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import {
+  esUsuarioSoloTerreno,
+  usuarioAutorizadoEnMision,
+} from "@/modules/seguridad/terreno-scope.service";
+import {
   PERMISO_LEER_MISION,
   PERMISO_VERIFICAR_MISION_TERRENO,
   PERMISO_EJECUTAR_MISION_TERRENO,
@@ -79,6 +83,22 @@ export async function GET(req: NextRequest, props: RouteContext) {
         { message: "No se encontró ninguna misión con el identificador proporcionado." },
         { status: 404 }
       );
+    }
+
+    // 4. Control horizontal IDOR para perfiles de terreno
+    if (usuarioId) {
+      const { soloTerreno } = await esUsuarioSoloTerreno(usuarioId);
+      if (soloTerreno) {
+        const autorizado = await usuarioAutorizadoEnMision(
+          usuarioId,
+          resultadoValidacion.data
+        );
+        if (!autorizado) {
+          throw new ForbiddenError(
+            "No tiene autorización para consultar el detalle de una misión asignada a otra unidad."
+          );
+        }
+      }
     }
 
     return NextResponse.json(

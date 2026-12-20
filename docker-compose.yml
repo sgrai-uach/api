@@ -7,10 +7,10 @@ services:
     restart: unless-stopped
     env_file: .env
     ports:
-      - "4001:4001"
+      - "127.0.0.1:4001:4001"
     environment:
       - DATABASE_URL=postgresql://${POSTGRES_USER:-sgrai}:${POSTGRES_PASSWORD:-sgrai_dev}@postgres:5432/${POSTGRES_DB:-sgrai}
-      - REDIS_URL=redis://redis:6379
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-sgrai_redis_dev}@redis:6379
       - NODE_ENV=production
       - PORT=4001
       - UPLOAD_DIR=/app/uploads
@@ -29,7 +29,7 @@ services:
     container_name: grupo1_postgres
     restart: unless-stopped
     ports:
-      - "5001:5432"
+      - "127.0.0.1:5001:5432"
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-sgrai}
       POSTGRES_USER: ${POSTGRES_USER:-sgrai}
@@ -48,12 +48,13 @@ services:
     image: redis:7-alpine
     container_name: grupo1_redis
     restart: unless-stopped
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:-sgrai_redis_dev}"]
     ports:
-      - "6001:6379"
+      - "127.0.0.1:6001:6379"
     volumes:
       - redisdata:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "REDISCLI_AUTH=${REDIS_PASSWORD:-sgrai_redis_dev} redis-cli ping | grep -q PONG"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -65,8 +66,8 @@ services:
     container_name: grupo1_mailpit
     restart: unless-stopped
     ports:
-      - "8025:8025"
-      - "1025:1025"
+      - "127.0.0.1:8025:8025"
+      - "127.0.0.1:1025:1025"
     networks:
       - red_taller_software
 

@@ -125,14 +125,14 @@ Las tablas del modelo se encuentran implementadas físicamente en la base de dat
 
 Este repositorio no tiene interfaz de usuario final, así que su "manual de usuario" es documentación técnica dirigida a quien consume la API (desarrolladores de `sgrai-web` y `sgrai-pwa`, y a futuro posibles integraciones externas). Igual que en los frontends, debe generarse junto con la implementación, no después.
 
-- **Ubicación estándar:** `/docs/api/` en la raíz de este repositorio.
+- **Ubicación estándar:** `sgrai-docs` (`docs/api/`) en la raíz de este repositorio.
 - **Convención de nombre:** un archivo por módulo de dominio o grupo de endpoints, ej. `incidentes.md`, `eventos-atp.md`, `recursos-y-personal.md` — no por HU individual, ya que un mismo endpoint suele servir a varias historias de usuario de los frontends.
 - **Cuándo se crea/actualiza:** como parte del mismo PR que agrega o modifica un endpoint. El spec OpenAPI (`openapi.json`) cubre la forma técnica exacta de cada request/response, pero **no reemplaza** una explicación breve en prosa de para qué sirve el endpoint, qué reglas de negocio aplica internamente y qué errores puede devolver y por qué.
 - **Contenido mínimo por módulo:**
   - Qué reglas de negocio del módulo aplica (referencia a la sección 6 de este archivo).
   - Lista de endpoints con su propósito en una línea (el detalle de parámetros vive en el OpenAPI, no lo dupliques aquí).
   - Errores esperables no obvios desde el código de estado HTTP (ej. por qué un `409` en `/misiones/{id}/rechazar` significa que falta la justificación).
-- Si un manual de usuario en `sgrai-web` o `sgrai-pwa` depende de un comportamiento específico de un endpoint (ej. por qué la patrulla queda liberada automáticamente), enlaza desde `/docs/api/` al manual correspondiente en el otro repositorio para que quede trazable de punta a punta.
+- Si un manual de usuario en `sgrai-web` o `sgrai-pwa` depende de un comportamiento específico de un endpoint (ej. por qué la patrulla queda liberada automáticamente), enlaza desde `sgrai-docs` (`docs/api/`) al manual correspondiente en el otro repositorio para que quede trazable de punta a punta.
 
 ## 9. Flujo de trabajo de desarrollo (aplica a los 3 repositorios)
 

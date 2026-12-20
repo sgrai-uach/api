@@ -39,10 +39,7 @@ interface RouteContext {
 export async function POST(request: NextRequest, context: RouteContext) {
   try {
     // 1. Extraer usuario autenticado y verificar permiso RBAC de terreno (cuadrilla o patrulla)
-    const tokenUserId = await extraerUsuarioId(request);
-    const headerUserId =
-      process.env.NODE_ENV !== "production" ? request.headers.get("x-user-id") : null;
-    const usuarioId = tokenUserId || headerUserId;
+    const usuarioId = await extraerUsuarioId(request);
 
     const usuarioAutenticado = await verificarAlgunPermiso(usuarioId, [
       PERMISO_EJECUTAR_MISION_TERRENO,

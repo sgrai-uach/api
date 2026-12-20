@@ -112,7 +112,7 @@ describe("HU-26: Listado de Asistentes Sociales y Disponibilidad (GET /api/perso
     expect(res.status).toBe(401);
 
     const body = await res.json();
-    expect(body.message).toContain("Se requiere cabecera de autenticación");
+    expect(body.message).toContain("Se requiere autenticación válida");
   });
 
   it("debe retornar 403 si el usuario autenticado no posee el permiso asistencia_social:leer (CA-6)", async () => {

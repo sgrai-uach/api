@@ -79,14 +79,19 @@ export const RegistrarEmpleadoSchema = z
       }),
     password: z
       .string()
-      .min(8, "La contraseña inicial debe tener al menos 8 caracteres")
-      .regex(
-        /^(?=.*[a-zA-Z])(?=.*\d)/,
-        "La contraseña inicial debe ser alfanumérica (contener al menos una letra y un número)"
-      )
+      .min(10, "La contraseña inicial debe tener al menos 10 caracteres")
+      .max(72, "La contraseña inicial no puede exceder 72 caracteres")
+      .refine((val) => Buffer.byteLength(val, "utf8") <= 72, {
+        message: "La contraseña inicial no puede superar los 72 bytes UTF-8",
+      })
+      .regex(/[A-Z]/, "La contraseña inicial debe contener al menos una letra mayúscula")
+      .regex(/[a-z]/, "La contraseña inicial debe contener al menos una letra minúscula")
+      .regex(/\d/, "La contraseña inicial debe contener al menos un número")
+      .regex(/[^A-Za-z0-9]/, "La contraseña inicial debe contener al menos un carácter especial")
       .openapi({
-        description: "Contraseña inicial asignada al funcionario (mínimo 8 caracteres alfanuméricos)",
-        example: "Valdivia2026!",
+        description:
+          "Contraseña inicial asignada al funcionario (10-72 bytes, mayúscula, minúscula, dígito y carácter especial)",
+        example: "<ContrasenaSegura1!>",
       }),
     rol_id: z
       .string()

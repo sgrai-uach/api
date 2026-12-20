@@ -1,24 +1,31 @@
 # ==============================================================================
 # Dockerfile — sgrai-api (Next.js + Socket.io custom server)
-# Multi-stage build: deps → build → runner
+# Multi-stage build: deps → prod-deps → builder → runner (sin devDependencies)
 # ==============================================================================
 
-# -- Etapa 1: Dependencias --
-FROM node:24-alpine AS deps
+# -- Etapa 1: Dependencias completas (build) --
+FROM node:24.11.1-alpine AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
-RUN npm ci
+RUN npm ci --ignore-scripts
+
+# -- Etapa 1b: Solo dependencias de producción --
+FROM node:24.11.1-alpine AS prod-deps
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev --ignore-scripts
 
 # -- Etapa 2: Build --
-FROM node:24-alpine AS builder
+FROM node:24.11.1-alpine AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 ENV NEXT_TELEMETRY_DISABLED=1
-RUN npm run build
+RUN npm run build && \
+    npx esbuild src/server.ts --bundle --platform=node --target=node24 --format=cjs --outfile=dist/server.cjs --packages=external
 
 # -- Etapa 3: Runtime --
-FROM node:24-alpine AS runner
+FROM node:24.11.1-alpine AS runner
 WORKDIR /app
 
 ENV NODE_ENV=production
@@ -32,20 +39,16 @@ RUN adduser --system --uid 1001 nextjs
 # Next.js standalone output (pages/routes compilados)
 COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
-# Custom server compilado y fuentes necesarios
-COPY --from=builder --chown=nextjs:nodejs /app/src ./src
+# Custom server compilado y scripts operativos
+COPY --from=builder --chown=nextjs:nodejs /app/dist/server.cjs ./dist/server.cjs
 COPY --from=builder --chown=nextjs:nodejs /app/scripts ./scripts
 COPY --from=builder --chown=nextjs:nodejs /app/package.json ./
-COPY --from=builder --chown=nextjs:nodejs /app/tsconfig.json ./
 COPY --from=builder --chown=nextjs:nodejs /app/next.config.ts ./
-# Dependencias de runtime para tsx y socket.io
-COPY --from=deps --chown=nextjs:nodejs /app/node_modules ./node_modules
+# Solo dependencias de producción (sin tsx, vitest, typescript ni devDependencies)
+COPY --from=prod-deps --chown=nextjs:nodejs /app/node_modules ./node_modules
 
 # Directorio de almacenamiento persistente de evidencias multimedia
-RUN mkdir -p /app/uploads/evidencia
-
-# Asegurar permisos del directorio /app para el usuario no privilegiado
-RUN chown -R nextjs:nodejs /app
+RUN mkdir -p /app/uploads/evidencia && chown -R nextjs:nodejs /app
 
 USER nextjs
 
@@ -54,4 +57,7 @@ ENV PORT=4001
 ENV HOSTNAME="0.0.0.0"
 ENV UPLOAD_DIR="/app/uploads"
 
-CMD ["npx", "tsx", "src/server.ts"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+  CMD wget -qO- http://127.0.0.1:4001/api/health >/dev/null 2>&1 || exit 1
+
+CMD ["node", "dist/server.cjs"]

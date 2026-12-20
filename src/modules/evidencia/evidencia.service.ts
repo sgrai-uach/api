@@ -9,6 +9,7 @@ import {
   guardarArchivoEvidencia,
   validarArchivoEvidencia,
 } from "./evidencia.storage";
+import { escanearBufferAntivirus } from "./antivirus.service";
 import {
   insertarAdjuntoRepository,
   listarAdjuntosRepository,
@@ -59,6 +60,13 @@ export async function subirEvidenciaService(
 ): Promise<AdjuntoCreadoResponse> {
   // 1. Validar formato, tamaño y firma binaria en memoria antes de consultar BD o escribir disco
   validarArchivoEvidencia(params.buffer, params.declaredMime, params.size);
+
+  // 1b. Escaneo antivirus documental (ClamAV) en memoria antes de persistir
+  await escanearBufferAntivirus(
+    params.buffer,
+    params.originalName,
+    params.usuario.id
+  );
 
   // 2. Validar existencia, coherencia relacional, estado abierto y pertenencia horizontal
   const { incidenteId, misionId } =

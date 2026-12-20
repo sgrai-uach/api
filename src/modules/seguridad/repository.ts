@@ -580,6 +580,7 @@ export class SeguridadRepository {
         "usuario.intentos_fallidos",
         "usuario.bloqueado_hasta",
         "usuario.delegacion_id",
+        "usuario.token_version",
         "delegacion.nombre as delegacion_nombre",
         "rol.id as rol_id",
         "rol.nombre as rol_nombre",
@@ -610,6 +611,7 @@ export class SeguridadRepository {
       rol_id: row.rol_id,
       rol_nombre: row.rol_nombre,
       rol_codigo: row.rol_codigo ?? "",
+      token_version: Number(row.token_version ?? 1),
     };
   }
 
@@ -630,6 +632,43 @@ export class SeguridadRepository {
       })
       .where("id", "=", usuarioId)
       .execute();
+  }
+
+  /**
+   * Incrementa atómicamente los intentos fallidos bajo bloqueo pesimista (.forUpdate)
+   * evitando condiciones de carrera en ataques concurrentes de fuerza bruta.
+   */
+  async registrarIntentoFallidoAtomico(
+    usuarioId: string,
+    maxIntentos: number,
+    bloqueoMinutos: number
+  ): Promise<{ intentos: number; bloqueadoHasta: Date | null }> {
+    return await db.transaction().execute(async (trx) => {
+      const fila = await trx
+        .selectFrom("usuario")
+        .select(["intentos_fallidos"])
+        .where("id", "=", usuarioId)
+        .forUpdate()
+        .executeTakeFirst();
+
+      const nuevosIntentos = Number(fila?.intentos_fallidos ?? 0) + 1;
+      const bloqueadoHasta =
+        nuevosIntentos >= maxIntentos
+          ? new Date(Date.now() + bloqueoMinutos * 60 * 1000)
+          : null;
+
+      await trx
+        .updateTable("usuario")
+        .set({
+          intentos_fallidos: nuevosIntentos,
+          bloqueado_hasta: bloqueadoHasta,
+          actualizado_en: sql`CURRENT_TIMESTAMP`,
+        })
+        .where("id", "=", usuarioId)
+        .execute();
+
+      return { intentos: nuevosIntentos, bloqueadoHasta };
+    });
   }
 
   /**

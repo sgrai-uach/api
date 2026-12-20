@@ -8,3 +8,10 @@ node_modules
 !.env.example
 .dockerignore
 docker-compose*.yml
+certificates
+*.pem
+*.key
+*.crt
+*.p12
+scripts/seed*
+coverage

@@ -149,8 +149,8 @@ describe("Módulo Recursos y Personal - Servicio de Patrullas Verificadoras", ()
     it("debe mapear misionActiva como null si la patrulla se encuentra DISPONIBLE", async () => {
       vi.spyOn(authService, "verificarPermiso").mockResolvedValueOnce({
         id: adminUserId,
-        nombre: "Encargado",
-        rol: "Encargado",
+        nombre: "Admin",
+        rol: "Administrador",
       });
 
       const filaDisponible: patrullaRepo.FilaPatrullaConsulta = {
@@ -217,10 +217,12 @@ describe("Módulo Recursos y Personal - Servicio de Patrullas Verificadoras", ()
 
   describe("actualizarEstadoPatrullaService", () => {
     it("debe actualizar el estado y despachar el evento WebSocket patrulla:actualizada", async () => {
-      vi.spyOn(authService, "verificarPermiso").mockResolvedValueOnce({
+      vi.spyOn(authService, "verificarAlgunPermiso").mockResolvedValueOnce({
         id: adminUserId,
         nombre: "Encargado",
         rol: "Encargado",
+        permisos: ["recursos:editar"],
+        esAdmin: true,
       });
 
       const filaActualizada: patrullaRepo.FilaPatrullaConsulta = {

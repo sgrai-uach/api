@@ -1,4 +1,5 @@
 import { SignJWT } from "jose";
+import { JWT_AUDIENCE, JWT_ISSUER } from "@/modules/seguridad/jwt";
 
 const JWT_SECRET =
   process.env.JWT_SECRET ||
@@ -29,6 +30,8 @@ export async function generarTokenPrueba(
     delegacionId: claims.delegacionId ?? null,
   })
     .setProtectedHeader({ alg: "HS256" })
+    .setIssuer(JWT_ISSUER)
+    .setAudience(JWT_AUDIENCE)
     .setIssuedAt()
     .setExpirationTime("2h")
     .sign(secretKey);

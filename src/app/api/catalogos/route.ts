@@ -1,14 +1,18 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { exigirUsuarioId } from "@/modules/seguridad/auth.guard";
+import { UnauthorizedError } from "@/modules/seguridad/errors";
 
 /**
  * GET /api/catalogos
  *
- * Entrega los catálogos de referencia (roles y delegaciones activas)
- * para alimentar los selects y evitar inconsistencias al ingresar datos.
+ * Entrega los catálogos de referencia (roles, delegaciones, especialidades y cargos).
+ * Requiere autenticación JWT válida.
  */
-export async function GET() {
+export async function GET(request: NextRequest) {
   try {
+    await exigirUsuarioId(request);
+
     const roles = await db
       .selectFrom("roles")
       .select(["id", "codigo", "nombre"])
@@ -50,6 +54,9 @@ export async function GET() {
       },
     });
   } catch (error) {
+    if (error instanceof UnauthorizedError) {
+      return NextResponse.json({ error: error.message }, { status: 401 });
+    }
     console.error("Error al obtener catálogos:", error);
     return NextResponse.json(
       { error: "Error interno al cargar catálogos" },

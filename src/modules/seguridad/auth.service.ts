@@ -27,7 +27,7 @@ async function obtenerUsuarioActivoYPermisos(
   }
 
   if (!z.string().uuid().safeParse(usuarioId.trim()).success) {
-    throw new UnauthorizedError(`Usuario con ID '${usuarioId}' no existe o no está autorizado.`);
+    throw new UnauthorizedError("Token o identificador de sesión no válido.");
   }
 
   const usuario = await db
@@ -38,7 +38,7 @@ async function obtenerUsuarioActivoYPermisos(
     .executeTakeFirst();
 
   if (!usuario) {
-    throw new UnauthorizedError(`Usuario con ID '${usuarioId}' no existe o no está autorizado.`);
+    throw new UnauthorizedError("Usuario no existe o no está autorizado.");
   }
 
   if (!usuario.activo) {

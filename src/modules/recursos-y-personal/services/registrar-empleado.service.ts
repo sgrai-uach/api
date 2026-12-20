@@ -80,8 +80,9 @@ export async function registrarEmpleado(
       throw new DelegacionNotFoundError("La delegación especificada no existe");
     }
 
-    // 4. Hasheo criptográfico de la contraseña
-    const passwordHash = await bcrypt.hash(dto.password, 10);
+    // 4. Hasheo criptográfico de la contraseña (costo 12 en producción)
+    const bcryptRounds = process.env.VITEST === "true" ? 10 : 12;
+    const passwordHash = await bcrypt.hash(dto.password, bcryptRounds);
 
     // 5. Inserción atómica en la tabla 'usuario'
     const fechaIngreso = dto.fecha_ingreso ?? new Date().toISOString().slice(0, 10);

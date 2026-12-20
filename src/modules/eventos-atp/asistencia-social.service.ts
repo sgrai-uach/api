@@ -609,10 +609,14 @@ export async function listarEventosAsistenciaSocialService(
   usuarioId: string
 ): Promise<ListarEventosAsistenciaSocialResponse> {
   // 1. Control de Acceso RBAC: Requiere permiso asistencia_social:leer
-  await verificarPermiso(usuarioId, PERMISO_LEER_ASISTENCIA_SOCIAL);
+  const actor = await verificarPermiso(usuarioId, PERMISO_LEER_ASISTENCIA_SOCIAL);
 
   const queryValidada = ListarEventosAsistenciaSocialQuerySchema.parse(query);
-  const { pagina, limite, ...filtros } = queryValidada;
+  const { pagina, limite, ...filtrosBase } = queryValidada;
+  const filtros =
+    actor.rol === "Asistente Social"
+      ? { ...filtrosBase, asistenteSocialId: actor.id }
+      : filtrosBase;
 
   // 2. Consultar registros y totalizador en paralelo
   const [filas, total] = await Promise.all([

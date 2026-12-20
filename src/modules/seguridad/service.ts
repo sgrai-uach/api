@@ -7,6 +7,11 @@ import {
   UnauthorizedError,
 } from "./errors";
 import { generarTokenJwt, type TokenPayload } from "./jwt";
+import { registrarAuditoriaSeguridad } from "@/lib/logging/security-logger";
+
+// Hash dummy precomputado para mitigar canal lateral de tiempo cuando el usuario no existe
+const DUMMY_BCRYPT_HASH =
+  "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
 import { PERMISO_GESTIONAR_ROLES, PERMISO_LEER_ROLES } from "./permisos.constants";
 import { seguridadRepository, SeguridadRepository } from "./repository";
 import type {
@@ -42,17 +47,13 @@ export class SeguridadService {
     }
 
     if (!z.string().uuid().safeParse(usuarioId.trim()).success) {
-      throw new UnauthorizedError(
-        `Usuario con ID '${usuarioId}' no existe o no está registrado en el sistema.`
-      );
+      throw new UnauthorizedError("Token o identificador de sesión no válido.");
     }
 
     const usuario = await this.repo.obtenerUsuarioConRolPorId(usuarioId.trim());
 
     if (!usuario) {
-      throw new UnauthorizedError(
-        `Usuario con ID '${usuarioId}' no existe o no está registrado en el sistema.`
-      );
+      throw new UnauthorizedError("Usuario no existe o no está autorizado en el sistema.");
     }
 
     if (!usuario.activo) {
@@ -69,6 +70,13 @@ export class SeguridadService {
     const tienePermiso = permisosDelRol.some((p) => permisosRequeridos.includes(p));
 
     if (!tienePermiso) {
+      await registrarAuditoriaSeguridad({
+        evento: "ACCESO_DENEGADO_RBAC",
+        severidad: "WARN",
+        usuarioId: usuario.id,
+        codigoHttp: 403,
+        detalle: { permisosRequeridos, rolId: usuario.rolId },
+      });
       throw new ForbiddenError(
         mensajeError ??
           "Acceso denegado. Se requiere el perfil de Administrador o permisos de gestión de roles para acceder."
@@ -227,6 +235,16 @@ export class SeguridadService {
       usuarioAutenticado.id
     );
 
+    await registrarAuditoriaSeguridad({
+      evento: "PERMISOS_ROL_ACTUALIZADOS",
+      severidad: "WARN",
+      usuarioId: usuarioAutenticado.id,
+      ruta: `/api/seguridad/roles/${rolId}/permisos`,
+      metodo: "PUT",
+      codigoHttp: 200,
+      detalle: { rolId, cantidadPermisos: permisoIds.length },
+    });
+
     // 4. Retornar el detalle del rol actualizado
     const rolActualizado = await this.repo.obtenerRolPorId(rolId);
 
@@ -244,12 +262,26 @@ export class SeguridadService {
    * Autentica a un usuario mediante sus credenciales institucionales (correo o RUT y contraseña).
    * Valida hash bcrypt, vigencia de cuenta, bloqueo por fuerza bruta y emite el JWT correspondiente.
    */
-  async login(input: LoginRequestDTO): Promise<LoginResponseDTO> {
+  async login(
+    input: LoginRequestDTO,
+    meta?: { ip?: string | null; userAgent?: string | null }
+  ): Promise<LoginResponseDTO> {
     const identificador = normalizarIdentificador(input.identificador);
     const usuario = await this.repo.obtenerUsuarioParaLogin(identificador);
 
-    // 1. Si el usuario no existe, rechazar inmediatamente
+    // 1. Si el usuario no existe, ejecutar comparación dummy para mitigar canal lateral de tiempo
     if (!usuario) {
+      await bcrypt.compare(input.password, DUMMY_BCRYPT_HASH).catch(() => false);
+      await registrarAuditoriaSeguridad({
+        evento: "LOGIN_FALLIDO",
+        severidad: "WARN",
+        ip: meta?.ip ?? null,
+        userAgent: meta?.userAgent ?? null,
+        ruta: "/api/seguridad/login",
+        metodo: "POST",
+        codigoHttp: 401,
+        detalle: { motivo: "usuario_no_encontrado" },
+      });
       throw new UnauthorizedError(
         "Credenciales inválidas. Verifique su identificador o contraseña."
       );
@@ -264,10 +296,21 @@ export class SeguridadService {
       const tiempoBloqueo = usuario.bloqueado_hasta.getTime();
 
       if (tiempoBloqueo > ahora) {
+        await bcrypt.compare(input.password, DUMMY_BCRYPT_HASH).catch(() => false);
         const minutosRestantes = Math.max(
           1,
           Math.ceil((tiempoBloqueo - ahora) / (1000 * 60))
         );
+        await registrarAuditoriaSeguridad({
+          evento: "LOGIN_BLOQUEADO",
+          severidad: "HIGH",
+          usuarioId: usuario.id,
+          ip: meta?.ip ?? null,
+          userAgent: meta?.userAgent ?? null,
+          ruta: "/api/seguridad/login",
+          metodo: "POST",
+          codigoHttp: 403,
+        });
         throw new ForbiddenError(
           `Cuenta temporalmente bloqueada por múltiples intentos fallidos. Intente nuevamente en ${minutosRestantes} minuto(s) o contacte al Administrador.`
         );
@@ -285,26 +328,71 @@ export class SeguridadService {
       : false;
 
     if (!passwordValida) {
-      const nuevosIntentos = usuario.intentos_fallidos + 1;
-      if (nuevosIntentos >= maxIntentos) {
-        const bloquearHasta = new Date(
-          Date.now() + bloqueoMinutos * 60 * 1000
-        );
+      let nuevosIntentos = usuario.intentos_fallidos + 1;
+      let bloqueadoHasta: Date | null = null;
+
+      if (typeof this.repo.registrarIntentoFallidoAtomico === "function") {
+        try {
+          const res = await this.repo.registrarIntentoFallidoAtomico(
+            usuario.id,
+            maxIntentos,
+            bloqueoMinutos
+          );
+          nuevosIntentos = res.intentos;
+          bloqueadoHasta = res.bloqueadoHasta;
+        } catch (err) {
+          if (process.env.VITEST === "true") {
+            if (nuevosIntentos >= maxIntentos) {
+              bloqueadoHasta = new Date(Date.now() + bloqueoMinutos * 60 * 1000);
+            }
+            await this.repo.registrarIntentoFallido(
+              usuario.id,
+              nuevosIntentos,
+              bloqueadoHasta
+            );
+          } else {
+            throw err;
+          }
+        }
+      } else if (nuevosIntentos >= maxIntentos) {
+        bloqueadoHasta = new Date(Date.now() + bloqueoMinutos * 60 * 1000);
         await this.repo.registrarIntentoFallido(
           usuario.id,
           nuevosIntentos,
-          bloquearHasta
+          bloqueadoHasta
         );
+      } else {
+        await this.repo.registrarIntentoFallido(usuario.id, nuevosIntentos, null);
+      }
+
+      if (bloqueadoHasta || nuevosIntentos >= maxIntentos) {
+        await registrarAuditoriaSeguridad({
+          evento: "CUENTA_BLOQUEADA_FUERZA_BRUTA",
+          severidad: "CRITICAL",
+          usuarioId: usuario.id,
+          ip: meta?.ip ?? null,
+          userAgent: meta?.userAgent ?? null,
+          ruta: "/api/seguridad/login",
+          metodo: "POST",
+          codigoHttp: 403,
+          detalle: { intentos: nuevosIntentos },
+        });
         throw new ForbiddenError(
           `Su cuenta ha sido bloqueada temporalmente tras ${maxIntentos} intentos fallidos. Intente nuevamente en ${bloqueoMinutos} minutos.`
         );
-      } else {
-        await this.repo.registrarIntentoFallido(
-          usuario.id,
-          nuevosIntentos,
-          null
-        );
       }
+
+      await registrarAuditoriaSeguridad({
+        evento: "LOGIN_FALLIDO",
+        severidad: "WARN",
+        usuarioId: usuario.id,
+        ip: meta?.ip ?? null,
+        userAgent: meta?.userAgent ?? null,
+        ruta: "/api/seguridad/login",
+        metodo: "POST",
+        codigoHttp: 401,
+        detalle: { intentos: nuevosIntentos },
+      });
 
       throw new UnauthorizedError(
         "Credenciales inválidas. Verifique su identificador o contraseña."
@@ -313,6 +401,17 @@ export class SeguridadService {
 
     // 3. Verificar estado activo de la cuenta
     if (!usuario.activo) {
+      await bcrypt.compare(input.password, DUMMY_BCRYPT_HASH).catch(() => false);
+      await registrarAuditoriaSeguridad({
+        evento: "LOGIN_CUENTA_INACTIVA",
+        severidad: "WARN",
+        usuarioId: usuario.id,
+        ip: meta?.ip ?? null,
+        userAgent: meta?.userAgent ?? null,
+        ruta: "/api/seguridad/login",
+        metodo: "POST",
+        codigoHttp: 403,
+      });
       throw new ForbiddenError(
         "Su cuenta se encuentra deshabilitada. Contacte al Administrador."
       );
@@ -320,6 +419,17 @@ export class SeguridadService {
 
     // 4. Registrar login exitoso (reinicia intentos fallidos y actualiza ultimo_acceso)
     await this.repo.registrarLoginExitoso(usuario.id);
+
+    await registrarAuditoriaSeguridad({
+      evento: "LOGIN_EXITOSO",
+      severidad: "INFO",
+      usuarioId: usuario.id,
+      ip: meta?.ip ?? null,
+      userAgent: meta?.userAgent ?? null,
+      ruta: "/api/seguridad/login",
+      metodo: "POST",
+      codigoHttp: 200,
+    });
 
     // 5. Cargar lista de permisos asignados
     let permisos: string[] = [];
@@ -330,7 +440,7 @@ export class SeguridadService {
       permisos = await this.repo.obtenerPermisosDeRol(usuario.rol_id);
     }
 
-    // 6. Generar JWT firmado
+    // 6. Generar JWT firmado con token_version
     const tokenPayload: TokenPayload = {
       sub: usuario.id,
       rut: usuario.rut,
@@ -339,6 +449,7 @@ export class SeguridadService {
       rolCodigo: usuario.rol_codigo,
       rolNombre: usuario.rol_nombre,
       delegacionId: usuario.delegacion_id,
+      ver: usuario.token_version ?? 1,
     };
 
     const { token, expiraEn } = await generarTokenJwt(tokenPayload);

@@ -79,14 +79,23 @@ function parsearMetadatosHitoIncidente(
   return null;
 }
 
+export function enmascararNombreInformante(nombre: string | null): string | null {
+  if (!nombre) return null;
+  const partes = nombre.trim().split(/\s+/).filter(Boolean);
+  if (partes.length === 0) return null;
+  return partes.map((p) => `${p[0]}***`).join(" ");
+}
+
 /**
  * Obtiene la lista paginada de incidentes para el tablero Kanban con sus metadatos de paginación.
  */
 export async function listarIncidentesKanbanService(
-  filtros: ListarIncidentesQuery
+  filtros: ListarIncidentesQuery,
+  opciones: ObtenerDetalleIncidenteOpciones = {}
 ): Promise<ListarIncidentesResponse> {
   const { filas, total } = await listarIncidentesPaginadosRepo(filtros);
   const meta = buildPaginationMeta(total, filtros.page, filtros.limit);
+  const enmascarar = opciones.enmascararPii === true;
 
   const data: IncidenteResumen[] = filas.map((fila) => ({
     id: fila.id,
@@ -116,7 +125,9 @@ export async function listarIncidentesKanbanService(
     dictamenTerreno:
       (fila.dictamen_terreno as IncidenteResumen["dictamenTerreno"]) ?? null,
     fuenteOrigen: fila.fuente_origen,
-    informanteNombre: fila.informante_nombre,
+    informanteNombre: enmascarar
+      ? enmascararNombreInformante(fila.informante_nombre)
+      : fila.informante_nombre,
     delegacionNombre: fila.delegacion_nombre,
     totalMisiones: Number(fila.total_misiones ?? 0),
     eventoAtpId: fila.evento_atp_id ?? null,
@@ -401,8 +412,11 @@ export async function obtenerDetalleIncidenteService(
         evaluador: {
           id: rep.evaluador_id,
           nombre: rep.evaluador_nombre ?? evaluadorFallback,
-          email: rep.evaluador_email ?? null,
-          rut: rep.evaluador_rut ?? null,
+          email: opciones?.enmascararPii ? null : (rep.evaluador_email ?? null),
+          rut:
+            opciones?.enmascararPii && rep.evaluador_rut
+              ? enmascararRutInformante(rep.evaluador_rut)
+              : (rep.evaluador_rut ?? null),
         },
         creadoEn:
           typeof rep.creado_en === "string"
@@ -816,7 +830,9 @@ export async function obtenerDetalleIncidenteService(
           rut: opciones?.enmascararPii
             ? enmascararRutInformante(incidente.informante_rut ?? "")
             : (incidente.informante_rut ?? ""),
-          nombre: incidente.informante_nombre ?? "",
+          nombre: opciones?.enmascararPii
+            ? "Ciudadano(a) reservado"
+            : (incidente.informante_nombre ?? ""),
           telefono: opciones?.enmascararPii
             ? enmascararTelefonoInformante(incidente.informante_telefono ?? null)
             : (incidente.informante_telefono ?? null),

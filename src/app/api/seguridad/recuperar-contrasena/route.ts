@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { BadRequestError } from "@/modules/seguridad/errors";
 import { RecuperarContrasenaRequestSchema } from "@/modules/seguridad/schema";
 import { recuperacionContrasenaService } from "@/modules/seguridad/recuperacion-contrasena.service";
+import {
+  obtenerIpCliente,
+  verificarRateLimit,
+} from "@/lib/security/rate-limit";
 
 /**
  * POST /api/seguridad/recuperar-contrasena
@@ -10,6 +14,22 @@ import { recuperacionContrasenaService } from "@/modules/seguridad/recuperacion-
  * Aplica protección estricta contra enumeración de cuentas respondiendo siempre 200 OK con mensaje genérico.
  */
 export async function POST(request: NextRequest) {
+  const ip = obtenerIpCliente(request);
+  const rateLimit = await verificarRateLimit({
+    clave: `reset-req:ip:${ip}`,
+    limite: 5,
+    ventanaSegundos: 900,
+  });
+  if (!rateLimit.permitido) {
+    return NextResponse.json(
+      { error: "Demasiadas solicitudes de recuperación. Intente nuevamente más tarde." },
+      {
+        status: 429,
+        headers: { "Retry-After": String(rateLimit.reintentarEnSegundos) },
+      }
+    );
+  }
+
   try {
     let body: unknown;
     try {
