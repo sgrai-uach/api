@@ -163,8 +163,9 @@ export class RecuperacionContrasenaService {
       }
     }
 
-    // Hashear con bcrypt factor 10
-    const nuevoPasswordHash = await bcrypt.hash(input.nuevaPassword, 10);
+    // Hashear con bcrypt (costo 12 en producción)
+    const bcryptRounds = process.env.VITEST === "true" ? 10 : 12;
+    const nuevoPasswordHash = await bcrypt.hash(input.nuevaPassword, bcryptRounds);
 
     // Consumir token y actualizar usuario en transacción atómica (protegido contra TOCTOU)
     try {

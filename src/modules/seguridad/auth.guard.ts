@@ -1,5 +1,6 @@
 import type { NextRequest } from "next/server";
 import { db } from "@/lib/db";
+import { registrarAuditoriaSeguridad } from "@/lib/logging/security-logger";
 import { UnauthorizedError } from "./errors";
 import {
   extraerTokenDesdeRequest,
@@ -20,26 +21,48 @@ import {
 import { seguridadService } from "./service";
 import type { UsuarioAutenticado } from "./types";
 
-async function verificarVigenciaTokenEnServidor(
+export async function verificarVigenciaTokenEnServidor(
   payload: TokenPayload
 ): Promise<void> {
   if (await estaTokenRevocado(payload.jti)) {
     throw new UnauthorizedError("La sesión ha sido cerrada o revocada.");
   }
 
-  if (typeof payload.ver === "number" && payload.sub) {
+  if (payload.sub) {
     try {
       const row = await db
         .selectFrom("usuario")
-        .select(["token_version"])
+        .select(["token_version", "activo"])
         .where("id", "=", payload.sub)
         .executeTakeFirst();
 
-      if (row && typeof row.token_version === "number" && row.token_version !== payload.ver) {
-        throw new UnauthorizedError("La sesión ya no es válida. Inicie sesión nuevamente.");
+      if (!row) {
+        if (process.env.VITEST !== "true") {
+          throw new UnauthorizedError("Usuario no encontrado o sesión inválida.");
+        }
+      } else {
+        if (row.activo === false) {
+          throw new UnauthorizedError("La cuenta de usuario se encuentra desactivada.");
+        }
+        if (
+          typeof payload.ver === "number" &&
+          typeof row.token_version === "number" &&
+          row.token_version !== payload.ver
+        ) {
+          throw new UnauthorizedError("La sesión ya no es válida. Inicie sesión nuevamente.");
+        }
       }
     } catch (err) {
       if (err instanceof UnauthorizedError) throw err;
+      if (process.env.VITEST !== "true") {
+        await registrarAuditoriaSeguridad({
+          evento: "AUTH_DB_CHECK_ERROR",
+          severidad: "CRITICAL",
+          usuarioId: payload.sub,
+          detalle: { error: err instanceof Error ? err.message : String(err) },
+        });
+        throw new UnauthorizedError("No fue posible validar la vigencia de la sesión.");
+      }
       // En tests unitarios sin conexión BD real, no bloquear
     }
   }

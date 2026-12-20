@@ -796,6 +796,17 @@ export interface AuditoriaSeguridadTable {
   creado_en: Generated<Date>;
 }
 
+export interface RateLimitBucketsTable {
+  clave: string;
+  contador: number;
+  expira_en: ColumnType<Date, Date | string, Date | string>;
+}
+
+export interface JwtRevocadosTable {
+  jti: string;
+  expira_en: ColumnType<Date, Date | string, Date | string>;
+}
+
 export interface Database {
   // Entidades principales (nombres singulares de Kysely)
   recurso: RecursoTable;
@@ -835,6 +846,8 @@ export interface Database {
   patrulla_integrante: PatrullaIntegranteTable;
   auditoria_exportacion_reporte: AuditoriaExportacionReporteTable;
   auditoria_seguridad: AuditoriaSeguridadTable;
+  rate_limit_buckets: RateLimitBucketsTable;
+  jwt_revocados: JwtRevocadosTable;
 
   // Aliases plurales para compatibilidad transversal con servicios de H12 y consultas directas
   recursos: RecursoTable;

@@ -403,14 +403,28 @@ export type UsuarioPerfilSesion = z.infer<typeof UsuarioPerfilSesionSchema>;
  */
 export const LoginDataSchema = z
   .object({
-    token: z.string().openapi({
-      description: "Token JWT de sesión para cabecera Authorization: Bearer <token>",
-      example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-    }),
-    tipoToken: z.literal("Bearer").openapi({
-      description: "Tipo de token para uso en cabecera HTTP",
-      example: "Bearer",
-    }),
+    token: z
+      .string()
+      .optional()
+      .openapi({
+        description:
+          "Token JWT de sesión (solo se retorna en cuerpo JSON para clientes no-navegador con cabecera X-Auth-Mode: bearer)",
+        example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+      }),
+    tipoToken: z
+      .literal("Bearer")
+      .optional()
+      .openapi({
+        description: "Tipo de token para uso en cabecera HTTP (solo modo bearer)",
+        example: "Bearer",
+      }),
+    tipoSesion: z
+      .enum(["cookie", "bearer"])
+      .optional()
+      .openapi({
+        description: "Mecanismo de transporte de sesión emitido por el servidor",
+        example: "cookie",
+      }),
     expiraEn: z.string().openapi({
       description: "Fecha y hora ISO de expiración del token",
       example: "2026-10-01T04:00:00.000Z",

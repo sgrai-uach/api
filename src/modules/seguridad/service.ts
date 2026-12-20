@@ -70,6 +70,13 @@ export class SeguridadService {
     const tienePermiso = permisosDelRol.some((p) => permisosRequeridos.includes(p));
 
     if (!tienePermiso) {
+      await registrarAuditoriaSeguridad({
+        evento: "ACCESO_DENEGADO_RBAC",
+        severidad: "WARN",
+        usuarioId: usuario.id,
+        codigoHttp: 403,
+        detalle: { permisosRequeridos, rolId: usuario.rolId },
+      });
       throw new ForbiddenError(
         mensajeError ??
           "Acceso denegado. Se requiere el perfil de Administrador o permisos de gestión de roles para acceder."
@@ -289,6 +296,7 @@ export class SeguridadService {
       const tiempoBloqueo = usuario.bloqueado_hasta.getTime();
 
       if (tiempoBloqueo > ahora) {
+        await bcrypt.compare(input.password, DUMMY_BCRYPT_HASH).catch(() => false);
         const minutosRestantes = Math.max(
           1,
           Math.ceil((tiempoBloqueo - ahora) / (1000 * 60))
@@ -393,6 +401,7 @@ export class SeguridadService {
 
     // 3. Verificar estado activo de la cuenta
     if (!usuario.activo) {
+      await bcrypt.compare(input.password, DUMMY_BCRYPT_HASH).catch(() => false);
       await registrarAuditoriaSeguridad({
         evento: "LOGIN_CUENTA_INACTIVA",
         severidad: "WARN",

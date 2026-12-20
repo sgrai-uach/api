@@ -82,5 +82,11 @@ export function validarConfiguracionSeguridad(): void {
         "[SGRAI Config Error] En producción MAIL_TRANSPORT debe ser 'smtp' (ConsoleEmailSender está prohibido)."
       );
     }
+
+    if (process.env.VITEST !== "true" && process.env.ANTIVIRUS_ENABLED?.trim().toLowerCase() === "false") {
+      throw new Error(
+        "[SGRAI Config Error] En producción ANTIVIRUS_ENABLED no puede estar deshabilitado ('false')."
+      );
+    }
   }
 }

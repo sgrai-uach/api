@@ -2,7 +2,8 @@ import { randomUUID } from "crypto";
 import { z } from "zod";
 import type { Server as SocketIOServer } from "socket.io";
 import { AUTH_COOKIE_NAME, verificarTokenJwt } from "@/modules/seguridad/jwt";
-import { estaTokenRevocado } from "@/modules/seguridad/session-revocation.service";
+import { verificarVigenciaTokenEnServidor } from "@/modules/seguridad/auth.guard";
+import { registrarAuditoriaSeguridad } from "@/lib/logging/security-logger";
 import {
   usuarioAutorizadoEnMision,
   usuarioPerteneceACuadrilla,
@@ -265,13 +266,11 @@ export function registrarMiddlewareAuthSocket(io: TypedSocketIOServer): void {
     if (rawToken) {
       try {
         const payload = await verificarTokenJwt(rawToken);
-        if (await estaTokenRevocado(payload.jti)) {
-          return next(new Error("Autenticación inválida: sesión revocada"));
-        }
+        await verificarVigenciaTokenEnServidor(payload);
         socket.data.userId = payload.sub;
         socket.data.role = payload.rolCodigo;
       } catch {
-        return next(new Error("Autenticación inválida: token no válido o expirado"));
+        return next(new Error("Autenticación inválida: token no válido, expirado o revocado"));
       }
     }
 
@@ -328,6 +327,12 @@ export function registrarHandlersBaseYTelemetria(io: TypedSocketIOServer): void 
           console.warn(
             `[Socket.io Security]: Suscripción rechazada a sala '${room}' para usuario '${socket.data.userId ?? "anónimo"}' (${socket.id}): ${auth.error}`
           );
+          void registrarAuditoriaSeguridad({
+            evento: "SOCKET_SALA_DENEGADA",
+            severidad: "WARN",
+            usuarioId: socket.data.userId ?? null,
+            detalle: { room, motivo: auth.error },
+          });
           callback?.({
             ok: false,
             error: auth.error,

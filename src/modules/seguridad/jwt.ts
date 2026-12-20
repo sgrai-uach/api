@@ -108,7 +108,11 @@ export async function generarTokenJwt(
  */
 export async function verificarTokenJwt(token: string): Promise<TokenPayload> {
   const secretKey = obtenerClaveSecreta();
-  const { payload } = await jwtVerify(token, secretKey);
+  const { payload } = await jwtVerify(token, secretKey, {
+    algorithms: ["HS256"],
+    issuer: JWT_ISSUER,
+    audience: JWT_AUDIENCE,
+  });
 
   if (payload.iss && payload.iss !== JWT_ISSUER) {
     throw new Error("Emisor de token inválido.");

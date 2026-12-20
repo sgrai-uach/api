@@ -47,10 +47,74 @@ describe("Endpoint POST /api/seguridad/login", () => {
     const json = await response.json();
 
     expect(response.status).toBe(200);
-    expect(json.data.token).toBe("jwt-token-valido-prueba");
-    expect(json.data.tipoToken).toBe("Bearer");
+    expect(json.data.token).toBeUndefined();
+    expect(json.data.tipoToken).toBeUndefined();
+    expect(json.data.tipoSesion).toBe("cookie");
+    expect(response.cookies.get("sgrai_auth_token")?.value).toBe("jwt-token-valido-prueba");
     expect(json.data.usuario.email).toBe("admin@valdivia.cl");
     expect(json.data.usuario.permisos).toContain("seguridad:roles:gestionar");
+  });
+
+  it("debe retornar token en JSON sin cookie cuando cliente no-navegador envía X-Auth-Mode: bearer", async () => {
+    const mockResponse = {
+      data: {
+        token: "jwt-token-bearer-cli",
+        tipoToken: "Bearer" as const,
+        expiraEn: new Date(Date.now() + 8 * 3600 * 1000).toISOString(),
+        usuario: {
+          id: "00000000-0000-4000-8000-000000000001",
+          rut: "11111111-1",
+          nombre: "Integrador PCG",
+          email: "integracion@valdivia.cl",
+          rolId: "20000000-0000-4000-8000-000000000001",
+          rolNombre: "Administrador",
+          rolCodigo: "ADMIN",
+          delegacionId: null,
+          permisos: ["seguridad:roles:leer"],
+        },
+      },
+    };
+
+    vi.spyOn(seguridadService, "login").mockResolvedValueOnce(mockResponse);
+
+    const request = new NextRequest("http://localhost:3000/api/seguridad/login", {
+      method: "POST",
+      body: JSON.stringify({
+        identificador: "integracion@valdivia.cl",
+        password: "Valdivia2026!",
+      }),
+      headers: {
+        "Content-Type": "application/json",
+        "X-Auth-Mode": "bearer",
+      },
+    });
+
+    const response = await loginHandler(request);
+    const json = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(json.data.token).toBe("jwt-token-bearer-cli");
+    expect(json.data.tipoToken).toBe("Bearer");
+    expect(json.data.tipoSesion).toBe("bearer");
+    expect(response.cookies.get("sgrai_auth_token")).toBeUndefined();
+  });
+
+  it("debe rechazar X-Auth-Mode: bearer con 400 si proviene de navegador (Origin/Sec-Fetch-Mode)", async () => {
+    const request = new NextRequest("http://localhost:3000/api/seguridad/login", {
+      method: "POST",
+      body: JSON.stringify({
+        identificador: "admin@valdivia.cl",
+        password: "Valdivia2026!",
+      }),
+      headers: {
+        "Content-Type": "application/json",
+        "X-Auth-Mode": "bearer",
+        Origin: "http://localhost:3000",
+      },
+    });
+
+    const response = await loginHandler(request);
+    expect(response.status).toBe(400);
   });
 
   it("debe responder 400 Bad Request si el cuerpo de la solicitud no es un JSON válido", async () => {
@@ -259,7 +323,7 @@ describe("SeguridadService.login — Reglas de Negocio y Bloqueo de Cuentas", ()
     expect(res.data.usuario.rolCodigo).toBe("ADMIN");
 
     // Verificar que el token sea un JWT válido
-    const payload = await verificarTokenJwt(res.data.token);
+    const payload = await verificarTokenJwt(res.data.token!);
     expect(payload.sub).toBe(usuarioMock.id);
     expect(payload.rolCodigo).toBe("ADMIN");
   });

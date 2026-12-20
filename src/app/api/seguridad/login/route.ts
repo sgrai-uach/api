@@ -11,6 +11,7 @@ import {
   obtenerOpcionesCookieSesion,
 } from "@/modules/seguridad/jwt";
 import {
+  hashearIdentificadorRateLimit,
   obtenerIpCliente,
   verificarRateLimit,
 } from "@/lib/security/rate-limit";
@@ -20,19 +21,23 @@ import { registrarAuditoriaSeguridad } from "@/lib/logging/security-logger";
  * POST /api/seguridad/login
  *
  * Inicia sesión con credenciales institucionales (correo o RUT y contraseña).
- * Aplica rate-limiting por IP, emite cookie HttpOnly de sesión y retorna JWT + perfil.
+ * - Aplica rate-limiting compartido (Redis + fallback PostgreSQL) por IP, cuenta y par cuenta+IP.
+ * - Por defecto emite cookie HttpOnly `sgrai_auth_token` sin exponer `token` en el JSON.
+ * - Solo clientes no-navegador (sin `Origin` ni `Sec-Fetch-Mode`) que envíen
+ *   `X-Auth-Mode: bearer` reciben `token` en JSON sin cookie.
  */
 export async function POST(request: NextRequest) {
   const ip = obtenerIpCliente(request);
   const userAgent = request.headers.get("user-agent");
+  const ventanaBase = Number(process.env.AUTH_RATE_LIMIT_WINDOW_SEC || "300");
 
-  const rateLimit = await verificarRateLimit({
+  const rateLimitIp = await verificarRateLimit({
     clave: `login:ip:${ip}`,
     limite: Number(process.env.AUTH_RATE_LIMIT_MAX || "15"),
-    ventanaSegundos: Number(process.env.AUTH_RATE_LIMIT_WINDOW_SEC || "60"),
+    ventanaSegundos: ventanaBase,
   });
 
-  if (!rateLimit.permitido) {
+  if (!rateLimitIp.permitido) {
     await registrarAuditoriaSeguridad({
       evento: "LOGIN_RATE_LIMIT_EXCEDIDO",
       severidad: "HIGH",
@@ -41,6 +46,7 @@ export async function POST(request: NextRequest) {
       ruta: "/api/seguridad/login",
       metodo: "POST",
       codigoHttp: 429,
+      detalle: { dimension: "ip" },
     });
     return NextResponse.json(
       {
@@ -49,7 +55,7 @@ export async function POST(request: NextRequest) {
       {
         status: 429,
         headers: {
-          "Retry-After": String(rateLimit.reintentarEnSegundos),
+          "Retry-After": String(rateLimitIp.reintentarEnSegundos),
         },
       }
     );
@@ -77,20 +83,127 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const solicitaBearer =
+      request.headers.get("x-auth-mode")?.trim().toLowerCase() === "bearer";
+    const esNavegador = Boolean(
+      request.headers.get("origin") || request.headers.get("sec-fetch-mode")
+    );
+
+    if (solicitaBearer && esNavegador) {
+      return NextResponse.json(
+        {
+          error:
+            "El modo X-Auth-Mode: bearer solo está permitido para clientes no-navegador.",
+        },
+        { status: 400 }
+      );
+    }
+
+    const hashCuenta = hashearIdentificadorRateLimit(
+      parseResult.data.identificador
+    );
+
+    const rateLimitCuenta = await verificarRateLimit({
+      clave: `login:cuenta:${hashCuenta}`,
+      limite: Number(process.env.AUTH_ACCOUNT_RATE_LIMIT_MAX || "10"),
+      ventanaSegundos: ventanaBase,
+    });
+
+    if (!rateLimitCuenta.permitido) {
+      await registrarAuditoriaSeguridad({
+        evento: "LOGIN_RATE_LIMIT_EXCEDIDO",
+        severidad: "HIGH",
+        ip,
+        userAgent,
+        ruta: "/api/seguridad/login",
+        metodo: "POST",
+        codigoHttp: 429,
+        detalle: { dimension: "cuenta", hashCuenta },
+      });
+      return NextResponse.json(
+        {
+          error: "Demasiados intentos de inicio de sesión para esta cuenta. Intente nuevamente más tarde.",
+        },
+        {
+          status: 429,
+          headers: {
+            "Retry-After": String(rateLimitCuenta.reintentarEnSegundos),
+          },
+        }
+      );
+    }
+
+    const rateLimitPar = await verificarRateLimit({
+      clave: `login:par:${hashCuenta}:${ip}`,
+      limite: Number(process.env.AUTH_PAIR_RATE_LIMIT_MAX || "8"),
+      ventanaSegundos: ventanaBase,
+    });
+
+    if (!rateLimitPar.permitido) {
+      await registrarAuditoriaSeguridad({
+        evento: "LOGIN_RATE_LIMIT_EXCEDIDO",
+        severidad: "HIGH",
+        ip,
+        userAgent,
+        ruta: "/api/seguridad/login",
+        metodo: "POST",
+        codigoHttp: 429,
+        detalle: { dimension: "cuenta_ip", hashCuenta },
+      });
+      return NextResponse.json(
+        {
+          error: "Demasiados intentos de inicio de sesión desde este origen. Intente nuevamente más tarde.",
+        },
+        {
+          status: 429,
+          headers: {
+            "Retry-After": String(rateLimitPar.reintentarEnSegundos),
+          },
+        }
+      );
+    }
+
     const response = await seguridadService.login(parseResult.data, {
       ip,
       userAgent,
     });
+
+    const tokenEmitido = response.data.token!;
+
+    if (solicitaBearer && !esNavegador) {
+      return NextResponse.json(
+        {
+          data: {
+            token: tokenEmitido,
+            tipoToken: "Bearer" as const,
+            tipoSesion: "bearer" as const,
+            expiraEn: response.data.expiraEn,
+            usuario: response.data.usuario,
+          },
+        },
+        { status: 200 }
+      );
+    }
 
     const expMs = Date.parse(response.data.expiraEn);
     const maxAgeSeconds = Number.isFinite(expMs)
       ? Math.max(60, Math.floor((expMs - Date.now()) / 1000))
       : 8 * 3600;
 
-    const nextResponse = NextResponse.json(response, { status: 200 });
+    const nextResponse = NextResponse.json(
+      {
+        data: {
+          tipoSesion: "cookie" as const,
+          expiraEn: response.data.expiraEn,
+          usuario: response.data.usuario,
+        },
+      },
+      { status: 200 }
+    );
+
     nextResponse.cookies.set(
       AUTH_COOKIE_NAME,
-      response.data.token,
+      tokenEmitido,
       obtenerOpcionesCookieSesion(maxAgeSeconds)
     );
     return nextResponse;

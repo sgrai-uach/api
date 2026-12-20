@@ -1,19 +1,27 @@
--- Script de inicialización de mínimo privilegio para PostgreSQL (PCG-03 / N-15)
+-- Script de inicialización de mínimo privilegio para PostgreSQL (PCG-03 / PCG-06)
 -- Crea el rol operativo `sgrai_app` sin privilegios de superusuario, evitando que
 -- la aplicación se conecte como superusuario `postgres` o dueño de esquema en producción.
 
 \set app_user `echo "${POSTGRES_APP_USER:-sgrai_app}"`
 \set app_password `echo "${POSTGRES_APP_PASSWORD:-}"`
 
+SELECT set_config('sgrai.app_user', :'app_user', false);
+SELECT set_config('sgrai.app_password', :'app_password', false);
+
 DO $$
 DECLARE
   v_user TEXT := NULLIF(current_setting('sgrai.app_user', true), '');
+  v_pass TEXT := NULLIF(current_setting('sgrai.app_password', true), '');
 BEGIN
-  -- Fallback seguro si no se inyectó vía psql -v
   IF v_user IS NULL THEN
-    v_user := 'sgrai_app';
+    RAISE EXCEPTION 'POSTGRES_APP_USER no puede estar vacío.';
+  END IF;
+  IF v_pass IS NULL OR length(v_pass) < 16 THEN
+    RAISE EXCEPTION 'POSTGRES_APP_PASSWORD es obligatorio y debe tener al menos 16 caracteres.';
   END IF;
 END $$;
+
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 
 SELECT format(
   'CREATE ROLE %I WITH LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT PASSWORD %L',

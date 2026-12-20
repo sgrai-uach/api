@@ -4,6 +4,7 @@ import { Server as SocketIOServer } from "socket.io";
 import Redis from "ioredis";
 import { loadEnvConfig } from "@next/env";
 import { validarConfiguracionSeguridad } from "./lib/config/env";
+import { ensureRedisReady } from "./lib/redis";
 import { esOrigenPermitido } from "./lib/security/cors";
 import { setSocketServer, REDIS_SOCKET_CHANNEL } from "./lib/socket";
 import {
@@ -31,6 +32,10 @@ const handle = app.getRequestHandler();
 
 async function bootstrap() {
   validarConfiguracionSeguridad();
+  const redisConectado = await ensureRedisReady(1500);
+  if (!redisConectado && process.env.REDIS_URL) {
+    console.warn("> Advertencia: Redis principal no disponible al arranque; operando con fallback compartido PostgreSQL.");
+  }
   await app.prepare();
 
   const httpServer = createServer((req, res) => {

@@ -118,19 +118,20 @@ export async function GET(request: NextRequest, context: RouteContext) {
       );
     }
 
-    // Verificar existencia en BD y autorización horizontal por unidad
-    const registro = await db
+    // Verificar existencia en BD y autorización horizontal por unidad (coincidencia exacta, compatible con dedup SHA-256)
+    const urlEsperada = `/uploads/evidencia/${filename}`;
+    const registros = await db
       .selectFrom("adjunto")
       .select(["id", "incidente_id", "reporte_terreno_id", "nombre_archivo"])
       .where((eb) =>
         eb.or([
           eb("nombre_archivo", "=", filename),
-          eb("url", "like", `%/${filename}`),
+          eb("url", "=", urlEsperada),
         ])
       )
-      .executeTakeFirst();
+      .execute();
 
-    if (!registro) {
+    if (!registros || registros.length === 0) {
       return NextResponse.json(
         { message: "Evidencia no encontrada." },
         { status: 404, headers: buildMediaHeaders(request) }
@@ -140,11 +141,18 @@ export async function GET(request: NextRequest, context: RouteContext) {
     if (!actor.esAdmin) {
       const { soloTerreno } = await esUsuarioSoloTerreno(actor.id);
       if (soloTerreno) {
-        const autorizado = await usuarioAutorizadoEnAdjunto(actor.id, {
-          incidenteId: registro.incidente_id,
-          reporteTerrenoId: registro.reporte_terreno_id,
-        });
-        if (!autorizado) {
+        let autorizadoAlguno = false;
+        for (const reg of registros) {
+          const ok = await usuarioAutorizadoEnAdjunto(actor.id, {
+            incidenteId: reg.incidente_id,
+            reporteTerrenoId: reg.reporte_terreno_id,
+          });
+          if (ok) {
+            autorizadoAlguno = true;
+            break;
+          }
+        }
+        if (!autorizadoAlguno) {
           throw new ForbiddenError(
             "No tiene autorización para acceder a evidencias de una unidad o incidente ajeno."
           );

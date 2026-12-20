@@ -31,10 +31,12 @@ export async function GET(req: NextRequest) {
   try {
     // 1. Extraer cabecera de autenticación y verificar permiso RBAC (gestión Kanban o lectura supervisión H47)
     const usuarioId = await extraerUsuarioId(req);
-    await verificarAlgunPermiso(usuarioId, [
+    const actor = await verificarAlgunPermiso(usuarioId, [
       PERMISO_KANBAN_INCIDENTES,
       PERMISO_LEER_INCIDENTES,
     ]);
+    const enmascararPii =
+      !actor.esAdmin && !actor.permisos.includes(PERMISO_KANBAN_INCIDENTES);
 
     // 2. Extraer parámetros de búsqueda de la URL ignorando cadenas vacías
     const { searchParams } = new URL(req.url);
@@ -56,7 +58,9 @@ export async function GET(req: NextRequest) {
     }
 
     // 4. Invocar servicio de negocio
-    const respuesta = await listarIncidentesKanbanService(resultadoValidacion.data);
+    const respuesta = await listarIncidentesKanbanService(resultadoValidacion.data, {
+      enmascararPii,
+    });
 
     return NextResponse.json(respuesta, { status: 200 });
   } catch (error) {

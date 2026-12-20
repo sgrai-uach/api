@@ -1,5 +1,7 @@
+import { sql } from "kysely";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { registrarAuditoriaSeguridad } from "@/lib/logging/security-logger";
 import { EmpleadoNotFoundError } from "./actualizar-empleado.service";
 
 export class EmpleadoEnMisionActivaError extends Error {
@@ -27,7 +29,7 @@ export async function eliminarEmpleadoLogico(
   id: string,
   modificadoPorId?: string | null
 ) {
-  return await db.transaction().execute(async (trx) => {
+  const resultado = await db.transaction().execute(async (trx) => {
     // 1. Identificar si 'id' corresponde a 'personal.id' o 'usuarios.id'
     let usuarioId = id;
     let personalRecord = await trx
@@ -116,6 +118,7 @@ export async function eliminarEmpleadoLogico(
         activo: false,
         estado_operativo: "inactivo",
         fecha_salida: fechaSalidaFinal,
+        token_version: sql`COALESCE(token_version, 1) + 1`,
       })
       .where("id", "=", usuarioId)
       .execute();
@@ -165,4 +168,13 @@ export async function eliminarEmpleadoLogico(
       fecha_salida: fechaSalidaFinal,
     };
   });
+
+  await registrarAuditoriaSeguridad({
+    evento: "EMPLEADO_DESACTIVADO",
+    severidad: "WARN",
+    usuarioId: modificadoPorId ?? null,
+    detalle: { usuarioDesactivadoId: resultado.usuario_id },
+  });
+
+  return resultado;
 }

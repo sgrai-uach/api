@@ -43,6 +43,14 @@ describe("GET /uploads/evidencia/[filename] (HU-43)", () => {
     vi.spyOn(db, "selectFrom").mockReturnValueOnce({
       select: () => ({
         where: () => ({
+          execute: async () => [
+            {
+              id: "adj-1",
+              incidente_id: "inc-1",
+              reporte_terreno_id: null,
+              nombre_archivo: filename,
+            },
+          ],
           executeTakeFirst: async () => ({
             id: "adj-1",
             incidente_id: "inc-1",
