@@ -60,9 +60,16 @@ export async function sembrarEventosPrevencion() {
     .selectFrom("recurso")
     .select("id")
     .where("eliminado_en", "is", null)
+    .where(sql<boolean>`id::text NOT LIKE '73%' AND id::text NOT LIKE '74%' AND id::text NOT LIKE '75%' AND id::text NOT LIKE 'd21%' AND id::text NOT LIKE 'f41%'`)
+    .orderBy(sql`CASE WHEN id = 'e1000000-0000-4000-8000-000000000001'::uuid THEN 0 ELSE 1 END`, "asc")
+    .orderBy("id", "asc")
     .executeTakeFirst();
 
-  // 5. Eventos de prevención de prueba (cubre los 4 estados y 4 delegaciones)
+  const ahoraMs = Date.now();
+  const diasAtras = (dias: number) => new Date(ahoraMs - dias * 24 * 60 * 60 * 1000);
+  const diasAdelante = (dias: number) => new Date(ahoraMs + dias * 24 * 60 * 60 * 1000);
+
+  // 5. Eventos de prevención de prueba (cubre los 4 estados, 4 delegaciones y compromisos COGRID)
   const eventosPrueba = [
     {
       id: "81000000-0000-4000-8000-000000000001",
@@ -78,13 +85,16 @@ export async function sembrarEventosPrevencion() {
       delegacionId: delSur,
       latitud: -39.8456,
       longitud: -73.2389,
+      esCompromisoCogrid: true,
+      estadoCompromisoCogrid: "PENDIENTE",
+      observacionCogrid: "Compromiso acta COGRID comunal — despeje previo a sistema frontal",
       mision: {
         id: "82000000-0000-4000-8000-000000000001",
-        codigo: "MIS-2026-9001",
+        codigo: "MIS-PREV-2026-9001",
         estado: "EN_CURSO",
         patrullaId: patrulla?.id ?? null,
         cuadrillaId: null,
-        fechaInicio: new Date("2026-11-18T09:00:00.000Z"),
+        fechaInicio: diasAtras(1),
         fechaCierre: null,
       },
     },
@@ -102,13 +112,16 @@ export async function sembrarEventosPrevencion() {
       delegacionId: delCosta,
       latitud: -39.851,
       longitud: -73.385,
+      esCompromisoCogrid: false,
+      estadoCompromisoCogrid: null,
+      observacionCogrid: null,
       mision: {
         id: "82000000-0000-4000-8000-000000000002",
-        codigo: "MIS-2026-9002",
+        codigo: "MIS-PREV-2026-9002",
         estado: "DESPACHADA",
         patrullaId: null,
         cuadrillaId: cuadrilla?.id ?? null,
-        fechaInicio: new Date("2026-11-19T08:30:00.000Z"),
+        fechaInicio: diasAdelante(1),
         fechaCierre: null,
       },
     },
@@ -126,14 +139,17 @@ export async function sembrarEventosPrevencion() {
       delegacionId: delNorte,
       latitud: -39.8055,
       longitud: -73.2325,
+      esCompromisoCogrid: true,
+      estadoCompromisoCogrid: "CUMPLIDO",
+      observacionCogrid: "Ejecutado y verificado en terreno dentro del plazo acordado en COGRID",
       mision: {
         id: "82000000-0000-4000-8000-000000000003",
-        codigo: "MIS-2026-9003",
+        codigo: "MIS-PREV-2026-9003",
         estado: "COMPLETADA",
         patrullaId: patrulla?.id ?? null,
         cuadrillaId: cuadrilla?.id ?? null,
-        fechaInicio: new Date("2026-11-15T10:00:00.000Z"),
-        fechaCierre: new Date("2026-11-15T16:30:00.000Z"),
+        fechaInicio: diasAtras(4),
+        fechaCierre: diasAtras(3),
       },
     },
     {
@@ -150,14 +166,17 @@ export async function sembrarEventosPrevencion() {
       delegacionId: delCalleCalle,
       latitud: -39.8182,
       longitud: -73.212,
+      esCompromisoCogrid: true,
+      estadoCompromisoCogrid: "NO_CUMPLIDO",
+      observacionCogrid: "Reprogramado por crecida de marea en borde fluvial",
       mision: {
         id: "82000000-0000-4000-8000-000000000004",
-        codigo: "MIS-2026-9004",
+        codigo: "MIS-PREV-2026-9004",
         estado: "CANCELADA",
         patrullaId: patrulla?.id ?? null,
         cuadrillaId: null,
-        fechaInicio: new Date("2026-11-14T11:00:00.000Z"),
-        fechaCierre: new Date("2026-11-14T12:00:00.000Z"),
+        fechaInicio: diasAtras(5),
+        fechaCierre: diasAtras(5),
       },
     },
     {
@@ -174,13 +193,16 @@ export async function sembrarEventosPrevencion() {
       delegacionId: delSur,
       latitud: -39.864,
       longitud: -73.2295,
+      esCompromisoCogrid: false,
+      estadoCompromisoCogrid: null,
+      observacionCogrid: null,
       mision: {
         id: "82000000-0000-4000-8000-000000000005",
-        codigo: "MIS-2026-9005",
+        codigo: "MIS-PREV-2026-9005",
         estado: "DESPACHADA",
         patrullaId: patrulla?.id ?? null,
         cuadrillaId: null,
-        fechaInicio: new Date("2026-11-19T14:00:00.000Z"),
+        fechaInicio: diasAdelante(2),
         fechaCierre: null,
       },
     },
@@ -191,6 +213,7 @@ export async function sembrarEventosPrevencion() {
       INSERT INTO evento_prevencion (
         id, codigo, nombre, descripcion, prioridad, estado, sector, direccion_texto,
         punto_critico_id, delegacion_id, latitud, longitud, ubicacion,
+        es_compromiso_cogrid, estado_compromiso_cogrid, observacion_cogrid,
         creado_por_id, activo, eliminado_en, creado_en, actualizado_en
       )
       VALUES (
@@ -207,6 +230,9 @@ export async function sembrarEventosPrevencion() {
         ${ev.latitud},
         ${ev.longitud},
         ST_SetSRID(ST_MakePoint(${ev.longitud}, ${ev.latitud}), 4326),
+        ${ev.esCompromisoCogrid},
+        ${ev.estadoCompromisoCogrid},
+        ${ev.observacionCogrid},
         ${usuarioId},
         true,
         NULL,
@@ -225,6 +251,9 @@ export async function sembrarEventosPrevencion() {
         latitud = EXCLUDED.latitud,
         longitud = EXCLUDED.longitud,
         ubicacion = EXCLUDED.ubicacion,
+        es_compromiso_cogrid = EXCLUDED.es_compromiso_cogrid,
+        estado_compromiso_cogrid = EXCLUDED.estado_compromiso_cogrid,
+        observacion_cogrid = EXCLUDED.observacion_cogrid,
         activo = true,
         eliminado_en = NULL,
         actualizado_en = CURRENT_TIMESTAMP;

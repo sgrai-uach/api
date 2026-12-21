@@ -19,9 +19,15 @@
 import { loadEnvConfig } from "@next/env";
 loadEnvConfig(process.cwd());
 
-import bcrypt from "bcryptjs";
 import { sql } from "kysely";
 import { db } from "../src/lib/db";
+import {
+  HASH_VALDIVIA_2026,
+  resolverDelegacion,
+  resolverRol,
+  resolverUsuario,
+  upsertUsuarioSeed,
+} from "./seed/core";
 
 const FIXTURE_EVENT_IDS = [
   "77100000-0000-4000-8000-000000000001",
@@ -30,8 +36,6 @@ const FIXTURE_EVENT_IDS = [
   "77100000-0000-4000-8000-000000000004",
   "77100000-0000-4000-8000-000000000005",
 ] as const;
-
-const DEFAULT_DEV_PASSWORD = "Valdivia2026!";
 
 async function limpiarEventosFixture() {
   await sql`
@@ -42,56 +46,40 @@ async function limpiarEventosFixture() {
   `.execute(db);
 }
 
-async function seedH71() {
-  const soloLimpiar = process.argv.includes("--clean");
-  if (soloLimpiar) {
+export async function sembrarFixtureH71(
+  options: { cleanOnly?: boolean } = {}
+): Promise<void> {
+  if (options.cleanOnly) {
     await limpiarEventosFixture();
     console.log("[seed:h71] Fixture HU-71 eliminado correctamente.");
     return;
   }
 
-  const passwordHash = await bcrypt.hash(DEFAULT_DEV_PASSWORD, 10);
+  await limpiarEventosFixture();
 
-  // 1. Obtener delegaciones existentes
-  const delegaciones = await db
-    .selectFrom("delegacion")
-    .select(["id", "codigo"])
-    .execute();
-  const delegacionDefaultId = delegaciones[0]?.id ?? null;
+  // 1. Resolver delegación y usuarios RBAC sin colisionar con cuentas base
+  const delegacionDefault = await resolverDelegacion("DEL_SUR");
+  const delegacionDefaultId = delegacionDefault.id;
+  const rolAsistenteSocial = await resolverRol("ASISTENTE_SOCIAL");
 
-  // 2. Garantizar usuarios RBAC de prueba (ADMINISTRADOR, ENCARGADO, ASISTENTE_SOCIAL)
-  const rolAdminId = "20000000-0000-4000-8000-000000000001";
-  const rolEncargadoId = "20000000-0000-4000-8000-000000000003";
-  const rolAsistenteSocialId = "20000000-0000-4000-8000-000000000006";
+  const admin = await resolverUsuario("admin@valdivia.cl");
+  const encargado = await resolverUsuario("encargado@valdivia.cl");
 
-  await sql`
-    INSERT INTO usuario (id, rut, nombres, apellidos, email, password_hash, rol_id, delegacion_id, activo, estado_operativo)
-    VALUES
-      ('00000000-0000-4000-8000-000000000001', '11.111.111-1', 'Administrador', 'SGRAI', 'admin@valdivia.cl', ${passwordHash}, ${rolAdminId}, ${delegacionDefaultId}, true, 'disponible'),
-      ('00000000-0000-4000-8000-000000000003', '13.333.333-3', 'Encargado', 'Operaciones', 'encargado@valdivia.cl', ${passwordHash}, ${rolEncargadoId}, ${delegacionDefaultId}, true, 'disponible'),
-      ('00000000-0000-4000-8000-000000000019', '17.444.555-6', 'Claudia', 'Rojas Vidal', 'asistente.social@valdivia.cl', ${passwordHash}, ${rolAsistenteSocialId}, ${delegacionDefaultId}, true, 'disponible')
-    ON CONFLICT (email) DO UPDATE SET
-      password_hash = COALESCE(usuario.password_hash, EXCLUDED.password_hash),
-      rol_id = EXCLUDED.rol_id,
-      activo = true,
-      estado_operativo = 'disponible';
-  `.execute(db);
+  const asistenteSocialId = await upsertUsuarioSeed({
+    id: "00000000-0000-4000-8000-000000000019",
+    rut: "17.444.555-6",
+    nombres: "Claudia",
+    apellidos: "Rojas Vidal",
+    email: "asistente.social@valdivia.cl",
+    rolId: rolAsistenteSocial.id,
+    delegacionId: delegacionDefaultId,
+    passwordHash: HASH_VALDIVIA_2026,
+    activo: true,
+    estadoOperativo: "disponible",
+  });
 
-  const usuarios = await db
-    .selectFrom("usuario")
-    .select(["id", "email"])
-    .where("email", "in", [
-      "admin@valdivia.cl",
-      "encargado@valdivia.cl",
-      "asistente.social@valdivia.cl",
-    ])
-    .execute();
-
-  const idPorEmail = new Map(usuarios.map((u) => [u.email, u.id]));
-  const adminId = idPorEmail.get("admin@valdivia.cl") ?? "00000000-0000-4000-8000-000000000001";
-  const encargadoId = idPorEmail.get("encargado@valdivia.cl") ?? "00000000-0000-4000-8000-000000000003";
-  const asistenteSocialId =
-    idPorEmail.get("asistente.social@valdivia.cl") ?? "00000000-0000-4000-8000-000000000019";
+  const adminId = admin.id;
+  const encargadoId = encargado.id;
 
   // 3. Limpiar registros previos del fixture para asegurar idempotencia
   await limpiarEventosFixture();
@@ -283,11 +271,13 @@ async function seedH71() {
   console.log("    * AS-H71-0005 -> FINALIZADO (folio FIBE-2026-0002, LEVE)");
 }
 
-seedH71()
-  .catch((err) => {
-    console.error("[seed:h71] Error al ejecutar el fixture HU-71:", err);
-    process.exitCode = 1;
-  })
-  .finally(async () => {
-    await db.destroy();
-  });
+if (require.main === module || process.argv[1]?.includes("seed-h71")) {
+  sembrarFixtureH71({ cleanOnly: process.argv.includes("--clean") })
+    .catch((err) => {
+      console.error("[seed:h71] Error al ejecutar el fixture HU-71:", err);
+      process.exitCode = 1;
+    })
+    .finally(async () => {
+      await db.destroy();
+    });
+}

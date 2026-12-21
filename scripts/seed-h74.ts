@@ -14,6 +14,7 @@ loadEnvConfig(process.cwd());
 
 import { db } from "../src/lib/db";
 import { sql } from "kysely";
+import { limpiarReferenciasRecursoSeed } from "./seed/core";
 
 const IDS = {
   usuarioEncargado: "00000000-0000-4000-8000-000000000003",
@@ -54,12 +55,15 @@ export async function limpiarFixtureH74() {
   const recuIds = Object.values(IDS.recursos);
   const patIds = Object.values(IDS.patrullas);
 
-  await sql`DELETE FROM mision_hito WHERE mision_id IN (${sql.join(misIds.map((id) => sql`${id}`))})`.execute(db);
-  await sql`DELETE FROM mision WHERE id IN (${sql.join(misIds.map((id) => sql`${id}`))})`.execute(db);
-  await sql`DELETE FROM recuperacion_recurso WHERE recuperacion_id IN (${sql.join(recIds.map((id) => sql`${id}`))})`.execute(db);
-  await sql`DELETE FROM recuperacion WHERE id IN (${sql.join(recIds.map((id) => sql`${id}`))})`.execute(db);
-  await sql`DELETE FROM patrulla_verificadora WHERE id IN (${sql.join(patIds.map((id) => sql`${id}`))})`.execute(db);
-  await sql`DELETE FROM recurso WHERE id IN (${sql.join(recuIds.map((id) => sql`${id}`))})`.execute(db);
+  await db.transaction().execute(async (trx) => {
+    await sql`DELETE FROM mision_hito WHERE mision_id IN (${sql.join(misIds.map((id) => sql`${id}`))})`.execute(trx);
+    await sql`DELETE FROM mision WHERE id IN (${sql.join(misIds.map((id) => sql`${id}`))})`.execute(trx);
+    await sql`DELETE FROM recuperacion_recurso WHERE recuperacion_id IN (${sql.join(recIds.map((id) => sql`${id}`))})`.execute(trx);
+    await sql`DELETE FROM recuperacion WHERE id IN (${sql.join(recIds.map((id) => sql`${id}`))})`.execute(trx);
+    await sql`DELETE FROM patrulla_verificadora WHERE id IN (${sql.join(patIds.map((id) => sql`${id}`))})`.execute(trx);
+    await limpiarReferenciasRecursoSeed(trx, recuIds);
+    await sql`DELETE FROM recurso WHERE id IN (${sql.join(recuIds.map((id) => sql`${id}`))})`.execute(trx);
+  });
 
   console.log("Limpieza de fixture H74 completada.");
 }
@@ -71,12 +75,13 @@ export async function sembrarFixtureH74() {
   // 1. Recursos e Insumos
   await sql`
     INSERT INTO recurso (
-      id, nombre, es_individual, estado, cantidad_inventario, cantidad_en_uso, cantidad_minima,
+      id, nombre, clase, tipo_recurso, es_individual, estado, cantidad_inventario, cantidad_en_uso, cantidad_minima,
       latitud, longitud, ubicacion, descripcion, delegacion_id, creado_por_id
     ) VALUES
     (
       ${IDS.recursos.planchasZinc},
       'Planchas de Zinc Acanaladas 3.66m (H74)',
+      'Material de Construcción', 'Plancha de Zinc',
       false, 'DISPONIBLE', 500, 0, 50,
       -39.8142, -73.2459, ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326),
       'Planchas de zinc galvanizado para reparación de techumbres post-temporal',
@@ -85,6 +90,7 @@ export async function sembrarFixtureH74() {
     (
       ${IDS.recursos.cajasAlimentos},
       'Cajas de Alimentos de Emergencia (H74)',
+      'Asistencia Social', 'Canasta de Alimentos',
       false, 'DISPONIBLE', 300, 0, 30,
       -39.8310, -73.2289, ST_SetSRID(ST_MakePoint(-73.2289, -39.8310), 4326),
       'Canasta familiar de contingencia con víveres no perecibles',
@@ -93,6 +99,7 @@ export async function sembrarFixtureH74() {
     (
       ${IDS.recursos.frazadas},
       'Frazadas Térmicas Polar (H74)',
+      'Asistencia Social', 'Ropa de Cama',
       false, 'DISPONIBLE', 400, 0, 40,
       -39.8142, -73.2459, ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326),
       'Frazadas de alta densidad para abrigo inmediato',
@@ -101,6 +108,7 @@ export async function sembrarFixtureH74() {
     (
       ${IDS.recursos.sacosFluviales},
       'Sacos Fluviales de Arena (H74)',
+      'Insumo de Emergencia', 'Sacos de Contención',
       false, 'DISPONIBLE', 1000, 0, 100,
       -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326),
       'Sacos de geotextil rellenos con arena para contención fluvial',

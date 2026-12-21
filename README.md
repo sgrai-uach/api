@@ -58,14 +58,16 @@ Generar un secreto JWT aleatorio (`openssl rand -base64 48`) y asignarlo en `JWT
 docker compose up -d postgres redis mailpit clamav
 ```
 
-5. Aplicar migraciones y semillas desde el host, e iniciar el servidor de desarrollo:
+5. Aplicar migraciones y semillas desde el host (solo desarrollo/QA; bloqueado automáticamente si `NODE_ENV=production`), e iniciar el servidor de desarrollo:
 
 ```bash
-npm run db:migrate && npm run db:seed
+npm run db:migrate && npm run db:seed   # Base + fixtures QA (o `npm run db:seed:base` para datos limpios)
 npm run dev
 ```
 
 El servidor estará disponible en `http://localhost:4001`. Verificar con `GET /api/health`.
+
+> **Credenciales de desarrollo (`Valdivia2026!`):** `admin@valdivia.cl` (`ADMIN`), `encargado@valdivia.cl` (`ENCARGADO`), `supervisor@valdivia.cl` (`SUPERVISOR` / Encargado Comunal), `callcenter@valdivia.cl` (`CALL_CENTER`), `lider.{norte,sur,costa,callecalle}@valdivia.cl` (`LIDER_CUADRANTE`), `delegado@valdivia.cl` (`DELEGADO_CUADRILLA`), `pedro.patrulla@valdivia.cl` (`PATRULLA_VERIFICADORA`) y `asistente.social@valdivia.cl` (`ASISTENTE_SOCIAL`).
 
 ---
 

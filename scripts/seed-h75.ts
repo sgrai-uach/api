@@ -17,6 +17,7 @@ loadEnvConfig(process.cwd());
 
 import { db } from "../src/lib/db";
 import { sql } from "kysely";
+import { limpiarReferenciasRecursoSeed } from "./seed/core";
 
 const IDS = {
   usuarioEncargado: "00000000-0000-4000-8000-000000000003",
@@ -53,6 +54,7 @@ export async function limpiarFixtureH75() {
     await sql`DELETE FROM recuperacion_recurso WHERE recuperacion_id IN (${sql.join(recIds.map((id) => sql`${id}`))})`.execute(trx);
     await sql`DELETE FROM recuperacion WHERE id IN (${sql.join(recIds.map((id) => sql`${id}`))})`.execute(trx);
     await sql`DELETE FROM patrulla_verificadora WHERE id IN (${sql.join(patIds.map((id) => sql`${id}`))})`.execute(trx);
+    await limpiarReferenciasRecursoSeed(trx, recuIds);
     await sql`DELETE FROM recurso WHERE id IN (${sql.join(recuIds.map((id) => sql`${id}`))})`.execute(trx);
   });
 
@@ -66,12 +68,13 @@ export async function sembrarFixtureH75() {
   await db.transaction().execute(async (trx) => {
     await sql`
       INSERT INTO recurso (
-        id, nombre, es_individual, estado, cantidad_inventario, cantidad_en_uso, cantidad_minima,
+        id, nombre, clase, tipo_recurso, es_individual, estado, cantidad_inventario, cantidad_en_uso, cantidad_minima,
         latitud, longitud, ubicacion, descripcion, delegacion_id, creado_por_id
       ) VALUES
       (
         ${IDS.recursos.kitsEmergencia},
         'Kits de Emergencia Familiar (H75)',
+        'Asistencia Social', 'Kit de Emergencia',
         false, 'DISPONIBLE', 40, 0, 10,
         -39.8142, -73.2459, ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326),
         'Kits de emergencia básica para entrega en terreno',
@@ -80,6 +83,7 @@ export async function sembrarFixtureH75() {
       (
         ${IDS.recursos.frazadas},
         'Frazadas Térmicas (H75)',
+        'Asistencia Social', 'Ropa de Cama',
         false, 'BAJO_STOCK', 8, 0, 10,
         -39.8142, -73.2459, ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326),
         'Frazadas térmicas para familias damnificadas',

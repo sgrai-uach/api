@@ -21,6 +21,7 @@ loadEnvConfig(process.cwd());
 
 import { db } from "../src/lib/db";
 import { sql } from "kysely";
+import { limpiarReferenciasRecursoSeed } from "./seed/core";
 
 const IDS = {
   usuarioEncargado: "00000000-0000-4000-8000-000000000003", // encargado@valdivia.cl
@@ -100,6 +101,7 @@ export async function limpiarFixtureH73(executor: any = db) {
   `.execute(executor);
 
   // Eliminar recursos del fixture
+  await limpiarReferenciasRecursoSeed(executor, recuIds);
   await sql`DELETE FROM recurso WHERE id IN (${sql.join(recuIds.map((id) => sql`${id}`))})`.execute(executor);
 
   console.log("Limpieza de fixture H73 completada.");
@@ -132,12 +134,13 @@ export async function sembrarFixtureH73() {
     // 1. Recursos e Insumos
     await sql`
       INSERT INTO recurso (
-        id, nombre, es_individual, estado, cantidad_inventario, cantidad_en_uso, cantidad_minima,
+        id, nombre, clase, tipo_recurso, es_individual, estado, cantidad_inventario, cantidad_en_uso, cantidad_minima,
         latitud, longitud, ubicacion, descripcion, delegacion_id, creado_por_id
       ) VALUES
       (
         ${IDS.recursos.planchasZinc},
         'Planchas de Zinc Acanaladas 3.66m',
+        'Material de Construcción', 'Plancha de Zinc',
         false, 'DISPONIBLE', 500, 110, 50,
         -39.8142, -73.2459, ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326),
         'Planchas de zinc galvanizado para reparación de techumbres post-temporal',
@@ -146,6 +149,7 @@ export async function sembrarFixtureH73() {
       (
         ${IDS.recursos.cajasAlimentos},
         'Cajas de Alimentos de Emergencia Familiar',
+        'Asistencia Social', 'Canasta de Alimentos',
         false, 'DISPONIBLE', 300, 45, 30,
         -39.8310, -73.2289, ST_SetSRID(ST_MakePoint(-73.2289, -39.8310), 4326),
         'Canasta familiar de contingencia con víveres no perecibles para 4 personas',
@@ -154,6 +158,7 @@ export async function sembrarFixtureH73() {
       (
         ${IDS.recursos.frazadas},
         'Frazadas Térmicas y Ropa de Cama Polar',
+        'Asistencia Social', 'Ropa de Cama',
         false, 'DISPONIBLE', 400, 80, 40,
         -39.8142, -73.2459, ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326),
         'Frazadas de alta densidad para abrigo inmediato en viviendas anegadas',
@@ -162,6 +167,7 @@ export async function sembrarFixtureH73() {
       (
         ${IDS.recursos.sacosFluviales},
         'Sacos Fluviales de Arena para Contención',
+        'Insumo de Emergencia', 'Sacos de Contención',
         false, 'DISPONIBLE', 1000, 250, 100,
         -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326),
         'Sacos de geotextil rellenos con arena gruesa para barreras perimetrales',
@@ -170,6 +176,7 @@ export async function sembrarFixtureH73() {
       (
         ${IDS.recursos.motosierras},
         'Motosierras de Despeje Stihl MS 382',
+        'Herramienta', 'Motosierra',
         true, 'DISPONIBLE', 8, 4, 2,
         -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326),
         'Equipos a combustión para corte de ramas y trozado de árboles caídos',
@@ -178,6 +185,7 @@ export async function sembrarFixtureH73() {
       (
         ${IDS.recursos.kitHerramientas},
         'Kits de Carretillas y Palas de Despeje',
+        'Herramienta', 'Kit de Herramientas',
         false, 'DISPONIBLE', 50, 18, 10,
         -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326),
         'Juegos de herramientas manuales para remoción comunal de lodo y escombros',

@@ -1,6 +1,7 @@
 import { db } from "./index";
 import { sql } from "kysely";
-import { upsertUsuarioSeed } from "../../../scripts/seed/core";
+import { HASH_VALDIVIA_2026, upsertUsuarioSeed } from "../../../scripts/seed/core";
+import { calcularPrioridadBaseGrupoFamiliar } from "../../modules/incidentes/prioridad-base.utils";
 
 export async function sembrarDatosKanban() {
   console.log("Iniciando inserción de datos de prueba para el Tablero Kanban...");
@@ -96,13 +97,15 @@ export async function sembrarDatosKanban() {
   // 6. Inventario Logístico de Recursos
   await sql`
     INSERT INTO recurso (
-      id, nombre, es_individual, estado, cantidad_inventario, cantidad_en_uso, cantidad_minima,
+      id, nombre, clase, tipo_recurso, es_individual, estado, cantidad_inventario, cantidad_en_uso, cantidad_minima,
       latitud, longitud, ubicacion, descripcion, creado_por_id
     )
     VALUES
       (
         'e1000000-0000-4000-8000-000000000001',
         'Motobomba Caudal 4"',
+        'Maquinaria',
+        'Motobomba',
         true,
         'DISPONIBLE',
         3,
@@ -117,6 +120,8 @@ export async function sembrarDatosKanban() {
       (
         'e1000000-0000-4000-8000-000000000002',
         'Camioneta 4x4 Cuadrilla Navara (Patente: CD-FG-23)',
+        'Vehículo',
+        'Camioneta 4x4',
         true,
         'DISPONIBLE',
         4,
@@ -131,6 +136,8 @@ export async function sembrarDatosKanban() {
       (
         'e1000000-0000-4000-8000-000000000003',
         'Motosierra Stihl MS 382 Profesional',
+        'Herramienta',
+        'Motosierra',
         true,
         'DISPONIBLE',
         6,
@@ -145,6 +152,8 @@ export async function sembrarDatosKanban() {
       (
         'e1000000-0000-4000-8000-000000000004',
         'Sacos de Arena de Contención Fluvial',
+        'Insumo de Emergencia',
+        'Sacos de Contención',
         false,
         'DISPONIBLE',
         250,
@@ -156,7 +165,9 @@ export async function sembrarDatosKanban() {
         'Sacos para diques provisionales de desborde y protección domiciliaria',
         ${adminId}
       )
-    ON CONFLICT (id) DO NOTHING;
+    ON CONFLICT (id) DO UPDATE SET
+      clase = EXCLUDED.clase,
+      tipo_recurso = EXCLUDED.tipo_recurso;
   `.execute(db);
 
   // 7. Usuarios Operativos de Terreno y Equipos Operativos (Patrullas Verificadoras, Cuadrillas y Asistencia Social)
@@ -232,18 +243,18 @@ export async function sembrarDatosKanban() {
     },
     {
       id: patrullaCostaLiderId,
-      rut: "19.111.222-3",
+      rut: "19.411.222-3",
       nombres: "Matías",
-      apellidos: "Alarcón",
+      apellidos: "Alarcón (Patrulla Costa)",
       email: "patrulla.costa@valdivia.cl",
       rolId: rolPatrullaId,
       delegacionId: delCosta ?? null,
     },
     {
       id: patrullaSurLiderId,
-      rut: "18.999.000-2",
+      rut: "18.499.000-2",
       nombres: "Loreto",
-      apellidos: "Sánchez",
+      apellidos: "Sánchez (Patrulla Sur)",
       email: "patrulla.sur@valdivia.cl",
       rolId: rolPatrullaId,
       delegacionId: delSur ?? null,
@@ -310,7 +321,7 @@ export async function sembrarDatosKanban() {
   // personal y encargados utilizables desde la PWA de terreno.
   await sql`
     INSERT INTO usuario (
-      id, rut, nombres, apellidos, email, rol_id, delegacion_id, activo, estado_operativo
+      id, rut, nombres, apellidos, email, password_hash, rol_id, delegacion_id, activo, estado_operativo
     )
     VALUES
       (
@@ -319,6 +330,7 @@ export async function sembrarDatosKanban() {
         'Brigadista',
         'Kanban Sur',
         'brigadista.kanban1@valdivia.cl',
+        ${HASH_VALDIVIA_2026},
         ${rolBrigadistaId},
         ${delSur ?? null},
         true,
@@ -330,6 +342,7 @@ export async function sembrarDatosKanban() {
         'Brigadista',
         'Kanban Norte',
         'brigadista.kanban2@valdivia.cl',
+        ${HASH_VALDIVIA_2026},
         ${rolBrigadistaId},
         ${delNorte ?? null},
         true,
@@ -341,6 +354,7 @@ export async function sembrarDatosKanban() {
         'Delegado',
         'Kanban Sur',
         'delegado.kanban1@valdivia.cl',
+        ${HASH_VALDIVIA_2026},
         ${rolDelegadoId},
         ${delSur ?? null},
         true,
@@ -352,6 +366,7 @@ export async function sembrarDatosKanban() {
         'Delegado',
         'Kanban Norte',
         'delegado.kanban2@valdivia.cl',
+        ${HASH_VALDIVIA_2026},
         ${rolDelegadoId},
         ${delNorte ?? null},
         true,
@@ -363,6 +378,7 @@ export async function sembrarDatosKanban() {
         'Brigadista',
         'Kanban Sur Dos',
         'brigadista.kanban3@valdivia.cl',
+        ${HASH_VALDIVIA_2026},
         ${rolBrigadistaId},
         ${delSur ?? null},
         true,
@@ -374,6 +390,7 @@ export async function sembrarDatosKanban() {
         'Brigadista',
         'Kanban Sur Tres',
         'brigadista.kanban4@valdivia.cl',
+        ${HASH_VALDIVIA_2026},
         ${rolBrigadistaId},
         ${delSur ?? null},
         true,
@@ -385,6 +402,7 @@ export async function sembrarDatosKanban() {
         'Brigadista',
         'Kanban Norte Dos',
         'brigadista.kanban5@valdivia.cl',
+        ${HASH_VALDIVIA_2026},
         ${rolBrigadistaId},
         ${delNorte ?? null},
         true,
@@ -396,12 +414,14 @@ export async function sembrarDatosKanban() {
         'Brigadista',
         'Kanban Norte Tres',
         'brigadista.kanban6@valdivia.cl',
+        ${HASH_VALDIVIA_2026},
         ${rolBrigadistaId},
         ${delNorte ?? null},
         true,
         'en_mision'
       )
     ON CONFLICT (id) DO UPDATE SET
+      password_hash = COALESCE(usuario.password_hash, EXCLUDED.password_hash),
       rol_id = EXCLUDED.rol_id,
       delegacion_id = EXCLUDED.delegacion_id,
       activo = true,
@@ -644,11 +664,19 @@ export async function sembrarDatosKanban() {
   `.execute(db);
 
   // 9. Incidentes de Prueba (Cubriendo todos los estados del Tablero Kanban)
+  const gf1 = { tamanoGrupoFamiliar: 4, adultosMayores: 1, ninos: 1, viviendaAfectada: true };
+  const pb1 = calcularPrioridadBaseGrupoFamiliar(gf1);
+  const gf3 = { tamanoGrupoFamiliar: 5, adultosMayores: 2, personasPostradas: true, viviendaAfectada: true };
+  const pb3 = calcularPrioridadBaseGrupoFamiliar(gf3);
+  const gf5 = { tamanoGrupoFamiliar: 6, ninos: 3, personasConDiscapacidad: 1, viviendaAfectada: true };
+  const pb5 = calcularPrioridadBaseGrupoFamiliar(gf5);
+
   await sql`
     INSERT INTO incidente (
       id, codigo, codigo_seguimiento, informante_id, tipo_incidente_id, delegacion_id, fuente_incidente_id,
-      tipo_afectacion, descripcion, direccion_texto, latitud, longitud, ubicacion,
-      estado, prioridad, requiere_asistencia_social, fuente_origen, creado_por_id, encargado_id,
+      tipo_afectacion, descripcion, direccion_texto, referencia_ubicacion, latitud, longitud, ubicacion,
+      estado, prioridad, prioridad_base, puntaje_prioridad_base, datos_grupo_familiar,
+      requiere_asistencia_social, fuente_origen, creado_por_id, encargado_id,
       creado_en, actualizado_en
     )
     VALUES
@@ -664,11 +692,15 @@ export async function sembrarDatosKanban() {
         'Inundación',
         'Acumulación desmedida de aguas lluvias en vereda y calzada, amenazando con ingresar a antejardines',
         'Av. Ramón Picarte 1850, Sector Regional, Valdivia',
+        'Frente a paradero Liceo Industrial',
         -39.8245000,
         -73.2356000,
         ST_SetSRID(ST_MakePoint(-73.2356000, -39.8245000), 4326),
         'REPORTADO',
         'ALTA',
+        ${pb1.prioridadBase},
+        ${pb1.puntaje},
+        ${JSON.stringify(gf1)}::jsonb,
         false,
         'CHATBOT',
         ${adminId},
@@ -688,11 +720,15 @@ export async function sembrarDatosKanban() {
         'Caída de árbol',
         'Rama gruesa desgajada de un roble sobre vereda, bloquea paso peatonal frente a plaza comunitaria',
         'Los Robles 420, Isla Teja, Valdivia',
+        'A 50 m de plaza Los Robles',
         -39.8105000,
         -73.2512000,
         ST_SetSRID(ST_MakePoint(-73.2512000, -39.8105000), 4326),
         'REPORTADO',
         'MEDIA',
+        NULL,
+        NULL,
+        NULL,
         false,
         'LLAMADA_TELEFONICA',
         ${adminId},
@@ -712,11 +748,15 @@ export async function sembrarDatosKanban() {
         'Deslizamiento de tierra',
         'Desprendimiento parcial de ladera de barro sobre berma del camino costero con riesgo de corte de ruta',
         'Ruta T-350 Km 8, Camino a Niebla, Valdivia',
+        'Sector curva cerrada antes de mirador Cutipay',
         -39.8590000,
         -73.3750000,
         ST_SetSRID(ST_MakePoint(-73.3750000, -39.8590000), 4326),
         'VERIFICANDO',
         'CRITICA',
+        ${pb3.prioridadBase},
+        ${pb3.puntaje},
+        ${JSON.stringify(gf3)}::jsonb,
         true,
         'FUNCIONARIO_TERRENO',
         ${adminId},
@@ -736,11 +776,15 @@ export async function sembrarDatosKanban() {
         'Anegamiento de calzada',
         'Sumideros tapados por hojas y basura, calzada inundada frente a terminal y locales comerciales',
         'Av. Alemania 780, Sector Centro-Norte, Valdivia',
+        NULL,
         -39.8170000,
         -73.2420000,
         ST_SetSRID(ST_MakePoint(-73.2420000, -39.8170000), 4326),
         'EN_ATENCION',
         'ALTA',
+        NULL,
+        NULL,
+        NULL,
         false,
         'CHATBOT',
         ${adminId},
@@ -760,11 +804,15 @@ export async function sembrarDatosKanban() {
         'Caída de árbol',
         'Árbol añoso colapsó sobre techumbre de vivienda social, familia afectada requiere ficha FIBE urgente',
         'Calle Los Pelúes 230, Sector Collico, Valdivia',
+        'Pasaje interior al final de calle Los Pelúes',
         -39.8080000,
         -73.2250000,
         ST_SetSRID(ST_MakePoint(-73.2250000, -39.8080000), 4326),
         'EN_ATENCION',
         'CRITICA',
+        ${pb5.prioridadBase},
+        ${pb5.puntaje},
+        ${JSON.stringify(gf5)}::jsonb,
         true,
         'LLAMADA_TELEFONICA',
         ${adminId},
@@ -784,11 +832,15 @@ export async function sembrarDatosKanban() {
         'Inundación',
         'Desobstrucción de colector principal y extracción de agua mediante motobomba, vía habilitada al 100%',
         'Av. Pedro Montt 1100, Valdivia',
+        NULL,
         -39.8310000,
         -73.2380000,
         ST_SetSRID(ST_MakePoint(-73.2380000, -39.8310000), 4326),
         'RESUELTO',
         'MEDIA',
+        NULL,
+        NULL,
+        NULL,
         true,
         'CHATBOT',
         ${adminId},
@@ -808,11 +860,15 @@ export async function sembrarDatosKanban() {
         'Otro',
         'Falla interna en empalme eléctrico particular de vivienda, derivado a cuadrilla técnica de SAESA',
         'Los Laureles 145, Isla Teja, Valdivia',
+        NULL,
         -39.8120000,
         -73.2500000,
         ST_SetSRID(ST_MakePoint(-73.2500000, -39.8120000), 4326),
         'NO_ABORDABLE',
         'BAJA',
+        NULL,
+        NULL,
+        NULL,
         false,
         'LLAMADA_TELEFONICA',
         ${adminId},
@@ -832,11 +888,15 @@ export async function sembrarDatosKanban() {
         'Inundación',
         'Acumulación de agua en pasaje interior, canalizado hacia sumidero principal',
         'Pasaje El Canelo 45, Sector Guacamayo, Valdivia',
+        NULL,
         -39.8400000,
         -73.2300000,
         ST_SetSRID(ST_MakePoint(-73.2300000, -39.8400000), 4326),
         'RESUELTO',
         'BAJA',
+        NULL,
+        NULL,
+        NULL,
         false,
         'CHATBOT',
         ${adminId},
@@ -856,11 +916,15 @@ export async function sembrarDatosKanban() {
         'Caída de árbol',
         'Despeje de ramas en tendido secundario de alumbrado público',
         'Av. Pedro Aguirre Cerda 1200, Las Ánimas, Valdivia',
+        NULL,
         -39.7990000,
         -73.2180000,
         ST_SetSRID(ST_MakePoint(-73.2180000, -39.7990000), 4326),
         'EN_ATENCION',
         'MEDIA',
+        NULL,
+        NULL,
+        NULL,
         false,
         'LLAMADA_TELEFONICA',
         ${adminId},
@@ -880,11 +944,15 @@ export async function sembrarDatosKanban() {
         'Otro',
         'Aviso de escombros en predio particular cercado, no corresponde a vía pública',
         'Sector Cutipay Alto S/N, Valdivia',
+        NULL,
         -39.8450000,
         -73.3400000,
         ST_SetSRID(ST_MakePoint(-73.3400000, -39.8450000), 4326),
         'NO_ABORDABLE',
         'BAJA',
+        NULL,
+        NULL,
+        NULL,
         false,
         'FUNCIONARIO_TERRENO',
         ${adminId},
@@ -904,11 +972,15 @@ export async function sembrarDatosKanban() {
         'Anegamiento de calzada',
         'Drenaje de foso colector colapsado en acceso a villa, solucionado con motobomba',
         'Av. Circunvalación Sur 2340, Valdivia',
+        NULL,
         -39.8350000,
         -73.2150000,
         ST_SetSRID(ST_MakePoint(-73.2150000, -39.8350000), 4326),
         'RESUELTO',
         'ALTA',
+        NULL,
+        NULL,
+        NULL,
         false,
         'CHATBOT',
         ${adminId},
@@ -928,11 +1000,15 @@ export async function sembrarDatosKanban() {
         'Otro',
         'Revisión preventiva de muro de contención agrietado',
         'Calle Baquedano 890, Valdivia',
+        NULL,
         -39.8210000,
         -73.2450000,
         ST_SetSRID(ST_MakePoint(-73.2450000, -39.8210000), 4326),
         'REPORTADO',
         'BAJA',
+        NULL,
+        NULL,
+        NULL,
         false,
         'LLAMADA_TELEFONICA',
         ${adminId},
@@ -944,6 +1020,10 @@ export async function sembrarDatosKanban() {
       creado_en = EXCLUDED.creado_en,
       estado = EXCLUDED.estado,
       prioridad = EXCLUDED.prioridad,
+      referencia_ubicacion = EXCLUDED.referencia_ubicacion,
+      prioridad_base = EXCLUDED.prioridad_base,
+      puntaje_prioridad_base = EXCLUDED.puntaje_prioridad_base,
+      datos_grupo_familiar = EXCLUDED.datos_grupo_familiar,
       tipo_incidente_id = EXCLUDED.tipo_incidente_id,
       delegacion_id = EXCLUDED.delegacion_id,
       fuente_incidente_id = EXCLUDED.fuente_incidente_id,

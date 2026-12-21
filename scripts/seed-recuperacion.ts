@@ -9,8 +9,15 @@ import type { EstadoRecuperacion } from "../src/modules/eventos-atp/recuperacion
 export async function sembrarEventosRecuperacion() {
   console.log("Iniciando siembra de eventos de recuperación georreferenciados para el mapa operativo...");
 
-  // 1. Obtener usuario creador (Admin o Encargado)
-  const usuario = await db.selectFrom("usuario").selectAll().executeTakeFirst();
+  // 1. Obtener usuario creador (Encargado o Admin)
+  const usuario = await db
+    .selectFrom("usuario")
+    .innerJoin("rol", "rol.id", "usuario.rol_id")
+    .select(["usuario.id as id"])
+    .where("rol.codigo", "in", ["ENCARGADO", "ADMIN"])
+    .where("usuario.activo", "=", true)
+    .orderBy("usuario.creado_en", "asc")
+    .executeTakeFirst();
   const usuarioId = usuario?.id || "00000000-0000-4000-8000-000000000001";
 
   // 2. Obtener delegaciones
@@ -48,17 +55,43 @@ export async function sembrarEventosRecuperacion() {
     patrullaNorte = nueva;
   }
 
-  // 4. Obtener o asegurar recursos
+  // 4. Obtener o asegurar recursos con IDs deterministas, clase, tipo_recurso y delegacion_id
   const recursosExistentes = await db.selectFrom("recurso").selectAll().execute();
 
-  async function asegurarRecurso(nombre: string, esIndividual: boolean, inventario: number, enUso: number) {
-    const hallado = recursosExistentes.find((r) => r.nombre.toLowerCase().includes(nombre.toLowerCase()));
-    if (hallado) return hallado;
+  async function asegurarRecurso(
+    id: string,
+    nombre: string,
+    clase: string,
+    tipoRecurso: string,
+    esIndividual: boolean,
+    inventario: number,
+    enUso: number
+  ) {
+    const hallado = recursosExistentes.find(
+      (r) => r.id === id || r.nombre.toLowerCase().includes(nombre.toLowerCase())
+    );
+    if (hallado) {
+      if (!hallado.clase || !hallado.tipo_recurso || !hallado.delegacion_id) {
+        await db
+          .updateTable("recurso")
+          .set({
+            clase: hallado.clase ?? clase,
+            tipo_recurso: hallado.tipo_recurso ?? tipoRecurso,
+            delegacion_id: hallado.delegacion_id ?? delSur,
+          })
+          .where("id", "=", hallado.id)
+          .execute();
+      }
+      return hallado;
+    }
 
     return await db
       .insertInto("recurso")
       .values({
+        id,
         nombre,
+        clase,
+        tipo_recurso: tipoRecurso,
         descripcion: `Insumo logístico de emergencia: ${nombre}`,
         es_individual: esIndividual,
         cantidad_inventario: inventario,
@@ -68,21 +101,85 @@ export async function sembrarEventosRecuperacion() {
         longitud: -73.2459,
         ubicacion: sql`ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326)`,
         estado: "DISPONIBLE",
+        delegacion_id: delSur,
         creado_por_id: usuarioId,
         creado_en: new Date(),
         actualizado_en: new Date(),
       })
+      .onConflict((oc) =>
+        oc.column("id").doUpdateSet({
+          clase,
+          tipo_recurso: tipoRecurso,
+          delegacion_id: delSur,
+        })
+      )
       .returningAll()
       .executeTakeFirstOrThrow();
   }
 
-  const zinc = await asegurarRecurso("Planchas de Zinc 3.66m", false, 150, 24);
-  const carbon = await asegurarRecurso("Carbón vegetal 5kg", false, 200, 12);
-  const sacos = await asegurarRecurso("Sacos de Arena 25kg", false, 300, 60);
-  const motobomba = await asegurarRecurso("Motobomba de achique 3'' Honda", true, 5, 1);
-  const frazadas = await asegurarRecurso("Frazadas térmicas polares", false, 80, 12);
-  const alimentos = await asegurarRecurso("Cajas Alimentos Emergencia", false, 50, 6);
-  const nylon = await asegurarRecurso("Nylon pesado impermeable 100m", false, 30, 4);
+  const zinc = await asegurarRecurso(
+    "e7000000-0000-4000-8000-000000000001",
+    "Planchas de Zinc 3.66m",
+    "Material de Construcción",
+    "Plancha de Zinc",
+    false,
+    150,
+    24
+  );
+  const carbon = await asegurarRecurso(
+    "e7000000-0000-4000-8000-000000000002",
+    "Carbón vegetal 5kg",
+    "Insumo de Emergencia",
+    "Combustible / Calefacción",
+    false,
+    200,
+    12
+  );
+  const sacos = await asegurarRecurso(
+    "e7000000-0000-4000-8000-000000000003",
+    "Sacos de Arena 25kg",
+    "Insumo de Emergencia",
+    "Sacos de Contención",
+    false,
+    300,
+    60
+  );
+  const motobomba = await asegurarRecurso(
+    "e7000000-0000-4000-8000-000000000004",
+    "Motobomba de achique 3'' Honda",
+    "Maquinaria",
+    "Motobomba",
+    true,
+    5,
+    1
+  );
+  const frazadas = await asegurarRecurso(
+    "e7000000-0000-4000-8000-000000000005",
+    "Frazadas térmicas polares",
+    "Asistencia Social",
+    "Ropa de Cama",
+    false,
+    80,
+    12
+  );
+  const alimentos = await asegurarRecurso(
+    "e7000000-0000-4000-8000-000000000006",
+    "Cajas Alimentos Emergencia",
+    "Asistencia Social",
+    "Canasta de Alimentos",
+    false,
+    50,
+    6
+  );
+  const nylon = await asegurarRecurso(
+    "e7000000-0000-4000-8000-000000000007",
+    "Nylon pesado impermeable 100m",
+    "Material de Construcción",
+    "Cubierta Impermeable",
+    false,
+    30,
+    4
+  );
 
   // 5. Datos de eventos de recuperación georreferenciados en Valdivia
   const eventos = [

@@ -14,9 +14,12 @@
     "db:migrate": "tsx src/lib/db/migrator.ts",
     "db:limites": "tsx scripts/cargar-limites-delegaciones.ts",
     "db:seed": "tsx scripts/seed/index.ts",
+    "db:seed:base": "tsx scripts/seed/index.ts --profile=base",
     "seed:limites-dev": "tsx scripts/seed/limites-delegaciones-dev.ts",
     "seed": "tsx scripts/seed/index.ts",
     "seed:legacy": "tsx scripts/seed.ts",
+    "seed:lideres": "tsx scripts/seed/index.ts --only=lideres-cuadrante",
+    "seed:avisos": "tsx scripts/seed/index.ts --only=callcenter-avisos",
     "seed:estados": "tsx scripts/seed/index.ts --only=estados",
     "seed:puntos-criticos": "tsx scripts/seed/index.ts --only=puntos-criticos",
     "seed:eventos-atp": "tsx scripts/seed/index.ts --only=eventos-atp",
@@ -25,11 +28,11 @@
     "seed:h21": "tsx scripts/seed/index.ts --only=h21",
     "seed:h25": "tsx scripts/seed/index.ts --only=h25",
     "seed:h46": "tsx scripts/seed/index.ts --only=h46",
-    "seed:h71": "tsx scripts/seed-h71.ts",
+    "seed:h71": "tsx scripts/seed/index.ts --only=h71",
     "seed:h73": "tsx scripts/seed/index.ts --only=h73",
     "seed:h74": "tsx scripts/seed/index.ts --only=h74",
     "seed:h72": "tsx scripts/seed/index.ts --only=h72",
-    "seed:h75": "tsx scripts/seed-h75.ts"
+    "seed:h75": "tsx scripts/seed/index.ts --only=h75"
   },
   "dependencies": {
     "@asteasolutions/zod-to-openapi": "^9.1.0",

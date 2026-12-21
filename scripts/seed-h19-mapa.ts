@@ -63,6 +63,15 @@ async function upsertUbicacionPersonal(
   cargo: string,
   timestampSeed: Date
 ): Promise<void> {
+  const usuarioExiste = await db
+    .selectFrom("usuario")
+    .select("id")
+    .where("id", "=", usuarioId)
+    .executeTakeFirst();
+  if (!usuarioExiste) {
+    return;
+  }
+
   const existente = await db
     .selectFrom("personal")
     .select("id")

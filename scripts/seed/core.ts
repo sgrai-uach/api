@@ -25,7 +25,13 @@ export const ROLES = {
   brigadista: "20000000-0000-4000-8000-000000000009",
 } as const;
 
+export type SeedProfile = "all" | "base";
+
 export interface SeedCliOptions {
+  /** Perfil de sembrado: "all" (base + fixtures QA) o "base" (solo datos operativos limpios). */
+  profile: SeedProfile;
+  /** Permite ejecutar seeds en NODE_ENV=production solo si se pasa explícitamente --force-production. */
+  forceProduction: boolean;
   /** Si se indica, solo se ejecutan estos módulos. */
   only: string[] | null;
   /** Si se indica, se omiten estos módulos. */
@@ -49,6 +55,8 @@ export interface SeedCliOptions {
  */
 export function parseSeedArgs(argv: string[] = process.argv.slice(2)): SeedCliOptions {
   const options: SeedCliOptions = {
+    profile: "all",
+    forceProduction: false,
     only: null,
     skip: [],
     clean: false,
@@ -59,6 +67,18 @@ export function parseSeedArgs(argv: string[] = process.argv.slice(2)): SeedCliOp
   for (const arg of argv) {
     if (arg === "--clean") {
       options.clean = true;
+      continue;
+    }
+    if (arg === "--force-production") {
+      options.forceProduction = true;
+      continue;
+    }
+    if (arg === "--profile=base") {
+      options.profile = "base";
+      continue;
+    }
+    if (arg === "--profile=all") {
+      options.profile = "all";
       continue;
     }
     if (arg === "--random") {
@@ -88,6 +108,22 @@ export function parseSeedArgs(argv: string[] = process.argv.slice(2)): SeedCliOp
   }
 
   return options;
+}
+
+/**
+ * Bloquea la ejecución accidental de seeds cuando NODE_ENV === "production",
+ * salvo que se indique explícitamente --force-production.
+ */
+export function verificarEntornoSeedPermitido(
+  forceProduction: boolean,
+  nodeEnv: string | undefined = process.env.NODE_ENV
+): void {
+  if (nodeEnv === "production" && !forceProduction) {
+    throw new Error(
+      "Bloqueado: los seeds de desarrollo/QA no deben ejecutarse con NODE_ENV=production. " +
+        "Si realmente deseas sembrar este entorno, agrega --force-production."
+    );
+  }
 }
 
 /** Resuelve una delegación por su código institucional (ej. DEL_SUR). */
@@ -307,6 +343,24 @@ export async function preflightSchema(): Promise<void> {
     ["incidente", "justificacion_prioridad"],
     ["evento_asistencia_social", "fecha_cierre"],
     ["evento_asistencia_social", "observaciones_cierre"],
+    // Migraciones 081–088
+    ["usuario", "delegacion_id"],
+    ["usuario", "token_version"],
+    ["usuario", "debe_cambiar_contrasena"],
+    ["incidente", "derivado_cuadrante_en"],
+    ["incidente", "derivado_por_id"],
+    ["incidente", "prioridad_base"],
+    ["incidente", "puntaje_prioridad_base"],
+    ["incidente", "datos_grupo_familiar"],
+    ["incidente", "referencia_ubicacion"],
+    ["aviso_incidente", "prioridad_base"],
+    ["aviso_incidente", "datos_grupo_familiar"],
+    ["aviso_incidente", "referencia_ubicacion"],
+    ["incidente_relacion", "tipo_relacion"],
+    ["recurso", "clase"],
+    ["recurso", "tipo_recurso"],
+    ["evento_prevencion", "es_compromiso_cogrid"],
+    ["evento_prevencion", "estado_compromiso_cogrid"],
   ];
 
   const resultado = await sql<{ table_name: string; column_name: string }>`
@@ -329,6 +383,89 @@ export async function preflightSchema(): Promise<void> {
         "Ejecute 'npm run db:migrate' antes de sembrar."
     );
   }
+
+  const rolLider = await db
+    .selectFrom("rol")
+    .select("id")
+    .where("codigo", "=", "LIDER_CUADRANTE")
+    .executeTakeFirst();
+
+  if (!rolLider) {
+    throw new Error(
+      "Falta el rol 'LIDER_CUADRANTE' en la tabla rol. Ejecute 'npm run db:migrate' (migración 085+) antes de sembrar."
+    );
+  }
+}
+
+export interface PersonalSeedInput {
+  id: string;
+  usuarioId: string;
+  delegacionId: string;
+  cargo?: string | null;
+  especialidad?: string | null;
+  disponibleTerreno?: boolean;
+}
+
+/**
+ * Inserta o actualiza un registro de personal de forma idempotente por `usuario_id`.
+ */
+export async function upsertPersonalSeed(input: PersonalSeedInput): Promise<string> {
+  const existente = await db
+    .selectFrom("personal")
+    .select("id")
+    .where("usuario_id", "=", input.usuarioId)
+    .executeTakeFirst();
+
+  if (existente) {
+    await db
+      .updateTable("personal")
+      .set({
+        delegacion_id: input.delegacionId,
+        cargo: input.cargo ?? null,
+        especialidad: input.especialidad ?? null,
+        disponible_terreno: input.disponibleTerreno ?? true,
+      })
+      .where("id", "=", existente.id)
+      .execute();
+    return existente.id;
+  }
+
+  await db
+    .insertInto("personal")
+    .values({
+      id: input.id,
+      usuario_id: input.usuarioId,
+      delegacion_id: input.delegacionId,
+      cargo: input.cargo ?? null,
+      especialidad: input.especialidad ?? null,
+      disponible_terreno: input.disponibleTerreno ?? true,
+    })
+    .onConflict((oc) =>
+      oc.column("id").doUpdateSet({
+        usuario_id: input.usuarioId,
+        delegacion_id: input.delegacionId,
+        cargo: input.cargo ?? null,
+        especialidad: input.especialidad ?? null,
+        disponible_terreno: input.disponibleTerreno ?? true,
+      })
+    )
+    .execute();
+
+  return input.id;
+}
+
+/**
+ * Elimina referencias con ON DELETE RESTRICT sobre recurso(id) antes de borrar recursos de fixtures.
+ */
+export async function limpiarReferenciasRecursoSeed(
+  executor: Pick<typeof db, "deleteFrom">,
+  recursoIds: readonly string[]
+): Promise<void> {
+  if (recursoIds.length === 0) return;
+  const ids = [...recursoIds];
+  await executor.deleteFrom("evento_prevencion_recurso").where("recurso_id", "in", ids).execute();
+  await executor.deleteFrom("recuperacion_recurso").where("recurso_id", "in", ids).execute();
+  await executor.deleteFrom("cuadrilla_recurso").where("recurso_id", "in", ids).execute();
 }
 
 /** Utilidad para ejecutar SQL con placeholders de listas de UUID. */

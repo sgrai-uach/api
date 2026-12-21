@@ -1,6 +1,7 @@
 import {
   HASH_VALDIVIA_2026,
   db,
+  limpiarReferenciasRecursoSeed,
   listaUuids,
   resolverDelegacion,
   resolverFuenteIncidente,
@@ -165,7 +166,8 @@ async function limpiarFixtureH41(): Promise<void> {
     WHERE usuario_id IN (${listaUuids(USUARIOS_IDS)})
        OR id IN (${listaUuids(PERSONAL_IDS)})
   `.execute(db);
-  await sql`DELETE FROM usuario WHERE id IN (${listaUuids(USUARIOS_IDS)})`.execute(db);
+  await db.deleteFrom("usuario").where("id", "in", [...USUARIOS_IDS]).execute();
+  await limpiarReferenciasRecursoSeed(db, RECURSOS_IDS);
   await sql`DELETE FROM recurso WHERE id IN (${listaUuids(RECURSOS_IDS)})`.execute(db);
   await sql`DELETE FROM informante WHERE id = ${IDS.informante}::uuid`.execute(db);
 }
@@ -307,22 +309,24 @@ export async function sembrarFixtureH41(
   // 3. Recursos logísticos y equipamiento de cada cuadrilla.
   await sql`
     INSERT INTO recurso (
-      id, nombre, es_individual, estado, cantidad_inventario, cantidad_en_uso, cantidad_minima,
+      id, nombre, clase, tipo_recurso, es_individual, estado, cantidad_inventario, cantidad_en_uso, cantidad_minima,
       latitud, longitud, ubicacion, descripcion, delegacion_id, creado_por_id
     )
     VALUES
-      (${IDS.recursos.vehiculoAlfa}::uuid,   'Camioneta Cuadrilla H41 Alfa (Patente: H41-A1)',   true,  'DISPONIBLE', 1,   0, 0, -39.8245, -73.2312, ST_SetSRID(ST_MakePoint(-73.2312, -39.8245), 4326), 'Vehículo de traslado de cuadrilla operativa', ${delSur.id}::uuid,        ${admin.id}::uuid),
-      (${IDS.recursos.motobombaAlfa}::uuid,  'Motobomba H41 Alfa 4 pulgadas',                   true,  'DISPONIBLE', 1,   0, 0, -39.8245, -73.2312, ST_SetSRID(ST_MakePoint(-73.2312, -39.8245), 4326), 'Motobomba para desagüe y achique',             ${delSur.id}::uuid,        ${admin.id}::uuid),
-      (${IDS.recursos.vehiculoBeta}::uuid,   'Camioneta Cuadrilla H41 Beta (Patente: H41-B1)',   true,  'DISPONIBLE', 1,   0, 0, -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326), 'Vehículo de traslado de cuadrilla operativa', ${delNorte.id}::uuid,      ${admin.id}::uuid),
-      (${IDS.recursos.motosierraBeta}::uuid, 'Motosierra H41 Beta',                             true,  'DISPONIBLE', 1,   0, 0, -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326), 'Motosierra para trozado de árboles caídos',    ${delNorte.id}::uuid,      ${admin.id}::uuid),
-      (${IDS.recursos.vehiculoGamma}::uuid,  'Camioneta Cuadrilla H41 Gamma (Patente: H41-G1)',  true,  'DISPONIBLE', 1,   0, 0, -39.8451, -73.2812, ST_SetSRID(ST_MakePoint(-73.2812, -39.8451), 4326), 'Vehículo de traslado de cuadrilla operativa', ${delCosta.id}::uuid,      ${admin.id}::uuid),
-      (${IDS.recursos.motobombaGamma}::uuid, 'Motobomba H41 Gamma 4 pulgadas',                  true,  'DISPONIBLE', 1,   0, 0, -39.8451, -73.2812, ST_SetSRID(ST_MakePoint(-73.2812, -39.8451), 4326), 'Motobomba para desagüe y achique',             ${delCosta.id}::uuid,      ${admin.id}::uuid),
-      (${IDS.recursos.vehiculoDelta}::uuid,  'Camioneta Cuadrilla H41 Delta (Patente: H41-D1)',  true,  'DISPONIBLE', 1,   0, 0, -39.8174, -73.2145, ST_SetSRID(ST_MakePoint(-73.2145, -39.8174), 4326), 'Vehículo de traslado de cuadrilla operativa', ${delCalleCalle.id}::uuid, ${admin.id}::uuid),
-      (${IDS.recursos.motosierrasDelta}::uuid,'Motosierras de despeje H41',                     false, 'DISPONIBLE', 6,   0, 2, -39.8174, -73.2145, ST_SetSRID(ST_MakePoint(-73.2145, -39.8174), 4326), 'Motosierras para despeje de vías',             ${delCalleCalle.id}::uuid, ${admin.id}::uuid),
-      (${IDS.recursos.sacos}::uuid,          'Sacos de Arena H41',                              false, 'DISPONIBLE', 300, 0, 50, -39.8142, -73.2459, ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326), 'Sacos para contención fluvial y protección domiciliaria', NULL, ${admin.id}::uuid),
-      (${IDS.recursos.vehiculoPatrulla}::uuid,'Camioneta Patrulla H41 (Patente: H41-P1)',       true,  'DISPONIBLE', 1,   0, 0, -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326), 'Vehículo de inspección de patrulla verificadora', ${delNorte.id}::uuid,   ${admin.id}::uuid)
+      (${IDS.recursos.vehiculoAlfa}::uuid,   'Camioneta Cuadrilla H41 Alfa (Patente: H41-A1)',   'Vehículo', 'Camioneta 4x4', true,  'DISPONIBLE', 1,   0, 0, -39.8245, -73.2312, ST_SetSRID(ST_MakePoint(-73.2312, -39.8245), 4326), 'Vehículo de traslado de cuadrilla operativa', ${delSur.id}::uuid,        ${admin.id}::uuid),
+      (${IDS.recursos.motobombaAlfa}::uuid,  'Motobomba H41 Alfa 4 pulgadas',                   'Maquinaria', 'Motobomba',   true,  'DISPONIBLE', 1,   0, 0, -39.8245, -73.2312, ST_SetSRID(ST_MakePoint(-73.2312, -39.8245), 4326), 'Motobomba para desagüe y achique',             ${delSur.id}::uuid,        ${admin.id}::uuid),
+      (${IDS.recursos.vehiculoBeta}::uuid,   'Camioneta Cuadrilla H41 Beta (Patente: H41-B1)',   'Vehículo', 'Camioneta 4x4', true,  'DISPONIBLE', 1,   0, 0, -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326), 'Vehículo de traslado de cuadrilla operativa', ${delNorte.id}::uuid,      ${admin.id}::uuid),
+      (${IDS.recursos.motosierraBeta}::uuid, 'Motosierra H41 Beta',                             'Herramienta', 'Motosierra', true,  'DISPONIBLE', 1,   0, 0, -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326), 'Motosierra para trozado de árboles caídos',    ${delNorte.id}::uuid,      ${admin.id}::uuid),
+      (${IDS.recursos.vehiculoGamma}::uuid,  'Camioneta Cuadrilla H41 Gamma (Patente: H41-G1)',  'Vehículo', 'Camioneta 4x4', true,  'DISPONIBLE', 1,   0, 0, -39.8451, -73.2812, ST_SetSRID(ST_MakePoint(-73.2812, -39.8451), 4326), 'Vehículo de traslado de cuadrilla operativa', ${delCosta.id}::uuid,      ${admin.id}::uuid),
+      (${IDS.recursos.motobombaGamma}::uuid, 'Motobomba H41 Gamma 4 pulgadas',                  'Maquinaria', 'Motobomba',   true,  'DISPONIBLE', 1,   0, 0, -39.8451, -73.2812, ST_SetSRID(ST_MakePoint(-73.2812, -39.8451), 4326), 'Motobomba para desagüe y achique',             ${delCosta.id}::uuid,      ${admin.id}::uuid),
+      (${IDS.recursos.vehiculoDelta}::uuid,  'Camioneta Cuadrilla H41 Delta (Patente: H41-D1)',  'Vehículo', 'Camioneta 4x4', true,  'DISPONIBLE', 1,   0, 0, -39.8174, -73.2145, ST_SetSRID(ST_MakePoint(-73.2145, -39.8174), 4326), 'Vehículo de traslado de cuadrilla operativa', ${delCalleCalle.id}::uuid, ${admin.id}::uuid),
+      (${IDS.recursos.motosierrasDelta}::uuid,'Motosierras de despeje H41',                     'Herramienta', 'Motosierra', false, 'DISPONIBLE', 6,   0, 2, -39.8174, -73.2145, ST_SetSRID(ST_MakePoint(-73.2145, -39.8174), 4326), 'Motosierras para despeje de vías',             ${delCalleCalle.id}::uuid, ${admin.id}::uuid),
+      (${IDS.recursos.sacos}::uuid,          'Sacos de Arena H41',                              'Insumo de Emergencia', 'Sacos de Contención', false, 'DISPONIBLE', 300, 0, 50, -39.8142, -73.2459, ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326), 'Sacos para contención fluvial y protección domiciliaria', NULL, ${admin.id}::uuid),
+      (${IDS.recursos.vehiculoPatrulla}::uuid,'Camioneta Patrulla H41 (Patente: H41-P1)',       'Vehículo', 'Camioneta 4x4', true,  'DISPONIBLE', 1,   0, 0, -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326), 'Vehículo de inspección de patrulla verificadora', ${delNorte.id}::uuid,   ${admin.id}::uuid)
     ON CONFLICT (id) DO UPDATE SET
       nombre = EXCLUDED.nombre,
+      clase = EXCLUDED.clase,
+      tipo_recurso = EXCLUDED.tipo_recurso,
       estado = EXCLUDED.estado,
       cantidad_inventario = EXCLUDED.cantidad_inventario,
       cantidad_en_uso = EXCLUDED.cantidad_en_uso,
