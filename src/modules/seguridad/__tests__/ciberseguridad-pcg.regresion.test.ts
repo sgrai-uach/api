@@ -6,7 +6,11 @@ import {
   validarConfiguracionSeguridad,
 } from "@/lib/config/env";
 import { construirCabecerasCors, esOrigenPermitido } from "@/lib/security/cors";
-import { generarTokenJwt, verificarTokenJwt } from "@/modules/seguridad/jwt";
+import {
+  generarTokenJwt,
+  obtenerOpcionesCookieSesion,
+  verificarTokenJwt,
+} from "@/modules/seguridad/jwt";
 import {
   estaTokenRevocado,
   revocarTokenJti,
@@ -89,6 +93,19 @@ describe("Regresión Ciberseguridad PCG-CIB-001 (api)", () => {
     expect(headersOk["Access-Control-Allow-Credentials"]).toBe("true");
     expect(headersOk["Access-Control-Allow-Headers"]).not.toContain("X-User-Id");
     expect(headersOk["X-Frame-Options"]).toBe("DENY");
+  });
+
+  it("PCG-02: obtenerOpcionesCookieSesion exige Secure en producción por defecto y respeta COOKIE_SECURE explícito", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    delete process.env.COOKIE_SECURE;
+    expect(obtenerOpcionesCookieSesion(3600).secure).toBe(true);
+
+    process.env.COOKIE_SECURE = "false";
+    expect(obtenerOpcionesCookieSesion(3600).secure).toBe(false);
+
+    vi.stubEnv("NODE_ENV", "development");
+    process.env.COOKIE_SECURE = "true";
+    expect(obtenerOpcionesCookieSesion(3600).secure).toBe(true);
   });
 
   it("PCG-02: revocación por JTI invalida tokens tras logout", async () => {

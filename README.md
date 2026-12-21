@@ -47,24 +47,25 @@ npm install
 3. Configurar variables de entorno:
 
 ```bash
-cp .env.example .env.local
+cp .env.example .env
 ```
 
-Editar `.env.local` con los valores correspondientes al entorno local.
+Generar un secreto JWT aleatorio (`openssl rand -base64 48`) y asignarlo en `JWT_SECRET=` dentro de `.env` (debe ser **exactamente el mismo** que en `web/.env` y `web-app/.env`).
 
-4. Levantar servicios de infraestructura (PostgreSQL + Redis):
+4. Levantar servicios de infraestructura (PostgreSQL, Redis, Mailpit y ClamAV):
 
 ```bash
-docker compose up -d postgres redis
+docker compose up -d postgres redis mailpit clamav
 ```
 
-5. Iniciar el servidor de desarrollo:
+5. Aplicar migraciones y semillas desde el host, e iniciar el servidor de desarrollo:
 
 ```bash
+npm run db:migrate && npm run db:seed
 npm run dev
 ```
 
-El servidor estara disponible en `http://localhost:3000`. Verificar con `GET /api/health`.
+El servidor estará disponible en `http://localhost:4001`. Verificar con `GET /api/health`.
 
 ---
 
@@ -98,17 +99,21 @@ docs/
 
 ## Infraestructura con Docker
 
-Para levantar todo el stack (API + PostgreSQL + Redis):
+Antes de levantar los contenedores, asegúrate de haber creado `.env` desde `.env.example` y completado `JWT_SECRET` (idéntico en `api/.env`, `web/.env` y `web-app/.env`).
+
+Para levantar todo el stack de backend (`API + PostgreSQL + Redis + Mailpit + ClamAV`) y crear la red compartida `red_taller_software`:
 
 ```bash
-docker compose up --build
+docker compose up -d --build
 ```
 
 Para levantar solo los servicios de infraestructura durante desarrollo local:
 
 ```bash
-docker compose up -d postgres redis
+docker compose up -d postgres redis mailpit clamav
 ```
+
+Puertos locales expuestos: API `:4001`, PostgreSQL `:5001` (`sgrai`/`sgrai_dev`), Redis `:6001` (`sgrai_redis_dev`), Mailpit UI `:8025` / SMTP `:1025`, ClamAV `:3310`.
 
 ---
 

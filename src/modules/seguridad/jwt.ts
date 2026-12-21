@@ -51,7 +51,10 @@ export function extraerTokenDesdeRequest(request: NextRequest): string | null {
  */
 export function obtenerOpcionesCookieSesion(maxAgeSeconds: number) {
   const isProd = process.env.NODE_ENV === "production";
-  const secure = process.env.COOKIE_SECURE === "true" || isProd;
+  const secure =
+    process.env.COOKIE_SECURE === "false"
+      ? false
+      : process.env.COOKIE_SECURE === "true" || isProd;
   return {
     httpOnly: true,
     secure,
