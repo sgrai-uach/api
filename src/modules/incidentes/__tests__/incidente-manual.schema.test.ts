@@ -157,6 +157,7 @@ describe("Módulo Incidentes - Esquemas de Ingreso Manual y Duplicados", () => {
     it("debe incluir todos los estados definidos para el ciclo de vida", () => {
       expect(EstadoIncidenteEnum.options).toEqual([
         "REPORTADO",
+        "DERIVADO_CUADRANTE",
         "VERIFICANDO",
         "EN_ATENCION",
         "NO_ABORDABLE",

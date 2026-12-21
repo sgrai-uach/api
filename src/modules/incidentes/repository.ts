@@ -1,5 +1,6 @@
 import { sql } from "kysely";
 import { db } from "../../lib/db";
+import { calcularPrioridadBaseGrupoFamiliar } from "./prioridad-base.utils";
 import type {
   CrearAvisoInput,
   ListarAvisosQuery,
@@ -349,6 +350,11 @@ export class IncidentesRepository {
 
       // 5. Crear registro formal en la tabla incidente
       const descripcionFinal = input.descripcion || aviso.descripcion || aviso.tipo_afectacion;
+      const calculoBase = input.datosGrupoFamiliar
+        ? calcularPrioridadBaseGrupoFamiliar(input.datosGrupoFamiliar)
+        : null;
+      const prioridadFinal = calculoBase ? calculoBase.prioridadBase : "MEDIA";
+
       const nuevoIncidente = await trx
         .insertInto("incidente")
         .values({
@@ -358,14 +364,18 @@ export class IncidentesRepository {
           tipo_incidente_id: tipoIncidenteValidoId,
           tipo_afectacion: aviso.tipo_afectacion,
           direccion_texto: aviso.direccion_texto,
+          referencia_ubicacion: input.referenciaUbicacion ?? aviso.referencia_ubicacion ?? null,
           estado: "REPORTADO", // Estado inicial ICS
-          prioridad: "MEDIA",
+          prioridad: prioridadFinal,
+          prioridad_base: prioridadFinal,
+          puntaje_prioridad_base: calculoBase?.puntaje ?? null,
+          datos_grupo_familiar: (input.datosGrupoFamiliar as Record<string, unknown>) ?? null,
           fuente_origen: aviso.origen_reporte || "CALL_CENTER",
           descripcion: descripcionFinal,
           latitud: Number(aviso.latitud),
           longitud: Number(aviso.longitud),
           ubicacion: sql`ST_SetSRID(ST_MakePoint(${Number(aviso.longitud)}, ${Number(aviso.latitud)}), 4326)`,
-          requiere_asistencia_social: input.requiereAsistenciaSocial,
+          requiere_asistencia_social: false, // La solicitud de FIBE corresponde a preevaluación (patrulla)
           aviso_id: avisoId,
           creado_por_id: operadorValidoId,
           operador_id: operadorValidoId,

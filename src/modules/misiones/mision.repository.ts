@@ -801,9 +801,9 @@ export async function crearMisionVerificacionRepo(
       throw new NotFoundError(`Incidente con ID '${input.incidenteId}' no encontrado.`);
     }
 
-    if (incidente.estado !== "REPORTADO") {
+    if (incidente.estado !== "REPORTADO" && incidente.estado !== "DERIVADO_CUADRANTE") {
       throw new ConflictError(
-        `El incidente se encuentra en estado '${incidente.estado}', por lo que no puede ser asignado a una patrulla verificadora. Solo se pueden verificar incidentes en estado 'REPORTADO'.`
+        `El incidente se encuentra en estado '${incidente.estado}', por lo que no puede ser asignado a una patrulla verificadora. Solo se pueden verificar incidentes en estado 'REPORTADO' o 'DERIVADO_CUADRANTE'.`
       );
     }
 
@@ -900,7 +900,7 @@ export async function crearMisionVerificacionRepo(
       .returningAll()
       .executeTakeFirstOrThrow();
 
-    // 5. Actualizar incidente a VERIFICANDO validando que se mantenga en REPORTADO
+    // 5. Actualizar incidente a VERIFICANDO validando que se mantenga en REPORTADO o DERIVADO_CUADRANTE
     const incidenteActualizado = await trx
       .updateTable("incidente")
       .set({
@@ -908,13 +908,13 @@ export async function crearMisionVerificacionRepo(
         actualizado_en: new Date(),
       })
       .where("id", "=", input.incidenteId)
-      .where("estado", "=", "REPORTADO")
+      .where("estado", "in", ["REPORTADO", "DERIVADO_CUADRANTE"])
       .returning(["id", "codigo", "estado", "prioridad"])
       .executeTakeFirst();
 
     if (!incidenteActualizado) {
       throw new ConflictError(
-        `El incidente con ID '${input.incidenteId}' ya no se encuentra en estado 'REPORTADO' (fue modificado concurrentemente).`
+        `El incidente con ID '${input.incidenteId}' ya no se encuentra en estado 'REPORTADO' o 'DERIVADO_CUADRANTE' (fue modificado concurrentemente).`
       );
     }
 
@@ -1287,11 +1287,12 @@ export async function asignarCuadrillaIncidenteRepo(
 
     if (
       incidente.estado !== "REPORTADO" &&
+      incidente.estado !== "DERIVADO_CUADRANTE" &&
       incidente.estado !== "VERIFICANDO" &&
       incidente.estado !== "EN_ATENCION"
     ) {
       throw new ConflictError(
-        `El incidente no puede ser asignado a cuadrilla porque su estado actual es '${incidente.estado}'. Solo se pueden despachar cuadrillas a incidentes en estado 'REPORTADO', 'VERIFICANDO' o 'EN_ATENCION'.`
+        `El incidente no puede ser asignado a cuadrilla porque su estado actual es '${incidente.estado}'. Solo se pueden despachar cuadrillas a incidentes en estado 'REPORTADO', 'DERIVADO_CUADRANTE', 'VERIFICANDO' o 'EN_ATENCION'.`
       );
     }
 
@@ -2626,6 +2627,7 @@ const ETIQUETAS_ESTADO_MISION_REPO: Record<string, string> = {
   CANCELADA: "Cancelada",
   RECHAZADA: "Rechazada",
   REPORTADO: "Reportado",
+  DERIVADO_CUADRANTE: "Derivado a Polígono",
   VERIFICANDO: "Verificando",
   EN_ATENCION: "En atención",
   RESUELTO: "Resuelto",

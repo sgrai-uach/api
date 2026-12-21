@@ -234,14 +234,20 @@ export interface InsertarEventoPrevencionData {
   longitud: number;
   fechaEstimadaFin?: Date | null;
   eventoAtpId?: string | null;
+  esCompromisoCogrid?: boolean;
+  estadoCompromisoCogrid?: string | null;
+  observacionCogrid?: string | null;
   creadoPorId: string;
 }
 
 export async function insertarEventoPrevencion(trx: Trx, data: InsertarEventoPrevencionData) {
+  const esCogrid = data.esCompromisoCogrid ?? false;
+  const estadoCogrid = esCogrid ? (data.estadoCompromisoCogrid ?? "PENDIENTE") : null;
   const query = sql`
     INSERT INTO evento_prevencion (
       codigo, nombre, descripcion, prioridad, estado, sector, direccion_texto,
-      punto_critico_id, delegacion_id, latitud, longitud, ubicacion, fecha_estimada_fin, evento_atp_id, creado_por_id
+      punto_critico_id, delegacion_id, latitud, longitud, ubicacion, fecha_estimada_fin, evento_atp_id,
+      es_compromiso_cogrid, estado_compromiso_cogrid, observacion_cogrid, creado_por_id
     ) VALUES (
       ${data.codigo}, ${data.nombre}, ${data.descripcion}, ${data.prioridad}, 'PLANIFICADA',
       ${data.sector ?? null}, ${data.direccionTexto ?? null}, ${data.puntoCriticoId ?? null},
@@ -249,10 +255,14 @@ export async function insertarEventoPrevencion(trx: Trx, data: InsertarEventoPre
       ST_SetSRID(ST_MakePoint(${data.longitud}, ${data.latitud}), 4326),
       ${data.fechaEstimadaFin ?? null},
       ${data.eventoAtpId ?? null},
+      ${esCogrid},
+      ${estadoCogrid},
+      ${data.observacionCogrid ?? null},
       ${data.creadoPorId}
     )
     RETURNING id, codigo, nombre, descripcion, prioridad, estado, sector, direccion_texto,
               punto_critico_id, delegacion_id, latitud, longitud, fecha_estimada_fin, evento_atp_id,
+              es_compromiso_cogrid, estado_compromiso_cogrid, observacion_cogrid,
               creado_por_id, actualizado_por_id, creado_en, actualizado_en
   `;
 
@@ -272,6 +282,9 @@ export async function insertarEventoPrevencion(trx: Trx, data: InsertarEventoPre
     longitud: number | string;
     fecha_estimada_fin?: Date | null;
     evento_atp_id: string | null;
+    es_compromiso_cogrid?: boolean;
+    estado_compromiso_cogrid?: string | null;
+    observacion_cogrid?: string | null;
     creado_por_id: string;
     actualizado_por_id?: string | null;
     creado_en: Date;
@@ -398,7 +411,7 @@ function escaparPatronIlike(valor: string): string {
 export async function listarEventosPrevencionPaginados(
   filtros: ListarEventosPrevencionQuery
 ) {
-  const { page, limit, delegacionId, estado, busqueda, eventoAtpId } = filtros;
+  const { page, limit, delegacionId, estado, busqueda, eventoAtpId, esCompromisoCogrid } = filtros;
   const offset = (page - 1) * limit;
 
   let baseQuery = db
@@ -418,6 +431,10 @@ export async function listarEventosPrevencionPaginados(
 
   if (eventoAtpId) {
     baseQuery = baseQuery.where("ep.evento_atp_id", "=", eventoAtpId);
+  }
+
+  if (esCompromisoCogrid !== undefined) {
+    baseQuery = baseQuery.where("ep.es_compromiso_cogrid", "=", esCompromisoCogrid);
   }
 
   if (busqueda && busqueda.length > 0) {
@@ -466,6 +483,9 @@ export async function listarEventosPrevencionPaginados(
       "ep.observaciones_cierre as ep_observaciones_cierre",
       "ep.cerrado_por_id as ep_cerrado_por_id",
       "ep.evento_atp_id as ep_evento_atp_id",
+      "ep.es_compromiso_cogrid as ep_es_compromiso_cogrid",
+      "ep.estado_compromiso_cogrid as ep_estado_compromiso_cogrid",
+      "ep.observacion_cogrid as ep_observacion_cogrid",
       "ep.creado_por_id as ep_creado_por_id",
       "ep.actualizado_por_id as ep_actualizado_por_id",
       "ep.creado_en as ep_creado_en",
@@ -626,6 +646,9 @@ export interface ActualizarEventoPrevencionData {
   descripcion?: string;
   prioridad?: "BAJA" | "MEDIA" | "ALTA" | "CRITICA";
   fechaEstimadaFin?: Date | null;
+  esCompromisoCogrid?: boolean;
+  estadoCompromisoCogrid?: string | null;
+  observacionCogrid?: string | null;
   actualizadoPorId: string;
 }
 
@@ -643,6 +666,9 @@ export async function actualizarEventoPrevencion(
   if (data.descripcion !== undefined) valoresUpdate.descripcion = data.descripcion;
   if (data.prioridad !== undefined) valoresUpdate.prioridad = data.prioridad;
   if (data.fechaEstimadaFin !== undefined) valoresUpdate.fecha_estimada_fin = data.fechaEstimadaFin;
+  if (data.esCompromisoCogrid !== undefined) valoresUpdate.es_compromiso_cogrid = data.esCompromisoCogrid;
+  if (data.estadoCompromisoCogrid !== undefined) valoresUpdate.estado_compromiso_cogrid = data.estadoCompromisoCogrid;
+  if (data.observacionCogrid !== undefined) valoresUpdate.observacion_cogrid = data.observacionCogrid;
 
   return await trx
     .updateTable("evento_prevencion")
@@ -663,6 +689,9 @@ export async function actualizarEventoPrevencion(
       "longitud",
       "fecha_estimada_fin",
       "evento_atp_id",
+      "es_compromiso_cogrid",
+      "estado_compromiso_cogrid",
+      "observacion_cogrid",
       "creado_por_id",
       "actualizado_por_id",
       "creado_en",
@@ -900,6 +929,9 @@ export async function buscarEventoPrevencionDetallePorId(eventoId: string) {
       "ep.observaciones_cierre as ep_observaciones_cierre",
       "ep.cerrado_por_id as ep_cerrado_por_id",
       "ep.evento_atp_id as ep_evento_atp_id",
+      "ep.es_compromiso_cogrid as ep_es_compromiso_cogrid",
+      "ep.estado_compromiso_cogrid as ep_estado_compromiso_cogrid",
+      "ep.observacion_cogrid as ep_observacion_cogrid",
       "ep.creado_por_id as ep_creado_por_id",
       "ep.actualizado_por_id as ep_actualizado_por_id",
       "ep.creado_en as ep_creado_en",

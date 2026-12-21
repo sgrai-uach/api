@@ -12,6 +12,8 @@ export interface DatosInsertarRecurso {
   latitud: number;
   longitud: number;
   descripcion: string | null;
+  clase?: string | null;
+  tipo_recurso?: string | null;
   detalles: Record<string, unknown>;
   delegacion_id?: string | null;
   creado_por_id: string;
@@ -21,6 +23,7 @@ export interface FiltrosListarRecursos {
   delegacionId?: string;
   estado?: EstadoRecurso;
   esIndividual?: boolean;
+  clase?: string;
   busqueda?: string;
 }
 
@@ -43,6 +46,8 @@ export async function insertarRecurso(datos: DatosInsertarRecurso) {
       longitud: datos.longitud,
       ubicacion: sql`ST_SetSRID(ST_MakePoint(${datos.longitud}, ${datos.latitud}), 4326)`,
       descripcion: datos.descripcion,
+      clase: datos.clase ?? null,
+      tipo_recurso: datos.tipo_recurso ?? null,
       detalles: datos.detalles,
       delegacion_id: datos.delegacion_id ?? null,
       creado_por_id: datos.creado_por_id,
@@ -58,6 +63,8 @@ export async function insertarRecurso(datos: DatosInsertarRecurso) {
       "latitud",
       "longitud",
       "descripcion",
+      "clase",
+      "tipo_recurso",
       "detalles",
       "delegacion_id",
       "creado_por_id",
@@ -78,6 +85,8 @@ export interface DatosActualizarRecurso {
   latitud: number;
   longitud: number;
   descripcion: string | null;
+  clase?: string | null;
+  tipo_recurso?: string | null;
   detalles: Record<string, unknown>;
   delegacion_id?: string | null;
   actualizado_por_id: string;
@@ -98,6 +107,8 @@ export async function obtenerRecursoPorId(id: string, incluirEliminados: boolean
       "recurso.latitud",
       "recurso.longitud",
       "recurso.descripcion",
+      "recurso.clase",
+      "recurso.tipo_recurso",
       "recurso.detalles",
       "recurso.creado_por_id",
       "recurso.actualizado_por_id",
@@ -131,6 +142,8 @@ export async function actualizarRecurso(id: string, datos: DatosActualizarRecurs
       longitud: datos.longitud,
       ubicacion: sql`ST_SetSRID(ST_MakePoint(${datos.longitud}, ${datos.latitud}), 4326)`,
       descripcion: datos.descripcion,
+      clase: datos.clase ?? null,
+      tipo_recurso: datos.tipo_recurso ?? null,
       detalles: datos.detalles,
       delegacion_id: datos.delegacion_id ?? null,
       actualizado_por_id: datos.actualizado_por_id,
@@ -149,6 +162,8 @@ export async function actualizarRecurso(id: string, datos: DatosActualizarRecurs
       "latitud",
       "longitud",
       "descripcion",
+      "clase",
+      "tipo_recurso",
       "detalles",
       "delegacion_id",
       "creado_por_id",
@@ -183,6 +198,8 @@ export async function listarRecursosPaginados(
       "recurso.latitud",
       "recurso.longitud",
       "recurso.descripcion",
+      "recurso.clase",
+      "recurso.tipo_recurso",
       "recurso.detalles",
       "recurso.creado_por_id",
       "recurso.creado_en",
@@ -202,6 +219,10 @@ export async function listarRecursosPaginados(
 
   if (filtros.esIndividual !== undefined) {
     query = query.where("recurso.es_individual", "=", filtros.esIndividual);
+  }
+
+  if (filtros.clase) {
+    query = query.where("recurso.clase", "ilike", filtros.clase.trim());
   }
 
   if (filtros.busqueda && filtros.busqueda.trim() !== "") {
@@ -234,6 +255,10 @@ export async function contarRecursos(filtros: FiltrosListarRecursos): Promise<nu
 
   if (filtros.esIndividual !== undefined) {
     query = query.where("recurso.es_individual", "=", filtros.esIndividual);
+  }
+
+  if (filtros.clase) {
+    query = query.where("recurso.clase", "ilike", filtros.clase.trim());
   }
 
   if (filtros.busqueda && filtros.busqueda.trim() !== "") {

@@ -23,6 +23,7 @@ export type TipoAfectacion = z.infer<typeof TipoAfectacionEnum>;
 
 export const ESTADOS_INCIDENTE = [
   "REPORTADO",
+  "DERIVADO_CUADRANTE",
   "VERIFICANDO",
   "EN_ATENCION",
   "NO_ABORDABLE",
@@ -44,6 +45,11 @@ export const DETALLE_ESTADOS_SEGUIMIENTO: Record<
     etiqueta: "Reportado",
     descripcion:
       "Hemos recibido tu reporte de emergencia en nuestra central. Pronto será evaluado por el equipo de operaciones.",
+  },
+  DERIVADO_CUADRANTE: {
+    etiqueta: "Derivado a Polígono",
+    descripcion:
+      "Tu reporte fue asignado al polígono territorial correspondiente y está siendo revisado para despachar una patrulla de evaluación.",
   },
   VERIFICANDO: {
     etiqueta: "En Verificación",
@@ -76,6 +82,7 @@ export const CrearAvisoIncidenteInputSchema = z.object({
     .string()
     .trim()
     .min(5, "La dirección debe tener al menos 5 caracteres"),
+  referenciaUbicacion: z.string().trim().optional(),
   descripcion: z.string().trim().optional(),
   informanteNombre: z
     .string()
@@ -142,6 +149,17 @@ export const PrioridadIncidenteEnum = z.enum(PRIORIDADES_INCIDENTE);
 export type PrioridadIncidente = z.infer<typeof PrioridadIncidenteEnum>;
 
 
+export const DatosGrupoFamiliarSchema = z.object({
+  tamanoGrupoFamiliar: z.number().int().min(0).max(50).default(1),
+  adultosMayores: z.number().int().min(0).max(30).default(0),
+  ninos: z.number().int().min(0).max(30).default(0),
+  personasConDiscapacidad: z.number().int().min(0).max(30).default(0),
+  personasPostradas: z.boolean().default(false),
+  viviendaAfectada: z.boolean().default(false),
+});
+
+export type DatosGrupoFamiliar = z.infer<typeof DatosGrupoFamiliarSchema>;
+
 export const CrearIncidenteManualInputSchema = z.object({
   origenReporte: OrigenReporteEnum.describe(
     "Origen del reporte manual: LLAMADA_TELEFONICA o FUNCIONARIO_TERRENO"
@@ -155,6 +173,11 @@ export const CrearIncidenteManualInputSchema = z.object({
     .string()
     .trim()
     .min(5, "La dirección debe tener al menos 5 caracteres"),
+  referenciaUbicacion: z
+    .string()
+    .trim()
+    .optional()
+    .describe("Descripción adicional del entorno o referencias (especialmente sectores rurales)"),
   latitud: z
     .number()
     .min(-90, "La latitud debe estar entre -90 y 90")
@@ -189,6 +212,9 @@ export const CrearIncidenteManualInputSchema = z.object({
   prioridad: PrioridadIncidenteEnum.default("MEDIA").describe(
     "Nivel de prioridad del incidente"
   ),
+  datosGrupoFamiliar: DatosGrupoFamiliarSchema.optional().describe(
+    "Campos cerrados del grupo familiar para cálculo automático de prioridad base"
+  ),
   requiereAsistenciaSocial: z
     .boolean()
     .default(false)
@@ -207,6 +233,11 @@ export const VerificarDuplicadoInputSchema = z.object({
     .string()
     .trim()
     .min(5, "La dirección debe tener al menos 5 caracteres para verificar duplicados"),
+  informanteRut: z
+    .string()
+    .trim()
+    .optional()
+    .describe("RUT del informante para detección adicional de duplicados por RUT"),
   latitud: z
     .number()
     .min(-90, "La latitud debe estar entre -90 y 90")
@@ -230,6 +261,7 @@ export const CoincidenciaDuplicadoSchema = z.object({
   direccion: z.string(),
   estado: z.string(),
   distanciaMetros: z.number(),
+  criterioCoincidencia: z.enum(["ESPACIAL", "RUT", "DIRECCION"]).optional(),
   creadoEn: z.string(),
   origen: z.enum(["aviso", "incidente"]),
 });
@@ -250,10 +282,14 @@ export const IncidenteResponseSchema = z.object({
   tipoAfectacion: z.string(),
   descripcion: z.string(),
   direccion: z.string(),
+  referenciaUbicacion: z.string().nullable().optional(),
   latitud: z.number(),
   longitud: z.number(),
   estado: EstadoIncidenteEnum,
   prioridad: PrioridadIncidenteEnum,
+  prioridadBase: PrioridadIncidenteEnum.nullable().optional(),
+  puntajePrioridadBase: z.number().int().nullable().optional(),
+  datosGrupoFamiliar: DatosGrupoFamiliarSchema.nullable().optional(),
   requiereAsistenciaSocial: z.boolean(),
   avisoOrigenId: z.string().uuid().nullable().optional(),
   creadoPorId: z.string().uuid().nullable().optional(),

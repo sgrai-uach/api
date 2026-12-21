@@ -1,5 +1,6 @@
 import { geocodificarDireccion } from "@/modules/geolocalizacion/geocoding.service";
 import * as repository from "./aviso-incidente.repository";
+import { calcularPrioridadBaseGrupoFamiliar } from "./prioridad-base.utils";
 import {
   normalizarRutChileno,
   generarCodigoSeguimientoNumerico,
@@ -33,11 +34,13 @@ export async function registrarAvisoDesdeChatbot(
       ? { latitud: input.latitud, longitud: input.longitud }
       : await geocodificarDireccion(input.direccion);
 
-  // 2. Comprobar si ya existe un reporte similar cercano (radio de 300m, ventana de 24 horas)
+  // 2. Comprobar si ya existe un reporte similar cercano (radio de 300m, ventana de 24 horas) o por RUT/dirección
   const duplicadoExistente = await repository.buscarIncidenteDuplicadoCercano({
     tipoAfectacion: input.tipoAfectacion,
     latitud: coordenadas.latitud,
     longitud: coordenadas.longitud,
+    informanteRut: rutNormalizado,
+    direccion: input.direccion,
     radioMetros: 300,
     horasVentana: 24,
   });
@@ -48,6 +51,7 @@ export async function registrarAvisoDesdeChatbot(
       codigo_seguimiento: duplicadoExistente.codigo_seguimiento,
       tipo_afectacion: input.tipoAfectacion,
       direccion_texto: input.direccion,
+      referencia_ubicacion: input.referenciaUbicacion ?? null,
       latitud: coordenadas.latitud,
       longitud: coordenadas.longitud,
       descripcion: input.descripcion ?? null,
@@ -110,6 +114,7 @@ export async function registrarAvisoDesdeChatbot(
     codigo_seguimiento: nuevoCodigo,
     tipo_afectacion: input.tipoAfectacion,
     direccion_texto: input.direccion,
+    referencia_ubicacion: input.referenciaUbicacion ?? null,
     latitud: coordenadas.latitud,
     longitud: coordenadas.longitud,
     descripcion: input.descripcion ?? null,
@@ -232,6 +237,8 @@ export async function verificarDuplicadosManual(
     tipoAfectacion: input.tipoAfectacion,
     latitud: coordenadas.latitud,
     longitud: coordenadas.longitud,
+    informanteRut: input.informanteRut ? normalizarRutChileno(input.informanteRut) : undefined,
+    direccion: input.direccion,
     radioMetros: input.radioMetros ?? 300,
     horasVentana: input.horasVentana ?? 24,
   });
@@ -265,6 +272,8 @@ export async function crearIncidenteManual(
       tipoAfectacion: input.tipoAfectacion,
       latitud: coordenadas.latitud,
       longitud: coordenadas.longitud,
+      informanteRut: rutNormalizado,
+      direccion: input.direccion,
       radioMetros: 300,
       horasVentana: 24,
     });
@@ -277,12 +286,25 @@ export async function crearIncidenteManual(
     }
   }
 
+  // Cálculo automático de prioridad base cuando se informa grupo familiar
+  const calculoBase = input.datosGrupoFamiliar
+    ? calcularPrioridadBaseGrupoFamiliar(input.datosGrupoFamiliar)
+    : null;
+  const prioridadCalculada = calculoBase ? calculoBase.prioridadBase : (input.prioridad ?? "MEDIA");
+
+  // En Call Center (LLAMADA_TELEFONICA) no se solicita FIBE; solo en preevaluación (patrulla)
+  const requiereFibe =
+    input.origenReporte === "LLAMADA_TELEFONICA"
+      ? false
+      : (input.requiereAsistenciaSocial ?? false);
+
   // 3. Transacción atómica: insertar informante e incidente en estado REPORTADO
   const resultado = await repository.insertarIncidenteManualTransaccional({
     origenReporte: input.origenReporte,
     tipoAfectacion: input.tipoAfectacion,
     descripcion: input.descripcion,
     direccion: input.direccion,
+    referenciaUbicacion: input.referenciaUbicacion ?? null,
     latitud: coordenadas.latitud,
     longitud: coordenadas.longitud,
     informanteNombre: input.informanteNombre,
@@ -290,8 +312,11 @@ export async function crearIncidenteManual(
     informanteTelefono: input.informanteTelefono ?? null,
     asteriskCallId: input.asteriskCallId ?? null,
     asteriskCallerPhone: input.asteriskCallerPhone ?? null,
-    prioridad: input.prioridad ?? "MEDIA",
-    requiereAsistenciaSocial: input.requiereAsistenciaSocial ?? false,
+    prioridad: prioridadCalculada,
+    prioridadBase: prioridadCalculada,
+    puntajePrioridadBase: calculoBase?.puntaje ?? null,
+    datosGrupoFamiliar: (input.datosGrupoFamiliar as Record<string, unknown>) ?? null,
+    requiereAsistenciaSocial: requiereFibe,
     esDuplicado: input.forzarCreacion,
     operadorId,
   });
