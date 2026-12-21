@@ -21,6 +21,8 @@ export interface RecursoTable {
   descripcion: string | null;
   detalles: ColumnType<Record<string, unknown>, Record<string, unknown> | undefined, Record<string, unknown>>;
   delegacion_id?: string | null;
+  clase?: string | null;
+  tipo_recurso?: string | null;
   creado_por_id: string;
   actualizado_por_id: string | null;
   eliminado_por_id: string | null;
@@ -161,11 +163,13 @@ export interface TokenRecuperacionContrasenaTable {
 
 export type EstadoIncidente =
   | "REPORTADO"
+  | "DERIVADO_CUADRANTE"
   | "VERIFICANDO"
   | "EN_ATENCION"
   | "NO_ABORDABLE"
   | "RESUELTO"
   | "Reportado"
+  | "Derivado a Cuadrante"
   | "Verificando"
   | "En Atención"
   | "No Abordable"
@@ -535,11 +539,23 @@ export interface IncidenteTable {
   tipo_afectacion: ColumnType<string, string | undefined, string>;
   descripcion: string | null;
   direccion_texto: ColumnType<string, string | undefined, string>;
+  referencia_ubicacion?: string | null;
   latitud: number;
   longitud: number;
   ubicacion: ColumnType<unknown, unknown, unknown>;
   estado: ColumnType<EstadoIncidente, EstadoIncidente | undefined, EstadoIncidente>;
   prioridad: ColumnType<PrioridadIncidente, PrioridadIncidente | undefined, PrioridadIncidente>;
+  prioridad_base?: ColumnType<
+    PrioridadIncidente | null,
+    PrioridadIncidente | null | undefined,
+    PrioridadIncidente | null
+  >;
+  puntaje_prioridad_base?: number | null;
+  datos_grupo_familiar?: ColumnType<
+    Record<string, unknown> | null,
+    Record<string, unknown> | null | undefined,
+    Record<string, unknown> | null
+  >;
   prioridad_sugerida?: ColumnType<
     PrioridadIncidente | null,
     PrioridadIncidente | null | undefined,
@@ -557,6 +573,8 @@ export interface IncidenteTable {
   creado_por_id: string | null;
   operador_id?: string | null;
   encargado_id: string | null;
+  derivado_cuadrante_en?: Date | string | null;
+  derivado_por_id?: string | null;
   aviso_id?: string | null;
   evento_atp_id: string | null;
   fecha_cierre?: ColumnType<Date | null, Date | string | null | undefined, Date | string | null>;
@@ -570,10 +588,14 @@ export interface AvisoIncidenteTable {
   codigo_seguimiento: string;
   tipo_afectacion: string;
   direccion_texto: string;
+  referencia_ubicacion?: string | null;
   latitud: number;
   longitud: number;
   ubicacion: ColumnType<unknown, unknown, unknown>;
   descripcion: string | null;
+  prioridad_base?: PrioridadIncidente | null;
+  puntaje_prioridad_base?: number | null;
+  datos_grupo_familiar?: Record<string, unknown> | null;
   informante_nombre: string;
   informante_rut: string;
   informante_telefono: string | null;
@@ -713,6 +735,9 @@ export interface EventoPrevencionTable {
   cerrado_por_id: string | null;
   observaciones_cierre: string | null;
   fecha_cierre: Date | null;
+  es_compromiso_cogrid?: ColumnType<boolean, boolean | undefined, boolean>;
+  estado_compromiso_cogrid?: string | null;
+  observacion_cogrid?: string | null;
   creado_en: Generated<Date>;
   actualizado_en: Generated<Date>;
   activo: ColumnType<boolean, boolean | undefined, boolean>;
@@ -807,6 +832,16 @@ export interface JwtRevocadosTable {
   expira_en: ColumnType<Date, Date | string, Date | string>;
 }
 
+export interface IncidenteRelacionTable {
+  id: Generated<string>;
+  incidente_origen_id: string;
+  incidente_destino_id: string;
+  tipo_relacion: ColumnType<"DUPLICADO" | "RELACIONADO", "DUPLICADO" | "RELACIONADO" | undefined, "DUPLICADO" | "RELACIONADO">;
+  observacion: string | null;
+  creado_por_id: string | null;
+  creado_en: Generated<Date>;
+}
+
 export interface Database {
   // Entidades principales (nombres singulares de Kysely)
   recurso: RecursoTable;
@@ -816,6 +851,7 @@ export interface Database {
   usuario: UsuarioTable;
   informante: InformanteTable;
   incidente: IncidenteTable;
+  incidente_relacion: IncidenteRelacionTable;
   delegacion: DelegacionTable;
   tipo_incidente: TipoIncidenteTable;
   fuente_incidente: FuenteIncidenteTable;

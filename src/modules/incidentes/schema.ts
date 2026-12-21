@@ -1,6 +1,7 @@
 import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
 import { z } from "zod";
 import { PaginationMetaSchema } from "@/lib/shared/pagination.schema";
+import { DatosGrupoFamiliarSchema } from "./aviso-incidente.schema";
 
 extendZodWithOpenApi(z);
 
@@ -200,8 +201,14 @@ export const VerificarAvisoInputSchema = z
       }),
     requiereAsistenciaSocial: z.boolean().default(false).openapi({
       description:
-        "Indica si el incidente requiere activación de Asistencia Social (FIBE)",
+        "Deprecado en Call Center (el levantamiento de Ficha FIBE se solicita en etapa de preevaluación)",
       example: false,
+    }),
+    referenciaUbicacion: z.string().trim().optional().openapi({
+      description: "Descripción adicional del entorno o referencias rurales",
+    }),
+    datosGrupoFamiliar: DatosGrupoFamiliarSchema.optional().openapi({
+      description: "Campos cerrados del grupo familiar para cálculo automático de prioridad base",
     }),
   })
   .openapi("VerificarAvisoInput");

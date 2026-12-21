@@ -241,6 +241,9 @@ describe("Módulo Eventos ATP - Cierre de Evento de Prevención (H78)", () => {
       observaciones_cierre: null,
       fecha_estimada_fin: null,
       fecha_cierre: null,
+      es_compromiso_cogrid: false,
+      estado_compromiso_cogrid: null,
+      observacion_cogrid: null,
       creado_en: new Date("2026-11-18T10:00:00Z"),
       actualizado_en: new Date("2026-11-18T10:00:00Z"),
     };

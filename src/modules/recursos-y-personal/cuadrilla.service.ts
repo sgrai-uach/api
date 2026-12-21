@@ -4,6 +4,9 @@ import {
   PERMISO_LEER_RECURSO,
   PERMISO_EDITAR_RECURSO,
   PERMISO_ELIMINAR_CUADRILLA,
+  PERMISO_CREAR_CUADRILLA,
+  PERMISO_EDITAR_CUADRILLA,
+  PERMISO_LEER_CUADRILLA,
 } from "@/modules/seguridad/permisos.constants";
 import {
   BadRequestError,
@@ -43,7 +46,7 @@ import type {
   DesactivarCuadrillaResponse,
 } from "./cuadrilla.schema";
 
-const PERMISOS_LECTURA = [PERMISO_LEER_RECURSO, "recursos:gestionar"];
+const PERMISOS_LECTURA = [PERMISO_LEER_RECURSO, PERMISO_LEER_CUADRILLA, "recursos:gestionar"];
 
 /**
  * Roles institucionales aptos para la delegación de una cuadrilla operativa.
@@ -333,7 +336,7 @@ export async function crearCuadrilla(
   // 1. Validar autorización RBAC (requiere permiso recursos:crear o Administrador)
   const usuarioAutenticado = await seguridadService.validarAccesoAdministrador(
     usuarioId,
-    [PERMISO_CREAR_RECURSO]
+    [PERMISO_CREAR_RECURSO, PERMISO_CREAR_CUADRILLA]
   );
 
   // 2. Validar unicidad de nombre (insensible a mayúsculas y espacios superfluos)
@@ -441,7 +444,7 @@ export async function editarCuadrilla(
   // 1. Validar autorización RBAC (requiere permiso recursos:editar o Administrador)
   const usuarioAutenticado = await seguridadService.validarAccesoAdministrador(
     usuarioId,
-    [PERMISO_EDITAR_RECURSO]
+    [PERMISO_EDITAR_RECURSO, PERMISO_EDITAR_CUADRILLA]
   );
 
   // 2. Obtener cuadrilla actual y validar existencia

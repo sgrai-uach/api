@@ -68,6 +68,8 @@ export const CrearRecursoInputSchema = z.object({
     .min(-180, "La longitud debe estar entre -180 y 180")
     .max(180, "La longitud debe estar entre -180 y 180"),
   descripcion: z.string().trim().optional(),
+  clase: z.string().trim().max(100).optional().nullable(),
+  tipoRecurso: z.string().trim().max(100).optional().nullable(),
   detalles: DetallesRecursoSchema.optional().default({}),
   delegacionId: z.string().uuid("Formato de UUID de delegación inválido").optional().nullable(),
 });
@@ -86,6 +88,8 @@ export const RecursoResponseSchema = z.object({
   latitud: z.number(),
   longitud: z.number(),
   descripcion: z.string().nullable(),
+  clase: z.string().nullable().optional(),
+  tipoRecurso: z.string().nullable().optional(),
   detalles: z.record(z.string(), z.unknown()),
   delegacionId: z.string().uuid().nullable().optional(),
   creadoPorId: z.string().uuid(),
@@ -149,6 +153,8 @@ export const ActualizarRecursoInputSchema = z.object({
   descripcion: z.string().trim().optional().nullable().openapi({
     example: "Unidad operativa de rescate en mantención preventiva",
   }),
+  clase: z.string().trim().max(100).optional().nullable(),
+  tipoRecurso: z.string().trim().max(100).optional().nullable(),
   detalles: DetallesRecursoSchema.optional().default({}).openapi({
     description: "Especificaciones técnicas detalladas según el tipo de maquinaria",
   }),
@@ -173,6 +179,14 @@ export const RecursoDetalleResponseSchema = z.object({
   tipo: z.string().openapi({
     description: "Tipo legible (ej. 'Vehículo o Maquinaria' o 'Material o Insumo')",
     example: "Vehículo o Maquinaria",
+  }),
+  clase: z.string().nullable().optional().openapi({
+    description: "Clase del recurso (ej. 'Camión Aljibe', 'Motobomba')",
+    example: "Camión Aljibe",
+  }),
+  tipoRecurso: z.string().nullable().optional().openapi({
+    description: "Variante o tipo específico dentro de la clase (ej. '10.000 L', '4x4')",
+    example: "10.000 L",
   }),
   esIndividual: z.boolean(),
   estado: EstadoRecursoSchema,
@@ -243,6 +257,10 @@ export const ListarRecursosQuerySchema = z.object({
     description: "Búsqueda textual por nombre o descripción del recurso",
     example: "Camioneta",
   }),
+  clase: z.string().trim().optional().openapi({
+    description: "Filtrar por clase del recurso (ej. 'Camión Aljibe')",
+    example: "Camión Aljibe",
+  }),
   soloLectura: z
     .preprocess((val) => {
       if (val === "true" || val === true) return true;
@@ -266,6 +284,14 @@ export const RecursoItemResponseSchema = z.object({
   tipo: z.string().openapi({
     description: "Tipo legible (ej. 'Vehículo o Maquinaria' o 'Material o Insumo')",
     example: "Vehículo o Maquinaria",
+  }),
+  clase: z.string().nullable().optional().openapi({
+    description: "Clase del recurso (ej. 'Camión Aljibe', 'Motobomba')",
+    example: "Camión Aljibe",
+  }),
+  tipoRecurso: z.string().nullable().optional().openapi({
+    description: "Variante o tipo específico dentro de la clase (ej. '10.000 L', '4x4')",
+    example: "10.000 L",
   }),
   esIndividual: z.boolean(),
   estado: EstadoRecursoSchema,

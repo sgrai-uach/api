@@ -11,6 +11,7 @@ export interface DatosInsertarIncidente {
   codigo_seguimiento: string;
   tipo_afectacion: string;
   direccion_texto: string;
+  referencia_ubicacion?: string | null;
   latitud: number;
   longitud: number;
   descripcion: string | null;
@@ -35,6 +36,8 @@ export interface ParametrosBusquedaDuplicado {
   tipoAfectacion: string;
   latitud: number;
   longitud: number;
+  informanteRut?: string | null;
+  direccion?: string | null;
   radioMetros?: number;
   horasVentana?: number;
 }
@@ -46,6 +49,7 @@ export interface CoincidenciaEspacial {
   direccion: string;
   estado: string;
   distanciaMetros: number;
+  criterioCoincidencia?: "ESPACIAL" | "RUT" | "DIRECCION";
   creadoEn: string;
   origen: "aviso" | "incidente";
 }
@@ -55,6 +59,7 @@ export interface ParametrosInsertarIncidenteManual {
   tipoAfectacion: string;
   descripcion: string;
   direccion: string;
+  referenciaUbicacion?: string | null;
   latitud: number;
   longitud: number;
   informanteNombre: string;
@@ -63,6 +68,9 @@ export interface ParametrosInsertarIncidenteManual {
   asteriskCallId?: string | null;
   asteriskCallerPhone?: string | null;
   prioridad?: PrioridadIncidente;
+  prioridadBase?: PrioridadIncidente | null;
+  puntajePrioridadBase?: number | null;
+  datosGrupoFamiliar?: Record<string, unknown> | null;
   requiereAsistenciaSocial?: boolean;
   esDuplicado?: boolean;
   avisoOriginalId?: string | null;
@@ -191,6 +199,7 @@ export async function insertarIncidenteDesdeChatbot(datos: DatosInsertarIncident
         codigo_seguimiento: datos.codigo_seguimiento,
         tipo_afectacion: datos.tipo_afectacion,
         direccion_texto: datos.direccion_texto,
+        referencia_ubicacion: datos.referencia_ubicacion ?? null,
         latitud: datos.latitud,
         longitud: datos.longitud,
         ubicacion: sql`ST_SetSRID(ST_MakePoint(${datos.longitud}, ${datos.latitud}), 4326)`,
@@ -232,13 +241,17 @@ export async function buscarIncidenteDuplicadoCercano({
   tipoAfectacion,
   latitud,
   longitud,
+  informanteRut,
+  direccion,
   radioMetros = 300,
   horasVentana = 24,
 }: ParametrosBusquedaDuplicado) {
   const puntoGeom = sql`ST_SetSRID(ST_MakePoint(${longitud}, ${latitud}), 4326)::geography`;
+  const rutLimpio = informanteRut ? informanteRut.replace(/[^0-9kK]/g, "").toUpperCase() : null;
+  const dirNormalizada = direccion ? direccion.trim().toLowerCase() : null;
 
-  // 1. Buscar en aviso_incidente activos (no descartados, recientes)
-  const avisoDuplicado = await db
+  // 1. Buscar en aviso_incidente activos (no descartados, recientes) por proximidad espacial, RUT o dirección
+  let queryAviso = db
     .selectFrom("aviso_incidente")
     .select([
       "id",
@@ -257,20 +270,44 @@ export async function buscarIncidenteDuplicadoCercano({
       "creado_en",
       "actualizado_en",
     ])
-    .where("tipo_afectacion", "=", tipoAfectacion)
     .where("estado", "!=", "DESCARTADO")
     .where(
       "creado_en",
       ">=",
       sql<Date>`CURRENT_TIMESTAMP - (${horasVentana} || ' hours')::interval`
     )
-    .where(
-      sql<boolean>`ST_DWithin(
-        ubicacion::geography,
-        ${puntoGeom},
-        ${radioMetros}
-      )`
-    )
+    .where((eb) => {
+      const condiciones = [
+        eb.and([
+          eb("tipo_afectacion", "=", tipoAfectacion),
+          eb(
+            sql<boolean>`ST_DWithin(ubicacion::geography, ${puntoGeom}, ${radioMetros})`,
+            "=",
+            true
+          ),
+        ]),
+      ];
+      if (rutLimpio) {
+        condiciones.push(
+          eb(
+            sql<string>`UPPER(REGEXP_REPLACE(COALESCE(informante_rut, ''), '[^0-9kK]', '', 'g'))`,
+            "=",
+            rutLimpio
+          )
+        );
+      }
+      if (dirNormalizada) {
+        condiciones.push(
+          eb.and([
+            eb("tipo_afectacion", "=", tipoAfectacion),
+            eb(sql<string>`LOWER(TRIM(direccion_texto))`, "=", dirNormalizada),
+          ])
+        );
+      }
+      return eb.or(condiciones);
+    });
+
+  const avisoDuplicado = await queryAviso
     .orderBy("creado_en", "desc")
     .limit(1)
     .executeTakeFirst();
@@ -357,45 +394,90 @@ export async function buscarIncidentesYDuplicadosCercanos({
   tipoAfectacion,
   latitud,
   longitud,
+  informanteRut,
+  direccion,
   radioMetros = 300,
   horasVentana = 24,
 }: ParametrosBusquedaDuplicado): Promise<CoincidenciaEspacial[]> {
   const puntoGeom = sql`ST_SetSRID(ST_MakePoint(${longitud}, ${latitud}), 4326)::geography`;
+  const rutLimpio = informanteRut ? informanteRut.replace(/[^0-9kK]/g, "").toUpperCase() : null;
+  const dirNormalizada = direccion ? direccion.trim().toLowerCase() : null;
 
   const incidentes = await db
     .selectFrom("incidente")
+    .leftJoin("informante", "informante.id", "incidente.informante_id")
     .select([
-      "id",
-      "codigo",
-      "codigo_seguimiento",
-      "tipo_afectacion as tipoAfectacion",
-      "direccion_texto as direccion",
-      "estado",
-      "creado_en as creadoEn",
-      sql<number>`round(ST_Distance(ubicacion::geography, ${puntoGeom})::numeric, 1)`.as("distanciaMetros"),
+      "incidente.id",
+      "incidente.codigo",
+      "incidente.codigo_seguimiento",
+      "incidente.tipo_afectacion as tipoAfectacion",
+      "incidente.direccion_texto as direccion",
+      "incidente.estado",
+      "incidente.creado_en as creadoEn",
+      "informante.rut as informanteRut",
+      sql<number>`round(ST_Distance(incidente.ubicacion::geography, ${puntoGeom})::numeric, 1)`.as("distanciaMetros"),
     ])
-    .where("tipo_afectacion", "=", tipoAfectacion)
-    .where("estado", "not in", ["RESUELTO", "NO_ABORDABLE"])
+    .where("incidente.estado", "not in", ["RESUELTO", "NO_ABORDABLE"])
     .where(
-      "creado_en",
+      "incidente.creado_en",
       ">=",
       sql<Date>`CURRENT_TIMESTAMP - (${horasVentana} || ' hours')::interval`
     )
-    .where(sql<boolean>`ST_DWithin(ubicacion::geography, ${puntoGeom}, ${radioMetros})`)
+    .where((eb) => {
+      const condiciones = [
+        eb.and([
+          eb("incidente.tipo_afectacion", "=", tipoAfectacion),
+          eb(
+            sql<boolean>`ST_DWithin(incidente.ubicacion::geography, ${puntoGeom}, ${radioMetros})`,
+            "=",
+            true
+          ),
+        ]),
+      ];
+      if (rutLimpio) {
+        condiciones.push(
+          eb(
+            sql<string>`UPPER(REGEXP_REPLACE(COALESCE(informante.rut, ''), '[^0-9kK]', '', 'g'))`,
+            "=",
+            rutLimpio
+          )
+        );
+      }
+      if (dirNormalizada) {
+        condiciones.push(
+          eb(sql<string>`LOWER(TRIM(incidente.direccion_texto))`, "=", dirNormalizada)
+        );
+      }
+      return eb.or(condiciones);
+    })
     .orderBy("distanciaMetros", "asc")
     .execute();
 
-  const resultados: CoincidenciaEspacial[] = incidentes.map((inc) => ({
-    id: inc.id,
-    codigo: inc.codigo,
-    tipoAfectacion: inc.tipoAfectacion,
-    direccion: inc.direccion,
-    estado: inc.estado,
-    distanciaMetros: Number(inc.distanciaMetros),
-    creadoEn:
-      typeof inc.creadoEn === "string" ? inc.creadoEn : inc.creadoEn.toISOString(),
-    origen: "incidente" as const,
-  }));
+  const resultados: CoincidenciaEspacial[] = incidentes.map((inc) => {
+    const rutCoincide =
+      rutLimpio &&
+      (inc.informanteRut ?? "").replace(/[^0-9kK]/g, "").toUpperCase() === rutLimpio;
+    const dirCoincide =
+      dirNormalizada && inc.direccion.trim().toLowerCase() === dirNormalizada;
+    const criterioCoincidencia = rutCoincide
+      ? "RUT"
+      : dirCoincide
+        ? "DIRECCION"
+        : "ESPACIAL";
+
+    return {
+      id: inc.id,
+      codigo: inc.codigo,
+      tipoAfectacion: inc.tipoAfectacion,
+      direccion: inc.direccion,
+      estado: inc.estado,
+      distanciaMetros: Number(inc.distanciaMetros),
+      criterioCoincidencia,
+      creadoEn:
+        typeof inc.creadoEn === "string" ? inc.creadoEn : inc.creadoEn.toISOString(),
+      origen: "incidente" as const,
+    };
+  });
 
   return resultados.sort((a, b) => a.distanciaMetros - b.distanciaMetros);
 }
@@ -555,11 +637,15 @@ export async function insertarIncidenteManualTransaccional(datos: ParametrosInse
         tipo_afectacion: datos.tipoAfectacion,
         descripcion: datos.descripcion,
         direccion_texto: datos.direccion,
+        referencia_ubicacion: datos.referenciaUbicacion ?? null,
         latitud: datos.latitud,
         longitud: datos.longitud,
         ubicacion: sql`ST_SetSRID(ST_MakePoint(${datos.longitud}, ${datos.latitud}), 4326)`,
         estado: "REPORTADO",
         prioridad: datos.prioridad ?? "MEDIA",
+        prioridad_base: datos.prioridadBase ?? datos.prioridad ?? "MEDIA",
+        puntaje_prioridad_base: datos.puntajePrioridadBase ?? null,
+        datos_grupo_familiar: datos.datosGrupoFamiliar ?? null,
         requiere_asistencia_social: datos.requiereAsistenciaSocial ?? false,
         fuente_origen: datos.origenReporte,
         asterisk_call_id: datos.asteriskCallId ?? null,
@@ -575,10 +661,14 @@ export async function insertarIncidenteManualTransaccional(datos: ParametrosInse
         "tipo_afectacion",
         "descripcion",
         "direccion_texto",
+        "referencia_ubicacion",
         "latitud",
         "longitud",
         "estado",
         "prioridad",
+        "prioridad_base",
+        "puntaje_prioridad_base",
+        "datos_grupo_familiar",
         "requiere_asistencia_social",
         "fuente_origen",
         "asterisk_call_id",

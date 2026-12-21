@@ -16,6 +16,14 @@ export const EstadoEventoPrevencionSchema = z.enum([
 
 export type EstadoEventoPrevencion = z.infer<typeof EstadoEventoPrevencionSchema>;
 
+export const EstadoCompromisoCogridSchema = z.enum([
+  "PENDIENTE",
+  "CUMPLIDO",
+  "NO_CUMPLIDO",
+]);
+
+export type EstadoCompromisoCogrid = z.infer<typeof EstadoCompromisoCogridSchema>;
+
 export const PrioridadEventoPrevencionSchema = z.enum([
   "BAJA",
   "MEDIA",
@@ -116,6 +124,17 @@ export const CrearEventoPrevencionInputSchema = z.object({
     description: "Evento ATP al que se vincula el evento de prevención (H60)",
     example: "50000000-0000-4000-8000-000000000001",
   }),
+  esCompromisoCogrid: z.boolean().optional().openapi({
+    description: "Etiqueta que marca el evento preventivo como compromiso de revisión/mantención COGRID",
+    example: true,
+  }),
+  estadoCompromisoCogrid: EstadoCompromisoCogridSchema.optional().nullable().openapi({
+    description: "Estado de cumplimiento del compromiso COGRID",
+    example: "PENDIENTE",
+  }),
+  observacionCogrid: z.string().trim().max(1000).optional().nullable().openapi({
+    description: "Observación de verificación del compromiso COGRID",
+  }),
 });
 
 export type CrearEventoPrevencionInput = z.infer<typeof CrearEventoPrevencionInputSchema>;
@@ -184,6 +203,9 @@ export const EventoPrevencionResponseSchema = z.object({
   recursos: z.array(RecursoAsignadoPrevencionResponseSchema).openapi({ description: "Recursos asignados al evento" }),
   fechaEstimadaFin: z.string().nullable().optional().openapi({ description: "Fecha estimada de finalización ISO 8601" }),
   eventoAtpId: z.string().uuid().nullable().openapi({ description: "Evento ATP vinculado (H60)" }),
+  esCompromisoCogrid: z.boolean().optional().openapi({ description: "Marca de compromiso COGRID" }),
+  estadoCompromisoCogrid: EstadoCompromisoCogridSchema.nullable().optional().openapi({ description: "Estado del compromiso COGRID" }),
+  observacionCogrid: z.string().nullable().optional().openapi({ description: "Observación del compromiso COGRID" }),
   creadoPorId: z.string().uuid().openapi({ description: "Identificador del Encargado que creó el evento" }),
   actualizadoPorId: z.string().uuid().nullable().optional().openapi({ description: "Identificador del usuario que realizó la última edición" }),
   creadoEn: z.string().openapi({ description: "Fecha de registro ISO 8601" }),
@@ -222,6 +244,15 @@ export const ListarEventosPrevencionQuerySchema = PaginationQuerySchema.extend({
     description: "Filtrar eventos de prevención vinculados a un Evento ATP",
     example: "50000000-0000-4000-8000-000000000001",
   }),
+  esCompromisoCogrid: z
+    .preprocess((val) => {
+      if (val === "true" || val === true) return true;
+      if (val === "false" || val === false) return false;
+      return undefined;
+    }, z.boolean().optional())
+    .openapi({
+      description: "Filtrar eventos marcados como compromiso COGRID",
+    }),
 });
 
 export type ListarEventosPrevencionQuery = z.infer<typeof ListarEventosPrevencionQuerySchema>;
@@ -394,6 +425,9 @@ export const EditarEventoPrevencionInputSchema = z
         description:
           "Dotación completa de recursos materiales vinculados al evento (reemplaza la lista anterior)",
       }),
+    esCompromisoCogrid: z.boolean().optional(),
+    estadoCompromisoCogrid: EstadoCompromisoCogridSchema.nullable().optional(),
+    observacionCogrid: z.string().trim().max(1000).nullable().optional(),
   })
   .refine(
     (data) =>
@@ -401,7 +435,10 @@ export const EditarEventoPrevencionInputSchema = z
       data.descripcion !== undefined ||
       data.prioridad !== undefined ||
       data.fechaEstimadaFin !== undefined ||
-      data.recursos !== undefined,
+      data.recursos !== undefined ||
+      data.esCompromisoCogrid !== undefined ||
+      data.estadoCompromisoCogrid !== undefined ||
+      data.observacionCogrid !== undefined,
     {
       message:
         "Debe proporcionar al menos un campo para actualizar (nombre, descripcion, prioridad, fechaEstimadaFin o recursos).",
@@ -654,6 +691,8 @@ export const CerrarEventoPrevencionInputSchema = z
         description:
           "Detalle opcional de unidades consumidas por recurso. Los recursos no incluidos se asumen consumidos por completo (remanente 0).",
       }),
+    estadoCompromisoCogrid: EstadoCompromisoCogridSchema.optional(),
+    observacionCogrid: z.string().trim().max(1000).optional(),
   })
   .superRefine((val, ctx) => {
     const vistos = new Set<string>();
