@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { verificarAdministrador } from "@/modules/seguridad/auth.guard";
+import { verificarAdministrador, verificarEliminarRol } from "@/modules/seguridad/auth.guard";
 import {
   BadRequestError,
+  ConflictError,
   ForbiddenError,
   NotFoundError,
   UnauthorizedError,
@@ -58,6 +59,58 @@ export async function GET(
     console.error("Error en GET /api/seguridad/roles/[id]:", error);
     return NextResponse.json(
       { error: "Error interno del servidor al consultar el detalle del perfil" },
+      { status: 500 }
+    );
+  }
+}
+
+/**
+ * DELETE /api/seguridad/roles/[id]
+ *
+ * Elimina un rol del sistema (excepto Administrador o roles con usuarios asignados).
+ * Requiere perfil Administrador o permiso `seguridad:roles:eliminar`.
+ */
+export async function DELETE(
+  request: NextRequest,
+  context: RouteContext
+) {
+  try {
+    const usuario = await verificarEliminarRol(request);
+    const { id } = await context.params;
+
+    const idValidation = RolIdParamSchema.safeParse(id);
+    if (!idValidation.success) {
+      return NextResponse.json(
+        {
+          error: "El identificador de rol proporcionado no es un UUID válido.",
+          detalles: idValidation.error.issues,
+        },
+        { status: 400 }
+      );
+    }
+
+    const resultado = await seguridadService.eliminarRol(idValidation.data, usuario);
+    return NextResponse.json(resultado, { status: 200 });
+  } catch (error: unknown) {
+    if (error instanceof UnauthorizedError) {
+      return NextResponse.json({ error: error.message }, { status: 401 });
+    }
+    if (error instanceof ForbiddenError) {
+      return NextResponse.json({ error: error.message }, { status: 403 });
+    }
+    if (error instanceof NotFoundError) {
+      return NextResponse.json({ error: error.message }, { status: 404 });
+    }
+    if (error instanceof ConflictError) {
+      return NextResponse.json({ error: error.message }, { status: 409 });
+    }
+    if (error instanceof BadRequestError) {
+      return NextResponse.json({ error: error.message }, { status: 400 });
+    }
+
+    console.error("Error en DELETE /api/seguridad/roles/[id]:", error);
+    return NextResponse.json(
+      { error: "Error interno del servidor al eliminar el perfil" },
       { status: 500 }
     );
   }

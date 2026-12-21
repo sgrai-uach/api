@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { sql } from "kysely";
 import { db } from "../../lib/db";
-import { BadRequestError } from "./errors";
+import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "./errors";
 import type {
   PermisoAsignadoDTO,
   PermisoCatalogoItemDTO,
@@ -668,6 +668,135 @@ export class SeguridadRepository {
         .execute();
 
       return { intentos: nuevosIntentos, bloqueadoHasta };
+    });
+  }
+
+  /**
+   * Crea un nuevo rol en la base de datos y le asigna sus permisos iniciales en una transacción atómica.
+   */
+  async crearRol(datos: {
+    codigo: string;
+    nombre: string;
+    descripcion: string | null;
+    permisoIds: string[];
+    asignadoPorId: string;
+  }): Promise<string> {
+    return await db.transaction().execute(async (trx) => {
+      const existenteNombre = await trx
+        .selectFrom("rol")
+        .select("id")
+        .where(sql`LOWER(nombre)`, "=", datos.nombre.trim().toLowerCase())
+        .executeTakeFirst();
+
+      if (existenteNombre) {
+        throw new ConflictError(`Ya existe un rol con el nombre '${datos.nombre.trim()}'.`);
+      }
+
+      const existenteCodigo = await trx
+        .selectFrom("rol")
+        .select("id")
+        .where(sql`UPPER(codigo)`, "=", datos.codigo.trim().toUpperCase())
+        .executeTakeFirst();
+
+      if (existenteCodigo) {
+        throw new ConflictError(`Ya existe un rol con el código '${datos.codigo.trim().toUpperCase()}'.`);
+      }
+
+      const idsUnicos = Array.from(new Set(datos.permisoIds));
+      if (idsUnicos.length > 0) {
+        const permisosExistentes = await trx
+          .selectFrom("permiso")
+          .select("id")
+          .where("id", "in", idsUnicos)
+          .execute();
+
+        if (permisosExistentes.length !== idsUnicos.length) {
+          const existentesSet = new Set(permisosExistentes.map((p) => p.id));
+          const noEncontrados = idsUnicos.filter((id) => !existentesSet.has(id));
+          throw new BadRequestError(
+            `Uno o más permisos especificados no existen en el sistema: ${noEncontrados.join(", ")}`
+          );
+        }
+      }
+
+      const nuevoRol = await trx
+        .insertInto("rol")
+        .values({
+          codigo: datos.codigo.trim().toUpperCase(),
+          nombre: datos.nombre.trim(),
+          descripcion: datos.descripcion ? datos.descripcion.trim() : null,
+          activo: true,
+          es_sistema: false,
+          creado_en: new Date(),
+          actualizado_en: new Date(),
+        })
+        .returning("id")
+        .executeTakeFirstOrThrow();
+
+      if (idsUnicos.length > 0) {
+        await trx
+          .insertInto("rol_permiso")
+          .values(
+            idsUnicos.map((permisoId) => ({
+              rol_id: nuevoRol.id,
+              permiso_id: permisoId,
+              asignado_por_id: datos.asignadoPorId,
+              asignado_en: new Date(),
+            }))
+          )
+          .execute();
+      }
+
+      return nuevoRol.id;
+    });
+  }
+
+  /**
+   * Elimina un rol de la base de datos.
+   * El único rol protegido contra eliminación es el perfil de Administrador.
+   * Impide la eliminación si existen usuarios asignados al rol.
+   */
+  async eliminarRol(rolId: string): Promise<{ id: string; nombre: string }> {
+    return await db.transaction().execute(async (trx) => {
+      const rol = await trx
+        .selectFrom("rol")
+        .select(["id", "nombre", "codigo"])
+        .where("id", "=", rolId)
+        .forUpdate()
+        .executeTakeFirst();
+
+      if (!rol) {
+        throw new NotFoundError(`Perfil con ID '${rolId}' no encontrado.`);
+      }
+
+      const esAdministrador =
+        rol.nombre.trim().toLowerCase() === "administrador" ||
+        rol.codigo?.trim().toUpperCase() === "ADMIN" ||
+        rol.codigo?.trim().toUpperCase() === "ADMINISTRADOR";
+
+      if (esAdministrador) {
+        throw new ForbiddenError(
+          "No se puede eliminar el perfil de Administrador del sistema."
+        );
+      }
+
+      const conteoUsuarios = await trx
+        .selectFrom("usuario")
+        .select(sql<number>`COUNT(*)::int`.as("total"))
+        .where("rol_id", "=", rolId)
+        .executeTakeFirst();
+
+      const totalUsuarios = Number(conteoUsuarios?.total ?? 0);
+      if (totalUsuarios > 0) {
+        throw new ConflictError(
+          `No se puede eliminar el rol '${rol.nombre}' porque tiene ${totalUsuarios} usuario(s) asignado(s). Reasigne los usuarios antes de eliminar.`
+        );
+      }
+
+      await trx.deleteFrom("rol_permiso").where("rol_id", "=", rolId).execute();
+      await trx.deleteFrom("rol").where("id", "=", rolId).execute();
+
+      return { id: rol.id, nombre: rol.nombre };
     });
   }
 

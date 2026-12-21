@@ -28,10 +28,20 @@ export async function GET(request?: NextRequest) {
       );
     }
 
+    let nombresActivos: string[] = [...TIPOS_AFECTACION];
+    try {
+      const tiposBd = await tipologiaService.listarTipos();
+      if (tiposBd.length > 0) {
+        nombresActivos = tiposBd.map((t) => t.nombre);
+      }
+    } catch {
+      // Fallback al catálogo base si la BD no está disponible (ej. tests unitarios aislados)
+    }
+
     return NextResponse.json(
       {
         message: "Tipos de afectación obtenidos exitosamente.",
-        data: TIPOS_AFECTACION,
+        data: nombresActivos,
       },
       { status: 200 }
     );

@@ -203,6 +203,88 @@ export type ActualizarPermisosRolResponse = z.infer<
 >;
 
 /**
+ * Esquema de entrada para crear un nuevo rol/perfil personalizado.
+ */
+export const CrearRolInputSchema = z
+  .object({
+    nombre: z
+      .string()
+      .trim()
+      .min(2, "El nombre del rol debe tener al menos 2 caracteres.")
+      .max(100, "El nombre del rol no puede exceder los 100 caracteres.")
+      .openapi({
+        description: "Nombre único del rol",
+        example: "Coordinador Logístico",
+      }),
+    codigo: z
+      .string()
+      .trim()
+      .min(2, "El código del rol debe tener al menos 2 caracteres.")
+      .max(50, "El código del rol no puede exceder los 50 caracteres.")
+      .optional()
+      .openapi({
+        description: "Código identificador único (si se omite, se genera automáticamente desde el nombre)",
+        example: "COORDINADOR_LOGISTICO",
+      }),
+    descripcion: z
+      .string()
+      .trim()
+      .max(500, "La descripción no puede exceder los 500 caracteres.")
+      .nullable()
+      .optional()
+      .openapi({
+        description: "Descripción opcional de las responsabilidades del rol",
+        example: "Coordina despacho y reposición de insumos de emergencia",
+      }),
+    permisoIds: z
+      .array(z.string().uuid("Cada identificador de permiso debe ser un UUID válido."))
+      .optional()
+      .default([])
+      .openapi({
+        description: "Lista opcional de UUIDs de permisos iniciales a asignar al nuevo rol",
+        example: ["10000000-0000-4000-8000-000000000001"],
+      }),
+  })
+  .openapi("CrearRolInput");
+
+export type CrearRolInput = z.infer<typeof CrearRolInputSchema>;
+
+/**
+ * Esquema de respuesta tras la creación exitosa de un rol.
+ */
+export const CrearRolResponseSchema = z
+  .object({
+    message: z.string().openapi({
+      description: "Mensaje de confirmación de creación",
+      example: "Rol creado exitosamente.",
+    }),
+    data: RolItemSchema.openapi({
+      description: "Detalle del rol recién creado con sus permisos iniciales",
+    }),
+  })
+  .openapi("CrearRolResponse");
+
+export type CrearRolResponse = z.infer<typeof CrearRolResponseSchema>;
+
+/**
+ * Esquema de respuesta tras la eliminación exitosa de un rol.
+ */
+export const EliminarRolResponseSchema = z
+  .object({
+    message: z.string().openapi({
+      description: "Mensaje de confirmación de eliminación",
+      example: "Rol eliminado exitosamente.",
+    }),
+    id: z.string().uuid().openapi({
+      description: "UUID del rol eliminado",
+      example: "20000000-0000-4000-8000-000000000099",
+    }),
+  })
+  .openapi("EliminarRolResponse");
+
+export type EliminarRolResponse = z.infer<typeof EliminarRolResponseSchema>;
+
+/**
  * Esquema de validación para el parámetro de ruta 'id' del rol (UUID RFC 4122).
  */
 export const RolIdParamSchema = z

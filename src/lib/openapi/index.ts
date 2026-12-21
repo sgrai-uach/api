@@ -23,6 +23,9 @@ import {
 import {
   ActualizarPermisosRolInputSchema,
   ActualizarPermisosRolResponseSchema,
+  CrearRolInputSchema,
+  CrearRolResponseSchema,
+  EliminarRolResponseSchema,
   ListarPermisosResponseSchema,
   ListarRolesResponseSchema,
   LoginRequestSchema,
@@ -34,6 +37,15 @@ import {
   RolDetalleResponseSchema,
   UsuarioActivoResponseSchema,
 } from "@/modules/seguridad/schema";
+
+import {
+  ActualizarTipoAfectacionInputSchema,
+  CrearTipoAfectacionInputSchema,
+  EliminarTipoAfectacionResponseSchema,
+  ListarTiposAfectacionConfigResponseSchema,
+  SistemaInfoResponseSchema,
+  TipoAfectacionConfigResponseSchema,
+} from "@/modules/sistema/schema";
 
 import {
   CrearRecursoInputSchema,
@@ -700,6 +712,216 @@ registry.registerPath({
   },
 });
 
+// 3b. POST /api/seguridad/roles
+registry.registerPath({
+  method: "post",
+  path: "/api/seguridad/roles",
+  summary: "Crear un nuevo rol personalizado",
+  description:
+    "Crea un nuevo perfil de usuario con sus permisos iniciales. Requiere permiso 'seguridad:roles:crear' o rol Administrador.",
+  tags: ["Seguridad / Roles y Permisos"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    body: {
+      content: {
+        "application/json": {
+          schema: CrearRolInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    201: {
+      description: "Rol creado exitosamente",
+      content: {
+        "application/json": {
+          schema: CrearRolResponseSchema,
+        },
+      },
+    },
+    400: { description: "Datos inválidos" },
+    401: { description: "No autenticado" },
+    403: { description: "Sin permiso 'seguridad:roles:crear'" },
+    409: { description: "Ya existe un rol con el mismo nombre o código" },
+  },
+});
+
+// 4b. DELETE /api/seguridad/roles/{id}
+registry.registerPath({
+  method: "delete",
+  path: "/api/seguridad/roles/{id}",
+  summary: "Eliminar un rol existente",
+  description:
+    "Elimina un rol del sistema (excepto el perfil Administrador o roles con usuarios asignados). Requiere permiso 'seguridad:roles:eliminar' o rol Administrador.",
+  tags: ["Seguridad / Roles y Permisos"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: z.string().uuid().describe("UUID del rol a eliminar"),
+    }),
+  },
+  responses: {
+    200: {
+      description: "Rol eliminado exitosamente",
+      content: {
+        "application/json": {
+          schema: EliminarRolResponseSchema,
+        },
+      },
+    },
+    400: { description: "UUID inválido" },
+    401: { description: "No autenticado" },
+    403: { description: "Sin permiso 'seguridad:roles:eliminar' o intento de eliminar Administrador" },
+    404: { description: "Rol no encontrado" },
+    409: { description: "El rol tiene usuarios asignados" },
+  },
+});
+
+// Sistema / Configuración del Sistema
+registry.registerPath({
+  method: "get",
+  path: "/api/sistema/info",
+  summary: "Obtener información del sistema y estado de servicios",
+  description:
+    "Retorna versión, entorno, tiempo activo y estado de PostgreSQL y Redis. Requiere permiso 'sistema:configuracion:leer'.",
+  tags: ["Sistema / Configuración"],
+  security: [{ BearerAuth: [] }],
+  responses: {
+    200: {
+      description: "Información operativa del sistema",
+      content: {
+        "application/json": {
+          schema: SistemaInfoResponseSchema,
+        },
+      },
+    },
+    401: { description: "No autenticado" },
+    403: { description: "Sin permiso 'sistema:configuracion:leer'" },
+  },
+});
+
+registry.registerPath({
+  method: "get",
+  path: "/api/sistema/tipos-afectacion",
+  summary: "Listar catálogo completo de tipos de afectación",
+  description:
+    "Retorna todos los tipos de afectación (activos e inactivos) para su administración. Requiere permiso 'sistema:configuracion:leer'.",
+  tags: ["Sistema / Configuración"],
+  security: [{ BearerAuth: [] }],
+  responses: {
+    200: {
+      description: "Listado de tipos de afectación",
+      content: {
+        "application/json": {
+          schema: ListarTiposAfectacionConfigResponseSchema,
+        },
+      },
+    },
+    401: { description: "No autenticado" },
+    403: { description: "Sin permiso 'sistema:configuracion:leer'" },
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/api/sistema/tipos-afectacion",
+  summary: "Crear tipo de afectación",
+  description:
+    "Agrega un nuevo tipo de afectación al catálogo oficial. Requiere permiso 'sistema:configuracion:editar'.",
+  tags: ["Sistema / Configuración"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    body: {
+      content: {
+        "application/json": {
+          schema: CrearTipoAfectacionInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    201: {
+      description: "Tipo de afectación creado",
+      content: {
+        "application/json": {
+          schema: TipoAfectacionConfigResponseSchema,
+        },
+      },
+    },
+    400: { description: "Datos inválidos" },
+    401: { description: "No autenticado" },
+    403: { description: "Sin permiso 'sistema:configuracion:editar'" },
+    409: { description: "Nombre duplicado" },
+  },
+});
+
+registry.registerPath({
+  method: "patch",
+  path: "/api/sistema/tipos-afectacion/{id}",
+  summary: "Actualizar tipo de afectación",
+  description:
+    "Modifica nombre, descripción o estado activo de un tipo de afectación. Requiere permiso 'sistema:configuracion:editar'.",
+  tags: ["Sistema / Configuración"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: z.string().uuid().describe("UUID del tipo de afectación"),
+    }),
+    body: {
+      content: {
+        "application/json": {
+          schema: ActualizarTipoAfectacionInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Tipo de afectación actualizado",
+      content: {
+        "application/json": {
+          schema: TipoAfectacionConfigResponseSchema,
+        },
+      },
+    },
+    400: { description: "Datos o UUID inválidos" },
+    401: { description: "No autenticado" },
+    403: { description: "Sin permiso 'sistema:configuracion:editar'" },
+    404: { description: "No encontrado" },
+    409: { description: "Nombre duplicado" },
+  },
+});
+
+registry.registerPath({
+  method: "delete",
+  path: "/api/sistema/tipos-afectacion/{id}",
+  summary: "Eliminar tipo de afectación",
+  description:
+    "Elimina un tipo de afectación si no está asociado a incidentes registrados. Requiere permiso 'sistema:configuracion:editar'.",
+  tags: ["Sistema / Configuración"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: z.string().uuid().describe("UUID del tipo de afectación"),
+    }),
+  },
+  responses: {
+    200: {
+      description: "Tipo de afectación eliminado",
+      content: {
+        "application/json": {
+          schema: EliminarTipoAfectacionResponseSchema,
+        },
+      },
+    },
+    400: { description: "UUID inválido" },
+    401: { description: "No autenticado" },
+    403: { description: "Sin permiso 'sistema:configuracion:editar'" },
+    404: { description: "No encontrado" },
+    409: { description: "El tipo de afectación está en uso por incidentes" },
+  },
+});
+
 // 4. GET /api/seguridad/roles/{id}
 registry.registerPath({
   method: "get",
@@ -750,6 +972,216 @@ registry.registerPath({
     },
     401: { description: "Token de autenticación Bearer ausente o inválido" },
     403: { description: "Acceso denegado. Se requiere perfil de Administrador" },
+  },
+});
+
+// 3b. POST /api/seguridad/roles
+registry.registerPath({
+  method: "post",
+  path: "/api/seguridad/roles",
+  summary: "Crear un nuevo rol personalizado",
+  description:
+    "Crea un nuevo perfil de usuario con sus permisos iniciales. Requiere permiso 'seguridad:roles:crear' o rol Administrador.",
+  tags: ["Seguridad / Roles y Permisos"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    body: {
+      content: {
+        "application/json": {
+          schema: CrearRolInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    201: {
+      description: "Rol creado exitosamente",
+      content: {
+        "application/json": {
+          schema: CrearRolResponseSchema,
+        },
+      },
+    },
+    400: { description: "Datos inválidos" },
+    401: { description: "No autenticado" },
+    403: { description: "Sin permiso 'seguridad:roles:crear'" },
+    409: { description: "Ya existe un rol con el mismo nombre o código" },
+  },
+});
+
+// 4b. DELETE /api/seguridad/roles/{id}
+registry.registerPath({
+  method: "delete",
+  path: "/api/seguridad/roles/{id}",
+  summary: "Eliminar un rol existente",
+  description:
+    "Elimina un rol del sistema (excepto el perfil Administrador o roles con usuarios asignados). Requiere permiso 'seguridad:roles:eliminar' o rol Administrador.",
+  tags: ["Seguridad / Roles y Permisos"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: z.string().uuid().describe("UUID del rol a eliminar"),
+    }),
+  },
+  responses: {
+    200: {
+      description: "Rol eliminado exitosamente",
+      content: {
+        "application/json": {
+          schema: EliminarRolResponseSchema,
+        },
+      },
+    },
+    400: { description: "UUID inválido" },
+    401: { description: "No autenticado" },
+    403: { description: "Sin permiso 'seguridad:roles:eliminar' o intento de eliminar Administrador" },
+    404: { description: "Rol no encontrado" },
+    409: { description: "El rol tiene usuarios asignados" },
+  },
+});
+
+// Sistema / Configuración del Sistema
+registry.registerPath({
+  method: "get",
+  path: "/api/sistema/info",
+  summary: "Obtener información del sistema y estado de servicios",
+  description:
+    "Retorna versión, entorno, tiempo activo y estado de PostgreSQL y Redis. Requiere permiso 'sistema:configuracion:leer'.",
+  tags: ["Sistema / Configuración"],
+  security: [{ BearerAuth: [] }],
+  responses: {
+    200: {
+      description: "Información operativa del sistema",
+      content: {
+        "application/json": {
+          schema: SistemaInfoResponseSchema,
+        },
+      },
+    },
+    401: { description: "No autenticado" },
+    403: { description: "Sin permiso 'sistema:configuracion:leer'" },
+  },
+});
+
+registry.registerPath({
+  method: "get",
+  path: "/api/sistema/tipos-afectacion",
+  summary: "Listar catálogo completo de tipos de afectación",
+  description:
+    "Retorna todos los tipos de afectación (activos e inactivos) para su administración. Requiere permiso 'sistema:configuracion:leer'.",
+  tags: ["Sistema / Configuración"],
+  security: [{ BearerAuth: [] }],
+  responses: {
+    200: {
+      description: "Listado de tipos de afectación",
+      content: {
+        "application/json": {
+          schema: ListarTiposAfectacionConfigResponseSchema,
+        },
+      },
+    },
+    401: { description: "No autenticado" },
+    403: { description: "Sin permiso 'sistema:configuracion:leer'" },
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/api/sistema/tipos-afectacion",
+  summary: "Crear tipo de afectación",
+  description:
+    "Agrega un nuevo tipo de afectación al catálogo oficial. Requiere permiso 'sistema:configuracion:editar'.",
+  tags: ["Sistema / Configuración"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    body: {
+      content: {
+        "application/json": {
+          schema: CrearTipoAfectacionInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    201: {
+      description: "Tipo de afectación creado",
+      content: {
+        "application/json": {
+          schema: TipoAfectacionConfigResponseSchema,
+        },
+      },
+    },
+    400: { description: "Datos inválidos" },
+    401: { description: "No autenticado" },
+    403: { description: "Sin permiso 'sistema:configuracion:editar'" },
+    409: { description: "Nombre duplicado" },
+  },
+});
+
+registry.registerPath({
+  method: "patch",
+  path: "/api/sistema/tipos-afectacion/{id}",
+  summary: "Actualizar tipo de afectación",
+  description:
+    "Modifica nombre, descripción o estado activo de un tipo de afectación. Requiere permiso 'sistema:configuracion:editar'.",
+  tags: ["Sistema / Configuración"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: z.string().uuid().describe("UUID del tipo de afectación"),
+    }),
+    body: {
+      content: {
+        "application/json": {
+          schema: ActualizarTipoAfectacionInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Tipo de afectación actualizado",
+      content: {
+        "application/json": {
+          schema: TipoAfectacionConfigResponseSchema,
+        },
+      },
+    },
+    400: { description: "Datos o UUID inválidos" },
+    401: { description: "No autenticado" },
+    403: { description: "Sin permiso 'sistema:configuracion:editar'" },
+    404: { description: "No encontrado" },
+    409: { description: "Nombre duplicado" },
+  },
+});
+
+registry.registerPath({
+  method: "delete",
+  path: "/api/sistema/tipos-afectacion/{id}",
+  summary: "Eliminar tipo de afectación",
+  description:
+    "Elimina un tipo de afectación si no está asociado a incidentes registrados. Requiere permiso 'sistema:configuracion:editar'.",
+  tags: ["Sistema / Configuración"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: z.string().uuid().describe("UUID del tipo de afectación"),
+    }),
+  },
+  responses: {
+    200: {
+      description: "Tipo de afectación eliminado",
+      content: {
+        "application/json": {
+          schema: EliminarTipoAfectacionResponseSchema,
+        },
+      },
+    },
+    400: { description: "UUID inválido" },
+    401: { description: "No autenticado" },
+    403: { description: "Sin permiso 'sistema:configuracion:editar'" },
+    404: { description: "No encontrado" },
+    409: { description: "El tipo de afectación está en uso por incidentes" },
   },
 });
 

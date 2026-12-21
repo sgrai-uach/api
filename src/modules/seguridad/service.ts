@@ -12,7 +12,12 @@ import { registrarAuditoriaSeguridad } from "@/lib/logging/security-logger";
 // Hash dummy precomputado para mitigar canal lateral de tiempo cuando el usuario no existe
 const DUMMY_BCRYPT_HASH =
   "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
-import { PERMISO_GESTIONAR_ROLES, PERMISO_LEER_ROLES } from "./permisos.constants";
+import {
+  PERMISO_CREAR_ROLES,
+  PERMISO_ELIMINAR_ROLES,
+  PERMISO_GESTIONAR_ROLES,
+  PERMISO_LEER_ROLES,
+} from "./permisos.constants";
 import { seguridadRepository, SeguridadRepository } from "./repository";
 import type {
   ActualizarPermisosRolResponseDTO,
@@ -24,6 +29,11 @@ import type {
   UsuarioAutenticado,
   UsuarioActivoDTO,
 } from "./types";
+import type {
+  CrearRolInput,
+  CrearRolResponse,
+  EliminarRolResponse,
+} from "./schema";
 
 export class SeguridadService {
   constructor(private repo: SeguridadRepository = seguridadRepository) {}
@@ -129,6 +139,113 @@ export class SeguridadService {
     }
 
     return detalle;
+  }
+
+  /**
+   * Crea un nuevo rol personalizado y retorna el detalle completo con sus permisos iniciales.
+   */
+  async crearRol(
+    input: CrearRolInput,
+    usuarioAutenticado: UsuarioAutenticado
+  ): Promise<CrearRolResponse> {
+    if (usuarioAutenticado.rolNombre !== "Administrador") {
+      const permisosDelOperador =
+        (await this.repo.obtenerPermisosDeRol?.(usuarioAutenticado.rolId)) ?? [];
+      if (!permisosDelOperador.includes(PERMISO_CREAR_ROLES)) {
+        throw new ForbiddenError(
+          "Acceso denegado. Se requiere el permiso 'seguridad:roles:crear' para crear roles."
+        );
+      }
+    }
+
+    const codigoNormalizado = (
+      input.codigo?.trim() ||
+      input.nombre
+        .trim()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-zA-Z0-9]+/g, "_")
+        .replace(/^_+|_+$/g, "")
+    )
+      .toUpperCase()
+      .slice(0, 50);
+
+    if (codigoNormalizado.length < 2) {
+      throw new BadRequestError(
+        "El código generado para el rol es inválido. Ingrese un nombre o código válido."
+      );
+    }
+
+    const rolId = await this.repo.crearRol({
+      codigo: codigoNormalizado,
+      nombre: input.nombre.trim(),
+      descripcion: input.descripcion ?? null,
+      permisoIds: input.permisoIds ?? [],
+      asignadoPorId: usuarioAutenticado.id,
+    });
+
+    await registrarAuditoriaSeguridad({
+      evento: "ROL_CREADO",
+      severidad: "INFO",
+      usuarioId: usuarioAutenticado.id,
+      ruta: "/api/seguridad/roles",
+      metodo: "POST",
+      codigoHttp: 201,
+      detalle: {
+        rolId,
+        nombre: input.nombre.trim(),
+        codigo: codigoNormalizado,
+        cantidadPermisos: input.permisoIds?.length ?? 0,
+      },
+    });
+
+    const rolCreado = await this.repo.obtenerRolPorId(rolId);
+    if (!rolCreado) {
+      throw new NotFoundError("No fue posible recuperar el rol recién creado.");
+    }
+
+    return {
+      message: "Rol creado exitosamente.",
+      data: rolCreado,
+    };
+  }
+
+  /**
+   * Elimina un rol existente (excepto Administrador y roles con usuarios asignados).
+   */
+  async eliminarRol(
+    rolId: string,
+    usuarioAutenticado: UsuarioAutenticado
+  ): Promise<EliminarRolResponse> {
+    if (usuarioAutenticado.rolNombre !== "Administrador") {
+      const permisosDelOperador =
+        (await this.repo.obtenerPermisosDeRol?.(usuarioAutenticado.rolId)) ?? [];
+      if (!permisosDelOperador.includes(PERMISO_ELIMINAR_ROLES)) {
+        throw new ForbiddenError(
+          "Acceso denegado. Se requiere el permiso 'seguridad:roles:eliminar' para eliminar roles."
+        );
+      }
+    }
+
+    const eliminado = await this.repo.eliminarRol(rolId);
+
+    await registrarAuditoriaSeguridad({
+      evento: "ROL_ELIMINADO",
+      severidad: "WARN",
+      usuarioId: usuarioAutenticado.id,
+      ruta: `/api/seguridad/roles/${rolId}`,
+      metodo: "DELETE",
+      codigoHttp: 200,
+      detalle: {
+        rolId: eliminado.id,
+        nombre: eliminado.nombre,
+      },
+    });
+
+    return {
+      message: `Rol '${eliminado.nombre}' eliminado exitosamente.`,
+      id: eliminado.id,
+    };
   }
 
   /**

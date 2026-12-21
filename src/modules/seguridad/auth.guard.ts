@@ -11,6 +11,10 @@ import { estaTokenRevocado } from "./session-revocation.service";
 import {
   PERMISO_LEER_ROLES,
   PERMISO_GESTIONAR_ROLES,
+  PERMISO_CREAR_ROLES,
+  PERMISO_ELIMINAR_ROLES,
+  PERMISO_LEER_CONFIGURACION_SISTEMA,
+  PERMISO_EDITAR_CONFIGURACION_SISTEMA,
   PERMISO_LEER_PERSONAL,
   PERMISO_CREAR_PERSONAL,
   PERMISO_GESTIONAR_PERSONAL,
@@ -224,5 +228,61 @@ export async function verificarTerrenoMisiones(
     usuarioId,
     [PERMISO_VERIFICAR_MISION_TERRENO, PERMISO_EJECUTAR_MISION_TERRENO],
     "Acceso denegado. Se requiere el permiso 'misiones:terreno:verificar' o 'misiones:terreno:ejecutar' para gestionar notificaciones de terreno."
+  );
+}
+
+/**
+ * Valida que el usuario tenga rol de Administrador o el permiso 'seguridad:roles:crear'.
+ */
+export async function verificarCrearRol(
+  request: NextRequest
+): Promise<UsuarioAutenticado> {
+  const usuarioId = await extraerUsuarioId(request);
+  return await seguridadService.validarAccesoRoles(
+    usuarioId,
+    [PERMISO_CREAR_ROLES],
+    "Acceso denegado. Se requiere el permiso 'seguridad:roles:crear' para crear roles."
+  );
+}
+
+/**
+ * Valida que el usuario tenga rol de Administrador o el permiso 'seguridad:roles:eliminar'.
+ */
+export async function verificarEliminarRol(
+  request: NextRequest
+): Promise<UsuarioAutenticado> {
+  const usuarioId = await extraerUsuarioId(request);
+  return await seguridadService.validarAccesoRoles(
+    usuarioId,
+    [PERMISO_ELIMINAR_ROLES],
+    "Acceso denegado. Se requiere el permiso 'seguridad:roles:eliminar' para eliminar roles."
+  );
+}
+
+/**
+ * Valida que el usuario tenga rol de Administrador o permisos para ver la configuración del sistema.
+ */
+export async function verificarLeerConfiguracionSistema(
+  request: NextRequest
+): Promise<UsuarioAutenticado> {
+  const usuarioId = await extraerUsuarioId(request);
+  return await seguridadService.validarAccesoRoles(
+    usuarioId,
+    [PERMISO_LEER_CONFIGURACION_SISTEMA, PERMISO_EDITAR_CONFIGURACION_SISTEMA],
+    "Acceso denegado. Se requiere el permiso 'sistema:configuracion:leer' para consultar la configuración del sistema."
+  );
+}
+
+/**
+ * Valida que el usuario tenga rol de Administrador o el permiso 'sistema:configuracion:editar'.
+ */
+export async function verificarEditarConfiguracionSistema(
+  request: NextRequest
+): Promise<UsuarioAutenticado> {
+  const usuarioId = await extraerUsuarioId(request);
+  return await seguridadService.validarAccesoRoles(
+    usuarioId,
+    [PERMISO_EDITAR_CONFIGURACION_SISTEMA],
+    "Acceso denegado. Se requiere el permiso 'sistema:configuracion:editar' para modificar la configuración del sistema."
   );
 }
