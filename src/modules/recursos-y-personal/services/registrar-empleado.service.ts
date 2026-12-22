@@ -1,5 +1,6 @@
 import bcrypt from "bcryptjs";
 import { db } from "@/lib/db";
+import { registrarAuditoriaSeguridad } from "@/lib/logging/security-logger";
 import type { RegistrarEmpleadoDTO } from "../schemas/registrar-empleado.schema";
 import {
   RutDuplicadoError,
@@ -31,9 +32,10 @@ export {
  */
 export async function registrarEmpleado(
   dto: RegistrarEmpleadoDTO,
-  modificadoPorId: string
+  modificadoPorId: string,
+  meta?: { ip?: string | null; userAgent?: string | null }
 ) {
-  return await db.transaction().execute(async (trx) => {
+  const resultado = await db.transaction().execute(async (trx) => {
     // 1. Normalización de RUT (sin puntos ni espacios, DV en mayúscula) y email (minúsculas)
     const rutNormalizado = dto.rut.replace(/[\.\s]/g, "").toUpperCase();
     const emailNormalizado = dto.email.trim().toLowerCase();
@@ -202,4 +204,29 @@ export async function registrarEmpleado(
       es_personal: empleadoCreado.personal_id !== null,
     };
   });
+
+  await registrarAuditoriaSeguridad({
+    evento: "EMPLEADO_CREADO",
+    severidad: "INFO",
+    modulo: "PERSONAL",
+    accion: "CREAR",
+    entidadTipo: "usuario",
+    entidadId: resultado.usuario_id,
+    entidadNombre: `${resultado.nombres} ${resultado.apellidos}`.trim(),
+    resumen: `Funcionario '${resultado.nombres} ${resultado.apellidos}' registrado con rol '${resultado.rol_nombre}'`,
+    usuarioId: modificadoPorId,
+    ip: meta?.ip ?? null,
+    userAgent: meta?.userAgent ?? null,
+    ruta: "/api/personal",
+    metodo: "POST",
+    codigoHttp: 201,
+    detalle: {
+      usuarioId: resultado.usuario_id,
+      rolNombre: resultado.rol_nombre,
+      cuadranteNombre: resultado.cuadrante_nombre,
+      esPersonal: resultado.es_personal,
+    },
+  });
+
+  return resultado;
 }

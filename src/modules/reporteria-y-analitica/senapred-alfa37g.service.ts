@@ -9,6 +9,7 @@ import {
 } from "./senapred-alfa37g.repository";
 import { generarCsvInformeAlfaOficial } from "./senapred-alfa37g.csv";
 import { generarPdfInformeAlfaOficial } from "./senapred-alfa37g.pdf";
+import { registrarAuditoriaSeguridad } from "@/lib/logging/security-logger";
 import {
   CATEGORIAS_AFECTACION_PERSONAS_SENAPRED,
   type BorradorInformeAlfaData,
@@ -260,6 +261,28 @@ export async function emitirInformeAlfaSenapredService(
 
   const contentType =
     formato === "csv" ? "text/csv; charset=utf-8" : "application/pdf";
+
+  await registrarAuditoriaSeguridad({
+    evento: "INFORME_SENAPRED_EXPORTADO",
+    severidad: "INFO",
+    modulo: "REPORTES",
+    accion: "EXPORTAR",
+    entidadTipo: "reporte_senapred",
+    entidadId: auditoria.id,
+    entidadNombre: informeFinal.numeroInforme,
+    resumen: `Informe Alfa 37-G '${informeFinal.numeroInforme}' exportado en formato ${formato.toUpperCase()}`,
+    usuarioId: usuario.id,
+    ruta: "/api/reportes/senapred/alfa37g",
+    metodo: "POST",
+    codigoHttp: 200,
+    detalle: {
+      auditoriaExportacionId: auditoria.id,
+      numeroInforme: informeFinal.numeroInforme,
+      formato: formato.toUpperCase(),
+      eventoAtpCodigo: eventoAtp.codigo,
+      nombreArchivo,
+    },
+  });
 
   return {
     buffer,

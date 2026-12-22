@@ -46,7 +46,8 @@ export class RecuperacionContrasenaService {
    * Siempre responde con el mismo mensaje genérico 200 OK independientemente de la existencia o estado del usuario.
    */
   async solicitarRecuperacion(
-    input: RecuperarContrasenaRequest
+    input: RecuperarContrasenaRequest,
+    meta?: { ip?: string | null; userAgent?: string | null }
   ): Promise<MensajeGenericoResponse> {
     const usuario = await this.userRepo.obtenerUsuarioParaLogin(
       input.identificador
@@ -92,6 +93,23 @@ export class RecuperacionContrasenaService {
       expiraEn,
     });
 
+    await registrarAuditoriaSeguridad({
+      evento: "RECUPERACION_PASSWORD_SOLICITADA",
+      severidad: "INFO",
+      modulo: "AUTENTICACION",
+      accion: "RESTABLECER_PASSWORD",
+      entidadTipo: "usuario",
+      entidadId: usuario.id,
+      entidadNombre: usuario.nombre || null,
+      resumen: "Solicitud de recuperación de contraseña generada",
+      usuarioId: usuario.id,
+      ip: meta?.ip ?? null,
+      userAgent: meta?.userAgent ?? null,
+      ruta: "/api/seguridad/recuperar-contrasena",
+      metodo: "POST",
+      codigoHttp: 200,
+    });
+
     // Construir enlace de recuperación dirigido al frontend institucional sgrai-web
     const appWebUrl = process.env.APP_WEB_URL || "http://localhost:3001";
     const enlaceRecuperacion = `${appWebUrl}/restablecer-contrasena?token=${encodeURIComponent(
@@ -128,7 +146,8 @@ export class RecuperacionContrasenaService {
    * Aplica bcrypt factor 10, reinicia contadores de bloqueo e invalida el token.
    */
   async restablecerContrasena(
-    input: RestablecerContrasenaRequest
+    input: RestablecerContrasenaRequest,
+    meta?: { ip?: string | null; userAgent?: string | null }
   ): Promise<MensajeGenericoResponse> {
     const tokenHash = this.hashToken(input.token);
     const registroToken = await this.repo.obtenerTokenParaRestablecer(tokenHash);
@@ -187,7 +206,14 @@ export class RecuperacionContrasenaService {
     await registrarAuditoriaSeguridad({
       evento: "PASSWORD_RESTABLECIDA",
       severidad: "INFO",
+      modulo: "AUTENTICACION",
+      accion: "RESTABLECER_PASSWORD",
+      entidadTipo: "usuario",
+      entidadId: registroToken.usuarioId,
+      resumen: "Contraseña restablecida mediante token de recuperación",
       usuarioId: registroToken.usuarioId,
+      ip: meta?.ip ?? null,
+      userAgent: meta?.userAgent ?? null,
       ruta: "/api/seguridad/restablecer-contrasena",
       metodo: "POST",
       codigoHttp: 200,

@@ -12,6 +12,7 @@ import { EstadoOperativoInvalidoError } from "@/modules/recursos-y-personal/esta
 import { ListarPersonalQuerySchema } from "@/modules/recursos-y-personal/personal-listado.schema";
 import { listarPersonalService } from "@/modules/recursos-y-personal/personal-listado.service";
 import { extraerUsuarioId, verificarCrearPersonal, verificarAccesoPersonal } from "@/modules/seguridad/auth.guard";
+import { obtenerIpCliente } from "@/lib/security/rate-limit";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
 import { PERMISO_LEER_ASISTENCIA_SOCIAL } from "@/modules/seguridad/permisos.constants";
 import { ForbiddenError, UnauthorizedError } from "@/modules/seguridad/errors";
@@ -116,7 +117,10 @@ export async function POST(request: NextRequest) {
 
     const datosValidados = RegistrarEmpleadoSchema.parse(body);
 
-    const empleadoCreado = await registrarEmpleado(datosValidados, admin.id);
+    const empleadoCreado = await registrarEmpleado(datosValidados, admin.id, {
+      ip: obtenerIpCliente(request),
+      userAgent: request.headers.get("user-agent"),
+    });
 
     return NextResponse.json(
       {

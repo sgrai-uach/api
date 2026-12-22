@@ -27,7 +27,8 @@ export class EmpleadoEnMisionActivaError extends Error {
  */
 export async function eliminarEmpleadoLogico(
   id: string,
-  modificadoPorId?: string | null
+  modificadoPorId?: string | null,
+  meta?: { ip?: string | null; userAgent?: string | null }
 ) {
   const resultado = await db.transaction().execute(async (trx) => {
     // 1. Identificar si 'id' corresponde a 'personal.id' o 'usuarios.id'
@@ -172,7 +173,17 @@ export async function eliminarEmpleadoLogico(
   await registrarAuditoriaSeguridad({
     evento: "EMPLEADO_DESACTIVADO",
     severidad: "WARN",
+    modulo: "PERSONAL",
+    accion: "DESACTIVAR",
+    entidadTipo: "usuario",
+    entidadId: resultado.usuario_id,
+    resumen: "Funcionario desactivado mediante baja lógica",
     usuarioId: modificadoPorId ?? null,
+    ip: meta?.ip ?? null,
+    userAgent: meta?.userAgent ?? null,
+    ruta: `/api/personal/${id}`,
+    metodo: "DELETE",
+    codigoHttp: 200,
     detalle: { usuarioDesactivadoId: resultado.usuario_id },
   });
 

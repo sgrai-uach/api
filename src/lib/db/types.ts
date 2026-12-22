@@ -813,6 +813,12 @@ export interface AuditoriaSeguridadTable {
   id: Generated<string>;
   evento: string;
   severidad: ColumnType<string, string | undefined, string>;
+  modulo: ColumnType<string, string | undefined, string>;
+  accion: ColumnType<string, string | undefined, string>;
+  entidad_tipo: string | null;
+  entidad_id: string | null;
+  entidad_nombre: string | null;
+  resumen: string | null;
   usuario_id: string | null;
   ip: string | null;
   user_agent: string | null;

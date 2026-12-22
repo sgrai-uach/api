@@ -44,11 +44,14 @@ describe("Endpoint POST /api/seguridad/restablecer-contrasena", () => {
     expect(json.message).toBe(MENSAJE_RESTABLECIMIENTO_EXITOSO);
     expect(
       recuperacionContrasenaService.restablecerContrasena
-    ).toHaveBeenCalledWith({
-      token: tokenPrueba,
-      nuevaPassword: passwordValida,
-      confirmacionPassword: passwordValida,
-    });
+    ).toHaveBeenCalledWith(
+      {
+        token: tokenPrueba,
+        nuevaPassword: passwordValida,
+        confirmacionPassword: passwordValida,
+      },
+      expect.objectContaining({ ip: "unknown" })
+    );
   });
 
   it("debe retornar 400 Bad Request si la confirmación de contraseña no coincide", async () => {

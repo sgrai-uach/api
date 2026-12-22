@@ -53,6 +53,13 @@ import {
 } from "@/modules/sistema/schema";
 
 import {
+  ExportarAuditoriaQuerySchema,
+  FiltrosAuditoriaResponseSchema,
+  ListarAuditoriaQuerySchema,
+  ListarAuditoriaResponseSchema,
+} from "@/modules/sistema/auditoria.schema";
+
+import {
   CrearRecursoInputSchema,
   ActualizarRecursoInputSchema,
   RecursoResponseSchema,
@@ -1309,6 +1316,80 @@ registry.registerPath({
     403: { description: "Sin permiso 'sistema:configuracion:editar'" },
     404: { description: "Cuadrante no encontrado" },
     409: { description: "El cuadrante tiene registros asociados en el sistema" },
+  },
+});
+
+registry.registerPath({
+  method: "get",
+  path: "/api/sistema/auditoria",
+  summary: "Listar eventos de auditoría del sistema",
+  description:
+    "Consulta paginada y filtrable del registro inmutable de auditoría de cambios y seguridad. Requiere permiso 'sistema:auditoria:leer' o perfil Administrador.",
+  tags: ["Sistema / Configuración"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    query: ListarAuditoriaQuerySchema,
+  },
+  responses: {
+    200: {
+      description: "Listado paginado de eventos de auditoría",
+      content: {
+        "application/json": {
+          schema: ListarAuditoriaResponseSchema,
+        },
+      },
+    },
+    400: { description: "Parámetros de consulta inválidos" },
+    401: { description: "No autenticado" },
+    403: { description: "Sin permiso 'sistema:auditoria:leer'" },
+  },
+});
+
+registry.registerPath({
+  method: "get",
+  path: "/api/sistema/auditoria/filtros",
+  summary: "Obtener opciones de filtros para auditoría del sistema",
+  description:
+    "Retorna catálogos de módulos, acciones, severidades, códigos de eventos y usuarios responsables. Requiere permiso 'sistema:auditoria:leer'.",
+  tags: ["Sistema / Configuración"],
+  security: [{ BearerAuth: [] }],
+  responses: {
+    200: {
+      description: "Opciones de filtros de auditoría",
+      content: {
+        "application/json": {
+          schema: FiltrosAuditoriaResponseSchema,
+        },
+      },
+    },
+    401: { description: "No autenticado" },
+    403: { description: "Sin permiso 'sistema:auditoria:leer'" },
+  },
+});
+
+registry.registerPath({
+  method: "get",
+  path: "/api/sistema/auditoria/exportar",
+  summary: "Exportar auditoría del sistema en formato CSV",
+  description:
+    "Descarga hasta 5.000 registros de auditoría filtrados en formato CSV UTF-8 protegido contra CSV Formula Injection. Requiere permiso 'sistema:auditoria:leer'.",
+  tags: ["Sistema / Configuración"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    query: ExportarAuditoriaQuerySchema,
+  },
+  responses: {
+    200: {
+      description: "Archivo CSV de auditoría",
+      content: {
+        "text/csv": {
+          schema: z.string(),
+        },
+      },
+    },
+    400: { description: "Parámetros de exportación inválidos" },
+    401: { description: "No autenticado" },
+    403: { description: "Sin permiso 'sistema:auditoria:leer'" },
   },
 });
 

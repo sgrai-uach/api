@@ -7,6 +7,7 @@ import {
   NotFoundError,
   UnauthorizedError,
 } from "@/modules/seguridad/errors";
+import { obtenerIpCliente } from "@/lib/security/rate-limit";
 import { RolIdParamSchema } from "@/modules/seguridad/schema";
 import { seguridadService } from "@/modules/seguridad/service";
 
@@ -89,7 +90,10 @@ export async function DELETE(
       );
     }
 
-    const resultado = await seguridadService.eliminarRol(idValidation.data, usuario);
+    const resultado = await seguridadService.eliminarRol(idValidation.data, usuario, {
+      ip: obtenerIpCliente(request),
+      userAgent: request.headers.get("user-agent"),
+    });
     return NextResponse.json(resultado, { status: 200 });
   } catch (error: unknown) {
     if (error instanceof UnauthorizedError) {

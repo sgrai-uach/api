@@ -6,6 +6,7 @@ import {
   ForbiddenError,
   UnauthorizedError,
 } from "@/modules/seguridad/errors";
+import { obtenerIpCliente } from "@/lib/security/rate-limit";
 import { CrearRolInputSchema } from "@/modules/seguridad/schema";
 import { seguridadService } from "@/modules/seguridad/service";
 
@@ -70,7 +71,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const resultado = await seguridadService.crearRol(parsed.data, usuario);
+    const resultado = await seguridadService.crearRol(parsed.data, usuario, {
+      ip: obtenerIpCliente(request),
+      userAgent: request.headers.get("user-agent"),
+    });
     return NextResponse.json(resultado, { status: 201 });
   } catch (error: unknown) {
     if (error instanceof UnauthorizedError) {

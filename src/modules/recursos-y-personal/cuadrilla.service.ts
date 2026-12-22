@@ -18,6 +18,7 @@ import {
   emitirCuadrillaActualizada,
   emitirCuadrillaDesactivada,
 } from "@/lib/socket";
+import { registrarAuditoriaSeguridad } from "@/lib/logging/security-logger";
 import {
   buscarCuadrillaPorNombre,
   obtenerCuadrillaPorIdParaEdicion,
@@ -432,6 +433,26 @@ export async function crearCuadrilla(
     console.error("Error al emitir evento Socket.io cuadrilla:creada:", error);
   }
 
+  await registrarAuditoriaSeguridad({
+    evento: "CUADRILLA_CREADA",
+    severidad: "INFO",
+    modulo: "UNIDADES",
+    accion: "CREAR",
+    entidadTipo: "cuadrilla",
+    entidadId: respuesta.id,
+    entidadNombre: respuesta.nombre,
+    resumen: `Cuadrilla operativa '${respuesta.nombre}' creada`,
+    usuarioId: usuarioId ?? null,
+    ruta: "/api/cuadrillas",
+    metodo: "POST",
+    codigoHttp: 201,
+    detalle: {
+      id: respuesta.id,
+      nombre: respuesta.nombre,
+      cuadranteId: respuesta.cuadrante?.id ?? null,
+    },
+  });
+
   return respuesta;
 }
 
@@ -713,6 +734,26 @@ export async function editarCuadrilla(
     console.error("Error al emitir evento Socket.io cuadrilla:actualizada:", error);
   }
 
+  await registrarAuditoriaSeguridad({
+    evento: "CUADRILLA_ACTUALIZADA",
+    severidad: "INFO",
+    modulo: "UNIDADES",
+    accion: "ACTUALIZAR",
+    entidadTipo: "cuadrilla",
+    entidadId: respuesta.id,
+    entidadNombre: respuesta.nombre,
+    resumen: `Cuadrilla operativa '${respuesta.nombre}' actualizada`,
+    usuarioId: usuarioId ?? null,
+    ruta: `/api/cuadrillas/${id}`,
+    metodo: "PATCH",
+    codigoHttp: 200,
+    detalle: {
+      id: respuesta.id,
+      nombre: respuesta.nombre,
+      estado: respuesta.estado,
+    },
+  });
+
   return respuesta;
 }
 
@@ -815,6 +856,25 @@ export async function desactivarCuadrilla(
   } catch (error) {
     console.error("Error al emitir evento Socket.io cuadrilla:desactivada:", error);
   }
+
+  await registrarAuditoriaSeguridad({
+    evento: "CUADRILLA_DESACTIVADA",
+    severidad: "WARN",
+    modulo: "UNIDADES",
+    accion: "DESACTIVAR",
+    entidadTipo: "cuadrilla",
+    entidadId: respuesta.data.id,
+    entidadNombre: respuesta.data.nombre,
+    resumen: `Cuadrilla operativa '${respuesta.data.nombre}' desactivada`,
+    usuarioId: usuarioId ?? null,
+    ruta: `/api/cuadrillas/${id}`,
+    metodo: "DELETE",
+    codigoHttp: 200,
+    detalle: {
+      id: respuesta.data.id,
+      nombre: respuesta.data.nombre,
+    },
+  });
 
   return respuesta;
 }

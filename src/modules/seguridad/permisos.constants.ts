@@ -8,6 +8,7 @@ export const PERMISO_CREAR_ROLES = "seguridad:roles:crear";
 export const PERMISO_ELIMINAR_ROLES = "seguridad:roles:eliminar";
 export const PERMISO_LEER_CONFIGURACION_SISTEMA = "sistema:configuracion:leer";
 export const PERMISO_EDITAR_CONFIGURACION_SISTEMA = "sistema:configuracion:editar";
+export const PERMISO_LEER_AUDITORIA_SISTEMA = "sistema:auditoria:leer";
 export const PERMISO_KANBAN_INCIDENTES = "incidentes:kanban";
 export const PERMISO_LEER_INCIDENTES = "incidentes:leer";
 export const PERMISO_CREAR_INCIDENTE_MANUAL = "crear_incidente_manual";

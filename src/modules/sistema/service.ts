@@ -75,18 +75,27 @@ export class SistemaService {
 
   async crearTipoAfectacion(
     input: CrearTipoAfectacionInput,
-    usuario: UsuarioAutenticado
+    usuario: UsuarioAutenticado,
+    meta?: { ip?: string | null; userAgent?: string | null }
   ): Promise<{ message: string; data: TipoAfectacionConfigItem }> {
     const creado = await this.repo.crearTipoAfectacion(input);
 
     await registrarAuditoriaSeguridad({
       evento: "TIPO_AFECTACION_CREADO",
       severidad: "INFO",
+      modulo: "CONFIGURACION",
+      accion: "CREAR",
+      entidadTipo: "tipo_afectacion",
+      entidadId: creado.id,
+      entidadNombre: creado.nombre,
+      resumen: `Tipo de afectación '${creado.nombre}' creado`,
       usuarioId: usuario.id,
+      ip: meta?.ip ?? null,
+      userAgent: meta?.userAgent ?? null,
       ruta: "/api/sistema/tipos-afectacion",
       metodo: "POST",
       codigoHttp: 201,
-      detalle: { id: creado.id, nombre: creado.nombre },
+      detalle: { id: creado.id, nombre: creado.nombre, activo: creado.activo },
     });
 
     return {
@@ -98,18 +107,27 @@ export class SistemaService {
   async actualizarTipoAfectacion(
     id: string,
     input: ActualizarTipoAfectacionInput,
-    usuario: UsuarioAutenticado
+    usuario: UsuarioAutenticado,
+    meta?: { ip?: string | null; userAgent?: string | null }
   ): Promise<{ message: string; data: TipoAfectacionConfigItem }> {
     const actualizado = await this.repo.actualizarTipoAfectacion(id, input);
 
     await registrarAuditoriaSeguridad({
       evento: "TIPO_AFECTACION_ACTUALIZADO",
       severidad: "INFO",
+      modulo: "CONFIGURACION",
+      accion: "ACTUALIZAR",
+      entidadTipo: "tipo_afectacion",
+      entidadId: actualizado.id,
+      entidadNombre: actualizado.nombre,
+      resumen: `Tipo de afectación '${actualizado.nombre}' actualizado`,
       usuarioId: usuario.id,
+      ip: meta?.ip ?? null,
+      userAgent: meta?.userAgent ?? null,
       ruta: `/api/sistema/tipos-afectacion/${id}`,
       metodo: "PATCH",
       codigoHttp: 200,
-      detalle: { id: actualizado.id, cambios: input },
+      detalle: { id: actualizado.id, nombre: actualizado.nombre, cambios: input },
     });
 
     return {
@@ -120,14 +138,23 @@ export class SistemaService {
 
   async eliminarTipoAfectacion(
     id: string,
-    usuario: UsuarioAutenticado
+    usuario: UsuarioAutenticado,
+    meta?: { ip?: string | null; userAgent?: string | null }
   ): Promise<{ message: string; id: string }> {
     const eliminado = await this.repo.eliminarTipoAfectacion(id);
 
     await registrarAuditoriaSeguridad({
       evento: "TIPO_AFECTACION_ELIMINADO",
       severidad: "WARN",
+      modulo: "CONFIGURACION",
+      accion: "ELIMINAR",
+      entidadTipo: "tipo_afectacion",
+      entidadId: eliminado.id,
+      entidadNombre: eliminado.nombre,
+      resumen: `Tipo de afectación '${eliminado.nombre}' eliminado`,
       usuarioId: usuario.id,
+      ip: meta?.ip ?? null,
+      userAgent: meta?.userAgent ?? null,
       ruta: `/api/sistema/tipos-afectacion/${id}`,
       metodo: "DELETE",
       codigoHttp: 200,
@@ -150,7 +177,8 @@ export class SistemaService {
 
   async crearCuadrante(
     input: CrearCuadranteInput,
-    usuario: UsuarioAutenticado
+    usuario: UsuarioAutenticado,
+    meta?: { ip?: string | null; userAgent?: string | null }
   ): Promise<{ message: string; data: CuadranteConfigItem }> {
     const creado = await this.repo.crearCuadrante(input);
 
@@ -164,7 +192,15 @@ export class SistemaService {
     await registrarAuditoriaSeguridad({
       evento: "CUADRANTE_CREADO",
       severidad: "INFO",
+      modulo: "CONFIGURACION",
+      accion: "CREAR",
+      entidadTipo: "cuadrante",
+      entidadId: creado.id,
+      entidadNombre: creado.nombre,
+      resumen: `Cuadrante '${creado.nombre}' (${creado.codigo}) creado`,
       usuarioId: usuario.id,
+      ip: meta?.ip ?? null,
+      userAgent: meta?.userAgent ?? null,
       ruta: "/api/sistema/cuadrantes",
       metodo: "POST",
       codigoHttp: 201,
@@ -185,7 +221,8 @@ export class SistemaService {
   async actualizarCuadrante(
     id: string,
     input: ActualizarCuadranteInput,
-    usuario: UsuarioAutenticado
+    usuario: UsuarioAutenticado,
+    meta?: { ip?: string | null; userAgent?: string | null }
   ): Promise<{ message: string; data: CuadranteConfigItem }> {
     const actualizado = await this.repo.actualizarCuadrante(id, input);
 
@@ -199,7 +236,15 @@ export class SistemaService {
     await registrarAuditoriaSeguridad({
       evento: "CUADRANTE_ACTUALIZADO",
       severidad: "INFO",
+      modulo: "CONFIGURACION",
+      accion: "ACTUALIZAR",
+      entidadTipo: "cuadrante",
+      entidadId: actualizado.id,
+      entidadNombre: actualizado.nombre,
+      resumen: `Cuadrante '${actualizado.nombre}' (${actualizado.codigo}) actualizado`,
       usuarioId: usuario.id,
+      ip: meta?.ip ?? null,
+      userAgent: meta?.userAgent ?? null,
       ruta: `/api/sistema/cuadrantes/${id}`,
       metodo: "PATCH",
       codigoHttp: 200,
@@ -207,6 +252,8 @@ export class SistemaService {
         id: actualizado.id,
         codigo: actualizado.codigo,
         nombre: actualizado.nombre,
+        camposActualizados: Object.keys(input),
+        totalVertices: actualizado.coordenadas.length,
       },
     });
 
@@ -218,7 +265,8 @@ export class SistemaService {
 
   async eliminarCuadrante(
     id: string,
-    usuario: UsuarioAutenticado
+    usuario: UsuarioAutenticado,
+    meta?: { ip?: string | null; userAgent?: string | null }
   ): Promise<{ message: string; id: string }> {
     const eliminado = await this.repo.eliminarCuadrante(id);
 
@@ -232,7 +280,15 @@ export class SistemaService {
     await registrarAuditoriaSeguridad({
       evento: "CUADRANTE_ELIMINADO",
       severidad: "WARN",
+      modulo: "CONFIGURACION",
+      accion: "ELIMINAR",
+      entidadTipo: "cuadrante",
+      entidadId: eliminado.id,
+      entidadNombre: eliminado.nombre,
+      resumen: `Cuadrante '${eliminado.nombre}' eliminado`,
       usuarioId: usuario.id,
+      ip: meta?.ip ?? null,
+      userAgent: meta?.userAgent ?? null,
       ruta: `/api/sistema/cuadrantes/${id}`,
       metodo: "DELETE",
       codigoHttp: 200,

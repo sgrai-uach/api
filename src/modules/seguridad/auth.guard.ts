@@ -15,6 +15,7 @@ import {
   PERMISO_ELIMINAR_ROLES,
   PERMISO_LEER_CONFIGURACION_SISTEMA,
   PERMISO_EDITAR_CONFIGURACION_SISTEMA,
+  PERMISO_LEER_AUDITORIA_SISTEMA,
   PERMISO_LEER_PERSONAL,
   PERMISO_CREAR_PERSONAL,
   PERMISO_GESTIONAR_PERSONAL,
@@ -284,5 +285,19 @@ export async function verificarEditarConfiguracionSistema(
     usuarioId,
     [PERMISO_EDITAR_CONFIGURACION_SISTEMA],
     "Acceso denegado. Se requiere el permiso 'sistema:configuracion:editar' para modificar la configuración del sistema."
+  );
+}
+
+/**
+ * Valida que el usuario tenga rol de Administrador o el permiso 'sistema:auditoria:leer'.
+ */
+export async function verificarLeerAuditoriaSistema(
+  request: NextRequest
+): Promise<UsuarioAutenticado> {
+  const usuarioId = await extraerUsuarioId(request);
+  return await seguridadService.validarAccesoRoles(
+    usuarioId,
+    [PERMISO_LEER_AUDITORIA_SISTEMA],
+    "Acceso denegado. Se requiere el permiso 'sistema:auditoria:leer' para consultar la auditoría del sistema."
   );
 }

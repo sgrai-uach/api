@@ -7,6 +7,7 @@ import {
   NotFoundError,
   UnauthorizedError,
 } from "@/modules/seguridad/errors";
+import { obtenerIpCliente } from "@/lib/security/rate-limit";
 import {
   ActualizarCuadranteInputSchema,
   CuadranteIdParamSchema,
@@ -63,7 +64,11 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const resultado = await sistemaService.actualizarCuadrante(
       idValidation.data,
       parsed.data,
-      usuario
+      usuario,
+      {
+        ip: obtenerIpCliente(request),
+        userAgent: request.headers.get("user-agent"),
+      }
     );
     return NextResponse.json(resultado, { status: 200 });
   } catch (error: unknown) {
@@ -113,7 +118,11 @@ export async function DELETE(request: NextRequest, context: RouteContext) {
 
     const resultado = await sistemaService.eliminarCuadrante(
       idValidation.data,
-      usuario
+      usuario,
+      {
+        ip: obtenerIpCliente(request),
+        userAgent: request.headers.get("user-agent"),
+      }
     );
     return NextResponse.json(resultado, { status: 200 });
   } catch (error: unknown) {

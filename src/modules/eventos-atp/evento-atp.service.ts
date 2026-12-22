@@ -12,6 +12,7 @@ import {
   emitirEventoAtpCreado,
   emitirEventoAtpEliminado,
 } from "@/lib/socket";
+import { registrarAuditoriaSeguridad } from "@/lib/logging/security-logger";
 import { buildPaginationMeta } from "@/lib/shared/pagination.schema";
 import {
   ActualizarEventoAtpInputSchema,
@@ -134,6 +135,27 @@ export async function crearEventoAtpService(
 
   // 5. Notificar en tiempo real a las salas operativas y administrativas
   emitirEventoAtpCreado(respuesta);
+
+  await registrarAuditoriaSeguridad({
+    evento: "EVENTO_ATP_CREADO",
+    severidad: "INFO",
+    modulo: "OPERACIONES",
+    accion: "CREAR",
+    entidadTipo: "evento_atp",
+    entidadId: respuesta.id,
+    entidadNombre: `${respuesta.codigo} - ${respuesta.nombre}`,
+    resumen: `Evento ATP '${respuesta.codigo}' (${respuesta.nombre}) creado`,
+    usuarioId: usuario.id,
+    ruta: "/api/eventos-atp",
+    metodo: "POST",
+    codigoHttp: 201,
+    detalle: {
+      id: respuesta.id,
+      codigo: respuesta.codigo,
+      nombre: respuesta.nombre,
+      nivelAlerta: respuesta.nivelAlerta,
+    },
+  });
 
   return respuesta;
 }
@@ -337,6 +359,28 @@ export async function actualizarEventoAtpService(
     );
   }
 
+  await registrarAuditoriaSeguridad({
+    evento: "EVENTO_ATP_ACTUALIZADO",
+    severidad: "INFO",
+    modulo: "OPERACIONES",
+    accion: "ACTUALIZAR",
+    entidadTipo: "evento_atp",
+    entidadId: respuesta.id,
+    entidadNombre: `${respuesta.codigo} - ${respuesta.nombre}`,
+    resumen: `Evento ATP '${respuesta.codigo}' (${respuesta.nombre}) actualizado`,
+    usuarioId: usuario.id,
+    ruta: `/api/eventos-atp/${id}`,
+    metodo: "PATCH",
+    codigoHttp: 200,
+    detalle: {
+      id: respuesta.id,
+      codigo: respuesta.codigo,
+      nombre: respuesta.nombre,
+      estado: respuesta.estado,
+      nivelAlerta: respuesta.nivelAlerta,
+    },
+  });
+
   return respuesta;
 }
 
@@ -388,6 +432,26 @@ export async function eliminarEventoAtpService(
       error
     );
   }
+
+  await registrarAuditoriaSeguridad({
+    evento: "EVENTO_ATP_ELIMINADO",
+    severidad: "WARN",
+    modulo: "OPERACIONES",
+    accion: "ELIMINAR",
+    entidadTipo: "evento_atp",
+    entidadId: payload.id,
+    entidadNombre: `${payload.codigo} - ${payload.nombre}`,
+    resumen: `Evento ATP '${payload.codigo}' (${payload.nombre}) dado de baja`,
+    usuarioId: usuario.id,
+    ruta: `/api/eventos-atp/${id}`,
+    metodo: "DELETE",
+    codigoHttp: 200,
+    detalle: {
+      id: payload.id,
+      codigo: payload.codigo,
+      nombre: payload.nombre,
+    },
+  });
 
   return {
     message: "Evento ATP dado de baja lógicamente exitosamente.",

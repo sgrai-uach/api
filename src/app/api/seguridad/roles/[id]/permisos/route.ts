@@ -6,6 +6,7 @@ import {
   NotFoundError,
   UnauthorizedError,
 } from "@/modules/seguridad/errors";
+import { obtenerIpCliente } from "@/lib/security/rate-limit";
 import {
   ActualizarPermisosRolInputSchema,
   RolIdParamSchema,
@@ -63,7 +64,11 @@ export async function PUT(request: NextRequest, context: RouteContext) {
     const resultado = await seguridadService.actualizarPermisosRol(
       idValidation.data,
       parseResult.data.permisoIds,
-      usuario
+      usuario,
+      {
+        ip: obtenerIpCliente(request),
+        userAgent: request.headers.get("user-agent"),
+      }
     );
 
     return NextResponse.json(resultado, { status: 200 });

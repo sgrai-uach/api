@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { sql } from "kysely";
 import { db } from "@/lib/db";
+import { registrarAuditoriaSeguridad } from "@/lib/logging/security-logger";
 import type { EstadoOperativo } from "@/lib/db/types";
 import type { ModificarEmpleadoDTO } from "../schemas/modificar-empleado.schema";
 import {
@@ -54,9 +55,12 @@ export class RolNotFoundError extends Error {
 export async function actualizarEmpleado(
   id: string,
   dto: ModificarEmpleadoDTO,
-  modificadoPorId?: string | null
+  modificadoPorId?: string | null,
+  meta?: { ip?: string | null; userAgent?: string | null }
 ) {
-  return await db.transaction().execute(async (trx) => {
+  const { empleadoActualizado, rolAnteriorId, camposModificados } = await db
+    .transaction()
+    .execute(async (trx) => {
     // 1. Identificar si 'id' corresponde a un 'personal.id' o 'usuario.id'
     let usuarioId = id;
     let personalRecord = await trx
@@ -90,7 +94,7 @@ export async function actualizarEmpleado(
     // 2. Estado actual del usuario (disponibilidad vigente y vigencia de la cuenta)
     const usuarioActual = await trx
       .selectFrom("usuario")
-      .select(["id", "activo", "estado_operativo", "fecha_salida", "cuadrante_id"])
+      .select(["id", "activo", "estado_operativo", "fecha_salida", "cuadrante_id", "rol_id"])
       .where("id", "=", usuarioId)
       .executeTakeFirstOrThrow();
 
@@ -346,6 +350,48 @@ export async function actualizarEmpleado(
       .where("usuario.id", "=", usuarioId)
       .executeTakeFirstOrThrow();
 
-    return empleadoActualizado;
+    return {
+      empleadoActualizado,
+      rolAnteriorId: usuarioActual.rol_id,
+      camposModificados: Object.keys(cambios),
+    };
   });
+
+  if (camposModificados.length > 0) {
+    const cambioRol =
+      Boolean(dto.rol_id) &&
+      rolAnteriorId !== empleadoActualizado.rol_id;
+
+    await registrarAuditoriaSeguridad({
+      evento: cambioRol ? "USUARIO_ROL_CAMBIADO" : "EMPLEADO_ACTUALIZADO",
+      severidad: cambioRol ? "WARN" : "INFO",
+      modulo: "PERSONAL",
+      accion: "ACTUALIZAR",
+      entidadTipo: "usuario",
+      entidadId: empleadoActualizado.usuario_id,
+      entidadNombre: `${empleadoActualizado.nombres} ${empleadoActualizado.apellidos}`.trim(),
+      resumen: cambioRol
+        ? `Rol cambiado para '${empleadoActualizado.nombres} ${empleadoActualizado.apellidos}' a '${empleadoActualizado.rol_nombre}'`
+        : `Ficha de funcionario '${empleadoActualizado.nombres} ${empleadoActualizado.apellidos}' actualizada`,
+      usuarioId: modificadoPorId ?? null,
+      ip: meta?.ip ?? null,
+      userAgent: meta?.userAgent ?? null,
+      ruta: `/api/personal/${id}`,
+      metodo: "PATCH",
+      codigoHttp: 200,
+      detalle: {
+        usuarioId: empleadoActualizado.usuario_id,
+        camposModificados,
+        ...(cambioRol
+          ? {
+              rolAnteriorId,
+              rolNuevoId: empleadoActualizado.rol_id,
+              rolNuevoNombre: empleadoActualizado.rol_nombre,
+            }
+          : {}),
+      },
+    });
+  }
+
+  return empleadoActualizado;
 }

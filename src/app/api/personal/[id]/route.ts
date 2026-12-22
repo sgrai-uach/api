@@ -16,6 +16,7 @@ import {
 } from "@/modules/recursos-y-personal/services/eliminar-empleado.service";
 import { EstadoOperativoInvalidoError } from "@/modules/recursos-y-personal/estado-operativo";
 import { verificarGestionarPersonal, verificarAccesoPersonal } from "@/modules/seguridad/auth.guard";
+import { obtenerIpCliente } from "@/lib/security/rate-limit";
 import { ForbiddenError, UnauthorizedError } from "@/modules/seguridad/errors";
 
 interface RouteParams {
@@ -136,7 +137,10 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
     const body = await request.json();
     const datosValidados = ModificarEmpleadoSchema.parse(body);
 
-    const empleado = await actualizarEmpleado(id, datosValidados, usuarioAutenticado.id);
+    const empleado = await actualizarEmpleado(id, datosValidados, usuarioAutenticado.id, {
+      ip: obtenerIpCliente(request),
+      userAgent: request.headers.get("user-agent"),
+    });
 
     return NextResponse.json({
       message: "Datos del empleado actualizados exitosamente",
@@ -233,7 +237,10 @@ export async function DELETE(request: NextRequest, { params }: RouteParams) {
       );
     }
 
-    const resultado = await eliminarEmpleadoLogico(id, usuarioAutenticado.id);
+    const resultado = await eliminarEmpleadoLogico(id, usuarioAutenticado.id, {
+      ip: obtenerIpCliente(request),
+      userAgent: request.headers.get("user-agent"),
+    });
 
     return NextResponse.json({
       message: "Empleado dado de baja exitosamente",

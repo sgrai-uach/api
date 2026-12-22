@@ -27,6 +27,7 @@ import {
   emitirRecursoActualizado,
 } from "@/lib/socket";
 import { detenerTelemetriaUnidadService } from "@/modules/geolocalizacion/telemetria.service";
+import { registrarAuditoriaSeguridad } from "@/lib/logging/security-logger";
 import {
   listarPatrullasRepo,
   obtenerPatrullaPorIdRepo,
@@ -290,6 +291,26 @@ export async function crearPatrullaService(
     creadoEn: data.creadoEn,
   });
 
+  await registrarAuditoriaSeguridad({
+    evento: "PATRULLA_CREADA",
+    severidad: "INFO",
+    modulo: "UNIDADES",
+    accion: "CREAR",
+    entidadTipo: "patrulla",
+    entidadId: data.id,
+    entidadNombre: data.nombre,
+    resumen: `Patrulla verificadora '${data.nombre}' registrada`,
+    usuarioId: usuarioId ?? null,
+    ruta: "/api/patrullas",
+    metodo: "POST",
+    codigoHttp: 201,
+    detalle: {
+      id: data.id,
+      nombre: data.nombre,
+      cuadranteId: data.cuadrante?.id ?? null,
+    },
+  });
+
   return {
     message: "Patrulla verificadora registrada exitosamente.",
     data,
@@ -417,6 +438,26 @@ export async function actualizarEstadoPatrullaService(
       () => {}
     );
   }
+
+  await registrarAuditoriaSeguridad({
+    evento: "PATRULLA_ESTADO_ACTUALIZADO",
+    severidad: "INFO",
+    modulo: "UNIDADES",
+    accion: "ACTUALIZAR",
+    entidadTipo: "patrulla",
+    entidadId: data.id,
+    entidadNombre: data.nombre,
+    resumen: `Estado operativo de patrulla '${data.nombre}' cambiado a '${data.estado}'`,
+    usuarioId: actor.id,
+    ruta: `/api/patrullas/${id}/estado`,
+    metodo: "PATCH",
+    codigoHttp: 200,
+    detalle: {
+      id: data.id,
+      nombre: data.nombre,
+      estado: data.estado,
+    },
+  });
 
   return {
     message: "Estado operativo de patrulla verificadora actualizado exitosamente.",
@@ -604,6 +645,26 @@ export async function modificarPatrullaService(
     actualizadoEn: data.actualizadoEn,
   });
 
+  await registrarAuditoriaSeguridad({
+    evento: "PATRULLA_ACTUALIZADA",
+    severidad: "INFO",
+    modulo: "UNIDADES",
+    accion: "ACTUALIZAR",
+    entidadTipo: "patrulla",
+    entidadId: data.id,
+    entidadNombre: data.nombre,
+    resumen: `Patrulla verificadora '${data.nombre}' actualizada`,
+    usuarioId: usuarioId ?? null,
+    ruta: `/api/patrullas/${id}`,
+    metodo: "PATCH",
+    codigoHttp: 200,
+    detalle: {
+      id: data.id,
+      nombre: data.nombre,
+      estado: data.estado,
+    },
+  });
+
   return {
     message: "Patrulla verificadora modificada exitosamente.",
     data,
@@ -711,6 +772,25 @@ export async function desactivarPatrullaService(
       actualizadoEn: resultado.eliminadoEn,
     });
   }
+
+  await registrarAuditoriaSeguridad({
+    evento: "PATRULLA_DESACTIVADA",
+    severidad: "WARN",
+    modulo: "UNIDADES",
+    accion: "DESACTIVAR",
+    entidadTipo: "patrulla",
+    entidadId: resultado.id,
+    entidadNombre: resultado.nombre,
+    resumen: `Patrulla verificadora '${resultado.nombre}' desactivada`,
+    usuarioId: usuarioId ?? null,
+    ruta: `/api/patrullas/${id}`,
+    metodo: "DELETE",
+    codigoHttp: 200,
+    detalle: {
+      id: resultado.id,
+      nombre: resultado.nombre,
+    },
+  });
 
   return {
     message: "Patrulla verificadora desactivada exitosamente.",

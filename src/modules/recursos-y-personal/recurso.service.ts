@@ -14,6 +14,7 @@ import {
   emitirRecursoActualizado,
   emitirRecursoEliminado,
 } from "@/lib/socket";
+import { registrarAuditoriaSeguridad } from "@/lib/logging/security-logger";
 import {
   determinarEstadoRecurso,
   calcularDisponibilidadOperativa,
@@ -184,6 +185,28 @@ export async function crearRecurso(
 
   // 4. Persistir en base de datos
   const fila = await insertarRecurso(datosParaInsertar);
+
+  await registrarAuditoriaSeguridad({
+    evento: "RECURSO_CREADO",
+    severidad: "INFO",
+    modulo: "RECURSOS",
+    accion: "CREAR",
+    entidadTipo: "recurso",
+    entidadId: fila.id,
+    entidadNombre: fila.nombre,
+    resumen: `Recurso logístico '${fila.nombre}' registrado`,
+    usuarioId: usuario.id,
+    ruta: "/api/recursos",
+    metodo: "POST",
+    codigoHttp: 201,
+    detalle: {
+      id: fila.id,
+      nombre: fila.nombre,
+      clase: fila.clase ?? null,
+      tipoRecurso: fila.tipo_recurso ?? null,
+      cantidadInventario: Number(fila.cantidad_inventario),
+    },
+  });
 
   // 5. Mapear a contrato de respuesta
   return {
@@ -390,6 +413,26 @@ export async function editarRecurso(
   // 7. Notificación en tiempo real vía Socket.io a Encargado y Supervisor
   emitirRecursoActualizado(respuesta as unknown as Record<string, unknown>);
 
+  await registrarAuditoriaSeguridad({
+    evento: "RECURSO_ACTUALIZADO",
+    severidad: "INFO",
+    modulo: "RECURSOS",
+    accion: "ACTUALIZAR",
+    entidadTipo: "recurso",
+    entidadId: respuesta.id,
+    entidadNombre: respuesta.nombre,
+    resumen: `Recurso logístico '${respuesta.nombre}' actualizado`,
+    usuarioId: usuario.id,
+    ruta: `/api/recursos/${id}`,
+    metodo: "PATCH",
+    codigoHttp: 200,
+    detalle: {
+      id: respuesta.id,
+      nombre: respuesta.nombre,
+      camposActualizados: Object.keys(input),
+    },
+  });
+
   return respuesta;
 }
 
@@ -425,6 +468,22 @@ export async function eliminarRecurso(
   if (!resultadoEliminacion) {
     throw new NotFoundError(`Recurso con ID '${id}' no encontrado o ya fue dado de baja.`);
   }
+
+  await registrarAuditoriaSeguridad({
+    evento: "RECURSO_ELIMINADO",
+    severidad: "WARN",
+    modulo: "RECURSOS",
+    accion: "ELIMINAR",
+    entidadTipo: "recurso",
+    entidadId: resultadoEliminacion.id,
+    entidadNombre: resultadoEliminacion.nombre,
+    resumen: `Recurso logístico '${resultadoEliminacion.nombre}' dado de baja`,
+    usuarioId: usuario.id,
+    ruta: `/api/recursos/${id}`,
+    metodo: "DELETE",
+    codigoHttp: 200,
+    detalle: { id: resultadoEliminacion.id, nombre: resultadoEliminacion.nombre },
+  });
 
   const eliminadoEnStr =
     typeof resultadoEliminacion.eliminado_en === "string"

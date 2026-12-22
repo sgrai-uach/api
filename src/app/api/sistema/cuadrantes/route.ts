@@ -9,6 +9,7 @@ import {
   ForbiddenError,
   UnauthorizedError,
 } from "@/modules/seguridad/errors";
+import { obtenerIpCliente } from "@/lib/security/rate-limit";
 import { CrearCuadranteInputSchema } from "@/modules/sistema/schema";
 import { sistemaService } from "@/modules/sistema/service";
 
@@ -66,7 +67,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const resultado = await sistemaService.crearCuadrante(parsed.data, usuario);
+    const resultado = await sistemaService.crearCuadrante(parsed.data, usuario, {
+      ip: obtenerIpCliente(request),
+      userAgent: request.headers.get("user-agent"),
+    });
     return NextResponse.json(resultado, { status: 201 });
   } catch (error: unknown) {
     if (error instanceof UnauthorizedError) {

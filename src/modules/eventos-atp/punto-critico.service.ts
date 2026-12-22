@@ -15,6 +15,7 @@ import {
   emitirPuntoCriticoActualizado,
   emitirPuntoCriticoEliminado,
 } from "@/lib/socket";
+import { registrarAuditoriaSeguridad } from "@/lib/logging/security-logger";
 import {
   listarPuntosCriticosPaginados,
   contarPuntosCriticos,
@@ -201,6 +202,28 @@ export async function crearPuntoCritico(
   // 5. Notificar en tiempo real vía Socket.io al módulo cartográfico y salas operativas
   emitirPuntoCriticoCreado(respuesta as unknown as Record<string, unknown>);
 
+  await registrarAuditoriaSeguridad({
+    evento: "PUNTO_CRITICO_CREADO",
+    severidad: "INFO",
+    modulo: "OPERACIONES",
+    accion: "CREAR",
+    entidadTipo: "punto_critico",
+    entidadId: respuesta.id,
+    entidadNombre: `${respuesta.codigo} - ${respuesta.nombre}`,
+    resumen: `Punto crítico '${respuesta.codigo}' (${respuesta.nombre}) registrado`,
+    usuarioId: usuario.id,
+    ruta: "/api/puntos-criticos",
+    metodo: "POST",
+    codigoHttp: 201,
+    detalle: {
+      id: respuesta.id,
+      codigo: respuesta.codigo,
+      nombre: respuesta.nombre,
+      tipoRiesgo: respuesta.tipoRiesgo,
+      prioridad: respuesta.prioridad,
+    },
+  });
+
   return respuesta;
 }
 
@@ -290,6 +313,26 @@ export async function editarPuntoCritico(
   // 7. Notificar actualización inmediata en tiempo real vía Socket.io para el módulo cartográfico (Opción A)
   emitirPuntoCriticoActualizado(respuesta as unknown as Record<string, unknown>);
 
+  await registrarAuditoriaSeguridad({
+    evento: "PUNTO_CRITICO_ACTUALIZADO",
+    severidad: "INFO",
+    modulo: "OPERACIONES",
+    accion: "ACTUALIZAR",
+    entidadTipo: "punto_critico",
+    entidadId: respuesta.id,
+    entidadNombre: `${respuesta.codigo} - ${respuesta.nombre}`,
+    resumen: `Punto crítico '${respuesta.codigo}' (${respuesta.nombre}) actualizado`,
+    usuarioId: usuario.id,
+    ruta: `/api/puntos-criticos/${id}`,
+    metodo: "PATCH",
+    codigoHttp: 200,
+    detalle: {
+      id: respuesta.id,
+      codigo: respuesta.codigo,
+      nombre: respuesta.nombre,
+    },
+  });
+
   return respuesta;
 }
 
@@ -353,6 +396,26 @@ export async function eliminarPuntoCritico(
     nombre: resultado.nombre,
     eliminadoPorId: usuario.id,
     eliminadoEn: eliminadoEnStr,
+  });
+
+  await registrarAuditoriaSeguridad({
+    evento: "PUNTO_CRITICO_ELIMINADO",
+    severidad: "WARN",
+    modulo: "OPERACIONES",
+    accion: "ELIMINAR",
+    entidadTipo: "punto_critico",
+    entidadId: resultado.id,
+    entidadNombre: `${resultado.codigo} - ${resultado.nombre}`,
+    resumen: `Punto crítico '${resultado.codigo}' (${resultado.nombre}) eliminado`,
+    usuarioId: usuario.id,
+    ruta: `/api/puntos-criticos/${id}`,
+    metodo: "DELETE",
+    codigoHttp: 200,
+    detalle: {
+      id: resultado.id,
+      codigo: resultado.codigo,
+      nombre: resultado.nombre,
+    },
   });
 
   return {

@@ -53,7 +53,11 @@ export async function POST(request: NextRequest) {
     }
 
     const response = await recuperacionContrasenaService.solicitarRecuperacion(
-      parseResult.data
+      parseResult.data,
+      {
+        ip,
+        userAgent: request.headers.get("user-agent"),
+      }
     );
 
     return NextResponse.json(response, { status: 200 });

@@ -146,7 +146,8 @@ export class SeguridadService {
    */
   async crearRol(
     input: CrearRolInput,
-    usuarioAutenticado: UsuarioAutenticado
+    usuarioAutenticado: UsuarioAutenticado,
+    meta?: { ip?: string | null; userAgent?: string | null }
   ): Promise<CrearRolResponse> {
     if (usuarioAutenticado.rolNombre !== "Administrador") {
       const permisosDelOperador =
@@ -184,25 +185,34 @@ export class SeguridadService {
       asignadoPorId: usuarioAutenticado.id,
     });
 
+    const rolCreado = await this.repo.obtenerRolPorId(rolId);
+    if (!rolCreado) {
+      throw new NotFoundError("No fue posible recuperar el rol recién creado.");
+    }
+
     await registrarAuditoriaSeguridad({
       evento: "ROL_CREADO",
       severidad: "INFO",
+      modulo: "ROLES_PERMISOS",
+      accion: "CREAR",
+      entidadTipo: "rol",
+      entidadId: rolId,
+      entidadNombre: rolCreado.nombre,
+      resumen: `Rol '${rolCreado.nombre}' creado con ${rolCreado.cantidadPermisos} permiso(s)`,
       usuarioId: usuarioAutenticado.id,
+      ip: meta?.ip ?? null,
+      userAgent: meta?.userAgent ?? null,
       ruta: "/api/seguridad/roles",
       metodo: "POST",
       codigoHttp: 201,
       detalle: {
         rolId,
-        nombre: input.nombre.trim(),
+        nombre: rolCreado.nombre,
         codigo: codigoNormalizado,
-        cantidadPermisos: input.permisoIds?.length ?? 0,
+        cantidadPermisos: rolCreado.cantidadPermisos,
+        permisos: (rolCreado.permisos ?? []).map((p) => p.codigo),
       },
     });
-
-    const rolCreado = await this.repo.obtenerRolPorId(rolId);
-    if (!rolCreado) {
-      throw new NotFoundError("No fue posible recuperar el rol recién creado.");
-    }
 
     return {
       message: "Rol creado exitosamente.",
@@ -215,7 +225,8 @@ export class SeguridadService {
    */
   async eliminarRol(
     rolId: string,
-    usuarioAutenticado: UsuarioAutenticado
+    usuarioAutenticado: UsuarioAutenticado,
+    meta?: { ip?: string | null; userAgent?: string | null }
   ): Promise<EliminarRolResponse> {
     if (usuarioAutenticado.rolNombre !== "Administrador") {
       const permisosDelOperador =
@@ -232,7 +243,15 @@ export class SeguridadService {
     await registrarAuditoriaSeguridad({
       evento: "ROL_ELIMINADO",
       severidad: "WARN",
+      modulo: "ROLES_PERMISOS",
+      accion: "ELIMINAR",
+      entidadTipo: "rol",
+      entidadId: eliminado.id,
+      entidadNombre: eliminado.nombre,
+      resumen: `Rol '${eliminado.nombre}' eliminado del sistema`,
       usuarioId: usuarioAutenticado.id,
+      ip: meta?.ip ?? null,
+      userAgent: meta?.userAgent ?? null,
       ruta: `/api/seguridad/roles/${rolId}`,
       metodo: "DELETE",
       codigoHttp: 200,
@@ -296,7 +315,8 @@ export class SeguridadService {
   async actualizarPermisosRol(
     rolId: string,
     permisoIds: string[],
-    usuarioAutenticado: UsuarioAutenticado
+    usuarioAutenticado: UsuarioAutenticado,
+    meta?: { ip?: string | null; userAgent?: string | null }
   ): Promise<ActualizarPermisosRolResponseDTO> {
     // 0. Validar que el operador posea permiso para gestionar roles
     if (usuarioAutenticado.rolNombre !== "Administrador") {
@@ -352,22 +372,46 @@ export class SeguridadService {
       usuarioAutenticado.id
     );
 
-    await registrarAuditoriaSeguridad({
-      evento: "PERMISOS_ROL_ACTUALIZADOS",
-      severidad: "WARN",
-      usuarioId: usuarioAutenticado.id,
-      ruta: `/api/seguridad/roles/${rolId}/permisos`,
-      metodo: "PUT",
-      codigoHttp: 200,
-      detalle: { rolId, cantidadPermisos: permisoIds.length },
-    });
-
     // 4. Retornar el detalle del rol actualizado
     const rolActualizado = await this.repo.obtenerRolPorId(rolId);
 
     if (!rolActualizado) {
       throw new NotFoundError(`Perfil con ID '${rolId}' no encontrado.`);
     }
+
+    const codigosAntes = new Set((rol.permisos ?? []).map((p) => p.codigo));
+    const codigosDespues = new Set((rolActualizado.permisos ?? []).map((p) => p.codigo));
+    const permisosAgregados = [...codigosDespues]
+      .filter((codigo) => !codigosAntes.has(codigo))
+      .sort();
+    const permisosRevocados = [...codigosAntes]
+      .filter((codigo) => !codigosDespues.has(codigo))
+      .sort();
+
+    await registrarAuditoriaSeguridad({
+      evento: "PERMISOS_ROL_ACTUALIZADOS",
+      severidad: "WARN",
+      modulo: "ROLES_PERMISOS",
+      accion: "CAMBIAR_PERMISOS",
+      entidadTipo: "rol",
+      entidadId: rolId,
+      entidadNombre: rolActualizado.nombre,
+      resumen: `Permisos actualizados para el rol '${rolActualizado.nombre}' (+${permisosAgregados.length} agregados, -${permisosRevocados.length} revocados)`,
+      usuarioId: usuarioAutenticado.id,
+      ip: meta?.ip ?? null,
+      userAgent: meta?.userAgent ?? null,
+      ruta: `/api/seguridad/roles/${rolId}/permisos`,
+      metodo: "PUT",
+      codigoHttp: 200,
+      detalle: {
+        rolId,
+        rolNombre: rolActualizado.nombre,
+        totalAnterior: codigosAntes.size,
+        totalNuevo: codigosDespues.size,
+        permisosAgregados,
+        permisosRevocados,
+      },
+    });
 
     return {
       message: "Permisos actualizados correctamente en la base de datos",

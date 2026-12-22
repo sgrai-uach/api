@@ -37,9 +37,12 @@ describe("Endpoint POST /api/seguridad/recuperar-contrasena", () => {
     expect(json.message).toBe(MENSAJE_RECUPERACION_GENERICO);
     expect(
       recuperacionContrasenaService.solicitarRecuperacion
-    ).toHaveBeenCalledWith({
-      identificador: "funcionario.operativo@valdivia.cl",
-    });
+    ).toHaveBeenCalledWith(
+      {
+        identificador: "funcionario.operativo@valdivia.cl",
+      },
+      expect.objectContaining({ ip: "unknown" })
+    );
   });
 
   it("debe retornar 200 OK con mensaje genérico para un RUT chileno válido", async () => {
