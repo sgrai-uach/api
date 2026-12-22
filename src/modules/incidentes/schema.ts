@@ -1,6 +1,12 @@
 import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
 import { z } from "zod";
 import { PaginationMetaSchema } from "@/lib/shared/pagination.schema";
+import {
+  validarRutChileno,
+  normalizarRutChileno,
+  validarTelefonoChileno,
+  normalizarTelefonoChileno,
+} from "@/lib/shared/chilean-formats";
 import { DatosGrupoFamiliarSchema } from "./aviso-incidente.schema";
 
 extendZodWithOpenApi(z);
@@ -104,6 +110,10 @@ export const CrearAvisoInputSchema = z
       .string()
       .trim()
       .default("11111111-1")
+      .refine(validarRutChileno, {
+        message: "El RUT ingresado no es válido (debe cumplir con el dígito verificador).",
+      })
+      .transform(normalizarRutChileno)
       .openapi({
         description: "RUT del informante",
         example: "12345678-5",
@@ -111,6 +121,11 @@ export const CrearAvisoInputSchema = z
     informanteTelefono: z
       .string()
       .trim()
+      .transform((val) => (val === "" ? undefined : val))
+      .refine((val) => val === undefined || validarTelefonoChileno(val), {
+        message: "El teléfono debe ser un número chileno válido (ej. +56912345678 o +56632288600).",
+      })
+      .transform((val) => (val ? normalizarTelefonoChileno(val) : undefined))
       .optional()
       .openapi({
         description: "Teléfono de contacto del informante",
@@ -163,8 +178,24 @@ export const CrearAvisoInputSchema = z
     datosInformante: z
       .object({
         nombre: z.string().trim().optional(),
-        telefono: z.string().trim().optional(),
-        rut: z.string().trim().optional(),
+        telefono: z
+          .string()
+          .trim()
+          .transform((val) => (val === "" ? undefined : val))
+          .refine((val) => val === undefined || validarTelefonoChileno(val), {
+            message: "El teléfono debe ser un número chileno válido.",
+          })
+          .transform((val) => (val ? normalizarTelefonoChileno(val) : undefined))
+          .optional(),
+        rut: z
+          .string()
+          .trim()
+          .transform((val) => (val === "" ? undefined : val))
+          .refine((val) => val === undefined || validarRutChileno(val), {
+            message: "El RUT ingresado no es válido.",
+          })
+          .transform((val) => (val ? normalizarRutChileno(val) : undefined))
+          .optional(),
         direccionAproximada: z.string().trim().optional(),
       })
       .optional()

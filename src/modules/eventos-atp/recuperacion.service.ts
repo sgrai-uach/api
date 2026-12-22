@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { normalizarTelefonoSiValido } from "@/lib/shared/chilean-formats";
 import type {
   CrearEventoRecuperacionInput,
   EditarEventoRecuperacionInput,
@@ -262,7 +263,9 @@ export async function crearEventoRecuperacionService(
       direccionTexto: input.direccionTexto,
       prioridad: input.prioridad,
       contactoNombre: input.contactoNombre,
-      contactoTelefono: input.contactoTelefono,
+      contactoTelefono: input.contactoTelefono
+        ? normalizarTelefonoSiValido(input.contactoTelefono)
+        : input.contactoTelefono,
       latitud: input.latitud,
       longitud: input.longitud,
       familiasAfectadas: input.familiasAfectadas,

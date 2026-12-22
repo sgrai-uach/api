@@ -122,9 +122,12 @@ export async function listarPersonalPaginadoRepo(filtros: ListarPersonalQuery) {
 
   if (busqueda && busqueda !== "") {
     const term = `%${busqueda}%`;
+    const busquedaSinPuntos = busqueda.replace(/\./g, "").trim();
+    const termSinPuntos = `%${busquedaSinPuntos}%`;
     query = query.where((eb) =>
       eb.or([
         eb("usuario.rut", "ilike", term),
+        eb(sql<string>`REPLACE(UPPER(usuario.rut), '.', '')`, "ilike", termSinPuntos.toUpperCase()),
         eb("usuario.nombres", "ilike", term),
         eb("usuario.apellidos", "ilike", term),
         eb("usuario.email", "ilike", term),

@@ -1,5 +1,11 @@
 import { z } from "zod";
 import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
+import {
+  validarRutChileno,
+  normalizarRutChileno,
+  validarTelefonoChileno,
+  normalizarTelefonoChileno,
+} from "@/lib/shared/chilean-formats";
 
 extendZodWithOpenApi(z);
 
@@ -8,15 +14,19 @@ export const ModificarEmpleadoSchema = z
     // Campos correspondientes a la tabla 'usuarios' (datos generales de empleado)
     rut: z
       .string()
-      .regex(/^(\d{1,2}\.\d{3}\.\d{3}-[\dkK]|\d{7,8}-[\dkK])$/, "Formato de RUT chileno inválido (ej. 12.345.678-K)")
+      .trim()
+      .refine(validarRutChileno, "El RUT ingresado no es válido según algoritmo Módulo 11")
+      .transform(normalizarRutChileno)
       .optional(),
     nombres: z.string().min(1, "El nombre no puede estar vacío").max(100).optional(),
     apellidos: z.string().min(1, "El apellido no puede estar vacío").max(100).optional(),
     email: z.string().email("Formato de correo electrónico inválido").max(150).optional(),
     telefono: z
       .string()
+      .trim()
       .min(1, "El número de teléfono es obligatorio y no puede estar vacío")
-      .max(50, "El teléfono no puede superar los 50 caracteres")
+      .refine(validarTelefonoChileno, "El teléfono debe ser un número chileno válido (ej. +56912345678 o +56632288600)")
+      .transform(normalizarTelefonoChileno)
       .optional(),
     rol_id: z.string().uuid("rol_id debe ser un UUID válido").optional(),
     cuadrante_id: z.string().uuid("cuadrante_id debe ser un UUID válido").nullable().optional(),

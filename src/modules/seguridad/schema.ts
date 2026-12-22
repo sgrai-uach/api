@@ -1,6 +1,6 @@
 import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
 import { z } from "zod";
-import { validarRutChileno } from "@/modules/incidentes/aviso-incidente.utils";
+import { validarRutChileno } from "@/lib/shared/chilean-formats";
 
 extendZodWithOpenApi(z);
 

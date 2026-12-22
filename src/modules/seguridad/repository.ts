@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { sql } from "kysely";
 import { db } from "../../lib/db";
+import { normalizarRutChileno, validarRutChileno } from "@/lib/shared/chilean-formats";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "./errors";
 import type {
   PermisoAsignadoDTO,
@@ -565,6 +566,11 @@ export class SeguridadRepository {
     identificador: string
   ): Promise<UsuarioLoginRaw | null> {
     const idLimpio = identificador.trim().toLowerCase();
+    const rutNormalizado = identificador.includes("@")
+      ? identificador.trim().toUpperCase()
+      : validarRutChileno(identificador)
+        ? normalizarRutChileno(identificador)
+        : identificador.trim().replace(/[\.\s]/g, "").toUpperCase();
 
     const row = await db
       .selectFrom("usuario")
@@ -589,7 +595,8 @@ export class SeguridadRepository {
       .where((eb) =>
         eb.or([
           eb(sql<string>`LOWER(usuario.email)`, "=", idLimpio),
-          eb("usuario.rut", "=", identificador.trim().toUpperCase()),
+          eb("usuario.rut", "=", rutNormalizado),
+          eb(sql<string>`REPLACE(UPPER(usuario.rut), '.', '')`, "=", rutNormalizado),
         ])
       )
       .executeTakeFirst();

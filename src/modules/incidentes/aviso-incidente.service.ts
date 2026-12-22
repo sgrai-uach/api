@@ -3,8 +3,9 @@ import * as repository from "./aviso-incidente.repository";
 import { calcularPrioridadBaseGrupoFamiliar } from "./prioridad-base.utils";
 import {
   normalizarRutChileno,
-  generarCodigoSeguimientoNumerico,
-} from "./aviso-incidente.utils";
+  normalizarTelefonoSiValido,
+} from "@/lib/shared/chilean-formats";
+import { generarCodigoSeguimientoNumerico } from "./aviso-incidente.utils";
 import {
   notificarActualizacionSeguimiento,
   notificarIncidenteCreado,
@@ -57,7 +58,9 @@ export async function registrarAvisoDesdeChatbot(
       descripcion: input.descripcion ?? null,
       informante_nombre: input.informanteNombre,
       informante_rut: rutNormalizado,
-      informante_telefono: input.informanteTelefono ?? null,
+      informante_telefono: input.informanteTelefono
+        ? normalizarTelefonoSiValido(input.informanteTelefono) || null
+        : null,
       origen_reporte: input.origenReporte ?? "CHATBOT",
       estado: "PENDIENTE_VERIFICACION",
       es_duplicado: true,
@@ -120,7 +123,9 @@ export async function registrarAvisoDesdeChatbot(
     descripcion: input.descripcion ?? null,
     informante_nombre: input.informanteNombre,
     informante_rut: rutNormalizado,
-    informante_telefono: input.informanteTelefono ?? null,
+    informante_telefono: input.informanteTelefono
+      ? normalizarTelefonoSiValido(input.informanteTelefono) || null
+      : null,
     origen_reporte: input.origenReporte ?? "CHATBOT",
     estado: "PENDIENTE_VERIFICACION",
     es_duplicado: false,
@@ -309,9 +314,13 @@ export async function crearIncidenteManual(
     longitud: coordenadas.longitud,
     informanteNombre: input.informanteNombre,
     informanteRut: rutNormalizado,
-    informanteTelefono: input.informanteTelefono ?? null,
+    informanteTelefono: input.informanteTelefono
+      ? normalizarTelefonoSiValido(input.informanteTelefono) || null
+      : null,
     asteriskCallId: input.asteriskCallId ?? null,
-    asteriskCallerPhone: input.asteriskCallerPhone ?? null,
+    asteriskCallerPhone: input.asteriskCallerPhone
+      ? normalizarTelefonoSiValido(input.asteriskCallerPhone) || null
+      : null,
     prioridad: prioridadCalculada,
     prioridadBase: prioridadCalculada,
     puntajePrioridadBase: calculoBase?.puntaje ?? null,

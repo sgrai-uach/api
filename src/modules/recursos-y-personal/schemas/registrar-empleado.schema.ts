@@ -1,32 +1,16 @@
 import { z } from "zod";
 import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
+import {
+  validarRutChileno,
+  normalizarRutChileno,
+  validarTelefonoChileno,
+  normalizarTelefonoChileno,
+} from "@/lib/shared/chilean-formats";
 import { EmpleadoConsolidadoSchema } from "./modificar-empleado.schema";
 
 extendZodWithOpenApi(z);
 
-/**
- * Validador algorítmico de RUT chileno mediante Módulo 11.
- * Admite formatos con o sin puntos y con guion (ej. 12.345.678-K, 12345678-k, 12345678-5).
- */
-export function validarRutChileno(rutCompleto: string): boolean {
-  if (!rutCompleto || typeof rutCompleto !== "string") return false;
-  const limpio = rutCompleto.replace(/[\.\-\s]/g, "").toUpperCase();
-  if (limpio.length < 8 || limpio.length > 9) return false;
-
-  const cuerpo = limpio.slice(0, -1);
-  const dvIngresado = limpio.slice(-1);
-  if (!/^\d+$/.test(cuerpo)) return false;
-
-  let suma = 0;
-  let multiplo = 2;
-  for (let i = cuerpo.length - 1; i >= 0; i--) {
-    suma += Number(cuerpo[i]) * multiplo;
-    multiplo = multiplo === 7 ? 2 : multiplo + 1;
-  }
-  const resto = 11 - (suma % 11);
-  const dvCalculado = resto === 11 ? "0" : resto === 10 ? "K" : resto.toString();
-  return dvCalculado === dvIngresado;
-}
+export { validarRutChileno };
 
 /**
  * Esquema de validación para el registro de nuevos funcionarios en el sistema SGRAI (HU-10).
@@ -36,14 +20,12 @@ export const RegistrarEmpleadoSchema = z
     // Datos personales e institucionales (tabla 'usuario')
     rut: z
       .string()
-      .regex(
-        /^(\d{1,2}\.\d{3}\.\d{3}-[\dkK]|\d{7,8}-[\dkK])$/,
-        "Formato de RUT chileno inválido (ej. 12.345.678-K o 12345678-K)"
-      )
+      .trim()
       .refine(validarRutChileno, "El dígito verificador del RUT ingresado no es válido según algoritmo Módulo 11")
+      .transform(normalizarRutChileno)
       .openapi({
-        description: "RUT chileno del funcionario con dígito verificador",
-        example: "12.345.678-5",
+        description: "RUT chileno del funcionario con dígito verificador (formato canónico XXXXXXXX-Y)",
+        example: "12345678-5",
       }),
     nombres: z
       .string()
@@ -71,10 +53,12 @@ export const RegistrarEmpleadoSchema = z
       }),
     telefono: z
       .string()
+      .trim()
       .min(1, "El teléfono de contacto es obligatorio y no puede estar vacío")
-      .max(50, "El teléfono no puede superar los 50 caracteres")
+      .refine(validarTelefonoChileno, "El teléfono debe ser un número chileno válido (ej. +56912345678 o +56632288600)")
+      .transform(normalizarTelefonoChileno)
       .openapi({
-        description: "Número telefónico de contacto municipal",
+        description: "Número telefónico de contacto municipal (formato E.164 +56XXXXXXXXX)",
         example: "+56912345678",
       }),
     password: z

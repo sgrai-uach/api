@@ -222,6 +222,10 @@ export function enmascararRutInformante(rut: string): string {
     return `***-${dv}`;
   }
 
+  if (cuerpo.length <= 6) {
+    return `${cuerpo.slice(0, 1)}.***-${dv}`;
+  }
+
   const prefijo = cuerpo.length >= 8 ? cuerpo.slice(0, 2) : cuerpo.slice(0, 1);
   return `${prefijo}.***.***-${dv}`;
 }

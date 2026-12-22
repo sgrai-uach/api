@@ -1,5 +1,11 @@
 import { z } from "zod";
 import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
+import {
+  validarRutChileno,
+  normalizarRutSiValido,
+  validarTelefonoChileno,
+  normalizarTelefonoSiValido,
+} from "@/lib/shared/chilean-formats";
 
 extendZodWithOpenApi(z);
 
@@ -171,33 +177,7 @@ export function resumirIntegrantesFamilia(
   return res;
 }
 
-/**
- * Valida dígito verificador chileno (Módulo 11).
- * Acepta formatos con o sin puntos/guiones y dígito 'k'/'K'.
- */
-export function validarRutChileno(rut: string): boolean {
-  const limpio = rut.replace(/\./g, "").replace(/-/g, "").trim().toUpperCase();
-  if (!/^\d{7,8}[0-9K]$/.test(limpio)) {
-    return false;
-  }
-
-  const cuerpo = limpio.slice(0, -1);
-  const dvIngresado = limpio.slice(-1);
-
-  let suma = 0;
-  let multiplicador = 2;
-
-  for (let i = cuerpo.length - 1; i >= 0; i--) {
-    suma += Number(cuerpo[i]) * multiplicador;
-    multiplicador = multiplicador === 7 ? 2 : multiplicador + 1;
-  }
-
-  const resto = 11 - (suma % 11);
-  const dvEsperado =
-    resto === 11 ? "0" : resto === 10 ? "K" : String(resto);
-
-  return dvIngresado === dvEsperado;
-}
+export { validarRutChileno };
 
 /**
  * Esquema de entrada de una familia afectada preliminar (compartido entre H38, H39 y H28/H31).
@@ -414,6 +394,18 @@ export function validarCoherenciaFamilia(
       });
     }
   }
+
+  const telefono = leerTextoOpcional(
+    familia.contactoTelefono ?? familia.contacto_telefono
+  );
+  if (telefono && !validarTelefonoChileno(telefono)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: [...pathPrefix, "contactoTelefono"],
+      message:
+        "El teléfono preliminar debe ser un número chileno válido (ej. +56912345678 o +56632288600).",
+    });
+  }
 }
 
 /**
@@ -454,11 +446,11 @@ export function validarContactosFamiliasFibe(
     const telefono = leerTextoOpcional(
       fam.contactoTelefono ?? fam.contacto_telefono
     );
-    if (!telefono || telefono.length < 7) {
+    if (!telefono || !validarTelefonoChileno(telefono)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: [...pathBase, idx, "contactoTelefono"],
-        message: `Familia #${idx + 1}: el teléfono de contacto preliminar es obligatorio (mínimo 7 caracteres) cuando requiere asistencia social.`,
+        message: `Familia #${idx + 1}: el teléfono de contacto preliminar es obligatorio y debe ser un número chileno válido (ej. +56912345678).`,
       });
     }
   });
@@ -549,10 +541,14 @@ export function consolidarFamiliasCanonicas(
     const contactoNombre = leerTextoOpcional(
       f.contactoNombre ?? f.contacto_nombre
     );
-    const contactoTelefono = leerTextoOpcional(
+    const contactoTelefonoRaw = leerTextoOpcional(
       f.contactoTelefono ?? f.contacto_telefono
     );
-    const contactoRut = leerTextoOpcional(f.contactoRut ?? f.contacto_rut);
+    const contactoTelefono = contactoTelefonoRaw
+      ? normalizarTelefonoSiValido(contactoTelefonoRaw)
+      : null;
+    const contactoRutRaw = leerTextoOpcional(f.contactoRut ?? f.contacto_rut);
+    const contactoRut = contactoRutRaw ? normalizarRutSiValido(contactoRutRaw) : null;
 
     nucleoFamiliarTotal += fTotal;
     cantidadNinos += fNinos;

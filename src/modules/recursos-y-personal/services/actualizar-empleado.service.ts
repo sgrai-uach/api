@@ -2,6 +2,10 @@ import { z } from "zod";
 import { sql } from "kysely";
 import { db } from "@/lib/db";
 import { registrarAuditoriaSeguridad } from "@/lib/logging/security-logger";
+import {
+  normalizarRutSiValido,
+  normalizarTelefonoSiValido,
+} from "@/lib/shared/chilean-formats";
 import type { EstadoOperativo } from "@/lib/db/types";
 import type { ModificarEmpleadoDTO } from "../schemas/modificar-empleado.schema";
 import {
@@ -151,11 +155,15 @@ export async function actualizarEmpleado(
       }
     }
 
-    if (dto.rut) {
+    const rutNormalizado = dto.rut !== undefined ? normalizarRutSiValido(dto.rut) : undefined;
+    const telefonoNormalizado =
+      dto.telefono !== undefined ? normalizarTelefonoSiValido(dto.telefono) : undefined;
+
+    if (rutNormalizado) {
       const rutExistente = await trx
         .selectFrom("usuario")
         .select(["id"])
-        .where("rut", "=", dto.rut)
+        .where("rut", "=", rutNormalizado)
         .where("id", "!=", usuarioId)
         .executeTakeFirst();
 
@@ -166,11 +174,11 @@ export async function actualizarEmpleado(
 
     // 6. Preparar datos para actualizar tabla 'usuario'
     const datosUsuario: Record<string, unknown> = {};
-    if (dto.rut !== undefined) datosUsuario.rut = dto.rut;
+    if (rutNormalizado !== undefined) datosUsuario.rut = rutNormalizado;
     if (dto.nombres !== undefined) datosUsuario.nombres = dto.nombres;
     if (dto.apellidos !== undefined) datosUsuario.apellidos = dto.apellidos;
     if (dto.email !== undefined) datosUsuario.email = dto.email;
-    if (dto.telefono !== undefined) datosUsuario.telefono = dto.telefono;
+    if (telefonoNormalizado !== undefined) datosUsuario.telefono = telefonoNormalizado;
     if (dto.rol_id !== undefined) datosUsuario.rol_id = dto.rol_id;
     if (dto.cuadrante_id !== undefined) datosUsuario.cuadrante_id = dto.cuadrante_id;
     if (dto.activo !== undefined) {

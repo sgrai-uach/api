@@ -3,6 +3,10 @@ import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
 import {
   PaginationMetaSchema,
 } from "@/lib/shared/pagination.schema";
+import {
+  validarTelefonoChileno,
+  normalizarTelefonoChileno,
+} from "@/lib/shared/chilean-formats";
 
 extendZodWithOpenApi(z);
 
@@ -83,10 +87,24 @@ export const CrearEventoRecuperacionInputSchema = z.object({
     description: "Nombre del referente vecinal o contacto en terreno",
     example: "Juan Pérez (Presidente JJVV)",
   }),
-  contactoTelefono: z.string().trim().max(50).optional().nullable().openapi({
-    description: "Teléfono de contacto en terreno",
-    example: "+56912345678",
-  }),
+  contactoTelefono: z
+    .string()
+    .trim()
+    .max(50)
+    .transform((val) => (val === "" ? null : val))
+    .refine(
+      (val) => val === null || validarTelefonoChileno(val),
+      {
+        message: "El teléfono de contacto debe ser un número chileno válido (ej. +56912345678 o +56632288600).",
+      }
+    )
+    .transform((val) => (typeof val === "string" ? normalizarTelefonoChileno(val) : val))
+    .nullable()
+    .optional()
+    .openapi({
+      description: "Teléfono de contacto en terreno (formato E.164)",
+      example: "+56912345678",
+    }),
   latitud: z.number().min(-90).max(90).openapi({
     description: "Latitud geográfica en formato WGS84",
     example: -39.8142,

@@ -1,6 +1,14 @@
 import { z } from "zod";
 import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
-import { validarRutChileno, normalizarTipoAfectacion } from "./aviso-incidente.utils";
+import {
+  validarRutChileno,
+  normalizarRutChileno,
+  normalizarRutSiValido,
+  validarTelefonoChileno,
+  normalizarTelefonoChileno,
+  normalizarTelefonoSiValido,
+} from "@/lib/shared/chilean-formats";
+import { normalizarTipoAfectacion } from "./aviso-incidente.utils";
 
 extendZodWithOpenApi(z);
 
@@ -93,8 +101,17 @@ export const CrearAvisoIncidenteInputSchema = z.object({
     .trim()
     .refine(validarRutChileno, {
       message: "El RUT ingresado no es válido (debe cumplir con el dígito verificador).",
-    }),
-  informanteTelefono: z.string().trim().optional(),
+    })
+    .transform(normalizarRutChileno),
+  informanteTelefono: z
+    .string()
+    .trim()
+    .transform((val) => (val === "" ? undefined : val))
+    .refine((val) => val === undefined || validarTelefonoChileno(val), {
+      message: "El teléfono debe ser un número chileno válido (ej. +56912345678 o +56632288600).",
+    })
+    .transform((val) => (val ? normalizarTelefonoChileno(val) : undefined))
+    .optional(),
   latitud: z
     .number()
     .min(-90, "La latitud debe estar entre -90 y 90")
@@ -197,8 +214,17 @@ export const CrearIncidenteManualInputSchema = z.object({
     .trim()
     .refine(validarRutChileno, {
       message: "El RUT ingresado no es válido (debe cumplir con el dígito verificador).",
-    }),
-  informanteTelefono: z.string().trim().optional(),
+    })
+    .transform(normalizarRutChileno),
+  informanteTelefono: z
+    .string()
+    .trim()
+    .transform((val) => (val === "" ? undefined : val))
+    .refine((val) => val === undefined || validarTelefonoChileno(val), {
+      message: "El teléfono debe ser un número chileno válido (ej. +56912345678 o +56632288600).",
+    })
+    .transform((val) => (val ? normalizarTelefonoChileno(val) : undefined))
+    .optional(),
   asteriskCallId: z
     .string()
     .trim()
@@ -207,6 +233,7 @@ export const CrearIncidenteManualInputSchema = z.object({
   asteriskCallerPhone: z
     .string()
     .trim()
+    .transform((val) => (val ? normalizarTelefonoSiValido(val) : undefined))
     .optional()
     .describe("Número de teléfono detectado por CallerID de Asterisk"),
   prioridad: PrioridadIncidenteEnum.default("MEDIA").describe(
@@ -236,6 +263,7 @@ export const VerificarDuplicadoInputSchema = z.object({
   informanteRut: z
     .string()
     .trim()
+    .transform((val) => (val ? normalizarRutSiValido(val) : undefined))
     .optional()
     .describe("RUT del informante para detección adicional de duplicados por RUT"),
   latitud: z

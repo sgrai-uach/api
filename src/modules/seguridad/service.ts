@@ -8,6 +8,7 @@ import {
 } from "./errors";
 import { generarTokenJwt, type TokenPayload } from "./jwt";
 import { registrarAuditoriaSeguridad } from "@/lib/logging/security-logger";
+import { normalizarRutChileno, validarRutChileno } from "@/lib/shared/chilean-formats";
 
 // Hash dummy precomputado para mitigar canal lateral de tiempo cuando el usuario no existe
 const DUMMY_BCRYPT_HASH =
@@ -651,7 +652,14 @@ function normalizarIdentificador(identificador: string): string {
   if (limpio.includes("@")) {
     return limpio.toLowerCase();
   }
-  return limpio.replace(/\./g, "").replace(/\s+/g, "").toUpperCase();
+  if (validarRutChileno(limpio)) {
+    return normalizarRutChileno(limpio);
+  }
+  const sinPuntos = limpio.replace(/[\.\s]/g, "").toUpperCase();
+  if (!sinPuntos.includes("-") && /^\d{1,8}[0-9K]$/.test(sinPuntos)) {
+    return normalizarRutChileno(sinPuntos);
+  }
+  return sinPuntos;
 }
 
 export const seguridadService = new SeguridadService();

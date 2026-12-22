@@ -1,6 +1,10 @@
 import bcrypt from "bcryptjs";
 import { db } from "@/lib/db";
 import { registrarAuditoriaSeguridad } from "@/lib/logging/security-logger";
+import {
+  normalizarRutChileno,
+  normalizarTelefonoSiValido,
+} from "@/lib/shared/chilean-formats";
 import type { RegistrarEmpleadoDTO } from "../schemas/registrar-empleado.schema";
 import {
   RutDuplicadoError,
@@ -36,8 +40,9 @@ export async function registrarEmpleado(
   meta?: { ip?: string | null; userAgent?: string | null }
 ) {
   const resultado = await db.transaction().execute(async (trx) => {
-    // 1. Normalización de RUT (sin puntos ni espacios, DV en mayúscula) y email (minúsculas)
-    const rutNormalizado = dto.rut.replace(/[\.\s]/g, "").toUpperCase();
+    // 1. Normalización de RUT (XXXXXXXX-Y), teléfono (+56XXXXXXXXX) y email (minúsculas)
+    const rutNormalizado = normalizarRutChileno(dto.rut);
+    const telefonoNormalizado = normalizarTelefonoSiValido(dto.telefono);
     const emailNormalizado = dto.email.trim().toLowerCase();
 
     // 2. Verificación de unicidad anti-colisión
@@ -107,7 +112,7 @@ export async function registrarEmpleado(
         nombres: dto.nombres.trim(),
         apellidos: dto.apellidos.trim(),
         email: emailNormalizado,
-        telefono: dto.telefono.trim(),
+        telefono: telefonoNormalizado,
         password_hash: passwordHash,
         rol_id: dto.rol_id,
         cuadrante_id: dto.cuadrante_id,

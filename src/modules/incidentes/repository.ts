@@ -1,5 +1,9 @@
 import { sql } from "kysely";
 import { db } from "../../lib/db";
+import {
+  normalizarRutSiValido,
+  normalizarTelefonoSiValido,
+} from "@/lib/shared/chilean-formats";
 import { detectarCuadrantePorCoordenadas } from "@/modules/geolocalizacion/cuadrante-spatial";
 import { calcularPrioridadBaseGrupoFamiliar } from "./prioridad-base.utils";
 import type {
@@ -17,8 +21,12 @@ export class IncidentesRepository {
     const tipoAfectacion = input.tipoAfectacion || "Anegamiento";
     const direccionTexto = input.direccion || input.datosInformante?.direccionAproximada || "Valdivia";
     const informanteNombre = input.informanteNombre || input.datosInformante?.nombre || "Vecino Valdivia";
-    const informanteRut = input.informanteRut || input.datosInformante?.rut || "11111111-1";
-    const informanteTelefono = input.informanteTelefono || input.datosInformante?.telefono || null;
+    const informanteRutRaw = input.informanteRut || input.datosInformante?.rut || "11111111-1";
+    const informanteRut = normalizarRutSiValido(informanteRutRaw);
+    const informanteTelefonoRaw = input.informanteTelefono || input.datosInformante?.telefono || null;
+    const informanteTelefono = informanteTelefonoRaw
+      ? normalizarTelefonoSiValido(informanteTelefonoRaw) || null
+      : null;
 
     let cuadranteId = input.cuadranteId ?? null;
     const cuadranteManual = input.cuadrante ?? null;

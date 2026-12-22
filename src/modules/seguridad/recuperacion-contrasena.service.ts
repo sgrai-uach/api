@@ -17,6 +17,7 @@ import {
 import { EmailSender, getEmailSender } from "@/lib/mail";
 import { generarEmailRecuperacion } from "@/lib/mail/templates/recuperacion-contrasena";
 import { registrarAuditoriaSeguridad } from "@/lib/logging/security-logger";
+import { normalizarRutChileno, validarRutChileno } from "@/lib/shared/chilean-formats";
 
 export const MENSAJE_RECUPERACION_GENERICO =
   "Si el identificador corresponde a una cuenta registrada, se enviará un enlace de recuperación.";
@@ -49,8 +50,15 @@ export class RecuperacionContrasenaService {
     input: RecuperarContrasenaRequest,
     meta?: { ip?: string | null; userAgent?: string | null }
   ): Promise<MensajeGenericoResponse> {
+    const idTrimmed = input.identificador.trim();
+    const identificadorNormalizado = idTrimmed.includes("@")
+      ? idTrimmed.toLowerCase()
+      : validarRutChileno(idTrimmed)
+        ? normalizarRutChileno(idTrimmed)
+        : idTrimmed.replace(/[\.\s]/g, "").toUpperCase();
+
     const usuario = await this.userRepo.obtenerUsuarioParaLogin(
-      input.identificador
+      identificadorNormalizado
     );
 
     // Si el usuario no existe o está deshabilitado administrativamente, no se genera token ni correo,

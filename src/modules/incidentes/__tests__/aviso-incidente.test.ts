@@ -39,6 +39,14 @@ describe("Módulo Incidentes - Avisos e Incidentes (ERD Alignment)", () => {
       expect(validarRutChileno("11111112-0")).toBe(false);
     });
 
+    it("debe aceptar RUTs cortos válidos (1-9, 2-7, 1.234-3) y rechazar 1-7 o 0-0", () => {
+      expect(validarRutChileno("1-9")).toBe(true);
+      expect(validarRutChileno("2-7")).toBe(true);
+      expect(validarRutChileno("1.234-3")).toBe(true);
+      expect(validarRutChileno("1-7")).toBe(false);
+      expect(validarRutChileno("0-0")).toBe(false);
+    });
+
     it("debe rechazar cadenas vacías o con formato no numérico en el cuerpo", () => {
       expect(validarRutChileno("")).toBe(false);
       expect(validarRutChileno("ABCDEFGH-1")).toBe(false);
