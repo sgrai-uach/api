@@ -344,6 +344,11 @@ export interface EventoAsistenciaSocialTable {
     Record<string, unknown> | string | null | undefined,
     Record<string, unknown> | string | null
   >;
+  datos_fibe?: ColumnType<
+    Record<string, unknown> | null,
+    Record<string, unknown> | string | null | undefined,
+    Record<string, unknown> | string | null
+  >;
   folio_fibe: string | null;
   nivel_dano_vivienda: string | null;
   observaciones_fibe: string | null;

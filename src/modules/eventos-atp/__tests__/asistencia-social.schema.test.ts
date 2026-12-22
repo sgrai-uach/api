@@ -18,7 +18,7 @@ describe("asistencia-social.schema - Validaciones Zod (H28)", () => {
     prioridad: "ALTA",
     contactoNombre: "María González",
     contactoTelefono: "+56912345678",
-    contactoRut: "12.345.678-9",
+    contactoRut: "12.345.678-5",
     cuadranteId: "30000000-0000-4000-8000-000000000001",
   };
 

@@ -22,6 +22,7 @@ describe("senapred-alfa37g.utils (Formato Oficial Informe ALFA)", () => {
   });
 
   it("normaliza nivel_dano_vivienda de FIBE H71 con precedencia sobre detalles preliminares", () => {
+    expect(normalizarNivelDanoViviendaSenapred("NO_AFECTADA", "GRAVE_INHABITABLE")).toBe("SIN_DANO");
     expect(normalizarNivelDanoViviendaSenapred("LEVE", "GRAVE_INHABITABLE")).toBe("DANO_MENOR");
     expect(normalizarNivelDanoViviendaSenapred("MODERADO", "LEVE")).toBe("DANO_MAYOR");
     expect(normalizarNivelDanoViviendaSenapred("MAYOR_NO_HABITABLE", "LEVE")).toBe("DANO_MAYOR");

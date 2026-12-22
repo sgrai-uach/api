@@ -9,6 +9,11 @@ import type {
   NivelDanoViviendaFibe,
 } from "./asistencia-social.schema";
 import {
+  mapearAfectacionViviendaFibeANivelDano,
+  mapearIntegrantesFibeAIntegrantesSenapred,
+  type DatosFichaFibe,
+} from "./fibe.schema";
+import {
   consolidarFamiliasCanonicas,
   extraerContactoPrincipalDesdeFamilias,
   normalizarIntegrantesFamilia,
@@ -78,6 +83,7 @@ export interface FilaEventoAsistenciaSocialConRelaciones {
   asistente_social_id: string | null;
   asistente_social_nombre: string | null;
   detalles_evaluacion?: Record<string, unknown> | string | null;
+  datos_fibe?: Record<string, unknown> | string | null;
   folio_fibe?: string | null;
   nivel_dano_vivienda?: string | null;
   observaciones_fibe?: string | null;
@@ -136,7 +142,6 @@ function consultarEventoConRelacionesBase(executor: DbExecutor) {
       "evento_asistencia_social.cuadrante_id",
       sql<string | null>`COALESCE(cuadrante.nombre, cuadrante.nombre_cuadrante)`.as("cuadrante_nombre"),
       "evento_asistencia_social.incidente_id",
-      "evento_asistencia_social.incidente_id",
       "incidente.codigo as incidente_codigo",
       "evento_asistencia_social.evento_atp_id",
       "evento_asistencia_social.fecha_cierre",
@@ -144,6 +149,7 @@ function consultarEventoConRelacionesBase(executor: DbExecutor) {
       "evento_asistencia_social.asistente_social_id",
       "asistente.nombre as asistente_social_nombre",
       "evento_asistencia_social.detalles_evaluacion",
+      "evento_asistencia_social.datos_fibe",
       "evento_asistencia_social.folio_fibe",
       "evento_asistencia_social.nivel_dano_vivienda",
       "evento_asistencia_social.observaciones_fibe",
@@ -573,6 +579,7 @@ export async function listarEventosAsistenciaSocialPaginados(
         eb("evento_asistencia_social.direccion_texto", "ilike", patron),
         eb("evento_asistencia_social.contacto_nombre", "ilike", patron),
         eb("evento_asistencia_social.tipo_afectacion", "ilike", patron),
+        eb("evento_asistencia_social.folio_fibe", "ilike", patron),
         eb(
           sql<string>`CAST(evento_asistencia_social.detalles_evaluacion AS TEXT)`,
           "ilike",
@@ -642,6 +649,7 @@ export async function contarEventosAsistenciaSocial(
         eb("evento_asistencia_social.direccion_texto", "ilike", patron),
         eb("evento_asistencia_social.contacto_nombre", "ilike", patron),
         eb("evento_asistencia_social.tipo_afectacion", "ilike", patron),
+        eb("evento_asistencia_social.folio_fibe", "ilike", patron),
         eb(
           sql<string>`CAST(evento_asistencia_social.detalles_evaluacion AS TEXT)`,
           "ilike",
@@ -1530,6 +1538,7 @@ export interface DatosRegistrarFichaFibeRepo {
   observacionesSociales?: string | null;
   integrantes?: IntegranteFamilia[];
   familias?: Array<{ id?: string; referencia?: string; integrantes: IntegranteFamilia[] }>;
+  datosFibe?: DatosFichaFibe | null;
   usuarioId: string;
   esAdmin?: boolean;
 }
@@ -1553,6 +1562,8 @@ export type ResultadoRegistrarFichaFibeRepo =
 function normalizarNivelDanoFibe(raw: unknown): NivelDanoViviendaFibe | null {
   if (typeof raw !== "string") return null;
   switch (raw) {
+    case "NO_AFECTADA":
+      return "NO_AFECTADA";
     case "LEVE":
       return "LEVE";
     case "MODERADO":
@@ -1702,6 +1713,11 @@ export async function registrarFichaFibeRepo(
       };
     }
 
+    const esModoDatosFibeUnico =
+      input.familias === undefined &&
+      input.integrantes === undefined &&
+      Boolean(input.datosFibe && input.datosFibe.composicionHogar.integrantes.length > 0);
+
     const integrantesNormalizados =
       input.integrantes !== undefined
         ? normalizarIntegrantesFamilia(input.integrantes)
@@ -1709,8 +1725,15 @@ export async function registrarFichaFibeRepo(
 
     const familiasInput = input.familias;
 
+    const nivelDanoDesdeDatosFibe = input.datosFibe
+      ? mapearAfectacionViviendaFibeANivelDano(
+          input.datosFibe.apreciacionDano.afectacionVivienda
+        )
+      : null;
+
     const nivelDanoFinal =
       input.nivelDanoVivienda ??
+      nivelDanoDesdeDatosFibe ??
       normalizarNivelDanoFibe(evento.nivel_dano_vivienda) ??
       extraerNivelCompromisoDesdeDetalles(evento.detalles_evaluacion) ??
       null;
@@ -1718,16 +1741,95 @@ export async function registrarFichaFibeRepo(
     const observacionesFinal =
       input.observacionesSociales !== undefined
         ? input.observacionesSociales?.trim() || null
-        : (evento.observaciones_fibe ?? null);
+        : input.datosFibe?.composicionHogar.observaciones !== undefined
+          ? input.datosFibe.composicionHogar.observaciones?.trim() || null
+          : (evento.observaciones_fibe ?? null);
 
     let personasFinal =
       input.personasAfectadas !== undefined
         ? Math.trunc(input.personasAfectadas)
-        : Number(evento.personas_afectadas ?? 0);
+        : input.datosFibe && input.datosFibe.composicionHogar.integrantes.length > 0
+          ? input.datosFibe.composicionHogar.integrantes.length
+          : Number(evento.personas_afectadas ?? 0);
     let familiasFinalCount: number | undefined = undefined;
     let detallesEvaluacionActualizado: Record<string, unknown> | undefined = undefined;
 
-    if (familiasInput !== undefined || integrantesNormalizados !== undefined) {
+    if (esModoDatosFibeUnico && input.datosFibe) {
+      const integrantesFibe = input.datosFibe.composicionHogar.integrantes;
+      const totalIntegrantes = integrantesFibe.length;
+      if (
+        input.personasAfectadas !== undefined &&
+        Math.trunc(input.personasAfectadas) !== totalIntegrantes
+      ) {
+        return {
+          ok: false,
+          motivo: "DATOS_INCONSISTENTES",
+          detalle: `La cantidad de personas afectadas (${Math.trunc(input.personasAfectadas)}) no coincide con el total de integrantes de la Ficha FIBE (${totalIntegrantes}).`,
+        };
+      }
+
+      let baseDetalles: Record<string, unknown> = {};
+      if (typeof evento.detalles_evaluacion === "string") {
+        try {
+          const parsed = JSON.parse(evento.detalles_evaluacion) as unknown;
+          if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+            baseDetalles = { ...(parsed as Record<string, unknown>) };
+          }
+        } catch {
+          baseDetalles = {};
+        }
+      } else if (
+        evento.detalles_evaluacion &&
+        typeof evento.detalles_evaluacion === "object" &&
+        !Array.isArray(evento.detalles_evaluacion)
+      ) {
+        baseDetalles = { ...(evento.detalles_evaluacion as Record<string, unknown>) };
+      }
+
+      const ninos = integrantesFibe.filter((i) => i.edad < 18).length;
+      const adultosMayores = integrantesFibe.filter((i) => i.edad >= 65).length;
+      const discapacitados = integrantesFibe.filter((i) => i.discapacidad).length;
+      const electrodependientes =
+        input.datosFibe.necesidadesEspeciales.dependencias.electroDependencia;
+      const senapredMapeados = mapearIntegrantesFibeAIntegrantesSenapred(integrantesFibe);
+      const todosBinarios = senapredMapeados.length === totalIntegrantes;
+
+      const jefe = integrantesFibe[0];
+      const nombreContacto = jefe
+        ? `${jefe.nombres} ${jefe.primerApellido} ${jefe.segundoApellido}`.trim()
+        : input.datosFibe.firmas.encuestadoNombreCompleto;
+
+      const familiaOficial: Record<string, unknown> = {
+        id: "fam-fibe-1",
+        referencia: "Hogar FIBE",
+        nucleoFamiliarTotal: totalIntegrantes,
+        cantidadNinos: ninos,
+        cantidadAdultosMayores: adultosMayores,
+        personasDiscapacitadas: discapacitados,
+        personasElectrodependientes: electrodependientes,
+        ...(nombreContacto ? { contactoNombre: nombreContacto } : {}),
+        ...(input.datosFibe.firmas.encuestadoRut
+          ? { contactoRut: input.datosFibe.firmas.encuestadoRut }
+          : {}),
+        ...(input.datosFibe.direccionHogar.telefono1
+          ? { contactoTelefono: input.datosFibe.direccionHogar.telefono1 }
+          : {}),
+        ...(todosBinarios ? { integrantes: senapredMapeados } : {}),
+      };
+
+      personasFinal = totalIntegrantes;
+      familiasFinalCount = 1;
+      detallesEvaluacionActualizado = {
+        ...baseDetalles,
+        familias: [familiaOficial],
+        familiasAfectadas: 1,
+        nucleoFamiliarTotal: totalIntegrantes,
+        cantidadNinos: ninos,
+        cantidadAdultosMayores: adultosMayores,
+        personasDiscapacitadas: discapacitados,
+        personasElectrodependientes: electrodependientes,
+      };
+    } else if (familiasInput !== undefined || integrantesNormalizados !== undefined) {
       let baseDetalles: Record<string, unknown> = {};
       if (typeof evento.detalles_evaluacion === "string") {
         try {
@@ -1897,6 +1999,12 @@ export async function registrarFichaFibeRepo(
             : {}),
           nivel_dano_vivienda: nivelDanoFinal,
           observaciones_fibe: observacionesFinal,
+          ...(input.datosFibe !== undefined
+            ? {
+                datos_fibe:
+                  input.datosFibe === null ? null : JSON.stringify(input.datosFibe),
+              }
+            : {}),
           ...(detallesEvaluacionActualizado !== undefined
             ? { detalles_evaluacion: JSON.stringify(detallesEvaluacionActualizado) }
             : {}),

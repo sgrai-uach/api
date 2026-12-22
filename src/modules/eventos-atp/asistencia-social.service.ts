@@ -21,6 +21,7 @@ import {
   asignarAsistenteSocialEventoRepo,
   derivarIncidenteAAsistenciaSocialRepo,
   registrarFichaFibeRepo,
+  buscarEventoAsistenciaSocialPorId,
   AsistenteSocialRepoError,
   type FilaEventoAsistenciaSocialConRelaciones,
   type DatosInsertarEventoAsistenciaSocialRepo,
@@ -50,11 +51,21 @@ import {
   type FamiliaAfectadaSocial,
   type NivelDanoViviendaFibe,
 } from "./asistencia-social.schema";
+import { DatosFichaFibeSchema, type DatosFichaFibe } from "./fibe.schema";
+import {
+  construirDatosFibeFallbackParaPdf,
+  construirNombreArchivoFichaFibePdf,
+  generarPdfFichaFibeOficial,
+} from "./fibe.pdf";
 import {
   extraerContactoPrincipalDesdeFamilias,
   normalizarIntegrantesFamilia,
   resumirIntegrantesFamilia,
 } from "@/modules/shared/familia-afectada.schema";
+import {
+  normalizarRutSiValido,
+  normalizarTelefonoSiValido,
+} from "@/lib/shared/chilean-formats";
 
 export class EventoAsistenciaSocialNotFoundError extends Error {
   constructor(message = "El evento de asistencia social solicitado no existe.") {
@@ -138,6 +149,15 @@ export class DatosFichaFibeInconsistentesError extends Error {
   ) {
     super(message);
     this.name = "DatosFichaFibeInconsistentesError";
+  }
+}
+
+export class FichaFibeNoRegistradaError extends Error {
+  constructor(
+    message = "El caso de asistencia social aún no cuenta con una Ficha FIBE registrada."
+  ) {
+    super(message);
+    this.name = "FichaFibeNoRegistradaError";
   }
 }
 
@@ -287,8 +307,12 @@ export function consolidarEvaluacionSocialParaPersistencia(
         mascotasAfectadas: Math.trunc(f.mascotasAfectadas ?? 0),
         ...(f.nivelCompromisoVivienda ? { nivelCompromisoVivienda: f.nivelCompromisoVivienda } : {}),
         ...(f.contactoNombre?.trim() ? { contactoNombre: f.contactoNombre.trim() } : {}),
-        ...(f.contactoTelefono?.trim() ? { contactoTelefono: f.contactoTelefono.trim() } : {}),
-        ...(f.contactoRut?.trim() ? { contactoRut: f.contactoRut.trim() } : {}),
+        ...(f.contactoTelefono?.trim()
+          ? { contactoTelefono: normalizarTelefonoSiValido(f.contactoTelefono) }
+          : {}),
+        ...(f.contactoRut?.trim()
+          ? { contactoRut: normalizarRutSiValido(f.contactoRut) }
+          : {}),
         ...(integrantes.length > 0 ? { integrantes } : {}),
       };
     });
@@ -374,6 +398,30 @@ export class EventoAtpVinculacionError extends Error {
 }
 
 /**
+ * Deserializa defensivamente la columna JSONB `datos_fibe` desde PostgreSQL.
+ */
+export function parsearDatosFibeFila(
+  raw: Record<string, unknown> | string | null | undefined
+): DatosFichaFibe | null {
+  if (!raw) return null;
+  let obj: unknown = raw;
+  if (typeof raw === "string") {
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed === "{}") return null;
+    try {
+      obj = JSON.parse(trimmed);
+    } catch {
+      return null;
+    }
+  }
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) {
+    return null;
+  }
+  const parsed = DatosFichaFibeSchema.safeParse(obj);
+  return parsed.success ? parsed.data : null;
+}
+
+/**
  * Mapea una fila de base de datos relacional al formato canónico de respuesta de la API.
  */
 export function mapearFilaEventoAsistenciaSocial(
@@ -410,6 +458,9 @@ export function mapearFilaEventoAsistenciaSocial(
     asistenteSocialId: fila.asistente_social_id ?? null,
     asistenteSocialNombre: fila.asistente_social_nombre ?? null,
     detallesEvaluacion: parsearDetallesEvaluacionFila(fila.detalles_evaluacion),
+    ...(fila.datos_fibe !== undefined
+      ? { datosFibe: parsearDatosFibeFila(fila.datos_fibe) }
+      : {}),
     ...(fila.folio_fibe !== undefined ? { folioFibe: fila.folio_fibe ?? null } : {}),
     ...(fila.nivel_dano_vivienda !== undefined
       ? {
@@ -417,7 +468,7 @@ export function mapearFilaEventoAsistenciaSocial(
             fila.nivel_dano_vivienda === "GRAVE_INHABITABLE"
               ? ("MAYOR_NO_HABITABLE" as NivelDanoViviendaFibe)
               : fila.nivel_dano_vivienda === "SIN_DANO"
-                ? null
+                ? ("NO_AFECTADA" as NivelDanoViviendaFibe)
                 : ((fila.nivel_dano_vivienda as NivelDanoViviendaFibe | null) ?? null),
         }
       : {}),
@@ -537,12 +588,18 @@ export async function crearEventoAsistenciaSocialService(
         contactoNombre: tieneFamiliasDesglosadas
           ? contactoDesdeFamilias!.contactoNombre
           : datosValidados.contactoNombre,
-        contactoTelefono: tieneFamiliasDesglosadas
-          ? contactoDesdeFamilias!.contactoTelefono
-          : datosValidados.contactoTelefono,
-        contactoRut: tieneFamiliasDesglosadas
-          ? contactoDesdeFamilias!.contactoRut
-          : datosValidados.contactoRut,
+        contactoTelefono: (() => {
+          const tel = tieneFamiliasDesglosadas
+            ? contactoDesdeFamilias!.contactoTelefono
+            : datosValidados.contactoTelefono;
+          return tel ? normalizarTelefonoSiValido(tel) : tel;
+        })(),
+        contactoRut: (() => {
+          const r = tieneFamiliasDesglosadas
+            ? contactoDesdeFamilias!.contactoRut
+            : datosValidados.contactoRut;
+          return r ? normalizarRutSiValido(r) : r;
+        })(),
         cuadranteId: datosValidados.cuadranteId,
         incidenteId: datosValidados.incidenteId ?? null,
         eventoAtpId: datosValidados.eventoAtpId ?? null,
@@ -902,6 +959,7 @@ export async function registrarFichaFibeService(
     observacionesSociales: datosValidados.observacionesSociales,
     integrantes: datosValidados.integrantes,
     familias: datosValidados.familias,
+    datosFibe: datosValidados.datosFibe,
     usuarioId: usuario.id,
     esAdmin,
   });
@@ -934,4 +992,77 @@ export async function registrarFichaFibeService(
   }
 
   return respuesta;
+}
+
+export interface ResultadoExportacionPdfFibe {
+  buffer: Buffer;
+  nombreArchivo: string;
+  folioFibe: string;
+  codigo: string;
+}
+
+/**
+ * Genera el PDF oficial de la Ficha Básica de Emergencia (FIBE) para un caso
+ * de asistencia social que ya tenga folio FIBE registrado.
+ * - Exige permiso RBAC `asistencia_social:leer`.
+ * - Aplica aislamiento por asignación para el rol `Asistente Social`.
+ */
+export async function exportarFichaFibePdfService(
+  eventoId: string,
+  usuarioId: string
+): Promise<ResultadoExportacionPdfFibe> {
+  const actor = await verificarPermiso(usuarioId, PERMISO_LEER_ASISTENCIA_SOCIAL);
+
+  const fila = await buscarEventoAsistenciaSocialPorId(eventoId);
+  if (!fila) {
+    throw new EventoAsistenciaSocialNotFoundError();
+  }
+
+  if (
+    actor.rol === "Asistente Social" &&
+    fila.asistente_social_id !== actor.id
+  ) {
+    throw new ForbiddenError(
+      "No está autorizado para descargar la Ficha FIBE de un caso asignado a otro profesional."
+    );
+  }
+
+  const folioFibe = fila.folio_fibe?.trim() ?? "";
+  if (!folioFibe) {
+    throw new FichaFibeNoRegistradaError(
+      `El caso social '${fila.codigo}' aún no tiene una Ficha FIBE registrada para descargar en PDF.`
+    );
+  }
+
+  const eventoDto = mapearFilaEventoAsistenciaSocial(fila);
+  const datosFibe =
+    eventoDto.datosFibe ??
+    construirDatosFibeFallbackParaPdf({
+      codigo: eventoDto.codigo,
+      descripcion: eventoDto.descripcion,
+      direccionTexto: eventoDto.direccionTexto,
+      personasAfectadas: eventoDto.personasAfectadas,
+      contactoNombre: eventoDto.contactoNombre,
+      contactoTelefono: eventoDto.contactoTelefono,
+      contactoRut: eventoDto.contactoRut,
+      cuadranteNombre: eventoDto.cuadranteNombre,
+      nivelDanoVivienda: eventoDto.nivelDanoVivienda,
+      observacionesFibe: eventoDto.observacionesFibe,
+      asistenteSocialNombre: eventoDto.asistenteSocialNombre,
+      creadoEn: eventoDto.creadoEn,
+      fibeRegistradaEn: eventoDto.fibeRegistradaEn,
+    });
+
+  const buffer = generarPdfFichaFibeOficial({
+    folioFibe,
+    datosFibe,
+  });
+  const nombreArchivo = construirNombreArchivoFichaFibePdf(folioFibe, eventoDto.codigo);
+
+  return {
+    buffer,
+    nombreArchivo,
+    folioFibe,
+    codigo: eventoDto.codigo,
+  };
 }

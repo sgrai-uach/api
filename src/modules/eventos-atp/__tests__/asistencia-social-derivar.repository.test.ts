@@ -361,7 +361,7 @@ describe("HU-25: asistencia-social.repository - derivarIncidenteAAsistenciaSocia
         familias_afectadas: 1,
         contacto_nombre: "Ana Veas",
         contacto_telefono: "+56912345678",
-        contacto_rut: "11.111.111-1",
+        contacto_rut: "11111111-1",
       })
     );
     expect(mockTrx.insertInto).toHaveBeenCalledWith("mision_hito");

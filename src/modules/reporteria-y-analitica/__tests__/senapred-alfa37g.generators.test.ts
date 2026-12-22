@@ -104,6 +104,8 @@ describe("senapred-alfa37g generators (PDF Landscape + CSV oficial)", () => {
     expect(pdfStr).toContain("103");
     expect(pdfStr).toContain("36");
     expect(pdfStr).toContain("12:43 hr");
+    expect(pdfStr).not.toContain("SGRAI Valdivia");
+    expect(pdfStr).not.toContain("Folio Auditor");
     expect(pdfStr).toContain("%%EOF");
   });
 

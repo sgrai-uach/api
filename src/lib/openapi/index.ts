@@ -3332,6 +3332,53 @@ registry.registerPath({
   },
 });
 
+// GET /api/eventos-atp/asistencia-social/{id}/fibe/pdf
+registry.registerPath({
+  method: "get",
+  path: "/api/eventos-atp/asistencia-social/{id}/fibe/pdf",
+  description:
+    "Genera y descarga en formato PDF oficial (A4 Horizontal) la Ficha Básica de Emergencia (FIBE) registrada en el caso de asistencia social.",
+  summary: "Descargar Ficha Básica de Emergencia (FIBE) en PDF",
+  tags: ["Eventos ATP - Asistencia Social"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: EventoAsistenciaSocialIdParamSchema,
+  },
+  responses: {
+    200: {
+      description: "Documento PDF oficial de la Ficha Básica de Emergencia (FIBE)",
+      headers: {
+        "Content-Disposition": {
+          description: "Nombre del archivo PDF descargado",
+          schema: {
+            type: "string",
+            example: 'attachment; filename="ficha-fibe-01.05.000001-as-2026-0001.pdf"',
+          },
+        },
+      },
+      content: {
+        "application/pdf": {
+          schema: z.string().openapi({
+            format: "binary",
+            description: "Documento PDF oficial de la Ficha FIBE (A4 Horizontal)",
+          }),
+        },
+      },
+    },
+    400: { description: "Identificador de evento de asistencia social inválido" },
+    401: { description: "No autenticado" },
+    403: {
+      description:
+        "Acceso denegado. Se requiere permiso 'asistencia_social:leer' y estar asignado al caso si es Asistente Social",
+    },
+    404: { description: "Evento de asistencia social no encontrado" },
+    409: {
+      description: "El caso social aún no cuenta con una Ficha FIBE registrada",
+    },
+    500: { description: "Error interno del servidor" },
+  },
+});
+
 // POST /api/incidentes/{id}/asistencia-social (HU-25)
 registry.registerPath({
   method: "post",

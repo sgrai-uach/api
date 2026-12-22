@@ -5,6 +5,19 @@ import {
   NivelCompromisoViviendaSchema,
   validarCoherenciaFamilia,
 } from "@/modules/shared/familia-afectada.schema";
+import {
+  validarRutChileno,
+  normalizarRutChileno,
+  normalizarRutSiValido,
+  validarTelefonoChileno,
+  normalizarTelefonoChileno,
+  normalizarTelefonoSiValido,
+} from "@/lib/shared/chilean-formats";
+import {
+  DatosFichaFibeSchema,
+  NivelDanoViviendaFibeSchema,
+  type NivelDanoViviendaFibe,
+} from "./fibe.schema";
 
 extendZodWithOpenApi(z);
 
@@ -31,17 +44,7 @@ export const NivelCompromisoViviendaSocialSchema = NivelCompromisoViviendaSchema
 
 export type NivelCompromisoViviendaSocial = z.infer<typeof NivelCompromisoViviendaSocialSchema>;
 
-/**
- * Catálogo oficial de nivel de daño en vivienda para la Ficha Básica de Emergencia (FIBE) (HU-71).
- */
-export const NivelDanoViviendaFibeSchema = z.enum([
-  "LEVE",
-  "MODERADO",
-  "MAYOR_NO_HABITABLE",
-  "DESTRUCCION_TOTAL",
-]);
-
-export type NivelDanoViviendaFibe = z.infer<typeof NivelDanoViviendaFibeSchema>;
+export { NivelDanoViviendaFibeSchema, type NivelDanoViviendaFibe };
 
 /**
  * Desglose preliminar individual por grupo familiar / hogar afectado (homologado con H38/H39).
@@ -87,12 +90,14 @@ export const FamiliaAfectadaSocialSchema = z
       .string()
       .trim()
       .max(50, "El teléfono de contacto preliminar de la familia no puede superar 50 caracteres")
+      .transform((val) => (val.trim() ? normalizarTelefonoSiValido(val) : val))
       .nullable()
       .optional(),
     contactoRut: z
       .string()
       .trim()
       .max(20, "El RUT de contacto preliminar de la familia no puede superar 20 caracteres")
+      .transform((val) => (val.trim() ? normalizarRutSiValido(val) : val))
       .nullable()
       .optional(),
     integrantes: z.array(IntegranteFamiliaSchema).max(500).optional(),
@@ -218,21 +223,38 @@ export const CrearEventoAsistenciaSocialInputSchema = z.object({
     .string()
     .trim()
     .max(50, "El teléfono de contacto no puede superar 50 caracteres")
-    .optional()
+    .transform((val) => (val === "" ? null : val))
+    .refine(
+      (val) => val === null || validarTelefonoChileno(val),
+      {
+        message:
+          "El teléfono de contacto debe ser un número chileno válido (ej. +56912345678 o +56632288600).",
+      }
+    )
+    .transform((val) => (typeof val === "string" ? normalizarTelefonoChileno(val) : val))
     .nullable()
+    .optional()
     .openapi({
-      description: "Teléfono de contacto preliminar",
+      description: "Teléfono de contacto preliminar en formato E.164",
       example: "+56912345678",
     }),
   contactoRut: z
     .string()
     .trim()
     .max(20, "El RUT de contacto no puede superar 20 caracteres")
-    .optional()
+    .transform((val) => (val === "" ? null : val))
+    .refine(
+      (val) => val === null || validarRutChileno(val),
+      {
+        message: "El RUT de contacto ingresado no es válido según Módulo 11.",
+      }
+    )
+    .transform((val) => (typeof val === "string" ? normalizarRutChileno(val) : val))
     .nullable()
+    .optional()
     .openapi({
-      description: "RUT preliminar del contacto o afectado",
-      example: "12.345.678-9",
+      description: "RUT preliminar del contacto o afectado (formato canónico XXXXXXXX-Y)",
+      example: "12345678-5",
     }),
   cuadranteId: z
     .string()
@@ -384,7 +406,7 @@ export const EventoAsistenciaSocialResponseSchema = z.object({
     }),
   contactoNombre: z.string().nullable().openapi({ example: "María González" }),
   contactoTelefono: z.string().nullable().openapi({ example: "+56912345678" }),
-  contactoRut: z.string().nullable().openapi({ example: "12.345.678-9" }),
+  contactoRut: z.string().nullable().openapi({ example: "12345678-5" }),
   cuadranteId: z.string().uuid().nullable().openapi({ example: "30000000-0000-4000-8000-000000000001" }),
   cuadranteNombre: z.string().nullable().openapi({ example: "Cuadrante Costa" }),
   incidenteId: z.string().uuid().nullable().openapi({ example: null }),
@@ -398,6 +420,10 @@ export const EventoAsistenciaSocialResponseSchema = z.object({
   asistenteSocialNombre: z.string().nullable().openapi({ example: null }),
   detallesEvaluacion: DetallesEvaluacionSocialSchema.nullable().openapi({
     description: "Desglose demográfico por familia y condición habitacional (null en modo aproximado)",
+  }),
+  datosFibe: DatosFichaFibeSchema.nullable().optional().openapi({
+    description:
+      "Estructura completa de la Ficha Básica de Emergencia (FIBE) alineada al formulario oficial (Cabecera, Secciones 1–6 y Firmas)",
   }),
   folioFibe: z
     .string()
@@ -711,14 +737,14 @@ export const RegistrarFichaFibeInputSchema = z
       .min(1, "El folio oficial de Ficha FIBE es obligatorio")
       .max(50, "El folio oficial de Ficha FIBE no puede superar los 50 caracteres")
       .regex(
-        /^(?=.*[A-Za-z0-9])[A-Za-z0-9-]+$/,
-        "El folio oficial de Ficha FIBE debe ser alfanumérico (contener letras o números; se permiten guiones)"
+        /^(?=.*[A-Za-z0-9])[A-Za-z0-9.-]+$/,
+        "El folio oficial de Ficha FIBE debe ser alfanumérico (se permiten puntos y guiones, sin espacios)"
       )
       .transform((valor) => valor.toUpperCase())
       .openapi({
         description:
-          "Folio oficial único de la Ficha Básica de Emergencia (FIBE) recopilada en terreno (alfanumérico y guiones)",
-        example: "FIBE-2026-0001",
+          "Folio oficial único de la Ficha Básica de Emergencia (FIBE) recopilada en terreno (alfanumérico, puntos y guiones)",
+        example: "01.05.000001",
       }),
     personasAfectadas: z
       .preprocess(
@@ -769,6 +795,10 @@ export const RegistrarFichaFibeInputSchema = z
         description:
           "Desglose por familia/hogar cuando el expediente FIBE abarca múltiples familias",
       }),
+    datosFibe: DatosFichaFibeSchema.nullable().optional().openapi({
+      description:
+        "Formulario FIBE completo alineado al documento oficial (Cabecera, Secciones 1–6 y Declaración/Firmas)",
+    }),
   })
   .superRefine((datos, ctx) => {
     if (datos.integrantes !== undefined && datos.familias !== undefined) {

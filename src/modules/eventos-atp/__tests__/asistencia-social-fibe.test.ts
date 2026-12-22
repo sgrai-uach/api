@@ -432,5 +432,14 @@ describe("HU-71 - Registro de Ficha FIBE (Schema y Servicio)", () => {
         cantidadAdultosMayores: 2,
       });
     });
+
+    it("acepta folio oficial con puntos (01.05.000001) y nivel NO_AFECTADA en RegistrarFichaFibeInputSchema", () => {
+      const parsed = RegistrarFichaFibeInputSchema.parse({
+        folioFibe: "01.05.000001",
+        nivelDanoVivienda: "NO_AFECTADA",
+      });
+      expect(parsed.folioFibe).toBe("01.05.000001");
+      expect(parsed.nivelDanoVivienda).toBe("NO_AFECTADA");
+    });
   });
 });

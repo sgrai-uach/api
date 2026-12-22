@@ -68,6 +68,7 @@ export function normalizarNivelDanoViviendaSenapred(
   nivelCompromiso: unknown
 ): NivelViviendaSenapredInterno {
   const fibeNorm = String(nivelFibe ?? "").trim().toUpperCase();
+  if (fibeNorm === "NO_AFECTADA" || fibeNorm === "SIN_DANO") return "SIN_DANO";
   if (fibeNorm === "LEVE" || fibeNorm === "DANO_MENOR") return "DANO_MENOR";
   if (
     fibeNorm === "MODERADO" ||

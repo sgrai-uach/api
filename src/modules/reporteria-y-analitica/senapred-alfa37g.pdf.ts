@@ -16,7 +16,6 @@ const FRAME_BOTTOM = 24;
 const FRAME_WIDTH = FRAME_RIGHT - FRAME_LEFT; // 798 pt
 
 const COLOR_BLACK = "0 0 0";
-const COLOR_MUTED = "0.35 0.35 0.35";
 
 const ETIQUETAS_TIPO_EVENTO_COL1: ReadonlyArray<{
   clave: TipoEventoSenapred;
@@ -716,16 +715,6 @@ export function generarPdfInformeAlfaOficial(
   c.text("HORA:", rightX + 174, 46, 7.6, "F2");
   c.line(rightX + 206, 43, rightX + rightW, 43, 0.65);
   c.textFittedCentered(informe.responsable.hora, rightX + 206, rightW - 206, 46, 8.6, "F2");
-
-  // Pie de trazabilidad discreto fuera del marco
-  c.text(
-    `SGRAI Valdivia · Evento ATP: ${informe.eventoAtp.codigo} · Emitido: ${informe.emitidoEnTextoChile} · Folio Auditoría: ${informe.auditoriaId}`,
-    FRAME_LEFT,
-    12,
-    6.5,
-    "F1",
-    COLOR_MUTED
-  );
 
   return c.buildBuffer(logo);
 }
