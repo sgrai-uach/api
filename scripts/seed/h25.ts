@@ -112,7 +112,7 @@ export async function sembrarFixtureH25(): Promise<void> {
   // 1. Profesionales del área social: dos disponibles y dos no elegibles.
   const claudiaId = await upsertUsuarioSeed({
     id: IDS.asistentes.claudia,
-    rut: "17.444.555-6",
+    rut: "17444555-9",
     nombres: "Claudia",
     apellidos: "Rojas Vidal",
     email: "asistente.social@valdivia.cl",
@@ -125,7 +125,7 @@ export async function sembrarFixtureH25(): Promise<void> {
 
   const marcosId = await upsertUsuarioSeed({
     id: IDS.asistentes.marcos,
-    rut: "20.020.002-2",
+    rut: "20020002-0",
     nombres: "Marcos",
     apellidos: "Araya Muñoz",
     email: "marcos.araya@valdivia.cl",
@@ -138,7 +138,7 @@ export async function sembrarFixtureH25(): Promise<void> {
 
   await upsertUsuarioSeed({
     id: IDS.asistentes.descanso,
-    rut: "20.021.003-3",
+    rut: "20021003-4",
     nombres: "Paula",
     apellidos: "Descanso Pérez",
     email: "profesional.descanso@valdivia.cl",
@@ -151,7 +151,7 @@ export async function sembrarFixtureH25(): Promise<void> {
 
   await upsertUsuarioSeed({
     id: IDS.asistentes.inactivo,
-    rut: "20.022.004-4",
+    rut: "20022004-8",
     nombres: "Iván",
     apellidos: "Inactivo Rojas",
     email: "profesional.inactivo@valdivia.cl",
@@ -166,9 +166,9 @@ export async function sembrarFixtureH25(): Promise<void> {
   await sql`
     INSERT INTO informante (id, rut, nombre, telefono)
     VALUES
-      (${IDS.informantes.pendiente}::uuid, '19.250.001-1', 'María Rodríguez Soto', '+56925000001'),
-      (${IDS.informantes.enAtencion}::uuid, '19.250.002-2', 'Carlos Muñoz Silva', '+56925000002'),
-      (${IDS.informantes.sinAfectacion}::uuid, '19.250.003-3', 'Ana Valenzuela Morales', '+56925000003')
+      (${IDS.informantes.pendiente}::uuid, '19250001-K', 'María Rodríguez Soto', '+56925000001'),
+      (${IDS.informantes.enAtencion}::uuid, '19250002-8', 'Carlos Muñoz Silva', '+56925000002'),
+      (${IDS.informantes.sinAfectacion}::uuid, '19250003-6', 'Ana Valenzuela Morales', '+56925000003')
     ON CONFLICT (id) DO UPDATE SET
       rut = EXCLUDED.rut,
       nombre = EXCLUDED.nombre,
@@ -296,7 +296,7 @@ export async function sembrarFixtureH25(): Promise<void> {
         ST_SetSRID(ST_MakePoint(-73.2189, -39.8234), 4326),
         'María González',
         '+56912345678',
-        '12.345.678-9',
+        '12345678-5',
         'ALTA',
         'PENDIENTE',
         NULL,
@@ -319,7 +319,7 @@ export async function sembrarFixtureH25(): Promise<void> {
         ST_SetSRID(ST_MakePoint(-73.2389, -39.8456), 4326),
         'María Rodríguez Soto',
         '+56925000001',
-        '19.250.001-1',
+        '19250001-K',
         'ALTA',
         'PENDIENTE',
         ${IDS.incidentes.pendiente}::uuid,

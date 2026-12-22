@@ -24,7 +24,7 @@ const LIDERES_CUADRANTE: readonly LiderCuadranteSeedDef[] = [
     usuarioId: "d1000000-0000-4000-8000-000000000021",
     personalId: "a1000000-0000-4000-8000-000000000021",
     email: "lider.norte@valdivia.cl",
-    rut: "16.100.201-1",
+    rut: "16100201-1",
     nombres: "Rodrigo",
     apellidos: "Cárdenas (Líder Cuadrante Norte)",
     telefono: "+56991002001",
@@ -34,7 +34,7 @@ const LIDERES_CUADRANTE: readonly LiderCuadranteSeedDef[] = [
     usuarioId: "d1000000-0000-4000-8000-000000000022",
     personalId: "a1000000-0000-4000-8000-000000000022",
     email: "lider.sur@valdivia.cl",
-    rut: "16.100.202-k",
+    rut: "16100202-K",
     nombres: "Lorena",
     apellidos: "Vidal (Líder Cuadrante Sur)",
     telefono: "+56991002002",
@@ -44,7 +44,7 @@ const LIDERES_CUADRANTE: readonly LiderCuadranteSeedDef[] = [
     usuarioId: "d1000000-0000-4000-8000-000000000023",
     personalId: "a1000000-0000-4000-8000-000000000023",
     email: "lider.costa@valdivia.cl",
-    rut: "16.100.203-8",
+    rut: "16100203-8",
     nombres: "Cristian",
     apellidos: "Alarcón (Líder Cuadrante Costa)",
     telefono: "+56991002003",
@@ -54,7 +54,7 @@ const LIDERES_CUADRANTE: readonly LiderCuadranteSeedDef[] = [
     usuarioId: "d1000000-0000-4000-8000-000000000024",
     personalId: "a1000000-0000-4000-8000-000000000024",
     email: "lider.callecalle@valdivia.cl",
-    rut: "16.100.204-6",
+    rut: "16100204-6",
     nombres: "Marcela",
     apellidos: "Fuentes (Líder Cuadrante Calle Calle)",
     telefono: "+56991002004",
@@ -63,10 +63,10 @@ const LIDERES_CUADRANTE: readonly LiderCuadranteSeedDef[] = [
 ];
 
 /**
- * Siembra los 4 usuarios con rol LIDER_CUADRANTE (uno por cada cuadrante/cuadrante municipal).
+ * Siembra los 4 usuarios con rol LIDER_CUADRANTE (uno por cada cuadrante municipal).
  */
 export async function sembrarLideresCuadrante(): Promise<void> {
-  console.log("🧭 Sembrando líderes de cuadrante / cuadrante (LIDER_CUADRANTE)...");
+  console.log("🧭 Sembrando líderes de cuadrante (LIDER_CUADRANTE)...");
 
   const rolLider = await resolverRol("LIDER_CUADRANTE");
 

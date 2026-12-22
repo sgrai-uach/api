@@ -28,7 +28,7 @@ export async function sembrarPatrullasVerificadoras() {
     {
       id: "d1000000-0000-4000-8000-000000000001",
       personalId: "a1000000-0000-4000-8000-000000000001",
-      rut: "17.888.999-1",
+      rut: "17888999-0",
       nombres: "Pedro",
       apellidos: "Valenzuela",
       email: "pedro.patrulla@valdivia.cl",
@@ -37,7 +37,7 @@ export async function sembrarPatrullasVerificadoras() {
     {
       id: "d1000000-0000-4000-8000-000000000002",
       personalId: "a1000000-0000-4000-8000-000000000002",
-      rut: "18.999.000-2",
+      rut: "18999000-6",
       nombres: "Loreto",
       apellidos: "Sánchez",
       email: "loreto.patrulla@valdivia.cl",
@@ -46,7 +46,7 @@ export async function sembrarPatrullasVerificadoras() {
     {
       id: "d1000000-0000-4000-8000-000000000003",
       personalId: "a1000000-0000-4000-8000-000000000003",
-      rut: "19.111.222-3",
+      rut: "19111222-9",
       nombres: "Matías",
       apellidos: "Alarcón",
       email: "matias.patrulla@valdivia.cl",
@@ -55,7 +55,7 @@ export async function sembrarPatrullasVerificadoras() {
     {
       id: "d1000000-0000-4000-8000-000000000004",
       personalId: "a1000000-0000-4000-8000-000000000004",
-      rut: "16.333.444-5",
+      rut: "16333444-5",
       nombres: "Ignacio",
       apellidos: "Cárdenas",
       email: "ignacio.patrulla@valdivia.cl",
@@ -64,7 +64,7 @@ export async function sembrarPatrullasVerificadoras() {
     {
       id: "d1000000-0000-4000-8000-000000000005",
       personalId: "a1000000-0000-4000-8000-000000000005",
-      rut: "15.444.555-6",
+      rut: "15444555-2",
       nombres: "Francisca",
       apellidos: "Morales",
       email: "francisca.patrulla@valdivia.cl",

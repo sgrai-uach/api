@@ -166,7 +166,7 @@ export async function sembrarFixtureH38(
     )
     VALUES (
       ${IDS.usuario}::uuid,
-      '19380001-1',
+      '19380001-7',
       'Paula',
       'H38 Verificadora',
       ${EMAIL_H38},
@@ -230,7 +230,7 @@ export async function sembrarFixtureH38(
     INSERT INTO informante (id, rut, nombre, telefono)
     VALUES (
       ${IDS.informante}::uuid,
-      '19380002-2',
+      '19380002-5',
       'Vecina Sector H38',
       '+56938000001'
     )

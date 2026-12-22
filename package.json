@@ -16,6 +16,7 @@
     "db:seed": "tsx scripts/seed/index.ts",
     "db:seed:base": "tsx scripts/seed/index.ts --profile=base",
     "seed:limites-dev": "tsx scripts/seed/limites-cuadrantes-dev.ts",
+    "seed:auditoria": "tsx scripts/seed/index.ts --only=auditoria-sistema",
     "seed": "tsx scripts/seed/index.ts",
     "seed:legacy": "tsx scripts/seed.ts",
     "seed:lideres": "tsx scripts/seed/index.ts --only=lideres-cuadrante",

@@ -28,6 +28,7 @@ import {
   resolverUsuario,
   upsertUsuarioSeed,
 } from "./seed/core";
+import { construirDatosFibeSeed } from "./seed/fibe-fixtures";
 
 const FIXTURE_EVENT_IDS = [
   "77100000-0000-4000-8000-000000000001",
@@ -35,14 +36,15 @@ const FIXTURE_EVENT_IDS = [
   "77100000-0000-4000-8000-000000000003",
   "77100000-0000-4000-8000-000000000004",
   "77100000-0000-4000-8000-000000000005",
+  "77100000-0000-4000-8000-000000000006",
 ] as const;
 
 async function limpiarEventosFixture() {
   await sql`
     DELETE FROM evento_asistencia_social
     WHERE id IN (${sql.join(FIXTURE_EVENT_IDS.map((id) => sql`${id}::uuid`))})
-       OR codigo IN ('AS-H71-0001', 'AS-H71-0002', 'AS-H71-0003', 'AS-H71-0004', 'AS-H71-0005')
-       OR UPPER(TRIM(folio_fibe)) IN ('FIBE-2026-0001', 'FIBE-2026-0002');
+       OR codigo IN ('AS-H71-0001', 'AS-H71-0002', 'AS-H71-0003', 'AS-H71-0004', 'AS-H71-0005', 'AS-H71-0006')
+       OR UPPER(TRIM(folio_fibe)) IN ('FIBE-2026-0001', 'FIBE-2026-0002', '01.05.000001');
   `.execute(db);
 }
 
@@ -67,7 +69,7 @@ export async function sembrarFixtureH71(
 
   const asistenteSocialId = await upsertUsuarioSeed({
     id: "00000000-0000-4000-8000-000000000019",
-    rut: "17.444.555-6",
+    rut: "17444555-9",
     nombres: "Claudia",
     apellidos: "Rojas Vidal",
     email: "asistente.social@valdivia.cl",
@@ -111,13 +113,65 @@ export async function sembrarFixtureH71(
     danosEstimados: "Filtración en techumbre y humedad en dormitorio principal.",
   });
 
+  const datosFibeCaso3 = JSON.stringify(
+    construirDatosFibeSeed({
+      nombreEmergencia: "Sistema Frontal Valdivia — Las Ánimas",
+      calle: "Av. España",
+      numero: "890",
+      poblacionSectorVilla: "Las Ánimas",
+      telefono1: "+56955551111",
+      encuestadoNombre: "Camila Soto",
+      encuestadoRut: "15444555-2",
+      encuestadorNombre: "Claudia Rojas Vidal",
+      encuestadorRut: "17444555-9",
+      afectacionVivienda: "MUY_AFECTADA",
+      cantidadIntegrantes: 5,
+      observaciones: "Grupo familiar evaluado en terreno; vivienda con daño mayor no habitable.",
+    })
+  );
+
+  const datosFibeCaso5 = JSON.stringify(
+    construirDatosFibeSeed({
+      nombreEmergencia: "Vientos Fuertes Sector Costero",
+      calle: "Camino a Niebla",
+      numero: "Km 3",
+      poblacionSectorVilla: "Torobayo",
+      telefono1: "+56977773333",
+      zona: "RURAL",
+      encuestadoNombre: "Javiera Morales",
+      encuestadoRut: "18111222-0",
+      encuestadorNombre: "Claudia Rojas Vidal",
+      encuestadorRut: "17444555-9",
+      afectacionVivienda: "POCO_AFECTADA",
+      cantidadIntegrantes: 2,
+      observaciones: "Caso cerrado tras entrega de ayuda inicial en DGRD.",
+    })
+  );
+
+  const datosFibeCaso6 = JSON.stringify(
+    construirDatosFibeSeed({
+      nombreEmergencia: "Anegamiento Preventivo Sector Sur",
+      calle: "Av. Simpson",
+      numero: "450",
+      poblacionSectorVilla: "Sector Sur",
+      telefono1: "+56988884444",
+      encuestadoNombre: "Luis Hernández",
+      encuestadoRut: "16222333-K",
+      encuestadorNombre: "Claudia Rojas Vidal",
+      encuestadorRut: "17444555-9",
+      afectacionVivienda: "NO_AFECTADA",
+      cantidadIntegrantes: 3,
+      observaciones: "Vivienda sin daño estructural; se registra FIBE completa con folio oficial.",
+    })
+  );
+
   await sql`
     INSERT INTO evento_asistencia_social (
       id, codigo, descripcion, tipo_afectacion, personas_afectadas, familias_afectadas,
       direccion_texto, latitud, longitud, ubicacion,
       contacto_nombre, contacto_telefono, contacto_rut,
       prioridad, estado, cuadrante_id, asistente_social_id,
-      detalles_evaluacion, folio_fibe, nivel_dano_vivienda, observaciones_fibe,
+      detalles_evaluacion, datos_fibe, folio_fibe, nivel_dano_vivienda, observaciones_fibe,
       fibe_registrada_en, fibe_registrada_por_id, creado_por_id, actualizado_por_id
     )
     VALUES
@@ -134,12 +188,13 @@ export async function sembrarFixtureH71(
         ST_SetSRID(ST_MakePoint(-73.2145, -39.8174), 4326),
         'María González',
         '+56912345678',
-        '12.345.678-9',
+        '12345678-5',
         'ALTA',
         'ASIGNADO',
         ${cuadranteDefaultId},
         ${asistenteSocialId},
         ${detallesCaso1}::jsonb,
+        NULL,
         NULL,
         NULL,
         NULL,
@@ -161,11 +216,12 @@ export async function sembrarFixtureH71(
         ST_SetSRID(ST_MakePoint(-73.2312, -39.8245), 4326),
         'Juan Pérez',
         '+56987654321',
-        '14.222.333-4',
+        '14222333-3',
         'MEDIA',
         'ASIGNADO',
         ${cuadranteDefaultId},
         ${asistenteSocialId},
+        NULL,
         NULL,
         NULL,
         NULL,
@@ -188,12 +244,13 @@ export async function sembrarFixtureH71(
         ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326),
         'Camila Soto',
         '+56955551111',
-        '15.444.555-2',
+        '15444555-2',
         'CRITICA',
         'EN_EVALUACION_FIBE',
         ${cuadranteDefaultId},
         ${asistenteSocialId},
         NULL,
+        ${datosFibeCaso3}::jsonb,
         'FIBE-2026-0001',
         'MAYOR_NO_HABITABLE',
         'Grupo familiar evaluado en terreno; vivienda con daño mayor no habitable.',
@@ -215,10 +272,11 @@ export async function sembrarFixtureH71(
         ST_SetSRID(ST_MakePoint(-73.2498, -39.8221), 4326),
         'Rodrigo Fuentes',
         '+56966662222',
-        '16.777.888-1',
+        '16777888-7',
         'MEDIA',
         'PENDIENTE',
         ${cuadranteDefaultId},
+        NULL,
         NULL,
         NULL,
         NULL,
@@ -242,18 +300,47 @@ export async function sembrarFixtureH71(
         ST_SetSRID(ST_MakePoint(-73.2812, -39.8451), 4326),
         'Javiera Morales',
         '+56977773333',
-        '18.111.222-K',
+        '18111222-0',
         'BAJA',
         'FINALIZADO',
         ${cuadranteDefaultId},
         ${asistenteSocialId},
         NULL,
+        ${datosFibeCaso5}::jsonb,
         'FIBE-2026-0002',
         'LEVE',
         'Caso cerrado tras entrega de ayuda inicial en DGRD.',
         CURRENT_TIMESTAMP,
         ${asistenteSocialId},
         ${adminId},
+        ${asistenteSocialId}
+      ),
+      (
+        ${FIXTURE_EVENT_IDS[5]}::uuid,
+        'AS-H71-0006',
+        'Caso en evaluación FIBE con folio oficial numérico con puntos (01.05.000001) y vivienda NO_AFECTADA.',
+        'VIVIENDA_ANEGADA',
+        3,
+        1,
+        'Av. Simpson 450, Sector Sur',
+        -39.8321,
+        -73.2355,
+        ST_SetSRID(ST_MakePoint(-73.2355, -39.8321), 4326),
+        'Luis Hernández',
+        '+56988884444',
+        '16222333-K',
+        'MEDIA',
+        'EN_EVALUACION_FIBE',
+        ${cuadranteDefaultId},
+        ${asistenteSocialId},
+        NULL,
+        ${datosFibeCaso6}::jsonb,
+        '01.05.000001',
+        'NO_AFECTADA',
+        'Vivienda sin daño estructural; se registra FIBE completa con folio oficial.',
+        CURRENT_TIMESTAMP,
+        ${asistenteSocialId},
+        ${encargadoId},
         ${asistenteSocialId}
       );
   `.execute(db);

@@ -26,6 +26,7 @@ import { sembrarFixtureH75 } from "../seed-h75";
 import { sembrarFixtureH72 } from "./h72";
 import { sembrarUbicacionesMapaH19 } from "../seed-h19-mapa";
 import { sembrarLimitesCuadrantesAproximados } from "./limites-cuadrantes-dev";
+import { sembrarAuditoriaSistema } from "./auditoria-sistema";
 
 interface SeedModule {
   id: string;
@@ -51,7 +52,7 @@ const MODULES: SeedModule[] = [
   {
     id: "lideres-cuadrante",
     tier: "base",
-    descripcion: "Líderes de cuadrante/cuadrante (LIDER_CUADRANTE) en las 4 cuadrantes",
+    descripcion: "Líderes de cuadrante (LIDER_CUADRANTE) en los 4 cuadrantes",
     run: () => sembrarLideresCuadrante(),
   },
   {
@@ -184,6 +185,12 @@ const MODULES: SeedModule[] = [
     run: async () => {
       await sembrarLimitesCuadrantesAproximados();
     },
+  },
+  {
+    id: "auditoria-sistema",
+    tier: "base",
+    descripcion: "Eventos de auditoría estructurada del sistema (Migración 090)",
+    run: () => sembrarAuditoriaSistema(),
   },
 ];
 

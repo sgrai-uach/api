@@ -209,22 +209,22 @@ export async function sembrarFixtureH41(
       cuadrante_id, activo, estado_operativo, fecha_ingreso
     )
     VALUES
-      (${IDS.usuarios.delegadoAlfa}::uuid,    '21410001-1', 'Delegado', 'H41 Alfa',    'delegado.alfa.h41qa@valdivia.cl',    '+56941000001', ${HASH_VALDIVIA_2026}, ${rolDelegado.id}::uuid,   ${delSur.id}::uuid,        true, 'disponible', CURRENT_DATE - interval '40 days'),
-      (${IDS.usuarios.delegadoBeta}::uuid,    '21410002-2', 'Delegado', 'H41 Beta',    'delegado.beta.h41qa@valdivia.cl',    '+56941000002', ${HASH_VALDIVIA_2026}, ${rolDelegado.id}::uuid,   ${delNorte.id}::uuid,      true, 'en_mision',  CURRENT_DATE - interval '40 days'),
-      (${IDS.usuarios.delegadoGamma}::uuid,   '21410003-3', 'Delegado', 'H41 Gamma',   'delegado.gamma.h41qa@valdivia.cl',   '+56941000003', ${HASH_VALDIVIA_2026}, ${rolDelegado.id}::uuid,   ${delCosta.id}::uuid,      true, 'disponible', CURRENT_DATE - interval '35 days'),
-      (${IDS.usuarios.delegadoDelta}::uuid,   '21410004-4', 'Delegado', 'H41 Delta',   'delegado.delta.h41qa@valdivia.cl',   '+56941000004', ${HASH_VALDIVIA_2026}, ${rolDelegado.id}::uuid,   ${delCalleCalle.id}::uuid, true, 'disponible', CURRENT_DATE - interval '30 days'),
-      (${IDS.usuarios.brigadistaAlfa1}::uuid,'21410005-5', 'Brigadista', 'Alfa Uno',   'brigadista1.alfa.h41qa@valdivia.cl', '+56941000005', ${HASH_VALDIVIA_2026}, ${rolBrigadista.id}::uuid, ${delSur.id}::uuid,        true, 'disponible', CURRENT_DATE - interval '25 days'),
-      (${IDS.usuarios.brigadistaAlfa2}::uuid,'21410006-6', 'Brigadista', 'Alfa Dos',   'brigadista2.alfa.h41qa@valdivia.cl', '+56941000006', ${HASH_VALDIVIA_2026}, ${rolBrigadista.id}::uuid, ${delSur.id}::uuid,        true, 'disponible', CURRENT_DATE - interval '25 days'),
-      (${IDS.usuarios.brigadistaAlfa3}::uuid,'21410007-7', 'Brigadista', 'Alfa Tres',  'brigadista3.alfa.h41qa@valdivia.cl', '+56941000007', ${HASH_VALDIVIA_2026}, ${rolBrigadista.id}::uuid, ${delSur.id}::uuid,        true, 'disponible', CURRENT_DATE - interval '25 days'),
+      (${IDS.usuarios.delegadoAlfa}::uuid,    '21410001-0', 'Delegado', 'H41 Alfa',    'delegado.alfa.h41qa@valdivia.cl',    '+56941000001', ${HASH_VALDIVIA_2026}, ${rolDelegado.id}::uuid,   ${delSur.id}::uuid,        true, 'disponible', CURRENT_DATE - interval '40 days'),
+      (${IDS.usuarios.delegadoBeta}::uuid,    '21410002-9', 'Delegado', 'H41 Beta',    'delegado.beta.h41qa@valdivia.cl',    '+56941000002', ${HASH_VALDIVIA_2026}, ${rolDelegado.id}::uuid,   ${delNorte.id}::uuid,      true, 'en_mision',  CURRENT_DATE - interval '40 days'),
+      (${IDS.usuarios.delegadoGamma}::uuid,   '21410003-7', 'Delegado', 'H41 Gamma',   'delegado.gamma.h41qa@valdivia.cl',   '+56941000003', ${HASH_VALDIVIA_2026}, ${rolDelegado.id}::uuid,   ${delCosta.id}::uuid,      true, 'disponible', CURRENT_DATE - interval '35 days'),
+      (${IDS.usuarios.delegadoDelta}::uuid,   '21410004-5', 'Delegado', 'H41 Delta',   'delegado.delta.h41qa@valdivia.cl',   '+56941000004', ${HASH_VALDIVIA_2026}, ${rolDelegado.id}::uuid,   ${delCalleCalle.id}::uuid, true, 'disponible', CURRENT_DATE - interval '30 days'),
+      (${IDS.usuarios.brigadistaAlfa1}::uuid,'21410005-3', 'Brigadista', 'Alfa Uno',   'brigadista1.alfa.h41qa@valdivia.cl', '+56941000005', ${HASH_VALDIVIA_2026}, ${rolBrigadista.id}::uuid, ${delSur.id}::uuid,        true, 'disponible', CURRENT_DATE - interval '25 days'),
+      (${IDS.usuarios.brigadistaAlfa2}::uuid,'21410006-1', 'Brigadista', 'Alfa Dos',   'brigadista2.alfa.h41qa@valdivia.cl', '+56941000006', ${HASH_VALDIVIA_2026}, ${rolBrigadista.id}::uuid, ${delSur.id}::uuid,        true, 'disponible', CURRENT_DATE - interval '25 days'),
+      (${IDS.usuarios.brigadistaAlfa3}::uuid,'21410007-K', 'Brigadista', 'Alfa Tres',  'brigadista3.alfa.h41qa@valdivia.cl', '+56941000007', ${HASH_VALDIVIA_2026}, ${rolBrigadista.id}::uuid, ${delSur.id}::uuid,        true, 'disponible', CURRENT_DATE - interval '25 days'),
       (${IDS.usuarios.brigadistaBeta1}::uuid,'21410008-8', 'Brigadista', 'Beta Uno',   'brigadista1.beta.h41qa@valdivia.cl', '+56941000008', ${HASH_VALDIVIA_2026}, ${rolBrigadista.id}::uuid, ${delNorte.id}::uuid,      true, 'en_mision',  CURRENT_DATE - interval '25 days'),
-      (${IDS.usuarios.brigadistaBeta2}::uuid,'21410009-9', 'Brigadista', 'Beta Dos',   'brigadista2.beta.h41qa@valdivia.cl', '+56941000009', ${HASH_VALDIVIA_2026}, ${rolBrigadista.id}::uuid, ${delNorte.id}::uuid,      true, 'en_mision',  CURRENT_DATE - interval '25 days'),
+      (${IDS.usuarios.brigadistaBeta2}::uuid,'21410009-6', 'Brigadista', 'Beta Dos',   'brigadista2.beta.h41qa@valdivia.cl', '+56941000009', ${HASH_VALDIVIA_2026}, ${rolBrigadista.id}::uuid, ${delNorte.id}::uuid,      true, 'en_mision',  CURRENT_DATE - interval '25 days'),
       (${IDS.usuarios.brigadistaBeta3}::uuid,'21410010-K', 'Brigadista', 'Beta Tres',  'brigadista3.beta.h41qa@valdivia.cl', '+56941000010', ${HASH_VALDIVIA_2026}, ${rolBrigadista.id}::uuid, ${delNorte.id}::uuid,      true, 'en_mision',  CURRENT_DATE - interval '25 days'),
-      (${IDS.usuarios.brigadistaGamma1}::uuid,'21410011-1','Brigadista', 'Gamma Uno',  'brigadista1.gamma.h41qa@valdivia.cl','+56941000011', ${HASH_VALDIVIA_2026}, ${rolBrigadista.id}::uuid, ${delCosta.id}::uuid,      true, 'disponible', CURRENT_DATE - interval '20 days'),
-      (${IDS.usuarios.brigadistaGamma2}::uuid,'21410012-2','Brigadista', 'Gamma Dos',  'brigadista2.gamma.h41qa@valdivia.cl','+56941000012', ${HASH_VALDIVIA_2026}, ${rolBrigadista.id}::uuid, ${delCosta.id}::uuid,      true, 'disponible', CURRENT_DATE - interval '20 days'),
-      (${IDS.usuarios.brigadistaGamma3}::uuid,'21410013-3','Brigadista', 'Gamma Tres', 'brigadista3.gamma.h41qa@valdivia.cl','+56941000013', ${HASH_VALDIVIA_2026}, ${rolBrigadista.id}::uuid, ${delCosta.id}::uuid,      true, 'disponible', CURRENT_DATE - interval '20 days'),
-      (${IDS.usuarios.brigadistaDelta1}::uuid,'21410014-4','Brigadista', 'Delta Uno',  'brigadista1.delta.h41qa@valdivia.cl','+56941000014', ${HASH_VALDIVIA_2026}, ${rolBrigadista.id}::uuid, ${delCalleCalle.id}::uuid, true, 'disponible', CURRENT_DATE - interval '20 days'),
-      (${IDS.usuarios.brigadistaDelta2}::uuid,'21410015-5','Brigadista', 'Delta Dos',  'brigadista2.delta.h41qa@valdivia.cl','+56941000015', ${HASH_VALDIVIA_2026}, ${rolBrigadista.id}::uuid, ${delCalleCalle.id}::uuid, true, 'disponible', CURRENT_DATE - interval '20 days'),
-      (${IDS.usuarios.brigadistaDelta3}::uuid,'21410016-6','Brigadista', 'Delta Tres', 'brigadista3.delta.h41qa@valdivia.cl','+56941000016', ${HASH_VALDIVIA_2026}, ${rolBrigadista.id}::uuid, ${delCalleCalle.id}::uuid, true, 'disponible', CURRENT_DATE - interval '20 days'),
+      (${IDS.usuarios.brigadistaGamma1}::uuid,'21410011-8','Brigadista', 'Gamma Uno',  'brigadista1.gamma.h41qa@valdivia.cl','+56941000011', ${HASH_VALDIVIA_2026}, ${rolBrigadista.id}::uuid, ${delCosta.id}::uuid,      true, 'disponible', CURRENT_DATE - interval '20 days'),
+      (${IDS.usuarios.brigadistaGamma2}::uuid,'21410012-6','Brigadista', 'Gamma Dos',  'brigadista2.gamma.h41qa@valdivia.cl','+56941000012', ${HASH_VALDIVIA_2026}, ${rolBrigadista.id}::uuid, ${delCosta.id}::uuid,      true, 'disponible', CURRENT_DATE - interval '20 days'),
+      (${IDS.usuarios.brigadistaGamma3}::uuid,'21410013-4','Brigadista', 'Gamma Tres', 'brigadista3.gamma.h41qa@valdivia.cl','+56941000013', ${HASH_VALDIVIA_2026}, ${rolBrigadista.id}::uuid, ${delCosta.id}::uuid,      true, 'disponible', CURRENT_DATE - interval '20 days'),
+      (${IDS.usuarios.brigadistaDelta1}::uuid,'21410014-2','Brigadista', 'Delta Uno',  'brigadista1.delta.h41qa@valdivia.cl','+56941000014', ${HASH_VALDIVIA_2026}, ${rolBrigadista.id}::uuid, ${delCalleCalle.id}::uuid, true, 'disponible', CURRENT_DATE - interval '20 days'),
+      (${IDS.usuarios.brigadistaDelta2}::uuid,'21410015-0','Brigadista', 'Delta Dos',  'brigadista2.delta.h41qa@valdivia.cl','+56941000015', ${HASH_VALDIVIA_2026}, ${rolBrigadista.id}::uuid, ${delCalleCalle.id}::uuid, true, 'disponible', CURRENT_DATE - interval '20 days'),
+      (${IDS.usuarios.brigadistaDelta3}::uuid,'21410016-9','Brigadista', 'Delta Tres', 'brigadista3.delta.h41qa@valdivia.cl','+56941000016', ${HASH_VALDIVIA_2026}, ${rolBrigadista.id}::uuid, ${delCalleCalle.id}::uuid, true, 'disponible', CURRENT_DATE - interval '20 days'),
       (${IDS.usuarios.patrulla}::uuid,        '21410017-7', 'Paula',      'H41 Patrulla','patrulla.h41qa@valdivia.cl',         '+56941000017', ${HASH_VALDIVIA_2026}, ${rolPatrulla.id}::uuid,  ${delNorte.id}::uuid,      true, 'disponible', CURRENT_DATE - interval '40 days')
     ON CONFLICT (id) DO UPDATE SET
       nombres = EXCLUDED.nombres,
@@ -396,7 +396,7 @@ export async function sembrarFixtureH41(
   // 5. Informante e incidentes del escenario.
   await sql`
     INSERT INTO informante (id, rut, nombre, telefono)
-    VALUES (${IDS.informante}::uuid, '21419999-9', 'Vecina Sector H41', '+56941009999')
+    VALUES (${IDS.informante}::uuid, '21419999-8', 'Vecina Sector H41', '+56941009999')
     ON CONFLICT (id) DO NOTHING;
   `.execute(db);
 

@@ -61,7 +61,7 @@ docker compose up -d postgres redis mailpit clamav
 5. Aplicar migraciones y semillas desde el host (solo desarrollo/QA; bloqueado automáticamente si `NODE_ENV=production`), e iniciar el servidor de desarrollo:
 
 ```bash
-npm run db:migrate && npm run db:seed   # Base + fixtures QA (o `npm run db:seed:base` para datos limpios)
+npm run db:migrate && npm run db:seed   # Base + fixtures QA (esquema 001–092; o `npm run db:seed:base` para datos limpios)
 npm run dev
 ```
 

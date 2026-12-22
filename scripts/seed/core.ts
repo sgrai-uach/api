@@ -4,8 +4,31 @@ loadEnvConfig(process.cwd());
 import { randomUUID } from "node:crypto";
 import { sql } from "kysely";
 import { db } from "../../src/lib/db";
+import {
+  calcularDvRut,
+  normalizarRutChileno,
+  normalizarTelefonoSiValido,
+  validarRutChileno,
+} from "../../src/lib/shared/chilean-formats";
 
 export { db, sql };
+
+/**
+ * Normaliza un RUT chileno para seeds al formato canónico 'XXXXXXXX-Y'
+ * (sin puntos, DV en mayúscula y dígito verificador Módulo 11 válido).
+ */
+export function normalizarRutSeed(rut: string): string {
+  const limpio = rut.trim().replace(/[.-]/g, "").toUpperCase();
+  if (limpio.length < 2) return limpio;
+  if (validarRutChileno(rut)) {
+    return normalizarRutChileno(rut);
+  }
+  const cuerpo = limpio.slice(0, -1).replace(/^0+/, "") || "1";
+  if (/^\d{1,8}$/.test(cuerpo)) {
+    return `${cuerpo}-${calcularDvRut(cuerpo)}`;
+  }
+  return `${cuerpo}-${limpio.slice(-1)}`;
+}
 
 /** Hash bcrypt de la contraseña institucional de desarrollo `Valdivia2026!`. */
 export const HASH_VALDIVIA_2026 =
@@ -197,6 +220,11 @@ export interface UsuarioSeed {
  * a otra identidad, genera un UUID nuevo para evitar colisiones de clave primaria.
  */
 export async function upsertUsuarioSeed(usuario: UsuarioSeed): Promise<string> {
+  const rutCanonico = normalizarRutSeed(usuario.rut);
+  const telefonoCanonico = usuario.telefono
+    ? normalizarTelefonoSiValido(usuario.telefono)
+    : null;
+
   const porEmail = await db
     .selectFrom("usuario")
     .select(["id", "email", "rut"])
@@ -206,12 +234,12 @@ export async function upsertUsuarioSeed(usuario: UsuarioSeed): Promise<string> {
   const porRut = await db
     .selectFrom("usuario")
     .select(["id", "email", "rut"])
-    .where("rut", "=", usuario.rut)
+    .where("rut", "in", [rutCanonico, usuario.rut])
     .executeTakeFirst();
 
   if (porEmail && porRut && porEmail.id !== porRut.id) {
     throw new Error(
-      `Identidad de seed inconsistente: el email '${usuario.email}' y el RUT '${usuario.rut}' ` +
+      `Identidad de seed inconsistente: el email '${usuario.email}' y el RUT '${rutCanonico}' ` +
         `pertenecen a usuarios distintos (${porEmail.id} y ${porRut.id}).`
     );
   }
@@ -221,14 +249,14 @@ export async function upsertUsuarioSeed(usuario: UsuarioSeed): Promise<string> {
   if (existente) {
     await sql`
       UPDATE usuario SET
-        rut = ${usuario.rut},
+        rut = ${rutCanonico},
         nombres = ${usuario.nombres},
         apellidos = ${usuario.apellidos},
         email = ${usuario.email},
         rol_id = ${usuario.rolId},
         cuadrante_id = ${usuario.cuadranteId},
         password_hash = COALESCE(${usuario.passwordHash ?? null}, password_hash),
-        telefono = COALESCE(${usuario.telefono ?? null}, telefono),
+        telefono = COALESCE(${telefonoCanonico}, telefono),
         activo = ${usuario.activo ?? true},
         estado_operativo = ${usuario.estadoOperativo ?? "disponible"}
       WHERE id = ${existente.id}::uuid
@@ -251,14 +279,14 @@ export async function upsertUsuarioSeed(usuario: UsuarioSeed): Promise<string> {
     )
     VALUES (
       ${idFinal}::uuid,
-      ${usuario.rut},
+      ${rutCanonico},
       ${usuario.nombres},
       ${usuario.apellidos},
       ${usuario.email},
       ${usuario.rolId}::uuid,
       ${usuario.cuadranteId}::uuid,
       ${usuario.passwordHash ?? HASH_VALDIVIA_2026},
-      ${usuario.telefono ?? null},
+      ${telefonoCanonico},
       ${usuario.activo ?? true},
       ${usuario.estadoOperativo ?? "disponible"}
     )
@@ -361,6 +389,16 @@ export async function preflightSchema(): Promise<void> {
     ["recurso", "tipo_recurso"],
     ["evento_prevencion", "es_compromiso_cogrid"],
     ["evento_prevencion", "estado_compromiso_cogrid"],
+    // Migraciones 089–092
+    ["cuadrante", "color"],
+    ["cuadrante", "textura"],
+    ["auditoria_seguridad", "modulo"],
+    ["auditoria_seguridad", "accion"],
+    ["auditoria_seguridad", "entidad_tipo"],
+    ["auditoria_seguridad", "entidad_id"],
+    ["auditoria_seguridad", "entidad_nombre"],
+    ["auditoria_seguridad", "resumen"],
+    ["evento_asistencia_social", "datos_fibe"],
   ];
 
   const resultado = await sql<{ table_name: string; column_name: string }>`
@@ -393,6 +431,18 @@ export async function preflightSchema(): Promise<void> {
   if (!rolLider) {
     throw new Error(
       "Falta el rol 'LIDER_CUADRANTE' en la tabla rol. Ejecute 'npm run db:migrate' (migración 085+) antes de sembrar."
+    );
+  }
+
+  const permisoAuditoria = await db
+    .selectFrom("permiso")
+    .select("id")
+    .where("codigo", "=", "sistema:auditoria:leer")
+    .executeTakeFirst();
+
+  if (!permisoAuditoria) {
+    throw new Error(
+      "Falta el permiso 'sistema:auditoria:leer' en la tabla permiso. Ejecute 'npm run db:migrate' (migración 090+) antes de sembrar."
     );
   }
 }

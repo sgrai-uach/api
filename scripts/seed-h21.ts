@@ -248,13 +248,13 @@ export async function sembrarFixtureH21(
     INSERT INTO usuario (id, rut, nombres, apellidos, email, password_hash, rol_id, cuadrante_id, activo, estado_operativo)
     VALUES
       (${IDS.usuarios.brigadista1}, '21000001-1', 'Brigadista', 'Uno QA',        'brigadista1.h21@valdivia.cl', ${HASH_VALDIVIA_2026}, ${idRolBrigadista}, ${cuadranteSur.id}, true, 'disponible'),
-      (${IDS.usuarios.brigadista2}, '21000002-2', 'Brigadista', 'Dos QA',         'brigadista2.h21@valdivia.cl', ${HASH_VALDIVIA_2026}, ${idRolBrigadista}, ${cuadranteSur.id}, true, 'disponible'),
-      (${IDS.usuarios.brigadista3}, '21000003-3', 'Brigadista', 'Tres QA',        'brigadista3.h21@valdivia.cl', ${HASH_VALDIVIA_2026}, ${idRolBrigadista}, ${cuadranteSur.id}, true, 'disponible'),
-      (${IDS.usuarios.patrullero1}, '21000004-4', 'Patrullero', 'Uno QA',         'patrullero1.h21@valdivia.cl', ${HASH_VALDIVIA_2026}, ${idRolPatrulla}, ${cuadranteSur.id}, true, 'disponible'),
-      (${IDS.usuarios.patrullero2}, '21000005-5', 'Patrullero', 'Dos QA',         'patrullero2.h21@valdivia.cl', ${HASH_VALDIVIA_2026}, ${idRolPatrulla}, ${cuadranteSur.id}, true, 'disponible'),
-      (${IDS.usuarios.patrullero3}, '21000006-6', 'Patrullero', 'Tres QA',        'patrullero3.h21@valdivia.cl', ${HASH_VALDIVIA_2026}, ${idRolPatrulla}, ${cuadranteSur.id}, true, 'disponible'),
-      (${IDS.usuarios.patrullero4}, '21000007-7', 'Patrullero', 'Cuatro QA',      'patrullero4.h21@valdivia.cl', ${HASH_VALDIVIA_2026}, ${idRolPatrulla}, ${cuadranteSur.id}, true, 'disponible'),
-      (${IDS.usuarios.delegado}, '21000008-8', 'Delegado', 'Cuadrilla QA',       'delegado.h21@valdivia.cl', ${HASH_VALDIVIA_2026}, ${idRolDelegado}, ${cuadranteSur.id}, true, 'disponible')
+      (${IDS.usuarios.brigadista2}, '21000002-K', 'Brigadista', 'Dos QA',         'brigadista2.h21@valdivia.cl', ${HASH_VALDIVIA_2026}, ${idRolBrigadista}, ${cuadranteSur.id}, true, 'disponible'),
+      (${IDS.usuarios.brigadista3}, '21000003-8', 'Brigadista', 'Tres QA',        'brigadista3.h21@valdivia.cl', ${HASH_VALDIVIA_2026}, ${idRolBrigadista}, ${cuadranteSur.id}, true, 'disponible'),
+      (${IDS.usuarios.patrullero1}, '21000004-6', 'Patrullero', 'Uno QA',         'patrullero1.h21@valdivia.cl', ${HASH_VALDIVIA_2026}, ${idRolPatrulla}, ${cuadranteSur.id}, true, 'disponible'),
+      (${IDS.usuarios.patrullero2}, '21000005-4', 'Patrullero', 'Dos QA',         'patrullero2.h21@valdivia.cl', ${HASH_VALDIVIA_2026}, ${idRolPatrulla}, ${cuadranteSur.id}, true, 'disponible'),
+      (${IDS.usuarios.patrullero3}, '21000006-2', 'Patrullero', 'Tres QA',        'patrullero3.h21@valdivia.cl', ${HASH_VALDIVIA_2026}, ${idRolPatrulla}, ${cuadranteSur.id}, true, 'disponible'),
+      (${IDS.usuarios.patrullero4}, '21000007-0', 'Patrullero', 'Cuatro QA',      'patrullero4.h21@valdivia.cl', ${HASH_VALDIVIA_2026}, ${idRolPatrulla}, ${cuadranteSur.id}, true, 'disponible'),
+      (${IDS.usuarios.delegado}, '21000008-9', 'Delegado', 'Cuadrilla QA',       'delegado.h21@valdivia.cl', ${HASH_VALDIVIA_2026}, ${idRolDelegado}, ${cuadranteSur.id}, true, 'disponible')
   `.execute(db);
 
   await sql`
@@ -439,7 +439,7 @@ export async function sembrarFixtureH21(
     INSERT INTO informante (id, rut, nombre, telefono)
     VALUES (
       ${IDS.informante},
-      '21212121-1',
+      '21212121-5',
       'QA H21 Informante',
       '+56991234567'
     )

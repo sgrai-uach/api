@@ -7,6 +7,7 @@ import {
   resolverUsuario,
   upsertUsuarioSeed,
 } from "./core";
+import { construirDatosFibeSeed } from "./fibe-fixtures";
 
 /**
  * Fixture de datos QA para HU-72 — Cierre oficial de un caso de asistencia social.
@@ -31,7 +32,7 @@ import {
  */
 
 const EMAIL_ASISTENTE_H72 = "asistente.social.h72@valdivia.cl";
-const RUT_ASISTENTE_H72 = "20720001-1";
+const RUT_ASISTENTE_H72 = "20720001-8";
 
 const IDS = {
   asistenteSocial: "a7200000-0000-4000-8000-000000000001",
@@ -71,6 +72,9 @@ interface CasoSocialSeed {
   contactoRut: string | null;
   asignado: boolean;
   incidenteVinculado: boolean;
+  folioFibe: string | null;
+  nivelDanoVivienda: "NO_AFECTADA" | "LEVE" | "MODERADO" | "MAYOR_NO_HABITABLE" | "DESTRUCCION_TOTAL" | null;
+  observacionesFibe: string | null;
   fechaCierre: Date | null;
   observacionesCierre: string | null;
   horasAtras: number;
@@ -96,9 +100,12 @@ function construirCasos(): CasoSocialSeed[] {
       estado: "EN_EVALUACION_FIBE",
       contactoNombre: "Rosa Morales",
       contactoTelefono: "+56911223344",
-      contactoRut: "14.567.890-1",
+      contactoRut: "14567890-0",
       asignado: true,
       incidenteVinculado: true,
+      folioFibe: "FIBE-H72-0001",
+      nivelDanoVivienda: "MODERADO",
+      observacionesFibe: "Evaluación FIBE completada en terreno.",
       fechaCierre: null,
       observacionesCierre: null,
       horasAtras: 2,
@@ -118,9 +125,12 @@ function construirCasos(): CasoSocialSeed[] {
       estado: "EN_EVALUACION_FIBE",
       contactoNombre: "Juan Carlos Pérez",
       contactoTelefono: "+56987654321",
-      contactoRut: "8.765.432-1",
+      contactoRut: "8765432-K",
       asignado: true,
       incidenteVinculado: false,
+      folioFibe: "01.05.000072",
+      nivelDanoVivienda: "LEVE",
+      observacionesFibe: "Caso excepcional con FIBE registrada.",
       fechaCierre: null,
       observacionesCierre: null,
       horasAtras: 4,
@@ -140,9 +150,12 @@ function construirCasos(): CasoSocialSeed[] {
       estado: "PENDIENTE",
       contactoNombre: "María González",
       contactoTelefono: "+56912345678",
-      contactoRut: "12.345.678-9",
+      contactoRut: "12345678-5",
       asignado: false,
       incidenteVinculado: false,
+      folioFibe: null,
+      nivelDanoVivienda: null,
+      observacionesFibe: null,
       fechaCierre: null,
       observacionesCierre: null,
       horasAtras: 6,
@@ -162,9 +175,12 @@ function construirCasos(): CasoSocialSeed[] {
       estado: "ASIGNADO",
       contactoNombre: "Pedro Antillanca",
       contactoTelefono: "+56922334455",
-      contactoRut: "11.222.333-4",
+      contactoRut: "11222333-9",
       asignado: true,
       incidenteVinculado: false,
+      folioFibe: null,
+      nivelDanoVivienda: null,
+      observacionesFibe: null,
       fechaCierre: null,
       observacionesCierre: null,
       horasAtras: 8,
@@ -184,9 +200,12 @@ function construirCasos(): CasoSocialSeed[] {
       estado: "FINALIZADO",
       contactoNombre: "Ana Valdivia",
       contactoTelefono: "+56933445566",
-      contactoRut: "13.444.555-6",
+      contactoRut: "13444555-6",
       asignado: true,
       incidenteVinculado: false,
+      folioFibe: "FIBE-H72-0005",
+      nivelDanoVivienda: "DESTRUCCION_TOTAL",
+      observacionesFibe: "Vivienda con destrucción total; ficha FIBE archivada.",
       fechaCierre: haceDosDias,
       observacionesCierre:
         "Evaluación FIBE completada en terreno; expediente consolidado en el archivo comunal de la DGRD.",
@@ -210,6 +229,9 @@ function construirCasos(): CasoSocialSeed[] {
       contactoRut: null,
       asignado: false,
       incidenteVinculado: false,
+      folioFibe: null,
+      nivelDanoVivienda: null,
+      observacionesFibe: null,
       fechaCierre: null,
       observacionesCierre: null,
       horasAtras: 96,
@@ -223,6 +245,7 @@ async function limpiarFixtureH72(): Promise<void> {
   await sql`
     DELETE FROM evento_asistencia_social
     WHERE codigo IN (${sql.join(CODIGOS_FIXTURE.map((codigo) => sql`${codigo}`))})
+       OR UPPER(TRIM(folio_fibe)) IN ('FIBE-H72-0001', '01.05.000072', 'FIBE-H72-0005')
        OR id IN (${sql.join(
          Object.values(IDS.casos).map((id) => sql`${id}::uuid`)
        )})
@@ -286,6 +309,29 @@ export async function sembrarFixtureH72(): Promise<void> {
   for (const caso of casos) {
     const creadoEn = new Date(Date.now() - caso.horasAtras * 60 * 60 * 1000);
     const actualizadoEn = caso.fechaCierre ?? creadoEn;
+    const datosFibeJson =
+      caso.folioFibe && caso.nivelDanoVivienda
+        ? JSON.stringify(
+            construirDatosFibeSeed({
+              nombreEmergencia: `Contingencia Social ${caso.codigo}`,
+              calle: caso.direccionTexto.split(",")[0] || "Calle Principal",
+              numero: "100",
+              telefono1: caso.contactoTelefono,
+              encuestadoNombre: caso.contactoNombre ?? "Encuestado DGRD",
+              encuestadoRut: caso.contactoRut ?? "14567890-0",
+              encuestadorNombre: "Andrea H72 Asistente Social",
+              encuestadorRut: RUT_ASISTENTE_H72,
+              afectacionVivienda:
+                caso.nivelDanoVivienda === "DESTRUCCION_TOTAL"
+                  ? "DESTRUIDA"
+                  : caso.nivelDanoVivienda === "MODERADO"
+                    ? "MEDIANAMENTE_AFECTADA"
+                    : "POCO_AFECTADA",
+              cantidadIntegrantes: Math.max(1, caso.personasAfectadas),
+              observaciones: caso.observacionesFibe,
+            })
+          )
+        : null;
 
     await sql`
       INSERT INTO evento_asistencia_social (
@@ -293,6 +339,8 @@ export async function sembrarFixtureH72(): Promise<void> {
         familias_afectadas, direccion_texto, latitud, longitud, ubicacion,
         contacto_nombre, contacto_telefono, contacto_rut, prioridad, estado,
         incidente_id, cuadrante_id, asistente_social_id, evento_atp_id,
+        folio_fibe, nivel_dano_vivienda, observaciones_fibe,
+        fibe_registrada_en, fibe_registrada_por_id, datos_fibe,
         fecha_cierre, observaciones_cierre, creado_por_id, creado_en, actualizado_en
       )
       VALUES (
@@ -315,6 +363,12 @@ export async function sembrarFixtureH72(): Promise<void> {
         ${cuadrante.id}::uuid,
         ${caso.asignado ? asistenteSocialId : null}::uuid,
         NULL::uuid,
+        ${caso.folioFibe},
+        ${caso.nivelDanoVivienda},
+        ${caso.observacionesFibe},
+        ${caso.folioFibe ? creadoEn : null},
+        ${caso.folioFibe ? asistenteSocialId : null}::uuid,
+        ${datosFibeJson}::jsonb,
         ${caso.fechaCierre},
         ${caso.observacionesCierre},
         ${encargado.id}::uuid,

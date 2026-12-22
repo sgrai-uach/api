@@ -51,7 +51,7 @@ export async function sembrarEstadosIncidentes() {
     VALUES
       (
         '00000000-0000-4000-8000-000000000005',
-        '15.111.222-3',
+        '15111222-6',
         'Carlos',
         'Morales Delegado',
         'delegado@valdivia.cl',
@@ -63,7 +63,7 @@ export async function sembrarEstadosIncidentes() {
       ),
       (
         '00000000-0000-4000-8000-000000000006',
-        '16.789.012-3',
+        '16789012-1',
         'Andrés',
         'Morales Ríos',
         'delegado.norte@valdivia.cl',
@@ -75,7 +75,7 @@ export async function sembrarEstadosIncidentes() {
       ),
       (
         'd1e10000-0000-4000-8000-000000000010',
-        '17.654.321-0',
+        '17654321-3',
         'Felipe',
         'Sandoval Cárdenas',
         'felipe.sandoval@valdivia.cl',
@@ -87,7 +87,7 @@ export async function sembrarEstadosIncidentes() {
       ),
       (
         '00000000-0000-4000-8000-000000000011',
-        '18.123.789-4',
+        '18123789-9',
         'Matías',
         'Oyarzún Vera',
         'delegado.costa@valdivia.cl',
@@ -99,7 +99,7 @@ export async function sembrarEstadosIncidentes() {
       ),
       (
         'd1e10000-0000-4000-8000-000000000012',
-        '19.101.112-3',
+        '19101112-0',
         'Diego',
         'Núñez Delegado',
         'diego.nunez.delegado@valdivia.cl',
@@ -111,7 +111,7 @@ export async function sembrarEstadosIncidentes() {
       ),
       (
         'd1e10000-0000-4000-8000-000000000013',
-        '19.202.223-4',
+        '19202223-1',
         'Paula',
         'Rivas Delegado',
         'paula.rivas.delegado@valdivia.cl',
@@ -123,7 +123,7 @@ export async function sembrarEstadosIncidentes() {
       ),
       (
         'd1e10000-0000-4000-8000-000000000014',
-        '19.303.334-5',
+        '19303334-2',
         'Tomás',
         'Vega Delegado',
         'tomas.vega.delegado@valdivia.cl',
@@ -134,20 +134,20 @@ export async function sembrarEstadosIncidentes() {
         'disponible'
       ),
       -- Brigadistas de dotación para las cuadrillas EST
-      ('d1e10000-0000-4000-8000-000000000101', '19.800.001-1', 'Brigadista', 'EST Norte Uno',   'brigadista.est1a@valdivia.cl', ${HASH_VALDIVIA_2026}, ${rolBrigadistaId}, ${delNorte},      true, 'en_mision'),
-      ('d1e10000-0000-4000-8000-000000000102', '19.800.002-2', 'Brigadista', 'EST Norte Dos',   'brigadista.est1b@valdivia.cl', ${HASH_VALDIVIA_2026}, ${rolBrigadistaId}, ${delNorte},      true, 'en_mision'),
-      ('d1e10000-0000-4000-8000-000000000201', '19.800.003-3', 'Brigadista', 'EST Norte Tres',  'brigadista.est2a@valdivia.cl', ${HASH_VALDIVIA_2026}, ${rolBrigadistaId}, ${delNorte},      true, 'disponible'),
-      ('d1e10000-0000-4000-8000-000000000202', '19.800.004-4', 'Brigadista', 'EST Norte Cuatro','brigadista.est2b@valdivia.cl', ${HASH_VALDIVIA_2026}, ${rolBrigadistaId}, ${delNorte},      true, 'disponible'),
-      ('d1e10000-0000-4000-8000-000000000301', '19.800.005-5', 'Brigadista', 'EST Sur Uno',     'brigadista.est3a@valdivia.cl', ${HASH_VALDIVIA_2026}, ${rolBrigadistaId}, ${delSur},        true, 'disponible'),
-      ('d1e10000-0000-4000-8000-000000000302', '19.800.006-6', 'Brigadista', 'EST Sur Dos',     'brigadista.est3b@valdivia.cl', ${HASH_VALDIVIA_2026}, ${rolBrigadistaId}, ${delSur},        true, 'disponible'),
-      ('d1e10000-0000-4000-8000-000000000401', '19.800.007-7', 'Brigadista', 'EST Calle Uno',   'brigadista.est4a@valdivia.cl', ${HASH_VALDIVIA_2026}, ${rolBrigadistaId}, ${delCalleCalle}, true, 'disponible'),
-      ('d1e10000-0000-4000-8000-000000000402', '19.800.008-8', 'Brigadista', 'EST Calle Dos',   'brigadista.est4b@valdivia.cl', ${HASH_VALDIVIA_2026}, ${rolBrigadistaId}, ${delCalleCalle}, true, 'disponible'),
-      ('d1e10000-0000-4000-8000-000000000501', '19.800.009-9', 'Brigadista', 'EST Costa Uno',   'brigadista.est5a@valdivia.cl', ${HASH_VALDIVIA_2026}, ${rolBrigadistaId}, ${delCosta},      true, 'disponible'),
-      ('d1e10000-0000-4000-8000-000000000502', '19.800.010-K', 'Brigadista', 'EST Costa Dos',   'brigadista.est5b@valdivia.cl', ${HASH_VALDIVIA_2026}, ${rolBrigadistaId}, ${delCosta},      true, 'disponible'),
-      ('d1e10000-0000-4000-8000-000000000601', '19.800.011-1', 'Brigadista', 'EST Norte Cinco', 'brigadista.est6a@valdivia.cl', ${HASH_VALDIVIA_2026}, ${rolBrigadistaId}, ${delNorte},      true, 'disponible'),
-      ('d1e10000-0000-4000-8000-000000000602', '19.800.012-2', 'Brigadista', 'EST Norte Seis',  'brigadista.est6b@valdivia.cl', ${HASH_VALDIVIA_2026}, ${rolBrigadistaId}, ${delNorte},      true, 'disponible'),
-      ('d1e10000-0000-4000-8000-000000000701', '19.800.013-3', 'Brigadista', 'EST Calle Tres',  'brigadista.est7a@valdivia.cl', ${HASH_VALDIVIA_2026}, ${rolBrigadistaId}, ${delCalleCalle}, true, 'disponible'),
-      ('d1e10000-0000-4000-8000-000000000702', '19.800.014-4', 'Brigadista', 'EST Calle Cuatro','brigadista.est7b@valdivia.cl', ${HASH_VALDIVIA_2026}, ${rolBrigadistaId}, ${delCalleCalle}, true, 'disponible')
+      ('d1e10000-0000-4000-8000-000000000101', '19800001-9', 'Brigadista', 'EST Norte Uno',   'brigadista.est1a@valdivia.cl', ${HASH_VALDIVIA_2026}, ${rolBrigadistaId}, ${delNorte},      true, 'en_mision'),
+      ('d1e10000-0000-4000-8000-000000000102', '19800002-7', 'Brigadista', 'EST Norte Dos',   'brigadista.est1b@valdivia.cl', ${HASH_VALDIVIA_2026}, ${rolBrigadistaId}, ${delNorte},      true, 'en_mision'),
+      ('d1e10000-0000-4000-8000-000000000201', '19800003-5', 'Brigadista', 'EST Norte Tres',  'brigadista.est2a@valdivia.cl', ${HASH_VALDIVIA_2026}, ${rolBrigadistaId}, ${delNorte},      true, 'disponible'),
+      ('d1e10000-0000-4000-8000-000000000202', '19800004-3', 'Brigadista', 'EST Norte Cuatro','brigadista.est2b@valdivia.cl', ${HASH_VALDIVIA_2026}, ${rolBrigadistaId}, ${delNorte},      true, 'disponible'),
+      ('d1e10000-0000-4000-8000-000000000301', '19800005-1', 'Brigadista', 'EST Sur Uno',     'brigadista.est3a@valdivia.cl', ${HASH_VALDIVIA_2026}, ${rolBrigadistaId}, ${delSur},        true, 'disponible'),
+      ('d1e10000-0000-4000-8000-000000000302', '19800006-K', 'Brigadista', 'EST Sur Dos',     'brigadista.est3b@valdivia.cl', ${HASH_VALDIVIA_2026}, ${rolBrigadistaId}, ${delSur},        true, 'disponible'),
+      ('d1e10000-0000-4000-8000-000000000401', '19800007-8', 'Brigadista', 'EST Calle Uno',   'brigadista.est4a@valdivia.cl', ${HASH_VALDIVIA_2026}, ${rolBrigadistaId}, ${delCalleCalle}, true, 'disponible'),
+      ('d1e10000-0000-4000-8000-000000000402', '19800008-6', 'Brigadista', 'EST Calle Dos',   'brigadista.est4b@valdivia.cl', ${HASH_VALDIVIA_2026}, ${rolBrigadistaId}, ${delCalleCalle}, true, 'disponible'),
+      ('d1e10000-0000-4000-8000-000000000501', '19800009-4', 'Brigadista', 'EST Costa Uno',   'brigadista.est5a@valdivia.cl', ${HASH_VALDIVIA_2026}, ${rolBrigadistaId}, ${delCosta},      true, 'disponible'),
+      ('d1e10000-0000-4000-8000-000000000502', '19800010-8', 'Brigadista', 'EST Costa Dos',   'brigadista.est5b@valdivia.cl', ${HASH_VALDIVIA_2026}, ${rolBrigadistaId}, ${delCosta},      true, 'disponible'),
+      ('d1e10000-0000-4000-8000-000000000601', '19800011-6', 'Brigadista', 'EST Norte Cinco', 'brigadista.est6a@valdivia.cl', ${HASH_VALDIVIA_2026}, ${rolBrigadistaId}, ${delNorte},      true, 'disponible'),
+      ('d1e10000-0000-4000-8000-000000000602', '19800012-4', 'Brigadista', 'EST Norte Seis',  'brigadista.est6b@valdivia.cl', ${HASH_VALDIVIA_2026}, ${rolBrigadistaId}, ${delNorte},      true, 'disponible'),
+      ('d1e10000-0000-4000-8000-000000000701', '19800013-2', 'Brigadista', 'EST Calle Tres',  'brigadista.est7a@valdivia.cl', ${HASH_VALDIVIA_2026}, ${rolBrigadistaId}, ${delCalleCalle}, true, 'disponible'),
+      ('d1e10000-0000-4000-8000-000000000702', '19800014-0', 'Brigadista', 'EST Calle Cuatro','brigadista.est7b@valdivia.cl', ${HASH_VALDIVIA_2026}, ${rolBrigadistaId}, ${delCalleCalle}, true, 'disponible')
     ON CONFLICT (id) DO UPDATE SET
       nombres = EXCLUDED.nombres,
       apellidos = EXCLUDED.apellidos,
@@ -222,10 +222,10 @@ export async function sembrarEstadosIncidentes() {
   await sql`
     INSERT INTO informante (id, rut, nombre, telefono)
     VALUES
-      ('b1000000-0000-4000-8000-000000000001', '12.345.678-5', 'Juan Pérez González', '+56991112233'),
-      ('b1000000-0000-4000-8000-000000000002', '15.678.901-2', 'María Rodríguez Soto', '+56992223344'),
-      ('b1000000-0000-4000-8000-000000000003', '18.901.234-K', 'Carlos Muñoz Silva', '+56993334455'),
-      ('b1000000-0000-4000-8000-000000000004', '9.876.543-2', 'Ana Valenzuela Morales', '+56994445566')
+      ('b1000000-0000-4000-8000-000000000001', '12345678-5', 'Juan Pérez González', '+56991112233'),
+      ('b1000000-0000-4000-8000-000000000002', '15678901-1', 'María Rodríguez Soto', '+56992223344'),
+      ('b1000000-0000-4000-8000-000000000003', '18901234-9', 'Carlos Muñoz Silva', '+56993334455'),
+      ('b1000000-0000-4000-8000-000000000004', '9876543-3', 'Ana Valenzuela Morales', '+56994445566')
     ON CONFLICT (id) DO NOTHING;
   `.execute(db);
 

@@ -86,11 +86,11 @@ export async function sembrarDatosKanban() {
   await sql`
     INSERT INTO informante (id, rut, nombre, telefono)
     VALUES
-      ('b1000000-0000-4000-8000-000000000001', '12.345.678-5', 'Juan Pérez González', '+56991112233'),
-      ('b1000000-0000-4000-8000-000000000002', '15.678.901-2', 'María Rodríguez Soto', '+56992223344'),
-      ('b1000000-0000-4000-8000-000000000003', '18.901.234-K', 'Carlos Muñoz Silva', '+56993334455'),
-      ('b1000000-0000-4000-8000-000000000004', '9.876.543-2', 'Ana Valenzuela Morales', '+56994445566'),
-      ('b1000000-0000-4000-8000-000000000005', '14.567.890-1', 'Roberto Gómez Castro', '+56995556677')
+      ('b1000000-0000-4000-8000-000000000001', '12345678-5', 'Juan Pérez González', '+56991112233'),
+      ('b1000000-0000-4000-8000-000000000002', '15678901-1', 'María Rodríguez Soto', '+56992223344'),
+      ('b1000000-0000-4000-8000-000000000003', '18901234-9', 'Carlos Muñoz Silva', '+56993334455'),
+      ('b1000000-0000-4000-8000-000000000004', '9876543-3', 'Ana Valenzuela Morales', '+56994445566'),
+      ('b1000000-0000-4000-8000-000000000005', '14567890-0', 'Roberto Gómez Castro', '+56995556677')
     ON CONFLICT (id) DO NOTHING;
   `.execute(db);
 
@@ -198,7 +198,7 @@ export async function sembrarDatosKanban() {
   const usuariosOperativos = [
     {
       id: delegadoSurId,
-      rut: "15.111.222-3",
+      rut: "15111222-6",
       nombres: "Carlos",
       apellidos: "Delegado",
       email: "delegado@valdivia.cl",
@@ -207,7 +207,7 @@ export async function sembrarDatosKanban() {
     },
     {
       id: delegadoNorteId,
-      rut: "16.789.012-3",
+      rut: "16789012-1",
       nombres: "Andrés",
       apellidos: "Morales Ríos",
       email: "delegado.norte@valdivia.cl",
@@ -216,7 +216,7 @@ export async function sembrarDatosKanban() {
     },
     {
       id: delegadoCostaId,
-      rut: "18.123.789-4",
+      rut: "18123789-9",
       nombres: "Matías",
       apellidos: "Oyarzún Vera",
       email: "delegado.costa@valdivia.cl",
@@ -225,7 +225,7 @@ export async function sembrarDatosKanban() {
     },
     {
       id: brigadista1Id,
-      rut: "16.222.333-4",
+      rut: "16222333-K",
       nombres: "Pedro",
       apellidos: "Obrero",
       email: "brigadista1@valdivia.cl",
@@ -234,7 +234,7 @@ export async function sembrarDatosKanban() {
     },
     {
       id: brigadista2Id,
-      rut: "17.333.444-5",
+      rut: "17333444-3",
       nombres: "Jorge",
       apellidos: "Almonacid",
       email: "brigadista2@valdivia.cl",
@@ -243,7 +243,7 @@ export async function sembrarDatosKanban() {
     },
     {
       id: patrullaCostaLiderId,
-      rut: "19.411.222-3",
+      rut: "19411222-K",
       nombres: "Matías",
       apellidos: "Alarcón (Patrulla Costa)",
       email: "patrulla.costa@valdivia.cl",
@@ -252,7 +252,7 @@ export async function sembrarDatosKanban() {
     },
     {
       id: patrullaSurLiderId,
-      rut: "18.499.000-2",
+      rut: "18499000-8",
       nombres: "Loreto",
       apellidos: "Sánchez (Patrulla Sur)",
       email: "patrulla.sur@valdivia.cl",
@@ -261,7 +261,7 @@ export async function sembrarDatosKanban() {
     },
     {
       id: asistenteSocialId,
-      rut: "17.444.555-6",
+      rut: "17444555-9",
       nombres: "Claudia",
       apellidos: "Rojas Vidal",
       email: "asistente.social@valdivia.cl",
@@ -326,7 +326,7 @@ export async function sembrarDatosKanban() {
     VALUES
       (
         'd1000000-0000-4000-8000-000000000006',
-        '19.555.001-1',
+        '19555001-8',
         'Brigadista',
         'Kanban Sur',
         'brigadista.kanban1@valdivia.cl',
@@ -338,7 +338,7 @@ export async function sembrarDatosKanban() {
       ),
       (
         'd1000000-0000-4000-8000-000000000007',
-        '19.555.002-2',
+        '19555002-6',
         'Brigadista',
         'Kanban Norte',
         'brigadista.kanban2@valdivia.cl',
@@ -350,7 +350,7 @@ export async function sembrarDatosKanban() {
       ),
       (
         'd1000000-0000-4000-8000-000000000008',
-        '19.555.003-3',
+        '19555003-4',
         'Delegado',
         'Kanban Sur',
         'delegado.kanban1@valdivia.cl',
@@ -362,7 +362,7 @@ export async function sembrarDatosKanban() {
       ),
       (
         'd1000000-0000-4000-8000-000000000009',
-        '19.555.004-4',
+        '19555004-2',
         'Delegado',
         'Kanban Norte',
         'delegado.kanban2@valdivia.cl',
@@ -374,7 +374,7 @@ export async function sembrarDatosKanban() {
       ),
       (
         'd1000000-0000-4000-8000-000000000010',
-        '19.555.005-5',
+        '19555005-0',
         'Brigadista',
         'Kanban Sur Dos',
         'brigadista.kanban3@valdivia.cl',
@@ -386,7 +386,7 @@ export async function sembrarDatosKanban() {
       ),
       (
         'd1000000-0000-4000-8000-000000000011',
-        '19.555.006-6',
+        '19555006-9',
         'Brigadista',
         'Kanban Sur Tres',
         'brigadista.kanban4@valdivia.cl',
@@ -398,7 +398,7 @@ export async function sembrarDatosKanban() {
       ),
       (
         'd1000000-0000-4000-8000-000000000012',
-        '19.555.007-7',
+        '19555007-7',
         'Brigadista',
         'Kanban Norte Dos',
         'brigadista.kanban5@valdivia.cl',
@@ -410,7 +410,7 @@ export async function sembrarDatosKanban() {
       ),
       (
         'd1000000-0000-4000-8000-000000000013',
-        '19.555.008-8',
+        '19555008-5',
         'Brigadista',
         'Kanban Norte Tres',
         'brigadista.kanban6@valdivia.cl',

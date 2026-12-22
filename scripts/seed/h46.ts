@@ -9,6 +9,7 @@ import {
   resolverUsuario,
   upsertUsuarioSeed,
 } from "./core";
+import { construirDatosFibeSeed } from "./fibe-fixtures";
 
 /**
  * Fixture de datos QA para HU-46 — Informe ALFA oficial de SENAPRED.
@@ -440,9 +441,9 @@ export async function sembrarFixtureH46(): Promise<void> {
   // 1. Teléfono de contacto para emisores (Sección 1 CONTACTO) si aún no tienen
   await sql`
     UPDATE usuario
-    SET telefono = '+56 63 228 8600'
+    SET telefono = '+56632288600'
     WHERE email IN ('supervisor@valdivia.cl', 'admin@valdivia.cl')
-      AND (telefono IS NULL OR TRIM(telefono) = '')
+      AND (telefono IS NULL OR TRIM(telefono) = '' OR telefono LIKE '% %')
   `.execute(db);
 
   // 2. Resolver cuadrantes y usuarios base
@@ -461,7 +462,7 @@ export async function sembrarFixtureH46(): Promise<void> {
 
   const asistenteSocial1Id = await upsertUsuarioSeed({
     id: "00000000-0000-4000-8000-000000000019",
-    rut: "17.444.555-6",
+    rut: "17444555-9",
     nombres: "Claudia",
     apellidos: "Rojas Vidal",
     email: "asistente.social@valdivia.cl",
@@ -804,13 +805,79 @@ export async function sembrarFixtureH46(): Promise<void> {
   const detallesAs4 = JSON.stringify(DETALLES_EVALUACION_SEED_H46.as4);
   const detallesAs5 = JSON.stringify(DETALLES_EVALUACION_SEED_H46.as5);
 
+  const datosFibeAs1 = JSON.stringify(
+    construirDatosFibeSeed({
+      nombreEmergencia: "Sistema Frontal Otoño-Invierno Valdivia 2026",
+      calle: "Pasaje Los Robles",
+      numero: "240",
+      poblacionSectorVilla: "Sector Angachilla",
+      telefono1: "+56911110001",
+      encuestadoNombre: "Rosa Cárcamo",
+      encuestadoRut: "14555111-0",
+      encuestadorNombre: "Claudia Rojas Vidal",
+      encuestadorRut: "17444555-9",
+      afectacionVivienda: "POCO_AFECTADA",
+      cantidadIntegrantes: 4,
+      observaciones: "Fichas FIBE levantadas en terreno; se entregan kits de aseo y cajas de alimento.",
+    })
+  );
+  const datosFibeAs2 = JSON.stringify(
+    construirDatosFibeSeed({
+      nombreEmergencia: "Sistema Frontal Otoño-Invierno Valdivia 2026",
+      calle: "Av. Pedro Aguirre Cerda",
+      numero: "1420",
+      poblacionSectorVilla: "Las Ánimas",
+      telefono1: "+56922220002",
+      encuestadoNombre: "Sergio Huenchullán",
+      encuestadoRut: "15333222-3",
+      encuestadorNombre: "Claudia Rojas Vidal",
+      encuestadorRut: "17444555-9",
+      afectacionVivienda: "MUY_AFECTADA",
+      cantidadIntegrantes: 4,
+      observaciones: "Viviendas con daño mayor no habitable; familias acogidas en red de apoyo familiar.",
+    })
+  );
+  const datosFibeAs3 = JSON.stringify(
+    construirDatosFibeSeed({
+      nombreEmergencia: "Sistema Frontal Otoño-Invierno Valdivia 2026",
+      calle: "Calle Los Alerces",
+      numero: "1420",
+      poblacionSectorVilla: "Sector Collico",
+      telefono1: "+56933330003",
+      encuestadoNombre: "Daniela Ríos",
+      encuestadoRut: "17888999-0",
+      encuestadorNombre: "Claudia Rojas Vidal",
+      encuestadorRut: "17444555-9",
+      afectacionVivienda: "DESTRUIDA",
+      cantidadIntegrantes: 4,
+      observaciones: "Vivienda destruida por caída de árbol; ficha FIBE cerrada y remitida a DGRD.",
+    })
+  );
+  const datosFibeAs5 = JSON.stringify(
+    construirDatosFibeSeed({
+      nombreEmergencia: "Remoción en Masa Sector Costero",
+      calle: "Ruta T-350",
+      numero: "Km 11",
+      poblacionSectorVilla: "Sector Cutipay",
+      telefono1: "+56955550005",
+      zona: "RURAL",
+      encuestadoNombre: "Marta Gómez",
+      encuestadoRut: "12999888-1",
+      encuestadorNombre: "Claudia Rojas Vidal",
+      encuestadorRut: "17444555-9",
+      afectacionVivienda: "MEDIANAMENTE_AFECTADA",
+      cantidadIntegrantes: 3,
+      observaciones: "Evaluación FIBE cerrada para remoción en masa sector costero.",
+    })
+  );
+
   await sql`
     INSERT INTO evento_asistencia_social (
       id, codigo, descripcion, tipo_afectacion, personas_afectadas, familias_afectadas,
       direccion_texto, latitud, longitud, ubicacion,
       contacto_nombre, contacto_telefono, contacto_rut,
       prioridad, estado, incidente_id, cuadrante_id, asistente_social_id, evento_atp_id,
-      detalles_evaluacion, folio_fibe, nivel_dano_vivienda, observaciones_fibe,
+      detalles_evaluacion, datos_fibe, folio_fibe, nivel_dano_vivienda, observaciones_fibe,
       fibe_registrada_en, fibe_registrada_por_id, creado_por_id, actualizado_por_id,
       creado_en, actualizado_en
     )
@@ -821,10 +888,10 @@ export async function sembrarFixtureH46(): Promise<void> {
         'VIVIENDA_ANEGADA', 11, 3,
         'Pasaje Los Robles 240, Sector Angachilla, Valdivia',
         -39.8456, -73.2389, ST_SetSRID(ST_MakePoint(-73.2389, -39.8456), 4326),
-        'Rosa Cárcamo', '+56911110001', '14.555.111-2',
+        'Rosa Cárcamo', '+56911110001', '14555111-0',
         'ALTA', 'EN_EVALUACION_FIBE', ${IDS.incidentes.inc1}::uuid, ${delSur.id}::uuid,
         ${asistenteSocial1Id}::uuid, ${atp1Id}::uuid,
-        ${detallesAs1}::jsonb, 'FIBE-ALFA-2026-001', 'LEVE',
+        ${detallesAs1}::jsonb, ${datosFibeAs1}::jsonb, 'FIBE-ALFA-2026-001', 'LEVE',
         'Fichas FIBE levantadas en terreno; se entregan kits de aseo y cajas de alimento.',
         ${hace1Dia}, ${asistenteSocial1Id}::uuid, ${encargado.id}::uuid, ${asistenteSocial1Id}::uuid,
         ${hace2Dias}, ${hace1Dia}
@@ -835,10 +902,10 @@ export async function sembrarFixtureH46(): Promise<void> {
         'VIVIENDA_ANEGADA', 7, 2,
         'Av. Pedro Aguirre Cerda 1420, Las Ánimas, Valdivia',
         -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326),
-        'Sergio Huenchullán', '+56922220002', '15.333.222-3',
+        'Sergio Huenchullán', '+56922220002', '15333222-3',
         'CRITICA', 'EN_EVALUACION_FIBE', ${IDS.incidentes.inc2}::uuid, ${delNorte.id}::uuid,
         ${asistenteSocial1Id}::uuid, ${atp1Id}::uuid,
-        ${detallesAs2}::jsonb, 'FIBE-ALFA-2026-002', 'MAYOR_NO_HABITABLE',
+        ${detallesAs2}::jsonb, ${datosFibeAs2}::jsonb, 'FIBE-ALFA-2026-002', 'MAYOR_NO_HABITABLE',
         'Viviendas con daño mayor no habitable; familias acogidas en red de apoyo familiar.',
         ${hace1Dia}, ${asistenteSocial1Id}::uuid, ${encargado.id}::uuid, ${asistenteSocial1Id}::uuid,
         ${hace1Dia}, ${hoy}
@@ -849,10 +916,10 @@ export async function sembrarFixtureH46(): Promise<void> {
         'VOLADURA_TECHUMBRE', 4, 1,
         'Calle Los Alerces 1420, Sector Collico, Valdivia',
         -39.8174, -73.2145, ST_SetSRID(ST_MakePoint(-73.2145, -39.8174), 4326),
-        'Daniela Ríos', '+56933330003', '17.888.999-4',
+        'Daniela Ríos', '+56933330003', '17888999-0',
         'ALTA', 'FINALIZADO', ${IDS.incidentes.inc3}::uuid, ${delCalleCalle.id}::uuid,
         ${asistenteSocial2Id}::uuid, ${atp1Id}::uuid,
-        ${detallesAs3}::jsonb, 'FIBE-ALFA-2026-003', 'DESTRUCCION_TOTAL',
+        ${detallesAs3}::jsonb, ${datosFibeAs3}::jsonb, 'FIBE-ALFA-2026-003', 'DESTRUCCION_TOTAL',
         'Vivienda destruida por caída de árbol; ficha FIBE cerrada y remitida a DGRD.',
         ${hoy}, ${asistenteSocial2Id}::uuid, ${encargado.id}::uuid, ${asistenteSocial2Id}::uuid,
         ${hace1Dia}, ${hoy}
@@ -863,10 +930,10 @@ export async function sembrarFixtureH46(): Promise<void> {
         'ANEGAMIENTO', 4, 1,
         'Av. España 890, Las Ánimas, Valdivia',
         -39.8065, -73.2261, ST_SetSRID(ST_MakePoint(-73.2261, -39.8065), 4326),
-        'Héctor Navarro', '+56944440004', '13.444.555-5',
+        'Héctor Navarro', '+56944440004', '13444555-6',
         'MEDIA', 'ASIGNADO', NULL, ${delNorte.id}::uuid,
         ${asistenteSocial1Id}::uuid, ${atp1Id}::uuid,
-        ${detallesAs4}::jsonb, NULL, NULL, NULL,
+        ${detallesAs4}::jsonb, NULL, NULL, NULL, NULL,
         NULL, NULL, ${encargado.id}::uuid, NULL,
         ${hoy}, ${hoy}
       ),
@@ -876,10 +943,10 @@ export async function sembrarFixtureH46(): Promise<void> {
         'DANO_ESTRUCTURAL', 6, 2,
         'Ruta T-350 Km 11, Sector Cutipay, Valdivia',
         -39.8562, -73.3321, ST_SetSRID(ST_MakePoint(-73.3321, -39.8562), 4326),
-        'Marta Gómez', '+56955550005', '12.999.888-7',
+        'Marta Gómez', '+56955550005', '12999888-1',
         'CRITICA', 'FINALIZADO', ${IDS.incidentes.inc6}::uuid, ${delCosta.id}::uuid,
         ${asistenteSocial1Id}::uuid, ${atp2Id}::uuid,
-        ${detallesAs5}::jsonb, 'FIBE-ALFA-2026-005', 'MODERADO',
+        ${detallesAs5}::jsonb, ${datosFibeAs5}::jsonb, 'FIBE-ALFA-2026-005', 'MODERADO',
         'Evaluación FIBE cerrada para remoción en masa sector costero.',
         ${hace19Dias}, ${asistenteSocial1Id}::uuid, ${encargado.id}::uuid, ${asistenteSocial1Id}::uuid,
         ${hace19Dias}, ${hace19Dias}

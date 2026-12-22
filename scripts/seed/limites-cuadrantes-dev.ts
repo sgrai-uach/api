@@ -133,6 +133,28 @@ export async function sembrarLimitesCuadrantesAproximados(): Promise<{
     { soloSiNulo: true }
   );
 
+  // Asegurar colores y texturas accesibles por defecto de Migración 089
+  await sql`
+    UPDATE cuadrante
+    SET color = CASE codigo
+          WHEN 'CUA_NORTE' THEN '#1B6F7D'
+          WHEN 'CUA_SUR' THEN '#2E7D32'
+          WHEN 'CUA_COSTA' THEN '#0284C7'
+          WHEN 'CUA_CALLE_CALLE' THEN '#D97706'
+          ELSE color
+        END,
+        textura = CASE codigo
+          WHEN 'CUA_NORTE' THEN 'DIAGONAL_DER'
+          WHEN 'CUA_SUR' THEN 'CUADRICULA'
+          WHEN 'CUA_COSTA' THEN 'PUNTOS'
+          WHEN 'CUA_CALLE_CALLE' THEN 'DIAGONAL_IZQ'
+          ELSE textura
+        END
+    WHERE codigo IN ('CUA_NORTE', 'CUA_SUR', 'CUA_COSTA', 'CUA_CALLE_CALLE')
+      AND color = '#1B6F7D'
+      AND textura = 'SOLIDO'
+  `.execute(db);
+
   console.log(
     `[seed:limites-dev] Límites aproximados (NO OFICIALES) cargados: ${resultado.actualizadas} actualizadas, ${resultado.omitidas} preservadas.`
   );
