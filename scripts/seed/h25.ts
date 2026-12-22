@@ -2,7 +2,7 @@ import {
   HASH_VALDIVIA_2026,
   db,
   sql,
-  resolverDelegacion,
+  resolverCuadrante,
   resolverFuenteIncidente,
   resolverRol,
   resolverTipoIncidente,
@@ -96,9 +96,9 @@ async function limpiarFixtureH25(): Promise<void> {
 export async function sembrarFixtureH25(): Promise<void> {
   console.log("Iniciando fixture de pruebas HU-25 (asignar asistencia social post-incidente)...");
 
-  const [delegacion, rolAsistenteSocial, admin, encargado, tipoIncidente, fuente] =
+  const [cuadrante, rolAsistenteSocial, admin, encargado, tipoIncidente, fuente] =
     await Promise.all([
-      resolverDelegacion("DEL_SUR"),
+      resolverCuadrante("CUA_SUR"),
       resolverRol("ASISTENTE_SOCIAL"),
       resolverUsuario("admin@valdivia.cl"),
       resolverUsuario("encargado@valdivia.cl"),
@@ -117,7 +117,7 @@ export async function sembrarFixtureH25(): Promise<void> {
     apellidos: "Rojas Vidal",
     email: "asistente.social@valdivia.cl",
     rolId: rolAsistenteSocial.id,
-    delegacionId: delegacion.id,
+    cuadranteId: cuadrante.id,
     passwordHash: HASH_VALDIVIA_2026,
     activo: true,
     estadoOperativo: "disponible",
@@ -130,7 +130,7 @@ export async function sembrarFixtureH25(): Promise<void> {
     apellidos: "Araya Muñoz",
     email: "marcos.araya@valdivia.cl",
     rolId: rolAsistenteSocial.id,
-    delegacionId: delegacion.id,
+    cuadranteId: cuadrante.id,
     passwordHash: HASH_VALDIVIA_2026,
     activo: true,
     estadoOperativo: "disponible",
@@ -143,7 +143,7 @@ export async function sembrarFixtureH25(): Promise<void> {
     apellidos: "Descanso Pérez",
     email: "profesional.descanso@valdivia.cl",
     rolId: rolAsistenteSocial.id,
-    delegacionId: delegacion.id,
+    cuadranteId: cuadrante.id,
     passwordHash: HASH_VALDIVIA_2026,
     activo: true,
     estadoOperativo: "descanso",
@@ -156,7 +156,7 @@ export async function sembrarFixtureH25(): Promise<void> {
     apellidos: "Inactivo Rojas",
     email: "profesional.inactivo@valdivia.cl",
     rolId: rolAsistenteSocial.id,
-    delegacionId: delegacion.id,
+    cuadranteId: cuadrante.id,
     passwordHash: HASH_VALDIVIA_2026,
     activo: false,
     estadoOperativo: "inactivo",
@@ -179,7 +179,7 @@ export async function sembrarFixtureH25(): Promise<void> {
   await sql`
     INSERT INTO incidente (
       id, codigo, codigo_seguimiento, informante_id, tipo_incidente_id,
-      delegacion_id, fuente_incidente_id, tipo_afectacion, descripcion,
+      cuadrante_id, fuente_incidente_id, tipo_afectacion, descripcion,
       direccion_texto, latitud, longitud, ubicacion, estado, prioridad,
       requiere_asistencia_social, fuente_origen, creado_por_id, encargado_id,
       creado_en, actualizado_en
@@ -191,7 +191,7 @@ export async function sembrarFixtureH25(): Promise<void> {
         '25000002',
         ${IDS.informantes.pendiente}::uuid,
         ${tipoIncidente.id}::uuid,
-        ${delegacion.id}::uuid,
+        ${cuadrante.id}::uuid,
         ${fuente.id}::uuid,
         'Inundación',
         'Incidente resuelto con marca social y evento de asistencia pendiente de asignación.',
@@ -214,7 +214,7 @@ export async function sembrarFixtureH25(): Promise<void> {
         '25000003',
         ${IDS.informantes.enAtencion}::uuid,
         ${tipoIncidente.id}::uuid,
-        ${delegacion.id}::uuid,
+        ${cuadrante.id}::uuid,
         ${fuente.id}::uuid,
         'Inundación',
         'Incidente aún en atención; no debe permitir derivación a Asistencia Social.',
@@ -237,7 +237,7 @@ export async function sembrarFixtureH25(): Promise<void> {
         '25000004',
         ${IDS.informantes.sinAfectacion}::uuid,
         ${tipoIncidente.id}::uuid,
-        ${delegacion.id}::uuid,
+        ${cuadrante.id}::uuid,
         ${fuente.id}::uuid,
         'Inundación',
         'Incidente resuelto sin personas afectadas ni marca de requerimiento social.',
@@ -258,7 +258,7 @@ export async function sembrarFixtureH25(): Promise<void> {
       codigo = EXCLUDED.codigo,
       informante_id = EXCLUDED.informante_id,
       tipo_incidente_id = EXCLUDED.tipo_incidente_id,
-      delegacion_id = EXCLUDED.delegacion_id,
+      cuadrante_id = EXCLUDED.cuadrante_id,
       fuente_incidente_id = EXCLUDED.fuente_incidente_id,
       tipo_afectacion = EXCLUDED.tipo_afectacion,
       descripcion = EXCLUDED.descripcion,
@@ -279,7 +279,7 @@ export async function sembrarFixtureH25(): Promise<void> {
       id, codigo, descripcion, tipo_afectacion, personas_afectadas,
       familias_afectadas, direccion_texto, latitud, longitud, ubicacion,
       contacto_nombre, contacto_telefono, contacto_rut, prioridad, estado,
-      incidente_id, delegacion_id, asistente_social_id, creado_por_id,
+      incidente_id, cuadrante_id, asistente_social_id, creado_por_id,
       creado_en, actualizado_en
     )
     VALUES
@@ -300,7 +300,7 @@ export async function sembrarFixtureH25(): Promise<void> {
         'ALTA',
         'PENDIENTE',
         NULL,
-        ${delegacion.id}::uuid,
+        ${cuadrante.id}::uuid,
         NULL,
         ${encargado.id}::uuid,
         CURRENT_TIMESTAMP - interval '30 minutes',
@@ -323,7 +323,7 @@ export async function sembrarFixtureH25(): Promise<void> {
         'ALTA',
         'PENDIENTE',
         ${IDS.incidentes.pendiente}::uuid,
-        ${delegacion.id}::uuid,
+        ${cuadrante.id}::uuid,
         NULL,
         ${encargado.id}::uuid,
         CURRENT_TIMESTAMP - interval '15 minutes',
@@ -344,7 +344,7 @@ export async function sembrarFixtureH25(): Promise<void> {
       prioridad = EXCLUDED.prioridad,
       estado = EXCLUDED.estado,
       incidente_id = EXCLUDED.incidente_id,
-      delegacion_id = EXCLUDED.delegacion_id,
+      cuadrante_id = EXCLUDED.cuadrante_id,
       asistente_social_id = NULL,
       actualizado_en = CURRENT_TIMESTAMP
   `.execute(db);

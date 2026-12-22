@@ -12,7 +12,7 @@ import { ForbiddenError, UnauthorizedError } from "@/modules/seguridad/errors";
  *
  * Retorna métricas agregadas de gestión (consumo de inventario y alertas BAJO_STOCK,
  * incidentes mensuales por estado y tipología, y tiempos promedio de respuesta/resolución
- * por delegación municipal). Requiere permiso RBAC `dashboard:estadisticas:leer`.
+ * por cuadrante municipal). Requiere permiso RBAC `dashboard:estadisticas:leer`.
  */
 export async function GET(request: NextRequest) {
   try {

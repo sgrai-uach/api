@@ -22,7 +22,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     CREATE TABLE IF NOT EXISTS personal (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       usuario_id UUID UNIQUE NOT NULL REFERENCES usuario(id) ON DELETE CASCADE,
-      delegacion_id UUID NOT NULL REFERENCES delegacion(id) ON DELETE RESTRICT,
+      cuadrante_id UUID NOT NULL REFERENCES cuadrante(id) ON DELETE RESTRICT,
       especialidad VARCHAR(100),
       cargo VARCHAR(100),
       estado_operativo estado_operativo_personal NOT NULL DEFAULT 'disponible',
@@ -38,7 +38,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
   `.execute(db);
 
   await sql`CREATE INDEX IF NOT EXISTS idx_personal_usuario_id ON personal(usuario_id);`.execute(db);
-  await sql`CREATE INDEX IF NOT EXISTS idx_personal_delegacion_id ON personal(delegacion_id);`.execute(db);
+  await sql`CREATE INDEX IF NOT EXISTS idx_personal_cuadrante_id ON personal(cuadrante_id);`.execute(db);
   await sql`CREATE INDEX IF NOT EXISTS idx_personal_estado_operativo ON personal(estado_operativo);`.execute(db);
   await sql`CREATE INDEX IF NOT EXISTS idx_personal_disponible_terreno ON personal(disponible_terreno);`.execute(db);
   await sql`CREATE INDEX IF NOT EXISTS idx_personal_ultima_ubicacion ON personal USING GIST(ultima_ubicacion);`.execute(db);

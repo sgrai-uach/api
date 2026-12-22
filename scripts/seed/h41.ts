@@ -3,7 +3,7 @@ import {
   db,
   limpiarReferenciasRecursoSeed,
   listaUuids,
-  resolverDelegacion,
+  resolverCuadrante,
   resolverFuenteIncidente,
   resolverRol,
   resolverTipoIncidente,
@@ -181,10 +181,10 @@ export async function sembrarFixtureH41(
 
   const [delNorte, delSur, delCosta, delCalleCalle, rolDelegado, rolBrigadista, rolPatrulla, admin, encargado, tipoIncidente, fuenteTerreno] =
     await Promise.all([
-      resolverDelegacion("DEL_NORTE"),
-      resolverDelegacion("DEL_SUR"),
-      resolverDelegacion("DEL_COSTA"),
-      resolverDelegacion("DEL_CALLE_CALLE"),
+      resolverCuadrante("CUA_NORTE"),
+      resolverCuadrante("CUA_SUR"),
+      resolverCuadrante("CUA_COSTA"),
+      resolverCuadrante("CUA_CALLE_CALLE"),
       resolverRol("DELEGADO_CUADRILLA"),
       resolverRol("BRIGADISTA"),
       resolverRol("PATRULLA_VERIFICADORA"),
@@ -206,7 +206,7 @@ export async function sembrarFixtureH41(
   await sql`
     INSERT INTO usuario (
       id, rut, nombres, apellidos, email, telefono, password_hash, rol_id,
-      delegacion_id, activo, estado_operativo, fecha_ingreso
+      cuadrante_id, activo, estado_operativo, fecha_ingreso
     )
     VALUES
       (${IDS.usuarios.delegadoAlfa}::uuid,    '21410001-1', 'Delegado', 'H41 Alfa',    'delegado.alfa.h41qa@valdivia.cl',    '+56941000001', ${HASH_VALDIVIA_2026}, ${rolDelegado.id}::uuid,   ${delSur.id}::uuid,        true, 'disponible', CURRENT_DATE - interval '40 days'),
@@ -233,13 +233,13 @@ export async function sembrarFixtureH41(
       telefono = EXCLUDED.telefono,
       password_hash = EXCLUDED.password_hash,
       rol_id = EXCLUDED.rol_id,
-      delegacion_id = EXCLUDED.delegacion_id,
+      cuadrante_id = EXCLUDED.cuadrante_id,
       activo = true,
       estado_operativo = EXCLUDED.estado_operativo;
   `.execute(db);
 
   await sql`
-    INSERT INTO personal (id, usuario_id, delegacion_id, especialidad, cargo, disponible_terreno)
+    INSERT INTO personal (id, usuario_id, cuadrante_id, especialidad, cargo, disponible_terreno)
     VALUES
       (${IDS.personal.delegadoAlfa}::uuid,    ${IDS.usuarios.delegadoAlfa}::uuid,    ${delSur.id}::uuid,        'Mando y coordinación de cuadrilla',                   'Delegado de Cuadrilla', true),
       (${IDS.personal.delegadoBeta}::uuid,    ${IDS.usuarios.delegadoBeta}::uuid,    ${delNorte.id}::uuid,      'Mando y coordinación de cuadrilla',                   'Delegado de Cuadrilla', true),
@@ -259,7 +259,7 @@ export async function sembrarFixtureH41(
       (${IDS.personal.brigadistaDelta3}::uuid,${IDS.usuarios.brigadistaDelta3}::uuid,${delCalleCalle.id}::uuid, 'Control de tránsito y perímetro',                     'Brigadista Operativo',  true),
       (${IDS.personal.patrulla}::uuid,        ${IDS.usuarios.patrulla}::uuid,        ${delNorte.id}::uuid,      'Evaluación y diagnóstico rápido de emergencias',      'Inspector Técnico de Terreno', true)
     ON CONFLICT (usuario_id) DO UPDATE SET
-      delegacion_id = EXCLUDED.delegacion_id,
+      cuadrante_id = EXCLUDED.cuadrante_id,
       especialidad = EXCLUDED.especialidad,
       cargo = EXCLUDED.cargo,
       disponible_terreno = true;
@@ -268,7 +268,7 @@ export async function sembrarFixtureH41(
   // 2. Cuadrillas operativas. Alfa, Gamma y Delta quedan disponibles para asignación manual.
   await sql`
     INSERT INTO cuadrilla (
-      id, nombre, estado, delegacion_id, usuario_delegado_id,
+      id, nombre, estado, cuadrante_id, usuario_delegado_id,
       creado_por_id, creado_en, actualizado_por_id, actualizado_en, eliminado_en, activo
     )
     VALUES
@@ -279,7 +279,7 @@ export async function sembrarFixtureH41(
     ON CONFLICT (id) DO UPDATE SET
       nombre = EXCLUDED.nombre,
       estado = EXCLUDED.estado,
-      delegacion_id = EXCLUDED.delegacion_id,
+      cuadrante_id = EXCLUDED.cuadrante_id,
       usuario_delegado_id = EXCLUDED.usuario_delegado_id,
       actualizado_por_id = EXCLUDED.actualizado_por_id,
       actualizado_en = CURRENT_TIMESTAMP,
@@ -310,7 +310,7 @@ export async function sembrarFixtureH41(
   await sql`
     INSERT INTO recurso (
       id, nombre, clase, tipo_recurso, es_individual, estado, cantidad_inventario, cantidad_en_uso, cantidad_minima,
-      latitud, longitud, ubicacion, descripcion, delegacion_id, creado_por_id
+      latitud, longitud, ubicacion, descripcion, cuadrante_id, creado_por_id
     )
     VALUES
       (${IDS.recursos.vehiculoAlfa}::uuid,   'Camioneta Cuadrilla H41 Alfa (Patente: H41-A1)',   'Vehículo', 'Camioneta 4x4', true,  'DISPONIBLE', 1,   0, 0, -39.8245, -73.2312, ST_SetSRID(ST_MakePoint(-73.2312, -39.8245), 4326), 'Vehículo de traslado de cuadrilla operativa', ${delSur.id}::uuid,        ${admin.id}::uuid),
@@ -331,7 +331,7 @@ export async function sembrarFixtureH41(
       cantidad_inventario = EXCLUDED.cantidad_inventario,
       cantidad_en_uso = EXCLUDED.cantidad_en_uso,
       cantidad_minima = EXCLUDED.cantidad_minima,
-      delegacion_id = EXCLUDED.delegacion_id;
+      cuadrante_id = EXCLUDED.cuadrante_id;
   `.execute(db);
 
   await sql`
@@ -357,7 +357,7 @@ export async function sembrarFixtureH41(
   // 4. Patrulla que realizó la verificación previa del incidente listo para rechazo.
   await sql`
     INSERT INTO patrulla_verificadora (
-      id, codigo, nombre, estado, delegacion_id, usuario_lider_id, vehiculo_id,
+      id, codigo, nombre, estado, cuadrante_id, usuario_lider_id, vehiculo_id,
       latitud, longitud, ubicacion, activo, eliminado_en, creado_en, actualizado_en
     )
     VALUES (
@@ -379,7 +379,7 @@ export async function sembrarFixtureH41(
     ON CONFLICT (id) DO UPDATE SET
       nombre = EXCLUDED.nombre,
       estado = EXCLUDED.estado,
-      delegacion_id = EXCLUDED.delegacion_id,
+      cuadrante_id = EXCLUDED.cuadrante_id,
       usuario_lider_id = EXCLUDED.usuario_lider_id,
       vehiculo_id = EXCLUDED.vehiculo_id,
       activo = true,
@@ -403,7 +403,7 @@ export async function sembrarFixtureH41(
   await sql`
     INSERT INTO incidente (
       id, codigo, codigo_seguimiento, folio, informante_id, tipo_incidente_id,
-      delegacion_id, fuente_incidente_id, tipo_afectacion, descripcion,
+      cuadrante_id, fuente_incidente_id, tipo_afectacion, descripcion,
       direccion_texto, latitud, longitud, ubicacion, estado, prioridad,
       requiere_asistencia_social, fuente_origen, creado_por_id, encargado_id,
       creado_en, actualizado_en

@@ -222,10 +222,10 @@ describe("Route Handler PATCH /api/eventos-atp/prevencion/[id] (H77)", () => {
       latitud: -39.8456,
       longitud: -73.2389,
       puntoCritico: null,
-      delegacion: {
+      cuadrante: {
         id: "30000000-0000-4000-8000-000000000001",
-        codigo: "DEL_SUR",
-        nombre: "Delegación Sur",
+        codigo: "CUA_SUR",
+        nombre: "Cuadrante Sur",
       },
       mision: {
         id: "60000000-0000-4000-8000-000000000001",
@@ -307,7 +307,7 @@ describe("Servicio editarEventoPrevencionService — Restricciones de estado y a
     sector: "Angachilla",
     direccion_texto: "Los Robles s/n",
     punto_critico_id: null,
-    delegacion_id: "30000000-0000-4000-8000-000000000001",
+    cuadrante_id: "30000000-0000-4000-8000-000000000001",
     latitud: -39.84,
     longitud: -73.23,
     fecha_estimada_fin: null,
@@ -446,10 +446,10 @@ describe("Servicio editarEventoPrevencionService — Restricciones de estado y a
     } as any);
 
     const syncMisionSpy = vi.spyOn(repo, "sincronizarMisionPrevencion").mockResolvedValueOnce();
-    vi.spyOn(repo, "buscarDelegacionPorId").mockResolvedValueOnce({
-      id: eventoBase.delegacion_id,
-      codigo: "DEL_SUR",
-      nombre: "Delegación Sur",
+    vi.spyOn(repo, "buscarCuadrantePorId").mockResolvedValueOnce({
+      id: eventoBase.cuadrante_id,
+      codigo: "CUA_SUR",
+      nombre: "Cuadrante Sur",
     } as any);
 
     const socketSpy = vi
@@ -620,7 +620,7 @@ describe("Servicio editarEventoPrevencionService — Restricciones de estado y a
       actualizado_en: new Date("2026-11-19T17:00:00.000Z"),
     } as any);
     vi.spyOn(repo, "sincronizarMisionPrevencion").mockResolvedValueOnce();
-    vi.spyOn(repo, "buscarDelegacionPorId").mockResolvedValueOnce(undefined);
+    vi.spyOn(repo, "buscarCuadrantePorId").mockResolvedValueOnce(undefined);
     vi.spyOn(socketModule, "emitirEventoPrevencionActualizado").mockImplementation(() => {});
     const recSocketSpy = vi.spyOn(socketModule, "emitirRecursoActualizado").mockImplementation(() => {});
 
@@ -727,10 +727,10 @@ describe("Route Handler GET /api/eventos-atp/prevencion/[id] (HU-33)", () => {
       longitud: -73.2389,
       ubicacionGeoJson: { type: "Point", coordinates: [-73.2389, -39.8456] },
       puntoCritico: null,
-      delegacion: {
+      cuadrante: {
         id: "30000000-0000-4000-8000-000000000001",
-        codigo: "DEL_SUR",
-        nombre: "Delegación Sur",
+        codigo: "CUA_SUR",
+        nombre: "Cuadrante Sur",
       },
       misiones: [
         {

@@ -71,7 +71,7 @@ describe("HU-41: mision.repository - rechazarMisionCuadrillaRepo", () => {
   const delegadoId = "d0000000-0000-4000-8000-000000000001";
   const cuadrillaId = "50000000-0000-4000-8000-000000000001";
   const incidenteId = "30000000-0000-4000-8000-000000000001";
-  const delegacionId = "30000000-0000-4000-8000-000000000002";
+  const cuadranteId = "30000000-0000-4000-8000-000000000002";
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -166,7 +166,7 @@ describe("HU-41: mision.repository - rechazarMisionCuadrillaRepo", () => {
         cuadrilla_estado: "EN_MISION",
         cuadrilla_activo: true,
         cuadrilla_eliminado_en: null,
-        cuadrilla_delegacion_id: delegacionId,
+        cuadrilla_cuadrante_id: cuadranteId,
         cuadrilla_delegado_id: delegadoId,
         incidente_codigo: "INC-2026-0001",
         incidente_estado: "EN_ATENCION",
@@ -186,7 +186,7 @@ describe("HU-41: mision.repository - rechazarMisionCuadrillaRepo", () => {
         id: cuadrillaId,
         nombre: "Cuadrilla Vías y Canales 1",
         estado: "DISPONIBLE",
-        delegacion_id: delegacionId,
+        cuadrante_id: cuadranteId,
         usuario_delegado_id: delegadoId,
       })
       .mockResolvedValueOnce(undefined)
@@ -240,7 +240,7 @@ describe("HU-41: mision.repository - rechazarMisionCuadrillaRepo", () => {
         cuadrilla_estado: "EN_MISION",
         cuadrilla_activo: true,
         cuadrilla_eliminado_en: null,
-        cuadrilla_delegacion_id: delegacionId,
+        cuadrilla_cuadrante_id: cuadranteId,
         cuadrilla_delegado_id: delegadoId,
         incidente_codigo: "INC-2026-0001",
         incidente_estado: "EN_ATENCION",
@@ -260,7 +260,7 @@ describe("HU-41: mision.repository - rechazarMisionCuadrillaRepo", () => {
         id: cuadrillaId,
         nombre: "Cuadrilla Vías y Canales 1",
         estado: "DISPONIBLE",
-        delegacion_id: delegacionId,
+        cuadrante_id: cuadranteId,
         usuario_delegado_id: delegadoId,
       })
       .mockResolvedValueOnce(undefined)
@@ -309,7 +309,7 @@ describe("HU-41: mision.repository - rechazarMisionCuadrillaRepo", () => {
         cuadrilla_estado: "EN_MISION",
         cuadrilla_activo: true,
         cuadrilla_eliminado_en: null,
-        cuadrilla_delegacion_id: delegacionId,
+        cuadrilla_cuadrante_id: cuadranteId,
         cuadrilla_delegado_id: "otro-delegado",
       })
       .mockResolvedValueOnce({
@@ -326,7 +326,7 @@ describe("HU-41: mision.repository - rechazarMisionCuadrillaRepo", () => {
         id: cuadrillaId,
         nombre: "Cuadrilla Norte",
         estado: "DISPONIBLE",
-        delegacion_id: delegacionId,
+        cuadrante_id: cuadranteId,
         usuario_delegado_id: "otro-delegado",
       });
 
@@ -368,7 +368,7 @@ describe("HU-41: mision.repository - rechazarMisionCuadrillaRepo", () => {
         cuadrilla_estado: "EN_MISION",
         cuadrilla_activo: true,
         cuadrilla_eliminado_en: null,
-        cuadrilla_delegacion_id: delegacionId,
+        cuadrilla_cuadrante_id: cuadranteId,
         cuadrilla_delegado_id: "otro-delegado",
       })
       .mockResolvedValueOnce({ id: "cp-1" })
@@ -386,7 +386,7 @@ describe("HU-41: mision.repository - rechazarMisionCuadrillaRepo", () => {
         id: cuadrillaId,
         nombre: "Cuadrilla Sur",
         estado: "DISPONIBLE",
-        delegacion_id: delegacionId,
+        cuadrante_id: cuadranteId,
         usuario_delegado_id: "otro-delegado",
       });
 
@@ -427,7 +427,7 @@ describe("HU-41: mision.repository - rechazarMisionCuadrillaRepo", () => {
         cuadrilla_estado: "EN_MISION",
         cuadrilla_activo: true,
         cuadrilla_eliminado_en: null,
-        cuadrilla_delegacion_id: delegacionId,
+        cuadrilla_cuadrante_id: cuadranteId,
         cuadrilla_delegado_id: delegadoId,
       })
       .mockResolvedValueOnce({
@@ -479,7 +479,7 @@ describe("HU-41: mision.repository - rechazarMisionCuadrillaRepo", () => {
         cuadrilla_estado: "NO_DISPONIBLE",
         cuadrilla_activo: false,
         cuadrilla_eliminado_en: ahora,
-        cuadrilla_delegacion_id: delegacionId,
+        cuadrilla_cuadrante_id: cuadranteId,
         cuadrilla_delegado_id: delegadoId,
       })
       .mockResolvedValueOnce({
@@ -567,7 +567,7 @@ describe("HU-41: mision.repository - rechazarMisionCuadrillaRepo", () => {
         cuadrilla_estado: "EN_MISION",
         cuadrilla_activo: true,
         cuadrilla_eliminado_en: null,
-        cuadrilla_delegacion_id: delegacionId,
+        cuadrilla_cuadrante_id: cuadranteId,
         cuadrilla_delegado_id: delegadoId,
         incidente_codigo: "INC-2026-0001",
         incidente_estado: "EN_ATENCION",
@@ -587,7 +587,7 @@ describe("HU-41: mision.repository - rechazarMisionCuadrillaRepo", () => {
         id: cuadrillaId,
         nombre: "Cuadrilla 1",
         estado: "DISPONIBLE",
-        delegacion_id: delegacionId,
+        cuadrante_id: cuadranteId,
         usuario_delegado_id: delegadoId,
       })
       .mockResolvedValueOnce({ id: "otra-mision-activa-incidente" });
@@ -775,7 +775,7 @@ describe("HU-69: mision.repository - rechazarMisionPatrullaRepo", () => {
       patrulla_estado: "EN_VERIFICACION",
       patrulla_activo: true,
       patrulla_eliminado_en: null,
-      patrulla_delegacion_id: "30000000-0000-4000-8000-000000000001",
+      patrulla_cuadrante_id: "30000000-0000-4000-8000-000000000001",
       patrulla_lider_id: usuarioLiderId,
       incidente_id: incidenteId,
       incidente_codigo: "INC-2026-0001",
@@ -797,7 +797,7 @@ describe("HU-69: mision.repository - rechazarMisionPatrullaRepo", () => {
       id: patrullaId,
       nombre: "Patrulla Norte 1",
       estado: "DISPONIBLE",
-      delegacion_id: "30000000-0000-4000-8000-000000000001",
+      cuadrante_id: "30000000-0000-4000-8000-000000000001",
       usuario_lider_id: usuarioLiderId,
     };
 
@@ -834,7 +834,7 @@ describe("HU-69: mision.repository - rechazarMisionPatrullaRepo", () => {
 
     expect(resultado.mision.estado).toBe("RECHAZADA");
     expect(resultado.patrulla.estado).toBe("DISPONIBLE");
-    expect(resultado.patrulla.delegacionId).toBe("30000000-0000-4000-8000-000000000001");
+    expect(resultado.patrulla.cuadranteId).toBe("30000000-0000-4000-8000-000000000001");
     expect(resultado.patrulla.usuarioLiderId).toBe(usuarioLiderId);
     expect(resultado.incidente.estado).toBe("REPORTADO");
     expect(resultado.incidente.id).toBe(incidenteId);
@@ -853,7 +853,7 @@ describe("HU-69: mision.repository - rechazarMisionPatrullaRepo", () => {
       patrulla_estado: "NO_DISPONIBLE",
       patrulla_activo: false,
       patrulla_eliminado_en: new Date(),
-      patrulla_delegacion_id: "30000000-0000-4000-8000-000000000001",
+      patrulla_cuadrante_id: "30000000-0000-4000-8000-000000000001",
       patrulla_lider_id: usuarioLiderId,
       incidente_id: incidenteId,
       incidente_codigo: "INC-2026-0001",

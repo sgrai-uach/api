@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import type { PrioridadPuntoCritico } from "./punto-critico.schema";
 
 export interface FiltrosListarPuntosCriticos {
-  delegacionId?: string;
+  cuadranteId?: string;
   activo?: boolean;
   prioridad?: PrioridadPuntoCritico;
   busqueda?: string;
@@ -14,7 +14,7 @@ export interface OpcionesPaginacion {
   limite: number;
 }
 
-export interface FilaPuntoCriticoConDelegacion {
+export interface FilaPuntoCriticoConCuadrante {
   id: string;
   codigo: string;
   nombre: string;
@@ -28,9 +28,9 @@ export interface FilaPuntoCriticoConDelegacion {
   creado_por_id?: string | null;
   actualizado_en?: Date | null;
   actualizado_por_id?: string | null;
-  delegacion_id: string | null;
-  delegacion_codigo: string | null;
-  delegacion_nombre: string | null;
+  cuadrante_id: string | null;
+  cuadrante_codigo: string | null;
+  cuadrante_nombre: string | null;
 }
 
 export interface DatosCrearPuntoCritico {
@@ -39,7 +39,7 @@ export interface DatosCrearPuntoCritico {
   descripcion?: string | null;
   tipoRiesgo?: string | null;
   prioridad: PrioridadPuntoCritico;
-  delegacionId?: string | null;
+  cuadranteId?: string | null;
   latitud: number;
   longitud: number;
 }
@@ -49,25 +49,25 @@ export interface DatosActualizarPuntoCritico {
   descripcion?: string | null;
   tipoRiesgo?: string | null;
   prioridad: PrioridadPuntoCritico;
-  delegacionId?: string | null;
+  cuadranteId?: string | null;
   latitud: number;
   longitud: number;
 }
 
 /**
  * Consulta la colección paginada de puntos críticos almacenados en la tabla prevencion,
- * vinculando información de delegación territorial y filtrando según criterios del Administrador.
+ * vinculando información de cuadrante territorial y filtrando según criterios del Administrador.
  */
 export async function listarPuntosCriticosPaginados(
   filtros: FiltrosListarPuntosCriticos,
   paginacion: OpcionesPaginacion
-): Promise<FilaPuntoCriticoConDelegacion[]> {
+): Promise<FilaPuntoCriticoConCuadrante[]> {
   const { pagina, limite } = paginacion;
   const offset = (pagina - 1) * limite;
 
   let query = db
     .selectFrom("prevencion")
-    .leftJoin("delegacion", "delegacion.id", "prevencion.delegacion_id")
+    .leftJoin("cuadrante", "cuadrante.id", "prevencion.cuadrante_id")
     .select([
       "prevencion.id",
       "prevencion.codigo",
@@ -82,13 +82,13 @@ export async function listarPuntosCriticosPaginados(
       "prevencion.creado_por_id",
       "prevencion.actualizado_en",
       "prevencion.actualizado_por_id",
-      "delegacion.id as delegacion_id",
-      "delegacion.codigo_delegacion as delegacion_codigo",
-      "delegacion.nombre_delegacion as delegacion_nombre",
+      "cuadrante.id as cuadrante_id",
+      "cuadrante.codigo_cuadrante as cuadrante_codigo",
+      "cuadrante.nombre_cuadrante as cuadrante_nombre",
     ]);
 
-  if (filtros.delegacionId) {
-    query = query.where("prevencion.delegacion_id", "=", filtros.delegacionId);
+  if (filtros.cuadranteId) {
+    query = query.where("prevencion.cuadrante_id", "=", filtros.cuadranteId);
   }
 
   if (filtros.activo !== undefined) {
@@ -117,7 +117,7 @@ export async function listarPuntosCriticosPaginados(
     .offset(offset)
     .execute();
 
-  return filas as unknown as FilaPuntoCriticoConDelegacion[];
+  return filas as unknown as FilaPuntoCriticoConCuadrante[];
 }
 
 /**
@@ -128,8 +128,8 @@ export async function contarPuntosCriticos(
 ): Promise<number> {
   let query = db.selectFrom("prevencion");
 
-  if (filtros.delegacionId) {
-    query = query.where("prevencion.delegacion_id", "=", filtros.delegacionId);
+  if (filtros.cuadranteId) {
+    query = query.where("prevencion.cuadrante_id", "=", filtros.cuadranteId);
   }
 
   if (filtros.activo !== undefined) {
@@ -171,14 +171,14 @@ export async function obtenerPuntoCriticoPorId(id: string) {
 }
 
 /**
- * Obtiene el detalle completo de un punto crítico con los datos de su delegación territorial.
+ * Obtiene el detalle completo de un punto crítico con los datos de su cuadrante territorial.
  */
 export async function obtenerPuntoCriticoDetallePorId(
   id: string
-): Promise<FilaPuntoCriticoConDelegacion | null> {
+): Promise<FilaPuntoCriticoConCuadrante | null> {
   const fila = await db
     .selectFrom("prevencion")
-    .leftJoin("delegacion", "delegacion.id", "prevencion.delegacion_id")
+    .leftJoin("cuadrante", "cuadrante.id", "prevencion.cuadrante_id")
     .select([
       "prevencion.id",
       "prevencion.codigo",
@@ -193,14 +193,14 @@ export async function obtenerPuntoCriticoDetallePorId(
       "prevencion.creado_por_id",
       "prevencion.actualizado_en",
       "prevencion.actualizado_por_id",
-      "delegacion.id as delegacion_id",
-      "delegacion.codigo_delegacion as delegacion_codigo",
-      "delegacion.nombre_delegacion as delegacion_nombre",
+      "cuadrante.id as cuadrante_id",
+      "cuadrante.codigo_cuadrante as cuadrante_codigo",
+      "cuadrante.nombre_cuadrante as cuadrante_nombre",
     ])
     .where("prevencion.id", "=", id)
     .executeTakeFirst();
 
-  return (fila as unknown as FilaPuntoCriticoConDelegacion) ?? null;
+  return (fila as unknown as FilaPuntoCriticoConCuadrante) ?? null;
 }
 
 /**
@@ -216,35 +216,35 @@ export async function verificarCodigoPuntoCriticoExiste(codigo: string): Promise
 }
 
 /**
- * Obtiene los datos básicos de una delegación territorial por su UUID.
+ * Obtiene los datos básicos de una cuadrante territorial por su UUID.
  */
-export async function obtenerDelegacionPorId(delegacionId: string) {
-  const delegacion = await db
-    .selectFrom("delegacion")
-    .select(["id", "codigo_delegacion as codigo", "nombre_delegacion as nombre"])
-    .where("id", "=", delegacionId)
+export async function obtenerCuadrantePorId(cuadranteId: string) {
+  const cuadrante = await db
+    .selectFrom("cuadrante")
+    .select(["id", "codigo_cuadrante as codigo", "nombre_cuadrante as nombre"])
+    .where("id", "=", cuadranteId)
     .executeTakeFirst();
-  return delegacion ?? null;
+  return cuadrante ?? null;
 }
 
 /**
- * Verifica si existe una delegación territorial por su UUID.
+ * Verifica si existe una cuadrante territorial por su UUID.
  */
-export async function verificarDelegacionExiste(delegacionId: string): Promise<boolean> {
-  const delegacion = await db
-    .selectFrom("delegacion")
+export async function verificarCuadranteExiste(cuadranteId: string): Promise<boolean> {
+  const cuadrante = await db
+    .selectFrom("cuadrante")
     .select("id")
-    .where("id", "=", delegacionId)
+    .where("id", "=", cuadranteId)
     .executeTakeFirst();
-  return Boolean(delegacion);
+  return Boolean(cuadrante);
 }
 
 /**
- * Determina el prefijo institucional para el código del punto crítico según la delegación.
+ * Determina el prefijo institucional para el código del punto crítico según la cuadrante.
  */
-export function determinarPrefijoPuntoCritico(codigoDelegacion?: string | null): string {
-  if (!codigoDelegacion) return "PC-VAL";
-  const cod = codigoDelegacion.toUpperCase();
+export function determinarPrefijoPuntoCritico(codigoCuadrante?: string | null): string {
+  if (!codigoCuadrante) return "PC-VAL";
+  const cod = codigoCuadrante.toUpperCase();
   if (cod.includes("NORTE")) return "PC-NOR";
   if (cod.includes("SUR")) return "PC-SUR";
   if (cod.includes("COSTA")) return "PC-COS";
@@ -290,7 +290,7 @@ export async function generarSiguienteCodigoPuntoCritico(prefijo: string = "PC-V
 export async function insertarPuntoCritico(
   datos: DatosCrearPuntoCritico,
   usuarioId: string
-): Promise<FilaPuntoCriticoConDelegacion> {
+): Promise<FilaPuntoCriticoConCuadrante> {
   const insertado = await db
     .insertInto("prevencion")
     .values({
@@ -299,7 +299,7 @@ export async function insertarPuntoCritico(
       descripcion: datos.descripcion ?? null,
       tipo_riesgo: datos.tipoRiesgo ?? null,
       prioridad: datos.prioridad,
-      delegacion_id: datos.delegacionId ?? null,
+      cuadrante_id: datos.cuadranteId ?? null,
       latitud: datos.latitud,
       longitud: datos.longitud,
       ubicacion: sql`ST_SetSRID(ST_MakePoint(${datos.longitud}, ${datos.latitud}), 4326)`,
@@ -317,7 +317,7 @@ export async function insertarPuntoCritico(
       "activo",
       "latitud",
       "longitud",
-      "delegacion_id",
+      "cuadrante_id",
       "creado_en",
       "creado_por_id",
     ])
@@ -342,9 +342,9 @@ export async function insertarPuntoCritico(
     creado_por_id: insertado.creado_por_id ?? null,
     actualizado_en: null,
     actualizado_por_id: null,
-    delegacion_id: insertado.delegacion_id ?? null,
-    delegacion_codigo: null,
-    delegacion_nombre: null,
+    cuadrante_id: insertado.cuadrante_id ?? null,
+    cuadrante_codigo: null,
+    cuadrante_nombre: null,
   };
 }
 
@@ -415,7 +415,7 @@ export async function actualizarPuntoCritico(
       descripcion: datos.descripcion ?? null,
       tipo_riesgo: datos.tipoRiesgo ?? null,
       prioridad: datos.prioridad,
-      delegacion_id: datos.delegacionId ?? null,
+      cuadrante_id: datos.cuadranteId ?? null,
       latitud: datos.latitud,
       longitud: datos.longitud,
       ubicacion: sql`ST_SetSRID(ST_MakePoint(${datos.longitud}, ${datos.latitud}), 4326)`,
@@ -433,7 +433,7 @@ export async function actualizarPuntoCritico(
       "activo",
       "latitud",
       "longitud",
-      "delegacion_id",
+      "cuadrante_id",
       "actualizado_en",
       "actualizado_por_id",
     ])

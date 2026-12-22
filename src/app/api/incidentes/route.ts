@@ -18,7 +18,7 @@ const QUERY_KEYS_INCIDENTES = [
   "prioridad",
   "tipoAfectacion",
   "busqueda",
-  "delegacionId",
+  "cuadranteId",
   "fuenteOrigen",
   "fecha",
   "fechaDesde",

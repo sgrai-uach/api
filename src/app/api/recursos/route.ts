@@ -15,7 +15,7 @@ import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 
 /**
  * GET /api/recursos
- * Consulta paginada del inventario logístico con filtros por estado y delegación.
+ * Consulta paginada del inventario logístico con filtros por estado y cuadrante.
  */
 export async function GET(req: NextRequest) {
   try {

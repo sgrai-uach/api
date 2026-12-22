@@ -86,7 +86,7 @@ describe("patrulla.repository - Verificación de corrección de defectos QA", ()
     const patrullaId = await crearPatrullaTransaccionalRepo({
       codigo: "PV-TEST-01",
       nombre: "Patrulla Test",
-      delegacionId: "del-uuid-1",
+      cuadranteId: "del-uuid-1",
       vehiculoId: null,
       usuarioLiderId: "user-2", // Segundo integrante es el líder
       latitud: null,
@@ -123,7 +123,7 @@ describe("patrulla.repository - Verificación de corrección de defectos QA", ()
     await crearPatrullaTransaccionalRepo({
       codigo: "PV-TEST-02",
       nombre: "Patrulla Test 2",
-      delegacionId: "del-uuid-1",
+      cuadranteId: "del-uuid-1",
       vehiculoId: null,
       usuarioLiderId: "user-1",
       latitud: null,

@@ -9,7 +9,7 @@ export type Trx = Transaction<Database>;
 export async function buscarPatrullaPorId(trx: Trx, patrullaId: string) {
   return await trx
     .selectFrom("patrulla_verificadora")
-    .select(["id", "nombre", "estado", "delegacion_id", "usuario_lider_id"])
+    .select(["id", "nombre", "estado", "cuadrante_id", "usuario_lider_id"])
     .where("id", "=", patrullaId)
     .where("eliminado_en", "is", null)
     .where("activo", "=", true)
@@ -19,7 +19,7 @@ export async function buscarPatrullaPorId(trx: Trx, patrullaId: string) {
 export async function buscarPatrullaParaBloqueo(trx: Trx, patrullaId: string) {
   return await trx
     .selectFrom("patrulla_verificadora")
-    .select(["id", "nombre", "estado", "delegacion_id", "usuario_lider_id"])
+    .select(["id", "nombre", "estado", "cuadrante_id", "usuario_lider_id"])
     .where("id", "=", patrullaId)
     .where("eliminado_en", "is", null)
     .where("activo", "=", true)
@@ -48,7 +48,7 @@ export async function actualizarEstadoPatrulla(
   }
 
   return await query
-    .returning(["id", "nombre", "estado", "delegacion_id", "usuario_lider_id"])
+    .returning(["id", "nombre", "estado", "cuadrante_id", "usuario_lider_id"])
     .executeTakeFirst();
 }
 
@@ -93,11 +93,11 @@ export async function actualizarEstadoPersonalLider(
   await query.execute();
 }
 
-export async function buscarDelegacionPorId(trx: Trx, delegacionId: string) {
+export async function buscarCuadrantePorId(trx: Trx, cuadranteId: string) {
   return await trx
-    .selectFrom("delegacion")
+    .selectFrom("cuadrante")
     .selectAll()
-    .where("id", "=", delegacionId)
+    .where("id", "=", cuadranteId)
     .executeTakeFirst();
 }
 
@@ -114,7 +114,7 @@ export async function buscarPuntoCriticoPorId(trx: Trx, puntoCriticoId: string) 
       "longitud",
       "tipo_riesgo",
       "prioridad",
-      "delegacion_id",
+      "cuadrante_id",
     ])
     .where("id", "=", puntoCriticoId)
     .executeTakeFirst();
@@ -229,7 +229,7 @@ export interface InsertarEventoPrevencionData {
   sector?: string | null;
   direccionTexto?: string | null;
   puntoCriticoId?: string | null;
-  delegacionId: string;
+  cuadranteId: string;
   latitud: number;
   longitud: number;
   fechaEstimadaFin?: Date | null;
@@ -246,12 +246,12 @@ export async function insertarEventoPrevencion(trx: Trx, data: InsertarEventoPre
   const query = sql`
     INSERT INTO evento_prevencion (
       codigo, nombre, descripcion, prioridad, estado, sector, direccion_texto,
-      punto_critico_id, delegacion_id, latitud, longitud, ubicacion, fecha_estimada_fin, evento_atp_id,
+      punto_critico_id, cuadrante_id, latitud, longitud, ubicacion, fecha_estimada_fin, evento_atp_id,
       es_compromiso_cogrid, estado_compromiso_cogrid, observacion_cogrid, creado_por_id
     ) VALUES (
       ${data.codigo}, ${data.nombre}, ${data.descripcion}, ${data.prioridad}, 'PLANIFICADA',
       ${data.sector ?? null}, ${data.direccionTexto ?? null}, ${data.puntoCriticoId ?? null},
-      ${data.delegacionId}, ${data.latitud}, ${data.longitud},
+      ${data.cuadranteId}, ${data.latitud}, ${data.longitud},
       ST_SetSRID(ST_MakePoint(${data.longitud}, ${data.latitud}), 4326),
       ${data.fechaEstimadaFin ?? null},
       ${data.eventoAtpId ?? null},
@@ -261,7 +261,7 @@ export async function insertarEventoPrevencion(trx: Trx, data: InsertarEventoPre
       ${data.creadoPorId}
     )
     RETURNING id, codigo, nombre, descripcion, prioridad, estado, sector, direccion_texto,
-              punto_critico_id, delegacion_id, latitud, longitud, fecha_estimada_fin, evento_atp_id,
+              punto_critico_id, cuadrante_id, latitud, longitud, fecha_estimada_fin, evento_atp_id,
               es_compromiso_cogrid, estado_compromiso_cogrid, observacion_cogrid,
               creado_por_id, actualizado_por_id, creado_en, actualizado_en
   `;
@@ -277,7 +277,7 @@ export async function insertarEventoPrevencion(trx: Trx, data: InsertarEventoPre
     sector: string | null;
     direccion_texto: string | null;
     punto_critico_id: string | null;
-    delegacion_id: string;
+    cuadrante_id: string;
     latitud: number | string;
     longitud: number | string;
     fecha_estimada_fin?: Date | null;
@@ -411,18 +411,18 @@ function escaparPatronIlike(valor: string): string {
 export async function listarEventosPrevencionPaginados(
   filtros: ListarEventosPrevencionQuery
 ) {
-  const { page, limit, delegacionId, estado, busqueda, eventoAtpId, esCompromisoCogrid } = filtros;
+  const { page, limit, cuadranteId, estado, busqueda, eventoAtpId, esCompromisoCogrid } = filtros;
   const offset = (page - 1) * limit;
 
   let baseQuery = db
     .selectFrom("evento_prevencion as ep")
-    .leftJoin("delegacion as d", "d.id", "ep.delegacion_id")
+    .leftJoin("cuadrante as d", "d.id", "ep.cuadrante_id")
     .leftJoin("prevencion as pc", "pc.id", "ep.punto_critico_id")
     .where("ep.activo", "=", true)
     .where("ep.eliminado_en", "is", null);
 
-  if (delegacionId) {
-    baseQuery = baseQuery.where("ep.delegacion_id", "=", delegacionId);
+  if (cuadranteId) {
+    baseQuery = baseQuery.where("ep.cuadrante_id", "=", cuadranteId);
   }
 
   if (estado) {
@@ -604,7 +604,7 @@ export async function buscarEventoPrevencionParaEdicion(trx: Trx, eventoId: stri
       "sector",
       "direccion_texto",
       "punto_critico_id",
-      "delegacion_id",
+      "cuadrante_id",
       "latitud",
       "longitud",
       "fecha_estimada_fin",
@@ -684,7 +684,7 @@ export async function actualizarEventoPrevencion(
       "sector",
       "direccion_texto",
       "punto_critico_id",
-      "delegacion_id",
+      "cuadrante_id",
       "latitud",
       "longitud",
       "fecha_estimada_fin",
@@ -910,7 +910,7 @@ export async function marcarActualizacionEventoPrevencion(
 export async function buscarEventoPrevencionDetallePorId(eventoId: string) {
   return await db
     .selectFrom("evento_prevencion as ep")
-    .leftJoin("delegacion as d", "d.id", "ep.delegacion_id")
+    .leftJoin("cuadrante as d", "d.id", "ep.cuadrante_id")
     .leftJoin("prevencion as pc", "pc.id", "ep.punto_critico_id")
     .select([
       "ep.id as ep_id",
@@ -1356,7 +1356,7 @@ export async function buscarCuadrillaParaBloqueo(trx: Trx, cuadrillaId: string) 
       "estado",
       "activo",
       "eliminado_en",
-      "delegacion_id",
+      "cuadrante_id",
       "usuario_delegado_id",
     ])
     .where("id", "=", cuadrillaId)
@@ -1404,7 +1404,7 @@ export async function actualizarEstadoCuadrillaDisponible(
     .where("id", "=", cuadrillaId)
     .where("activo", "=", true)
     .where("eliminado_en", "is", null)
-    .returning(["id", "nombre", "estado", "delegacion_id"])
+    .returning(["id", "nombre", "estado", "cuadrante_id"])
     .executeTakeFirst();
 }
 

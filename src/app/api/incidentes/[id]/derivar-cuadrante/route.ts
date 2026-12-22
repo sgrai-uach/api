@@ -13,16 +13,16 @@ interface RouteContext {
 }
 
 const DerivarCuadranteSchema = z.object({
-  delegacionId: z
+  cuadranteId: z
     .string()
-    .uuid("El ID del polígono debe ser un UUID válido")
+    .uuid("El ID del cuadrante debe ser un UUID válido")
     .optional(),
 });
 
 /**
  * POST /api/incidentes/[id]/derivar-cuadrante
- * Permite al Encargado de Operaciones revisar a qué polígono/cuadrante corresponde
- * un incidente REPORTADO y derivarlo al Líder de Cuadrante / Polígono.
+ * Permite al Encargado de Operaciones revisar a qué cuadrante/cuadrante corresponde
+ * un incidente REPORTADO y derivarlo al Líder de Cuadrante / Cuadrante.
  */
 export async function POST(request: NextRequest, context: RouteContext) {
   try {
@@ -36,7 +36,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
     const resultado = await db.transaction().execute(async (trx) => {
       const incidente = await trx
         .selectFrom("incidente")
-        .select(["id", "codigo", "estado", "delegacion_id", "ubicacion"])
+        .select(["id", "codigo", "estado", "cuadrante_id", "ubicacion"])
         .where("id", "=", id)
         .forUpdate()
         .executeTakeFirst();
@@ -49,40 +49,41 @@ export async function POST(request: NextRequest, context: RouteContext) {
         throw new Error("ESTADO_INVALIDO");
       }
 
-      let delegacionId = parsed.delegacionId ?? null;
+      let cuadranteId = parsed.cuadranteId ?? null;
 
-      // Si no se envió polígono explícito, intentar detección espacial por límite PostGIS
-      if (!delegacionId) {
-        const poligonoDetectado = await trx
-          .selectFrom("delegacion")
+      // Si no se envió cuadrante explícito, intentar detección espacial por límite PostGIS
+      if (!cuadranteId) {
+        const cuadranteDetectado = await trx
+          .selectFrom("cuadrante")
           .select(["id"])
           .where("activo", "=", true)
           .where(sql<boolean>`limite IS NOT NULL AND ST_Contains(limite, ${incidente.ubicacion})`)
+          .orderBy(sql`ST_Area(limite) ASC`)
           .limit(1)
           .executeTakeFirst();
 
-        delegacionId = poligonoDetectado?.id ?? incidente.delegacion_id ?? null;
+        cuadranteId = cuadranteDetectado?.id ?? incidente.cuadrante_id ?? null;
       }
 
-      if (!delegacionId) {
-        throw new Error("POLIGONO_REQUERIDO");
+      if (!cuadranteId) {
+        throw new Error("CUADRANTE_REQUERIDO");
       }
 
-      const delegacion = await trx
-        .selectFrom("delegacion")
+      const cuadrante = await trx
+        .selectFrom("cuadrante")
         .select(["id", "nombre"])
-        .where("id", "=", delegacionId)
+        .where("id", "=", cuadranteId)
         .where("activo", "=", true)
         .executeTakeFirst();
 
-      if (!delegacion) {
-        throw new Error("POLIGONO_NOT_FOUND");
+      if (!cuadrante) {
+        throw new Error("CUADRANTE_NOT_FOUND");
       }
 
       const actualizado = await trx
         .updateTable("incidente")
         .set({
-          delegacion_id: delegacion.id,
+          cuadrante_id: cuadrante.id,
           estado: "DERIVADO_CUADRANTE",
           derivado_cuadrante_en: new Date(),
           derivado_por_id: usuario.id,
@@ -93,7 +94,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
         .returningAll()
         .executeTakeFirstOrThrow();
 
-      return { incidente: actualizado, poligono: delegacion };
+      return { incidente: actualizado, cuadrante: cuadrante };
     });
 
     notificarIncidenteActualizado({
@@ -105,13 +106,13 @@ export async function POST(request: NextRequest, context: RouteContext) {
     });
 
     return NextResponse.json({
-      mensaje: `Incidente derivado al ${resultado.poligono.nombre} exitosamente.`,
+      mensaje: `Incidente derivado al ${resultado.cuadrante.nombre} exitosamente.`,
       incidente: {
         id: resultado.incidente.id,
         codigo: resultado.incidente.codigo,
         estado: resultado.incidente.estado,
-        delegacionId: resultado.poligono.id,
-        poligonoNombre: resultado.poligono.nombre,
+        cuadranteId: resultado.cuadrante.id,
+        cuadranteNombre: resultado.cuadrante.nombre,
       },
     });
   } catch (error: unknown) {
@@ -128,14 +129,14 @@ export async function POST(request: NextRequest, context: RouteContext) {
       if (error.message === "INCIDENTE_NOT_FOUND") {
         return NextResponse.json({ error: "Incidente no encontrado" }, { status: 404 });
       }
-      if (error.message === "POLIGONO_NOT_FOUND") {
-        return NextResponse.json({ error: "Polígono no encontrado o inactivo" }, { status: 404 });
+      if (error.message === "CUADRANTE_NOT_FOUND") {
+        return NextResponse.json({ error: "Cuadrante no encontrado o inactivo" }, { status: 404 });
       }
-      if (error.message === "POLIGONO_REQUERIDO") {
-        return NextResponse.json({ error: "Debe seleccionar un polígono para derivar el incidente" }, { status: 400 });
+      if (error.message === "CUADRANTE_REQUERIDO") {
+        return NextResponse.json({ error: "Debe seleccionar un cuadrante para derivar el incidente" }, { status: 400 });
       }
       if (error.message === "ESTADO_INVALIDO") {
-        return NextResponse.json({ error: "Solo se pueden derivar a polígono incidentes en estado REPORTADO" }, { status: 409 });
+        return NextResponse.json({ error: "Solo se pueden derivar a cuadrante incidentes en estado REPORTADO" }, { status: 409 });
       }
     }
     console.error("Error en POST /api/incidentes/[id]/derivar-cuadrante:", error);

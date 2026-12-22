@@ -17,9 +17,9 @@ export interface FilaPuntoCriticoMapa {
   prioridad: PrioridadPuntoCritico;
   latitud: number | string;
   longitud: number | string;
-  delegacion_id: string | null;
-  delegacion_codigo: string | null;
-  delegacion_nombre: string | null;
+  cuadrante_id: string | null;
+  cuadrante_codigo: string | null;
+  cuadrante_nombre: string | null;
   misiones_preventivas_activas: number | string;
   creado_en: Date | string;
   actualizado_en: Date | string | null;
@@ -45,8 +45,8 @@ export async function listarPuntosCriticosMapaRepo(
       .where("prevencion.latitud", "is not", null)
       .where("prevencion.longitud", "is not", null);
 
-    if (filtros.delegacionId) {
-      query = query.where("prevencion.delegacion_id", "=", filtros.delegacionId);
+    if (filtros.cuadranteId) {
+      query = query.where("prevencion.cuadrante_id", "=", filtros.cuadranteId);
     }
     if (filtros.prioridad) {
       query = query.where("prevencion.prioridad", "=", filtros.prioridad);
@@ -59,7 +59,7 @@ export async function listarPuntosCriticosMapaRepo(
 
   const baseConteo = aplicarFiltros(executor.selectFrom("prevencion"));
   const baseFilas = aplicarFiltros(executor.selectFrom("prevencion"))
-    .leftJoin("delegacion", "delegacion.id", "prevencion.delegacion_id")
+    .leftJoin("cuadrante", "cuadrante.id", "prevencion.cuadrante_id")
     .select([
       "prevencion.id",
       "prevencion.codigo",
@@ -69,9 +69,9 @@ export async function listarPuntosCriticosMapaRepo(
       "prevencion.prioridad",
       "prevencion.latitud",
       "prevencion.longitud",
-      "delegacion.id as delegacion_id",
-      "delegacion.codigo as delegacion_codigo",
-      "delegacion.nombre as delegacion_nombre",
+      "cuadrante.id as cuadrante_id",
+      "cuadrante.codigo as cuadrante_codigo",
+      "cuadrante.nombre as cuadrante_nombre",
       sql<number>`(
         SELECT count(DISTINCT m.id)::int
         FROM mision m

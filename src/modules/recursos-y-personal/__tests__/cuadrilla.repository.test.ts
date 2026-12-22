@@ -235,7 +235,7 @@ describe("Capa de Persistencia Kysely - Cuadrillas (HU-82 / QA Bug Fixes)", () =
         nombre: "Cuadrilla Costa",
         estado: "DISPONIBLE",
         activo: true,
-        delegacion_id: "del-1",
+        cuadrante_id: "del-1",
         usuario_delegado_id: "del-user-1",
         eliminado_en: null,
       });
@@ -272,9 +272,9 @@ describe("Capa de Persistencia Kysely - Cuadrillas (HU-82 / QA Bug Fixes)", () =
         actualizado_por_id: "admin-1",
         eliminado_en: new Date("2026-10-26"),
         eliminado_por_id: "admin-1",
-        delegacion_id: "del-1",
-        delegacion_nombre: "Norte",
-        delegacion_codigo: "DEL-NORTE",
+        cuadrante_id: "del-1",
+        cuadrante_nombre: "Norte",
+        cuadrante_codigo: "DEL-NORTE",
         delegado_id: "del-1",
         delegado_nombre: "Juan",
         delegado_email: "juan@valdivia.cl",
@@ -318,9 +318,9 @@ describe("Capa de Persistencia Kysely - Cuadrillas (HU-82 / QA Bug Fixes)", () =
             actualizado_por_id: null,
             eliminado_en: new Date(),
             eliminado_por_id: null,
-            delegacion_id: "del-1",
-            delegacion_nombre: "Norte",
-            delegacion_codigo: "NOR",
+            cuadrante_id: "del-1",
+            cuadrante_nombre: "Norte",
+            cuadrante_codigo: "NOR",
             delegado_id: "del-1",
             delegado_nombre: "Pedro",
             delegado_email: "pedro@valdivia.cl",
@@ -375,9 +375,9 @@ describe("Capa de Persistencia Kysely - Cuadrillas (HU-82 / QA Bug Fixes)", () =
         actualizado_por_id: "admin-uuid",
         eliminado_en: null,
         eliminado_por_id: null,
-        delegacion_id: "del-uuid",
-        delegacion_nombre: "Delegación Costa",
-        delegacion_codigo: "DEL-COSTA",
+        cuadrante_id: "del-uuid",
+        cuadrante_nombre: "Cuadrante Costa",
+        cuadrante_codigo: "DEL-COSTA",
         delegado_id: "delegado-uuid",
         delegado_nombre: "Marcelo Gómez",
         delegado_email: "marcelo@valdivia.cl",
@@ -476,9 +476,9 @@ describe("Capa de Persistencia Kysely - Cuadrillas (HU-82 / QA Bug Fixes)", () =
         actualizado_por_id: null,
         eliminado_en: null,
         eliminado_por_id: null,
-        delegacion_id: "del-uuid",
-        delegacion_nombre: "Delegación Norte",
-        delegacion_codigo: "DEL-NORTE",
+        cuadrante_id: "del-uuid",
+        cuadrante_nombre: "Cuadrante Norte",
+        cuadrante_codigo: "DEL-NORTE",
         delegado_id: "del-uuid",
         delegado_nombre: "Pedro Delegado",
         delegado_email: "pedro@valdivia.cl",
@@ -507,10 +507,10 @@ describe("Capa de Persistencia Kysely - Cuadrillas (HU-82 / QA Bug Fixes)", () =
       expect(detalle).toBeUndefined();
     });
 
-    it("debe retornar cuadrilla con delegacion_id y delegado_id en null sin fallar (BUG-H22-API-01)", async () => {
+    it("debe retornar cuadrilla con cuadrante_id y delegado_id en null sin fallar (BUG-H22-API-01)", async () => {
       mockDb.executeTakeFirst.mockResolvedValueOnce({
         id: cuadrillaId,
-        nombre: "Cuadrilla Especial Sin Delegación",
+        nombre: "Cuadrilla Especial Sin Cuadrante",
         estado: "EN_MISION",
         activo: true,
         creado_en: new Date("2026-10-01T10:00:00Z"),
@@ -519,9 +519,9 @@ describe("Capa de Persistencia Kysely - Cuadrillas (HU-82 / QA Bug Fixes)", () =
         actualizado_por_id: null,
         eliminado_en: null,
         eliminado_por_id: null,
-        delegacion_id: null,
-        delegacion_nombre: null,
-        delegacion_codigo: null,
+        cuadrante_id: null,
+        cuadrante_nombre: null,
+        cuadrante_codigo: null,
         delegado_id: null,
         delegado_nombre: null,
         delegado_email: null,
@@ -535,7 +535,7 @@ describe("Capa de Persistencia Kysely - Cuadrillas (HU-82 / QA Bug Fixes)", () =
       const detalle = await obtenerCuadrillaDetalleUnitario(cuadrillaId);
 
       expect(detalle).toBeDefined();
-      expect(detalle?.delegacion_id).toBeNull();
+      expect(detalle?.cuadrante_id).toBeNull();
       expect(detalle?.delegado_id).toBeNull();
     });
   });

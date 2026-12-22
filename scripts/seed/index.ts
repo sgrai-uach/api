@@ -25,7 +25,7 @@ import { sembrarFixtureH74 } from "../seed-h74";
 import { sembrarFixtureH75 } from "../seed-h75";
 import { sembrarFixtureH72 } from "./h72";
 import { sembrarUbicacionesMapaH19 } from "../seed-h19-mapa";
-import { sembrarLimitesDelegacionesAproximados } from "./limites-delegaciones-dev";
+import { sembrarLimitesCuadrantesAproximados } from "./limites-cuadrantes-dev";
 
 interface SeedModule {
   id: string;
@@ -51,7 +51,7 @@ const MODULES: SeedModule[] = [
   {
     id: "lideres-cuadrante",
     tier: "base",
-    descripcion: "Líderes de cuadrante/polígono (LIDER_CUADRANTE) en las 4 delegaciones",
+    descripcion: "Líderes de cuadrante/cuadrante (LIDER_CUADRANTE) en las 4 cuadrantes",
     run: () => sembrarLideresCuadrante(),
   },
   {
@@ -180,9 +180,9 @@ const MODULES: SeedModule[] = [
   {
     id: "limites-dev",
     tier: "base",
-    descripcion: "Límites aproximados de delegaciones (NO OFICIAL - solo desarrollo local)",
+    descripcion: "Límites aproximados de cuadrantes (NO OFICIAL - solo desarrollo local)",
     run: async () => {
-      await sembrarLimitesDelegacionesAproximados();
+      await sembrarLimitesCuadrantesAproximados();
     },
   },
 ];

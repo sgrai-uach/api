@@ -69,7 +69,7 @@ describe("GET /api/eventos-atp/{id}/resumen (H62)", () => {
       fechaInicio: "2026-05-01T10:00:00.000Z",
       fechaTermino: "2026-05-03T18:00:00.000Z",
       estado: "ACTIVO",
-      delegaciones: [],
+      cuadrantes: [],
       creadoPorId: USUARIO_ID,
       creadoEn: "2026-05-01T09:55:00.000Z",
       actualizadoEn: "2026-05-01T09:55:00.000Z",

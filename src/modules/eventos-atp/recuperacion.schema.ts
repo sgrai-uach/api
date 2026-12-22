@@ -95,8 +95,8 @@ export const CrearEventoRecuperacionInputSchema = z.object({
     description: "Longitud geográfica en formato WGS84",
     example: -73.2459,
   }),
-  delegacionId: z.string().uuid("El UUID de delegación es inválido").optional().nullable().openapi({
-    description: "Identificador de la delegación territorial correspondiente",
+  cuadranteId: z.string().uuid("El UUID de cuadrante es inválido").optional().nullable().openapi({
+    description: "Identificador de la cuadrante territorial correspondiente",
     example: "30000000-0000-4000-8000-000000000001",
   }),
   patrullaId: z.string().uuid("El UUID de la patrulla verificadora es obligatorio y debe ser válido").openapi({
@@ -258,11 +258,11 @@ export const EventoRecuperacionResponseSchema = z.object({
   longitud: z.number().openapi({ example: -73.2459 }),
   estado: EstadoRecuperacionSchema.openapi({ example: "PLANIFICADA" }),
   familiasAfectadas: z.number().openapi({ example: 4 }),
-  delegacion: z.object({
+  cuadrante: z.object({
     id: z.string().uuid(),
     codigo: z.string(),
     nombre: z.string(),
-  }).nullable().openapi({ description: "Delegación territorial asignada" }),
+  }).nullable().openapi({ description: "Cuadrante territorial asignada" }),
   mision: MisionRecuperacionResumenSchema.nullable().openapi({ description: "Misión táctica despachada a terreno" }),
   patrulla: PatrullaAsignadaResumenSchema.nullable().openapi({ description: "Patrulla asignada a la operación" }),
   recursos: z.array(RecursoAsignadoItemResponseSchema).openapi({ description: "Recursos reservados o descontados para la entrega" }),
@@ -383,8 +383,8 @@ export const ListarRecuperacionesQuerySchema = z
       description: "Alias legado de 'limit'",
       example: 10,
     }),
-    delegacionId: z.string().uuid("UUID de delegación territorial inválido").optional().openapi({
-      description: "Filtrar por identificador de la delegación territorial correspondiente",
+    cuadranteId: z.string().uuid("UUID de cuadrante territorial inválido").optional().openapi({
+      description: "Filtrar por identificador de la cuadrante territorial correspondiente",
       example: "30000000-0000-4000-8000-000000000001",
     }),
     estado: EstadoRecuperacionSchema.optional().openapi({
@@ -455,11 +455,11 @@ export const OperativoRecuperacionItemSchema = z.object({
   estado: EstadoRecuperacionSchema.openapi({ example: "PLANIFICADA" }),
   eventoAtpId: z.string().uuid().nullable().optional().openapi({ description: "Evento ATP vinculado" }),
   familiasAfectadas: z.number().int().openapi({ example: 4 }),
-  delegacion: z.object({
+  cuadrante: z.object({
     id: z.string().uuid(),
     codigo: z.string(),
     nombre: z.string(),
-  }).nullable().openapi({ description: "Delegación municipal territorial asociada" }),
+  }).nullable().openapi({ description: "Cuadrante municipal territorial asociada" }),
   cantidadInsumosAsignados: z.number().int().openapi({
     description: "Cantidad total de unidades de insumos asignadas a la operación",
     example: 15,
@@ -542,11 +542,11 @@ export const RecuperacionDetalleResponseDataSchema = z.object({
   estado: EstadoRecuperacionSchema.openapi({ example: "PLANIFICADA" }),
   eventoAtpId: z.string().uuid().nullable().optional().openapi({ description: "Evento ATP vinculado" }),
   familiasAfectadas: z.number().openapi({ example: 4 }),
-  delegacion: z.object({
+  cuadrante: z.object({
     id: z.string().uuid(),
     codigo: z.string(),
     nombre: z.string(),
-  }).nullable().openapi({ description: "Delegación territorial asignada" }),
+  }).nullable().openapi({ description: "Cuadrante territorial asignada" }),
   creador: z.object({
     id: z.string().uuid(),
     nombre: z.string(),

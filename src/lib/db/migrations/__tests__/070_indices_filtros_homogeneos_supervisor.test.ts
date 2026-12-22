@@ -64,7 +64,7 @@ describe("Migración 094 - Índices filtros homogéneos de supervisión (H51)", 
     await up(db);
 
     const sqlEjecutado = sql().toLowerCase();
-    expect(sqlEjecutado).toContain("create index if not exists idx_incidente_delegacion_estado_creado_en");
+    expect(sqlEjecutado).toContain("create index if not exists idx_incidente_cuadrante_estado_creado_en");
     expect(sqlEjecutado).toContain("create index if not exists idx_incidente_evento_atp_creado_en");
     expect(sqlEjecutado).toContain("create index if not exists idx_mision_estado_creado_en");
   });
@@ -77,6 +77,6 @@ describe("Migración 094 - Índices filtros homogéneos de supervisión (H51)", 
     const sqlEjecutado = sql().toLowerCase();
     expect(sqlEjecutado).toContain("drop index if exists idx_mision_estado_creado_en");
     expect(sqlEjecutado).toContain("drop index if exists idx_incidente_evento_atp_creado_en");
-    expect(sqlEjecutado).toContain("drop index if exists idx_incidente_delegacion_estado_creado_en");
+    expect(sqlEjecutado).toContain("drop index if exists idx_incidente_cuadrante_estado_creado_en");
   });
 });

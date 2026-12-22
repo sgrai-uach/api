@@ -2,7 +2,7 @@ import {
   HASH_VALDIVIA_2026,
   db,
   sql,
-  resolverDelegacion,
+  resolverCuadrante,
   resolverRol,
   resolverUsuario,
   upsertUsuarioSeed,
@@ -232,8 +232,8 @@ async function limpiarFixtureH72(): Promise<void> {
 export async function sembrarFixtureH72(): Promise<void> {
   console.log("Iniciando fixture de pruebas HU-72 (cierre de casos sociales)...");
 
-  const [delegacion, rolAsistenteSocial, encargado] = await Promise.all([
-    resolverDelegacion("DEL_SUR"),
+  const [cuadrante, rolAsistenteSocial, encargado] = await Promise.all([
+    resolverCuadrante("CUA_SUR"),
     resolverRol("ASISTENTE_SOCIAL"),
     resolverUsuario("encargado@valdivia.cl"),
   ]);
@@ -246,7 +246,7 @@ export async function sembrarFixtureH72(): Promise<void> {
     apellidos: "H72 Asistente Social",
     email: EMAIL_ASISTENTE_H72,
     rolId: rolAsistenteSocial.id,
-    delegacionId: delegacion.id,
+    cuadranteId: cuadrante.id,
     passwordHash: HASH_VALDIVIA_2026,
     telefono: "+56972000001",
     activo: true,
@@ -292,7 +292,7 @@ export async function sembrarFixtureH72(): Promise<void> {
         id, codigo, descripcion, tipo_afectacion, personas_afectadas,
         familias_afectadas, direccion_texto, latitud, longitud, ubicacion,
         contacto_nombre, contacto_telefono, contacto_rut, prioridad, estado,
-        incidente_id, delegacion_id, asistente_social_id, evento_atp_id,
+        incidente_id, cuadrante_id, asistente_social_id, evento_atp_id,
         fecha_cierre, observaciones_cierre, creado_por_id, creado_en, actualizado_en
       )
       VALUES (
@@ -312,7 +312,7 @@ export async function sembrarFixtureH72(): Promise<void> {
         ${caso.prioridad},
         ${caso.estado},
         ${caso.incidenteVinculado ? incidenteId : null}::uuid,
-        ${delegacion.id}::uuid,
+        ${cuadrante.id}::uuid,
         ${caso.asignado ? asistenteSocialId : null}::uuid,
         NULL::uuid,
         ${caso.fechaCierre},

@@ -3,15 +3,8 @@ import { sql } from "kysely";
 import { db } from "@/lib/db";
 import { getRedisClient } from "@/lib/redis";
 
-export const CODIGOS_DELEGACIONES_OFICIALES = [
-  "DEL_NORTE",
-  "DEL_SUR",
-  "DEL_COSTA",
-  "DEL_CALLE_CALLE",
-] as const;
-
-export const REDIS_CACHE_LIMITES_KEY = "mapa:delegaciones:limites:todas";
-export const REDIS_CACHE_LIMITES_PREFIJO = "mapa:delegaciones:limites:";
+export const REDIS_CACHE_LIMITES_KEY = "mapa:cuadrantes:limites:todos";
+export const REDIS_CACHE_LIMITES_PREFIJO = "mapa:cuadrantes:limites:";
 
 const PuntoWgs84Schema = z
   .tuple([
@@ -56,9 +49,11 @@ export const GeoJsonLimitesFeatureCollectionSchema = z
         z.object({
           type: z.literal("Feature"),
           properties: z.object({
-            codigo: z.enum(CODIGOS_DELEGACIONES_OFICIALES, {
-              message: `El campo properties.codigo debe ser uno de: ${CODIGOS_DELEGACIONES_OFICIALES.join(", ")}.`,
-            }),
+            codigo: z
+              .string()
+              .trim()
+              .min(2, "El campo properties.codigo del cuadrante es obligatorio.")
+              .max(50),
           }),
           geometry: GeoJsonGeometryLimitesSchema,
         })
@@ -85,7 +80,7 @@ export const GeoJsonLimitesFeatureCollectionSchema = z
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: ["features", idx, "properties", "codigo"],
-          message: `Código de delegación duplicado en el GeoJSON: '${f.properties.codigo}'.`,
+          message: `Código de cuadrante duplicado en el GeoJSON: '${f.properties.codigo}'.`,
         });
       }
       vistos.add(f.properties.codigo);
@@ -103,9 +98,9 @@ export interface ResultadoImportacionLimites {
 }
 
 /**
- * Invalida las claves de caché Redis asociadas a los límites de delegaciones.
+ * Invalida las claves de caché Redis asociadas a los límites de cuadrantes.
  */
-export async function invalidarCacheLimitesDelegaciones(): Promise<void> {
+export async function invalidarCacheLimitesCuadrantes(): Promise<void> {
   const redis = getRedisClient();
   if (!redis) return;
 
@@ -118,15 +113,15 @@ export async function invalidarCacheLimitesDelegaciones(): Promise<void> {
       await redis.del(...keys);
     }
   } catch (err) {
-    console.warn("[Cache Limites Delegaciones Warning]:", err);
+    console.warn("[Cache Limites Cuadrantes Warning]:", err);
   }
 }
 
 /**
  * Valida un GeoJSON FeatureCollection y persiste las geometrías (EPSG:4326 MultiPolygon)
- * en la tabla `delegacion` dentro de una transacción atómica de PostgreSQL/PostGIS.
+ * en la tabla `cuadrante` dentro de una transacción atómica de PostgreSQL/PostGIS.
  */
-export async function importarLimitesDelegacionesGeoJson(
+export async function importarLimitesCuadrantesGeoJson(
   geojsonRaw: unknown,
   opciones?: { soloSiNulo?: boolean }
 ): Promise<ResultadoImportacionLimites> {
@@ -165,7 +160,7 @@ export async function importarLimitesDelegacionesGeoJson(
 
       const resultadoUpdate = soloSiNulo
         ? await sql`
-            UPDATE delegacion
+            UPDATE cuadrante
             SET
               limite = ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON(${geomJson}), 4326)),
               actualizado_en = CURRENT_TIMESTAMP
@@ -173,7 +168,7 @@ export async function importarLimitesDelegacionesGeoJson(
               AND limite IS NULL
           `.execute(trx)
         : await sql`
-            UPDATE delegacion
+            UPDATE cuadrante
             SET
               limite = ST_Multi(ST_SetSRID(ST_GeomFromGeoJSON(${geomJson}), 4326)),
               actualizado_en = CURRENT_TIMESTAMP
@@ -187,13 +182,13 @@ export async function importarLimitesDelegacionesGeoJson(
         omitidas++;
       } else {
         throw new Error(
-          `No existe ninguna delegación activa/registrada con el código '${codigo}'.`
+          `No existe ningún cuadrante activo/registrado con el código '${codigo}'.`
         );
       }
     }
   });
 
-  await invalidarCacheLimitesDelegaciones();
+  await invalidarCacheLimitesCuadrantes();
 
   return {
     actualizadas: codigosActualizados.length,

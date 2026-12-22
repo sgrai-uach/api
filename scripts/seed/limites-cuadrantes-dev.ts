@@ -4,9 +4,9 @@ loadEnvConfig(process.cwd());
 import { sql } from "kysely";
 import { db } from "../../src/lib/db";
 import {
-  importarLimitesDelegacionesGeoJson,
+  importarLimitesCuadrantesGeoJson,
   type GeoJsonLimitesFeatureCollection,
-} from "../../src/modules/geolocalizacion/delegacion-limites.importer";
+} from "../../src/modules/geolocalizacion/cuadrante-limites.importer";
 
 /**
  * AVISO IMPORTANTE: POLÍGONOS NO OFICIALES – SOLO DESARROLLO LOCAL.
@@ -15,14 +15,14 @@ import {
  * únicamente a permitir el desarrollo y pruebas visuales de la capa de límites en
  * `sgrai-web` cuando no se dispone de cartografía oficial de SECPLAN/IDE.
  *
- * NUNCA debe ejecutarse en producción ni sobrescribir polígonos oficiales ya cargados.
+ * NUNCA debe ejecutarse en producción ni sobrescribir cuadrantes oficiales ya cargados.
  */
-export const LIMITES_DELEGACIONES_APROXIMADOS_DEV: GeoJsonLimitesFeatureCollection = {
+export const LIMITES_CUADRANTES_APROXIMADOS_DEV: GeoJsonLimitesFeatureCollection = {
   type: "FeatureCollection",
   features: [
     {
       type: "Feature",
-      properties: { codigo: "DEL_COSTA" },
+      properties: { codigo: "CUA_COSTA" },
       geometry: {
         type: "MultiPolygon",
         coordinates: [
@@ -40,7 +40,7 @@ export const LIMITES_DELEGACIONES_APROXIMADOS_DEV: GeoJsonLimitesFeatureCollecti
     },
     {
       type: "Feature",
-      properties: { codigo: "DEL_NORTE" },
+      properties: { codigo: "CUA_NORTE" },
       geometry: {
         type: "MultiPolygon",
         coordinates: [
@@ -58,7 +58,7 @@ export const LIMITES_DELEGACIONES_APROXIMADOS_DEV: GeoJsonLimitesFeatureCollecti
     },
     {
       type: "Feature",
-      properties: { codigo: "DEL_CALLE_CALLE" },
+      properties: { codigo: "CUA_CALLE_CALLE" },
       geometry: {
         type: "MultiPolygon",
         coordinates: [
@@ -76,7 +76,7 @@ export const LIMITES_DELEGACIONES_APROXIMADOS_DEV: GeoJsonLimitesFeatureCollecti
     },
     {
       type: "Feature",
-      properties: { codigo: "DEL_SUR" },
+      properties: { codigo: "CUA_SUR" },
       geometry: {
         type: "MultiPolygon",
         coordinates: [
@@ -96,17 +96,17 @@ export const LIMITES_DELEGACIONES_APROXIMADOS_DEV: GeoJsonLimitesFeatureCollecti
 };
 
 /**
- * Siembra polígonos aproximados de desarrollo SOLO cuando `NODE_ENV !== 'production'`
- * y únicamente en delegaciones cuya columna `limite` esté en `NULL`.
+ * Siembra cuadrantes aproximados de desarrollo SOLO cuando `NODE_ENV !== 'production'`
+ * y únicamente en cuadrantes cuya columna `limite` esté en `NULL`.
  */
-export async function sembrarLimitesDelegacionesAproximados(): Promise<{
+export async function sembrarLimitesCuadrantesAproximados(): Promise<{
   omitidoPorProduccion: boolean;
   actualizadas: number;
   omitidas: number;
 }> {
   if (process.env.NODE_ENV === "production") {
     console.warn(
-      "[seed:limites-dev] Omitido en entorno de producción (polígonos NO OFICIALES solo permitidos en desarrollo local)."
+      "[seed:limites-dev] Omitido en entorno de producción (cuadrantes NO OFICIALES solo permitidos en desarrollo local)."
     );
     return { omitidoPorProduccion: true, actualizadas: 0, omitidas: 0 };
   }
@@ -116,20 +116,20 @@ export async function sembrarLimitesDelegacionesAproximados(): Promise<{
       SELECT 1
       FROM information_schema.columns
       WHERE table_schema = 'public'
-        AND table_name = 'delegacion'
+        AND table_name = 'cuadrante'
         AND column_name = 'limite'
     ) AS existe
   `.execute(db);
 
   if (!colCheck.rows[0]?.existe) {
     console.warn(
-      "[seed:limites-dev] La columna delegacion.limite no existe aún. Ejecute 'npm run db:migrate' primero."
+      "[seed:limites-dev] La columna cuadrante.limite no existe aún. Ejecute 'npm run db:migrate' primero."
     );
     return { omitidoPorProduccion: false, actualizadas: 0, omitidas: 0 };
   }
 
-  const resultado = await importarLimitesDelegacionesGeoJson(
-    LIMITES_DELEGACIONES_APROXIMADOS_DEV,
+  const resultado = await importarLimitesCuadrantesGeoJson(
+    LIMITES_CUADRANTES_APROXIMADOS_DEV,
     { soloSiNulo: true }
   );
 
@@ -144,8 +144,8 @@ export async function sembrarLimitesDelegacionesAproximados(): Promise<{
   };
 }
 
-if (process.argv[1]?.includes("limites-delegaciones-dev")) {
-  sembrarLimitesDelegacionesAproximados()
+if (process.argv[1]?.includes("limites-cuadrantes-dev")) {
+  sembrarLimitesCuadrantesAproximados()
     .then(async () => {
       await db.destroy();
       process.exit(0);

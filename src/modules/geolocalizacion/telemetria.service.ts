@@ -13,7 +13,7 @@ import {
   aIsoString,
   construirMapaCapaMeta,
   estaDentroDeBbox,
-  mapearDelegacionMapa,
+  mapearCuadranteMapa,
 } from "./mapa.utils";
 import {
   notificarTelemetriaPosicion,
@@ -299,14 +299,14 @@ export async function listarPosicionesMapaService(
   if (!filtros?.incluirUltimaPersistida) {
     let posiciones = await obtenerTodasLasPosicionesActivas(filtros);
 
-    if (filtros?.delegacionId && posiciones.length > 0) {
-      const unidadesDelegacion = await listarUnidadesEnTerrenoMapaRepo({
+    if (filtros?.cuadranteId && posiciones.length > 0) {
+      const unidadesCuadrante = await listarUnidadesEnTerrenoMapaRepo({
         tipoUnidad: filtros.tipoUnidad,
         unidadId: filtros.unidadId,
-        delegacionId: filtros.delegacionId,
+        cuadranteId: filtros.cuadranteId,
       });
       const permitidas = new Set(
-        unidadesDelegacion.map((u) => `${u.tipo_unidad}:${u.unidad_id}`)
+        unidadesCuadrante.map((u) => `${u.tipo_unidad}:${u.unidad_id}`)
       );
       posiciones = posiciones.filter((p) =>
         permitidas.has(`${p.tipoUnidad}:${p.unidadId}`)
@@ -332,7 +332,7 @@ export async function listarPosicionesMapaService(
     listarUnidadesEnTerrenoMapaRepo({
       tipoUnidad: filtros.tipoUnidad,
       unidadId: filtros.unidadId,
-      delegacionId: filtros.delegacionId,
+      cuadranteId: filtros.cuadranteId,
     }),
   ]);
 
@@ -346,10 +346,10 @@ export async function listarPosicionesMapaService(
   for (const unidad of unidadesTerreno) {
     const clave = `${unidad.tipo_unidad}:${unidad.unidad_id}`;
     const enVivo = redisPorUnidad.get(clave);
-    const delegacion = mapearDelegacionMapa(
-      unidad.delegacion_id,
-      unidad.delegacion_codigo,
-      unidad.delegacion_nombre
+    const cuadrante = mapearCuadranteMapa(
+      unidad.cuadrante_id,
+      unidad.cuadrante_codigo,
+      unidad.cuadrante_nombre
     );
     const misionActiva = unidad.mision_id
       ? {
@@ -369,7 +369,7 @@ export async function listarPosicionesMapaService(
         codigo: unidad.codigo ?? null,
         nombre: unidad.nombre,
         estado: unidad.estado,
-        delegacion,
+        cuadrante,
         misionActiva,
       };
     } else if (esCoordenadaPersistidaValida(unidad.latitud, unidad.longitud)) {
@@ -390,7 +390,7 @@ export async function listarPosicionesMapaService(
         codigo: unidad.codigo ?? null,
         nombre: unidad.nombre,
         estado: unidad.estado,
-        delegacion,
+        cuadrante,
         misionActiva,
       };
     }

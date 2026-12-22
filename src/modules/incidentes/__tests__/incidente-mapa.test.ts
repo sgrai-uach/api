@@ -45,7 +45,7 @@ describe("Capa Cartográfica de Incidentes (HU-49)", () => {
     vi.restoreAllMocks();
   });
 
-  it("debe validar query params de estado, prioridad, delegacionId y bbox", () => {
+  it("debe validar query params de estado, prioridad, cuadranteId y bbox", () => {
     expect(
       ListarIncidentesMapaQuerySchema.safeParse({
         estado: "EN_ATENCION",
@@ -65,7 +65,7 @@ describe("Capa Cartográfica de Incidentes (HU-49)", () => {
     await repo.listarIncidentesMapaRepo(
       {
         bbox: "-73.45,-39.90,-73.15,-39.75",
-        delegacionId: "30000000-0000-4000-8000-000000000001",
+        cuadranteId: "30000000-0000-4000-8000-000000000001",
       },
       db
     );
@@ -96,9 +96,9 @@ describe("Capa Cartográfica de Incidentes (HU-49)", () => {
           estado: "En Atención",
           prioridad: "ALTA",
           requiere_asistencia_social: false,
-          delegacion_id: "30000000-0000-4000-8000-000000000002",
-          delegacion_codigo: "DEL_SUR",
-          delegacion_nombre: "Delegación Municipal Sur",
+          cuadrante_id: "30000000-0000-4000-8000-000000000002",
+          cuadrante_codigo: "CUA_SUR",
+          cuadrante_nombre: "Cuadrante Sur",
           mision_id: "70000000-0000-4000-8000-000000000001",
           mision_codigo: "MIS-2026-0001",
           mision_tipo: "ATENCION_CUADRILLA",
@@ -132,7 +132,7 @@ describe("Capa Cartográfica de Incidentes (HU-49)", () => {
   it("BUG-H51-WEB-01: valida los 6 filtros H51 en ListarIncidentesMapaQuerySchema y rechaza fechas inválidas, rangos > 366 días o búsquedas > 120 chars", () => {
     expect(
       ListarIncidentesMapaQuerySchema.safeParse({
-        delegacionId: "30000000-0000-4000-8000-000000000001",
+        cuadranteId: "30000000-0000-4000-8000-000000000001",
         estado: "VERIFICANDO",
         fechaDesde: "2026-10-01",
         fechaHasta: "2026-10-31",

@@ -315,7 +315,7 @@ describe("Route Handler POST /api/misiones/[id]/cerrar (HU-68)", () => {
           id: "50000000-0000-4000-8000-000000000001",
           nombre: "Cuadrilla Vías 1",
           estado: "DISPONIBLE",
-          delegacionId: null,
+          cuadranteId: null,
         },
         incidente: {
           id: "30000000-0000-4000-8000-000000000001",
@@ -433,7 +433,7 @@ describe("Route Handler POST /api/misiones/[id]/cerrar (HU-68)", () => {
           id: "50000000-0000-4000-8000-000000000001",
           nombre: "Cuadrilla Vías 1",
           estado: "DISPONIBLE",
-          delegacionId: null,
+          cuadranteId: null,
         },
         incidente: {
           id: "30000000-0000-4000-8000-000000000001",

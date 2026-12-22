@@ -24,14 +24,14 @@ describe("Módulo Misiones - Listado de Misiones (H34)", () => {
       }
     });
 
-    it("debe validar filtros completos: estado, tipoMision, prioridad, delegacionId", () => {
+    it("debe validar filtros completos: estado, tipoMision, prioridad, cuadranteId", () => {
       const input = {
         page: "2",
         limit: "10",
         estado: "EN_CURSO",
         tipoMision: "VERIFICACION",
         prioridad: "ALTA",
-        delegacionId: "30000000-0000-4000-8000-000000000001",
+        cuadranteId: "30000000-0000-4000-8000-000000000001",
         incidenteId: "a0000000-0000-4000-8000-000000000001",
         busqueda: "Picarte",
       };
@@ -43,7 +43,7 @@ describe("Módulo Misiones - Listado de Misiones (H34)", () => {
         expect(res.data.estado).toBe("EN_CURSO");
         expect(res.data.tipoMision).toBe("VERIFICACION");
         expect(res.data.prioridad).toBe("ALTA");
-        expect(res.data.delegacionId).toBe("30000000-0000-4000-8000-000000000001");
+        expect(res.data.cuadranteId).toBe("30000000-0000-4000-8000-000000000001");
         expect(res.data.incidenteId).toBe("a0000000-0000-4000-8000-000000000001");
         expect(res.data.busqueda).toBe("Picarte");
       }
@@ -81,8 +81,8 @@ describe("Módulo Misiones - Listado de Misiones (H34)", () => {
       }
     });
 
-    it("debe rechazar delegacionId que no sea UUID", () => {
-      const res = ListarMisionesQuerySchema.safeParse({ delegacionId: "123-no-uuid" });
+    it("debe rechazar cuadranteId que no sea UUID", () => {
+      const res = ListarMisionesQuerySchema.safeParse({ cuadranteId: "123-no-uuid" });
       expect(res.success).toBe(false);
     });
 
@@ -153,8 +153,8 @@ describe("Módulo Misiones - Listado de Misiones (H34)", () => {
             cuadrilla_nombre: null,
             patrulla_id: "p0000000-0000-4000-8000-000000000001",
             patrulla_nombre: "Patrulla Alfa",
-            delegacion_id: "30000000-0000-4000-8000-000000000001",
-            delegacion_nombre: "Norte",
+            cuadrante_id: "30000000-0000-4000-8000-000000000001",
+            cuadrante_nombre: "Norte",
             fecha_inicio: new Date("2026-10-04T12:00:00Z"),
             fecha_cierre: new Date("2026-10-04T14:00:00Z"),
             evaluador_id: "00000000-0000-4000-8000-000000000004",
@@ -184,7 +184,7 @@ describe("Módulo Misiones - Listado de Misiones (H34)", () => {
       });
       expect(res.data).toHaveLength(1);
       expect(res.data[0].codigo).toBe("MIS-0001");
-      expect(res.data[0].delegacionNombre).toBe("Norte");
+      expect(res.data[0].cuadranteNombre).toBe("Norte");
       expect(res.data[0].trazabilidadNotificacion).toBe("ENVIADA");
       expect(res.data[0].eventoAtpCodigo).toBe("ATP-2026-001");
       expect(res.data[0].fechaInicio).toBe("2026-10-04T12:00:00.000Z");
@@ -223,8 +223,8 @@ describe("Módulo Misiones - Listado de Misiones (H34)", () => {
             cuadrilla_nombre: null,
             patrulla_id: "p0000000-0000-4000-8000-000000000001",
             patrulla_nombre: "Patrulla Norte",
-            delegacion_id: "30000000-0000-4000-8000-000000000001",
-            delegacion_nombre: "Norte",
+            cuadrante_id: "30000000-0000-4000-8000-000000000001",
+            cuadrante_nombre: "Norte",
             fecha_inicio: new Date("2026-10-05T09:00:00Z"),
             fecha_cierre: new Date("2026-10-05T11:00:00Z"),
             creado_en: new Date("2026-10-05T08:00:00Z"),
@@ -247,7 +247,7 @@ describe("Módulo Misiones - Listado de Misiones (H34)", () => {
       expect(res.data[0].fechaCierre).toBe("2026-10-05T11:00:00.000Z");
     });
 
-    it("debe propagar múltiples filtros combinados AND (delegacionId, estado, tipoMision, prioridad, busqueda) al repositorio", async () => {
+    it("debe propagar múltiples filtros combinados AND (cuadranteId, estado, tipoMision, prioridad, busqueda) al repositorio", async () => {
       vi.mocked(repo.listarMisionesPaginadoRepo).mockResolvedValueOnce({
         filas: [],
         total: 0,
@@ -256,7 +256,7 @@ describe("Módulo Misiones - Listado de Misiones (H34)", () => {
       const filtros = {
         page: 1,
         limit: 10,
-        delegacionId: "30000000-0000-4000-8000-000000000001",
+        cuadranteId: "30000000-0000-4000-8000-000000000001",
         estado: "EN_CURSO" as const,
         tipoMision: "VERIFICACION" as const,
         prioridad: "ALTA" as const,

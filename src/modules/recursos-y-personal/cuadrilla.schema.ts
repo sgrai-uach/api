@@ -34,12 +34,12 @@ export const CrearCuadrillaInputSchema = z
         example: "Cuadrilla Vías y Calles",
         description: "Nombre único identificador de la cuadrilla operativa municipal",
       }),
-    delegacionId: z
-      .string({ message: "La delegación municipal base es obligatoria" })
-      .uuid("El identificador de delegación debe ser un UUID válido")
+    cuadranteId: z
+      .string({ message: "La cuadrante municipal base es obligatoria" })
+      .uuid("El identificador de cuadrante debe ser un UUID válido")
       .openapi({
         example: "30000000-0000-4000-8000-000000000001",
-        description: "Identificador de la delegación municipal base adscrita",
+        description: "Identificador de la cuadrante municipal base adscrita",
       }),
     usuarioDelegadoId: z
       .string({ message: "El delegado de cuadrilla es obligatorio" })
@@ -119,12 +119,12 @@ export const EditarCuadrillaInputSchema = z
         example: "Cuadrilla Vías y Calles Central",
         description: "Nombre único actualizado de la cuadrilla",
       }),
-    delegacionId: z
-      .string({ message: "La delegación municipal base es obligatoria" })
-      .uuid("El identificador de delegación debe ser un UUID válido")
+    cuadranteId: z
+      .string({ message: "La cuadrante municipal base es obligatoria" })
+      .uuid("El identificador de cuadrante debe ser un UUID válido")
       .openapi({
         example: "30000000-0000-4000-8000-000000000001",
-        description: "Identificador de la delegación municipal base adscrita",
+        description: "Identificador de la cuadrante municipal base adscrita",
       }),
     usuarioDelegadoId: z
       .string({ message: "El delegado de cuadrilla es obligatorio" })
@@ -153,7 +153,7 @@ export const EditarCuadrillaInputSchema = z
 
 export type EditarCuadrillaInput = z.infer<typeof EditarCuadrillaInputSchema>;
 
-export const CuadrillaDelegacionSchema = z.object({
+export const CuadrillaCuadranteSchema = z.object({
   id: z.string().uuid().nullable().optional(),
   nombre: z.string().nullable().optional(),
   codigo: z.string().nullable().optional(),
@@ -229,7 +229,7 @@ export const CuadrillaResponseSchema = z
     id: z.string().uuid(),
     nombre: z.string(),
     estado: EstadoCuadrillaSchema,
-    delegacion: CuadrillaDelegacionSchema.nullable().optional(),
+    cuadrante: CuadrillaCuadranteSchema.nullable().optional(),
     delegado: CuadrillaDelegadoSchema.nullable().optional(),
     recursos: z.array(CuadrillaRecursoDetalleSchema).default([]),
     trabajadores: z.array(CuadrillaTrabajadorDetalleSchema).default([]),
@@ -355,16 +355,16 @@ export const ListarCuadrillasQuerySchema = z
         },
         example: "Vías",
       }),
-    delegacionId: z
+    cuadranteId: z
       .string()
-      .uuid("El identificador de delegación debe ser un UUID válido")
+      .uuid("El identificador de cuadrante debe ser un UUID válido")
       .optional()
       .openapi({
         param: {
-          name: "delegacionId",
+          name: "cuadranteId",
           in: "query",
           required: false,
-          description: "UUID de delegación municipal para filtrado territorial",
+          description: "UUID de cuadrante municipal para filtrado territorial",
         },
         example: "30000000-0000-4000-8000-000000000001",
       }),

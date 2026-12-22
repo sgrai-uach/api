@@ -77,7 +77,7 @@ describe("Migración 072 - Base de Eventos ATP (H61)", () => {
     );
   });
 
-  it("debe crear la tabla puente evento_atp_delegacion con unicidad", async () => {
+  it("debe crear la tabla puente evento_atp_cuadrante con unicidad", async () => {
     const { db, sql } = crearDbDePruebas();
 
     await up(db);
@@ -85,9 +85,9 @@ describe("Migración 072 - Base de Eventos ATP (H61)", () => {
     const sqlEjecutado = sql().toLowerCase();
 
     expect(sqlEjecutado).toContain(
-      'create table if not exists "evento_atp_delegacion"'
+      'create table if not exists "evento_atp_cuadrante"'
     );
-    expect(sqlEjecutado).toContain("evento_atp_delegacion_unica");
+    expect(sqlEjecutado).toContain("evento_atp_cuadrante_unica");
   });
 
   it("debe agregar las columnas nullable evento_atp_id en las entidades vinculables", async () => {
@@ -129,7 +129,7 @@ describe("Migración 072 - Base de Eventos ATP (H61)", () => {
 
     expect(sqlEjecutado).toContain("drop column if exists evento_atp_id");
     expect(sqlEjecutado).toContain(
-      'drop table if exists "evento_atp_delegacion"'
+      'drop table if exists "evento_atp_cuadrante"'
     );
     expect(sqlEjecutado).toContain('drop table if exists "evento_atp"');
   });

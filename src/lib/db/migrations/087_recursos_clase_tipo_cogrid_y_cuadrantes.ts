@@ -2,7 +2,7 @@ import { sql, type Kysely } from "kysely";
 
 /**
  * Migración 087 — Clasificación de recursos (clase y tipo), compromisos COGRID
- * en eventos de prevención y renombramiento de Delegación a Polígono.
+ * en eventos de prevención y estandarización de nombres de Cuadrante.
  */
 export async function up(db: Kysely<unknown>): Promise<void> {
   // 1. Clasificación de recursos por clase y tipo
@@ -40,12 +40,12 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     END $$;
   `.execute(db);
 
-  // 3. Renombrar nombres visibles de Delegación a Polígono
+  // 3. Estandarizar nombres visibles a Cuadrante
   await sql`
-    UPDATE delegacion
-    SET nombre = regexp_replace(nombre, '^Delegaci[oó]n\\s+', 'Polígono ', 'i'),
+    UPDATE cuadrante
+    SET nombre = regexp_replace(nombre, '^(Delegaci[oó]n|Pol[ií]gono)(\\s+Municipal)?\\s+', 'Cuadrante ', 'i'),
         actualizado_en = CURRENT_TIMESTAMP
-    WHERE nombre ~* '^Delegaci[oó]n\\s+';
+    WHERE nombre ~* '^(Delegaci[oó]n|Pol[ií]gono)(\\s+Municipal)?\\s+';
   `.execute(db);
 }
 

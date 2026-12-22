@@ -19,7 +19,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn("ubicacion", sql`geometry(Point, 4326)`)
     .addColumn("estado", "varchar(50)", (col) => col.notNull().defaultTo("PLANIFICADA"))
     .addColumn("familias_afectadas", "integer", (col) => col.notNull().defaultTo(0).check(sql`familias_afectadas >= 0`))
-    .addColumn("delegacion_id", "uuid", (col) => col.references("delegacion.id").onDelete("set null"))
+    .addColumn("cuadrante_id", "uuid", (col) => col.references("cuadrante.id").onDelete("set null"))
     .addColumn("creado_por_id", "uuid", (col) => col.notNull().references("usuario.id").onDelete("restrict"))
     .addColumn("creado_en", "timestamptz", (col) => col.notNull().defaultTo(sql`CURRENT_TIMESTAMP`))
     .addColumn("actualizado_en", "timestamptz", (col) => col.notNull().defaultTo(sql`CURRENT_TIMESTAMP`))
@@ -27,7 +27,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
 
   await sql`CREATE INDEX IF NOT EXISTS idx_recuperacion_ubicacion ON recuperacion USING GIST (ubicacion);`.execute(db);
   await sql`CREATE INDEX IF NOT EXISTS idx_recuperacion_estado ON recuperacion (estado);`.execute(db);
-  await sql`CREATE INDEX IF NOT EXISTS idx_recuperacion_delegacion ON recuperacion (delegacion_id);`.execute(db);
+  await sql`CREATE INDEX IF NOT EXISTS idx_recuperacion_cuadrante ON recuperacion (cuadrante_id);`.execute(db);
 
   // 2. Tabla recuperacion_recurso (Insumos logísticos entregados o asignados al evento de recuperación)
   await db.schema

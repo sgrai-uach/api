@@ -733,7 +733,7 @@ describe("Socket.io Salas Destino - mision:actualizada, incidente:actualizado y 
       patrullaId: "pat-h78",
       nombre: "Patrulla Alfa",
       estado: "DISPONIBLE",
-      delegacionId: null,
+      cuadranteId: null,
       usuarioLiderId: null,
       misionActivaId: null,
       incidenteId: null,

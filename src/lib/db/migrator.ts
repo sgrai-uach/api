@@ -5,10 +5,17 @@ import { sql } from "kysely";
 import { Migrator, FileMigrationProvider, type MigrationResult } from "kysely/migration";
 import { db } from "./index";
 
+const RENOMBRES_HISTORICOS: Record<string, string> = {
+  "008_aviso_cuadrante": "008_aviso_cuadrante",
+  "073_cuadrante_limite_geometrico": "073_cuadrante_limite_geometrico",
+  "087_recursos_clase_tipo_cogrid_y_cuadrantes": "087_recursos_clase_tipo_cogrid_y_cuadrantes",
+};
+
 /**
  * Reconcilia entradas en `kysely_migration` cuyos archivos fueron renumerados
  * durante integraciones de ramas (ej. `051_permiso_misiones_terreno_verificar` ->
- * `052_permiso_misiones_terreno_verificar`), evitando que Kysely aborte por
+ * `052_permiso_misiones_terreno_verificar`) o renombrados por estandarización de dominio,
+ * evitando que Kysely aborte por
  * `corrupted migrations: previously executed migration ... is missing`.
  */
 export async function reconciliarMigracionesRenumeradas(migrationFolder: string) {
@@ -36,7 +43,11 @@ export async function reconciliarMigracionesRenumeradas(migrationFolder: string)
       if (!nombresEnDisco.has(fila.name)) {
         const idx = fila.name.indexOf("_");
         const sufijo = idx > 0 ? fila.name.slice(idx + 1) : fila.name;
-        const nuevoNombre = porSufijo.get(sufijo);
+        const renombradaDirecta = RENOMBRES_HISTORICOS[fila.name];
+        const nuevoNombre =
+          renombradaDirecta && nombresEnDisco.has(renombradaDirecta)
+            ? renombradaDirecta
+            : porSufijo.get(sufijo);
 
         if (nuevoNombre) {
           const yaExisteNuevo = res.rows.some((r) => r.name === nuevoNombre);

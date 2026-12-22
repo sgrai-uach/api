@@ -33,14 +33,14 @@ import {
   contarEntidadesEventoAtp,
   contarVinculosPorEventoAtp,
   eliminarEventoAtpLogicoRepo,
-  insertarEventoAtpConDelegaciones,
+  insertarEventoAtpConCuadrantes,
   listarEventosAtpPaginadosRepo,
   obtenerEventoAtpPorId,
   obtenerVinculosEventoAtp,
   type DatosActualizarEventoAtpRepo,
   type DatosCrearEventoAtpRepo,
   type FilaEventoAtp,
-  type FilaDelegacionEventoAtp,
+  type FilaCuadranteEventoAtp,
 } from "./evento-atp.repository";
 
 /**
@@ -60,7 +60,7 @@ function aISO(fecha: Date | string): string {
  */
 export function mapearEventoAtp(
   fila: FilaEventoAtp,
-  delegaciones: FilaDelegacionEventoAtp[]
+  cuadrantes: FilaCuadranteEventoAtp[]
 ): EventoAtpResponse {
   return {
     id: fila.id,
@@ -72,10 +72,10 @@ export function mapearEventoAtp(
     fechaInicio: aISO(fila.fecha_inicio),
     fechaTermino: aISO(fila.fecha_termino),
     estado: fila.estado,
-    delegaciones: delegaciones.map((delegacion) => ({
-      id: delegacion.id,
-      codigo: delegacion.codigo,
-      nombre: delegacion.nombre,
+    cuadrantes: cuadrantes.map((cuadrante) => ({
+      id: cuadrante.id,
+      codigo: cuadrante.codigo,
+      nombre: cuadrante.nombre,
     })),
     creadoPorId: fila.creado_por_id ?? null,
     creadoEn: aISO(fila.creado_en),
@@ -88,7 +88,7 @@ export function mapearEventoAtp(
  *
  * Reglas de negocio:
  * - Requiere rol Administrador o el permiso explícito eventos_atp:crear.
- * - Valida estrictamente fechas, campos obligatorios y delegaciones.
+ * - Valida estrictamente fechas, campos obligatorios y cuadrantes.
  * - Persiste el evento y su tabla puente en una sola transacción.
  * - Emite evento_atp:creado a las salas operativas y administrativas.
  */
@@ -108,11 +108,11 @@ export async function crearEventoAtpService(
 
   const codigoManual = datosValidados.codigo?.trim().toUpperCase();
 
-  // 3. Normalizar las delegaciones seleccionadas (sin duplicados)
-  const delegacionIds = Array.from(new Set(datosValidados.delegacionIds ?? []));
+  // 3. Normalizar las cuadrantes seleccionadas (sin duplicados)
+  const cuadranteIds = Array.from(new Set(datosValidados.cuadranteIds ?? []));
 
   // 4. Preparar payload de persistencia transaccional.
-  //    La unicidad del código y la existencia de las delegaciones activas se
+  //    La unicidad del código y la existencia de las cuadrantes activas se
   //    validan dentro de la misma transacción en el repositorio, evitando
   //    condiciones de carrera (TOCTOU) entre la verificación y el INSERT.
   const datosParaInsertar: DatosCrearEventoAtpRepo = {
@@ -123,14 +123,14 @@ export async function crearEventoAtpService(
     nivelAlerta: datosValidados.nivelAlerta,
     fechaInicio: new Date(datosValidados.fechaInicio),
     fechaTermino: new Date(datosValidados.fechaTermino),
-    delegacionIds,
+    cuadranteIds,
     creadoPorId: usuario.id,
   };
 
-  const { evento, delegaciones } =
-    await insertarEventoAtpConDelegaciones(datosParaInsertar);
+  const { evento, cuadrantes } =
+    await insertarEventoAtpConCuadrantes(datosParaInsertar);
 
-  const respuesta = mapearEventoAtp(evento, delegaciones);
+  const respuesta = mapearEventoAtp(evento, cuadrantes);
 
   // 5. Notificar en tiempo real a las salas operativas y administrativas
   emitirEventoAtpCreado(respuesta);
@@ -182,7 +182,7 @@ export async function listarEventosAtpService(
   const filtros = ListarEventosAtpQuerySchema.parse(query);
   const { page, limit, ...filtrosRepo } = filtros;
 
-  const { eventos, delegaciones, total } = await listarEventosAtpPaginadosRepo(
+  const { eventos, cuadrantes, total } = await listarEventosAtpPaginadosRepo(
     filtrosRepo,
     { page, limit }
   );
@@ -192,7 +192,7 @@ export async function listarEventosAtpService(
   );
 
   const data: EventoAtpResumen[] = eventos.map((evento) => ({
-    ...mapearEventoAtp(evento, delegaciones.get(evento.id) ?? []),
+    ...mapearEventoAtp(evento, cuadrantes.get(evento.id) ?? []),
     totalVinculados: conteos.get(evento.id) ?? 0,
   }));
 
@@ -234,7 +234,7 @@ export async function obtenerEventoAtpDetalleService(
     vinculos.eventosAsistenciaSocial.length;
 
   return {
-    ...mapearEventoAtp(registro.evento, registro.delegaciones),
+    ...mapearEventoAtp(registro.evento, registro.cuadrantes),
     vinculos,
     totalVinculados,
   };
@@ -266,7 +266,7 @@ export async function obtenerResumenEventoAtpService(
   const contadores = await contarEntidadesEventoAtp(id);
 
   return {
-    ...mapearEventoAtp(registro.evento, registro.delegaciones),
+    ...mapearEventoAtp(registro.evento, registro.cuadrantes),
     contadores,
   };
 }
@@ -283,7 +283,7 @@ export const MENSAJE_ACCESO_DENEGADO_EDITAR_EVENTO_ATP =
  *
  * Reglas:
  * - Requiere el permiso explícito `eventos_atp:editar` (o rol Administrador).
- * - La actualización y la sincronización de delegaciones son transaccionales.
+ * - La actualización y la sincronización de cuadrantes son transaccionales.
  * - Solo se permite la transición ACTIVO -> FINALIZADO; los eventos cerrados
  *   quedan en solo lectura.
  * - Cada edición registra `actualizado_en` y `actualizado_por_id`.
@@ -314,19 +314,19 @@ export async function actualizarEventoAtpService(
     fechaTermino: datosValidados.fechaTermino
       ? new Date(datosValidados.fechaTermino)
       : undefined,
-    delegacionIds: datosValidados.delegacionIds
-      ? Array.from(new Set(datosValidados.delegacionIds))
+    cuadranteIds: datosValidados.cuadranteIds
+      ? Array.from(new Set(datosValidados.cuadranteIds))
       : undefined,
     estado: datosValidados.estado,
   };
 
-  const { evento, delegaciones } = await actualizarEventoAtpRepo(
+  const { evento, cuadrantes } = await actualizarEventoAtpRepo(
     id,
     datosParaActualizar,
     usuario.id
   );
 
-  const respuesta = mapearEventoAtp(evento, delegaciones);
+  const respuesta = mapearEventoAtp(evento, cuadrantes);
 
   try {
     emitirEventoAtpActualizado(respuesta);

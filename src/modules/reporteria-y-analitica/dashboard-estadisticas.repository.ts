@@ -7,7 +7,7 @@ import type { EstadoIncidenteDashboard } from "./dashboard-estadisticas.schema";
 export interface FiltrosDashboardResueltos {
   fechaDesde: string;
   fechaHasta: string;
-  delegacionId?: string;
+  cuadranteId?: string;
   estado?: EstadoIncidenteDashboard;
   eventoAtpId?: string;
   busqueda?: string;
@@ -21,8 +21,8 @@ export interface FilaRecursoInventarioDashboard {
   cantidad_inventario: number;
   cantidad_en_uso: number;
   cantidad_minima: number;
-  delegacion_id: string | null;
-  delegacion_nombre: string | null;
+  cuadrante_id: string | null;
+  cuadrante_nombre: string | null;
 }
 
 export interface FilaIncidenteMensualEstado {
@@ -42,10 +42,10 @@ export interface FilaIncidenteMensualTipologia {
   cantidad: number;
 }
 
-export interface FilaTiempoDelegacion {
-  delegacion_id: string | null;
-  delegacion_codigo: string | null;
-  delegacion_nombre: string | null;
+export interface FilaTiempoCuadrante {
+  cuadrante_id: string | null;
+  cuadrante_codigo: string | null;
+  cuadrante_nombre: string | null;
   total_incidentes: number;
   incidentes_con_respuesta: number;
   incidentes_resueltos: number;
@@ -62,7 +62,7 @@ export interface DatosCrudosDashboardEstadisticas {
   recursos: FilaRecursoInventarioDashboard[];
   incidentesMensualesEstado: FilaIncidenteMensualEstado[];
   incidentesMensualesTipologia: FilaIncidenteMensualTipologia[];
-  tiemposDelegacion: FilaTiempoDelegacion[];
+  tiemposCuadrante: FilaTiempoCuadrante[];
   conteoMisiones: FilaConteoMisionesDashboard;
 }
 
@@ -82,8 +82,8 @@ function aplicarFiltrosComunesIncidente<T extends ReturnType<typeof db.selectFro
       sql<Date>`((${sql.val(filtros.fechaHasta)}::date + INTERVAL '1 day') AT TIME ZONE 'America/Santiago')`
     );
 
-  if (filtros.delegacionId) {
-    consulta = consulta.where("incidente.delegacion_id", "=", filtros.delegacionId);
+  if (filtros.cuadranteId) {
+    consulta = consulta.where("incidente.cuadrante_id", "=", filtros.cuadranteId);
   }
 
   if (filtros.estado) {
@@ -115,7 +115,7 @@ async function obtenerRecursosInventarioRepo(
 ): Promise<FilaRecursoInventarioDashboard[]> {
   let query = db
     .selectFrom("recurso")
-    .leftJoin("delegacion", "delegacion.id", "recurso.delegacion_id")
+    .leftJoin("cuadrante", "cuadrante.id", "recurso.cuadrante_id")
     .where("recurso.eliminado_en", "is", null)
     .select([
       "recurso.id",
@@ -125,12 +125,12 @@ async function obtenerRecursosInventarioRepo(
       "recurso.cantidad_inventario",
       "recurso.cantidad_en_uso",
       "recurso.cantidad_minima",
-      "recurso.delegacion_id",
-      "delegacion.nombre as delegacion_nombre",
+      "recurso.cuadrante_id",
+      "cuadrante.nombre as cuadrante_nombre",
     ]);
 
-  if (filtros.delegacionId) {
-    query = query.where("recurso.delegacion_id", "=", filtros.delegacionId);
+  if (filtros.cuadranteId) {
+    query = query.where("recurso.cuadrante_id", "=", filtros.cuadranteId);
   }
 
   if (filtros.busqueda && filtros.busqueda.trim() !== "") {
@@ -152,8 +152,8 @@ async function obtenerRecursosInventarioRepo(
     cantidad_inventario: Number(f.cantidad_inventario ?? 0),
     cantidad_en_uso: Number(f.cantidad_en_uso ?? 0),
     cantidad_minima: Number(f.cantidad_minima ?? 0),
-    delegacion_id: f.delegacion_id ?? null,
-    delegacion_nombre: f.delegacion_nombre ?? null,
+    cuadrante_id: f.cuadrante_id ?? null,
+    cuadrante_nombre: f.cuadrante_nombre ?? null,
   }));
 }
 
@@ -231,9 +231,9 @@ async function obtenerIncidentesMensualesPorTipologiaRepo(
   }));
 }
 
-async function obtenerTiemposPorDelegacionRepo(
+async function obtenerTiemposPorCuadranteRepo(
   filtros: FiltrosDashboardResueltos
-): Promise<FilaTiempoDelegacion[]> {
+): Promise<FilaTiempoCuadrante[]> {
   const subqueryBase = aplicarFiltrosComunesIncidente(
     db
       .selectFrom("incidente")
@@ -250,7 +250,7 @@ async function obtenerTiemposPorDelegacionRepo(
       subqueryBase
         .select([
           "incidente.id as incidente_id",
-          "incidente.delegacion_id as delegacion_id",
+          "incidente.cuadrante_id as cuadrante_id",
           sql<number | null>`
             CASE
               WHEN MIN(COALESCE(mision.fecha_inicio, mision.creado_en)) IS NOT NULL
@@ -280,7 +280,7 @@ async function obtenerTiemposPorDelegacionRepo(
         ])
         .groupBy([
           "incidente.id",
-          "incidente.delegacion_id",
+          "incidente.cuadrante_id",
           "incidente.creado_en",
           "incidente.estado",
           "incidente.fecha_cierre",
@@ -288,11 +288,11 @@ async function obtenerTiemposPorDelegacionRepo(
         ])
     )
     .selectFrom("incidente_tiempos")
-    .leftJoin("delegacion", "delegacion.id", "incidente_tiempos.delegacion_id")
+    .leftJoin("cuadrante", "cuadrante.id", "incidente_tiempos.cuadrante_id")
     .select([
-      "delegacion.id as delegacion_id",
-      "delegacion.codigo as delegacion_codigo",
-      "delegacion.nombre as delegacion_nombre",
+      "cuadrante.id as cuadrante_id",
+      "cuadrante.codigo as cuadrante_codigo",
+      "cuadrante.nombre as cuadrante_nombre",
       sql<number>`count(incidente_tiempos.incidente_id)::int`.as("total_incidentes"),
       sql<number>`count(incidente_tiempos.tiempo_respuesta_min)::int`.as("incidentes_con_respuesta"),
       sql<number>`count(incidente_tiempos.tiempo_resolucion_min)::int`.as("incidentes_resueltos"),
@@ -303,13 +303,13 @@ async function obtenerTiemposPorDelegacionRepo(
         "promedio_resolucion_min"
       ),
     ])
-    .groupBy(["delegacion.id", "delegacion.codigo", "delegacion.nombre"])
+    .groupBy(["cuadrante.id", "cuadrante.codigo", "cuadrante.nombre"])
     .execute();
 
   return filas.map((f) => ({
-    delegacion_id: f.delegacion_id ?? null,
-    delegacion_codigo: f.delegacion_codigo ?? null,
-    delegacion_nombre: f.delegacion_nombre ?? null,
+    cuadrante_id: f.cuadrante_id ?? null,
+    cuadrante_codigo: f.cuadrante_codigo ?? null,
+    cuadrante_nombre: f.cuadrante_nombre ?? null,
     total_incidentes: Number(f.total_incidentes ?? 0),
     incidentes_con_respuesta: Number(f.incidentes_con_respuesta ?? 0),
     incidentes_resueltos: Number(f.incidentes_resueltos ?? 0),
@@ -346,9 +346,9 @@ async function obtenerConteoMisionesDashboardRepo(
       sql<Date>`((${sql.val(filtros.fechaHasta)}::date + INTERVAL '1 day') AT TIME ZONE 'America/Santiago')`
     );
 
-  if (filtros.delegacionId) {
+  if (filtros.cuadranteId) {
     query = query.where(
-      sql<boolean>`COALESCE(incidente.delegacion_id, evento_prevencion.delegacion_id, prevencion.delegacion_id, recuperacion.delegacion_id, cuadrilla.delegacion_id, patrulla_verificadora.delegacion_id) = ${filtros.delegacionId}`
+      sql<boolean>`COALESCE(incidente.cuadrante_id, evento_prevencion.cuadrante_id, prevencion.cuadrante_id, recuperacion.cuadrante_id, cuadrilla.cuadrante_id, patrulla_verificadora.cuadrante_id) = ${filtros.cuadranteId}`
     );
   }
 
@@ -411,13 +411,13 @@ export async function obtenerDatosDashboardEstadisticasRepo(
     recursos,
     incidentesMensualesEstado,
     incidentesMensualesTipologia,
-    tiemposDelegacion,
+    tiemposCuadrante,
     conteoMisiones,
   ] = await Promise.all([
     obtenerRecursosInventarioRepo(filtros),
     obtenerIncidentesMensualesPorEstadoRepo(filtros),
     obtenerIncidentesMensualesPorTipologiaRepo(filtros),
-    obtenerTiemposPorDelegacionRepo(filtros),
+    obtenerTiemposPorCuadranteRepo(filtros),
     obtenerConteoMisionesDashboardRepo(filtros),
   ]);
 
@@ -425,7 +425,7 @@ export async function obtenerDatosDashboardEstadisticasRepo(
     recursos,
     incidentesMensualesEstado,
     incidentesMensualesTipologia,
-    tiemposDelegacion,
+    tiemposCuadrante,
     conteoMisiones,
   };
 }

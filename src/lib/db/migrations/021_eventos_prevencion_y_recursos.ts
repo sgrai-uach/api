@@ -16,8 +16,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn("punto_critico_id", "uuid", (col) =>
       col.references("prevencion.id").onDelete("set null")
     )
-    .addColumn("delegacion_id", "uuid", (col) =>
-      col.notNull().references("delegacion.id").onDelete("restrict")
+    .addColumn("cuadrante_id", "uuid", (col) =>
+      col.notNull().references("cuadrante.id").onDelete("restrict")
     )
     .addColumn("latitud", "decimal(10, 7)", (col) => col.notNull())
     .addColumn("longitud", "decimal(10, 7)", (col) => col.notNull())
@@ -35,7 +35,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
 
   await sql`CREATE INDEX IF NOT EXISTS idx_evento_prevencion_ubicacion ON evento_prevencion USING GIST (ubicacion);`.execute(db);
   await sql`CREATE INDEX IF NOT EXISTS idx_evento_prevencion_estado ON evento_prevencion (estado);`.execute(db);
-  await sql`CREATE INDEX IF NOT EXISTS idx_evento_prevencion_delegacion ON evento_prevencion (delegacion_id);`.execute(db);
+  await sql`CREATE INDEX IF NOT EXISTS idx_evento_prevencion_cuadrante ON evento_prevencion (cuadrante_id);`.execute(db);
   await sql`CREATE INDEX IF NOT EXISTS idx_evento_prevencion_punto_critico ON evento_prevencion (punto_critico_id);`.execute(db);
 
   // 2. Tabla evento_prevencion_recurso (Recursos e insumos asignados al evento preventivo)

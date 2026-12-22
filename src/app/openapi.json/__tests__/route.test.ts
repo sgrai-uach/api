@@ -128,6 +128,7 @@ describe("Endpoint GET /openapi.json", () => {
       "GET /api/incidentes/avisos/seguimiento/{codigo}",
       "GET /api/incidentes/tipos",
       "GET /api/catalogos",
+      "GET /api/cuadrantes/limites",
     ]);
     const esquemasDefinidos = new Set(Object.keys(spec.components.securitySchemes));
     for (const [pathKey, methods] of Object.entries(spec.paths) as Array<
@@ -263,7 +264,7 @@ describe("Endpoint GET /openapi.json", () => {
       (p: { name?: string }) => p.name
     );
     expect(paramsIncidentesGet).toEqual(
-      expect.arrayContaining(["vista", "fechaDesde", "fechaHasta", "delegacionId", "estado", "prioridad", "busqueda"])
+      expect.arrayContaining(["vista", "fechaDesde", "fechaHasta", "cuadranteId", "estado", "prioridad", "busqueda"])
     );
     expect(spec.paths["/api/incidentes"].get.responses["403"].description).toContain(
       "incidentes:leer"
@@ -671,13 +672,16 @@ describe("Endpoint GET /openapi.json", () => {
     expect(spec.paths["/api/puntos-criticos/mapa"].get.security).toEqual([{ BearerAuth: [] }]);
     expect(spec.paths["/api/recursos/mapa"]?.get).toBeDefined();
     expect(spec.paths["/api/recursos/mapa"].get.security).toEqual([{ BearerAuth: [] }]);
-    expect(spec.paths["/api/delegaciones/limites"]?.get).toBeDefined();
-    expect(spec.paths["/api/delegaciones/limites"].get.security).toEqual([{ BearerAuth: [] }]);
+    expect(spec.paths["/api/cuadrantes/limites"]?.get).toBeDefined();
+    expect(spec.paths["/api/sistema/cuadrantes"]?.get).toBeDefined();
+    expect(spec.paths["/api/sistema/cuadrantes"]?.post).toBeDefined();
+    expect(spec.paths["/api/sistema/cuadrantes/{id}"]?.patch).toBeDefined();
+    expect(spec.paths["/api/sistema/cuadrantes/{id}"]?.delete).toBeDefined();
     expect(spec.components.schemas.MapaCapaMeta).toBeDefined();
     expect(spec.components.schemas.IncidenteMapaItem).toBeDefined();
     expect(spec.components.schemas.PuntoCriticoMapaItem).toBeDefined();
     expect(spec.components.schemas.RecursoMapaItem).toBeDefined();
-    expect(spec.components.schemas.DelegacionLimiteItem).toBeDefined();
+    expect(spec.components.schemas.CuadranteLimiteItem).toBeDefined();
 
     // Ruta y esquemas de Reportería y Analítica (H45: Dashboard Estadístico del Supervisor)
     expect(spec.paths["/api/dashboard/estadisticas"]).toBeDefined();
@@ -695,7 +699,7 @@ describe("Endpoint GET /openapi.json", () => {
     expect(spec.components.schemas.ResumenInventarioDashboard).toBeDefined();
     expect(spec.components.schemas.AlertaBajoStockItem).toBeDefined();
     expect(spec.components.schemas.IncidenteMensualItem).toBeDefined();
-    expect(spec.components.schemas.TiempoDelegacionItem).toBeDefined();
+    expect(spec.components.schemas.TiempoCuadranteItem).toBeDefined();
 
     // Ruta y esquemas de Exportación Informe ALFA SENAPRED (H46)
     expect(spec.paths["/api/reportes/senapred/alfa37g"]).toBeDefined();

@@ -186,7 +186,7 @@ describe("Mision Service - aceptarMisionService para Cuadrilla (HU-40)", () => {
       id: cuadrillaId,
       nombre: "Cuadrilla Vías y Canales 1",
       estado: "EN_MISION",
-      delegacionId: "30000000-0000-4000-8000-000000000002",
+      cuadranteId: "30000000-0000-4000-8000-000000000002",
     },
     patrulla: null,
     incidente: {
@@ -257,7 +257,7 @@ describe("Mision Service - aceptarMisionService para Cuadrilla (HU-40)", () => {
       id: cuadrillaId,
       nombre: "Cuadrilla Vías y Canales 1",
       estado: "EN_MISION",
-      delegacionId: "30000000-0000-4000-8000-000000000002",
+      cuadranteId: "30000000-0000-4000-8000-000000000002",
     });
   });
 

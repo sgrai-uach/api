@@ -329,7 +329,7 @@ async function despacharNotificacionMisionPrevencion(params: {
 
 /**
  * Servicio de negocio para la creación atómica de eventos de prevención (HU-30).
- * Valida disponibilidad de patrulla, existencia de delegación y punto crítico (si aplica),
+ * Valida disponibilidad de patrulla, existencia de cuadrante y punto crítico (si aplica),
  * valida y reserva recursos solicitados, y despacha la misión preventiva notificando en tiempo real.
  */
 export async function crearEventoPrevencionService(
@@ -352,10 +352,10 @@ export async function crearEventoPrevencionService(
       }
     }
 
-    // 2. Validar existencia de la delegación territorial
-    const delegacion = await repo.buscarDelegacionPorId(trx, input.delegacionId);
-    if (!delegacion) {
-      throw new NotFoundError("La delegación territorial indicada no fue encontrada.");
+    // 2. Validar existencia de la cuadrante territorial
+    const cuadrante = await repo.buscarCuadrantePorId(trx, input.cuadranteId);
+    if (!cuadrante) {
+      throw new NotFoundError("La cuadrante territorial indicada no fue encontrada.");
     }
 
     // 3. Validar punto crítico si fue especificado
@@ -435,7 +435,7 @@ export async function crearEventoPrevencionService(
       sector: input.sector,
       direccionTexto: input.direccionTexto,
       puntoCriticoId: input.puntoCriticoId,
-      delegacionId: input.delegacionId,
+      cuadranteId: input.cuadranteId,
       latitud: input.latitud,
       longitud: input.longitud,
       fechaEstimadaFin: input.fechaEstimadaFin ? new Date(input.fechaEstimadaFin) : null,
@@ -552,12 +552,12 @@ export async function crearEventoPrevencionService(
       latitud: Number(nuevoEvento.latitud),
       longitud: Number(nuevoEvento.longitud),
       puntoCritico: puntoCriticoData,
-      delegacion: {
-        id: delegacion.id,
+      cuadrante: {
+        id: cuadrante.id,
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        codigo: (delegacion as any).codigo || (delegacion as any).codigo_delegacion || "",
+        codigo: (cuadrante as any).codigo || (cuadrante as any).codigo_cuadrante || "",
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        nombre: (delegacion as any).nombre || (delegacion as any).nombre_delegacion || "",
+        nombre: (cuadrante as any).nombre || (cuadrante as any).nombre_cuadrante || "",
       },
       mision: misionResumen,
       patrulla: patrullaResumen,
@@ -695,7 +695,7 @@ export async function listarEventosPrevencionService(
             ubicacionGeoJson: toGeoJsonPoint(row.pc_ubicacion_geojson),
           }
         : null,
-      delegacion: row.del_id
+      cuadrante: row.del_id
         ? {
             id: row.del_id,
             codigo: row.del_codigo ?? "",
@@ -890,7 +890,7 @@ export async function editarEventoPrevencionService(
     });
 
     // 5. Consultar relaciones para construir respuesta completa
-    const delegacion = await repo.buscarDelegacionPorId(trx, actualizado.delegacion_id);
+    const cuadrante = await repo.buscarCuadrantePorId(trx, actualizado.cuadrante_id);
     const puntoCritico = actualizado.punto_critico_id
       ? await repo.buscarPuntoCriticoPorId(trx, actualizado.punto_critico_id)
       : null;
@@ -913,13 +913,13 @@ export async function editarEventoPrevencionService(
             nombre: puntoCritico.nombre,
           }
         : null,
-      delegacion: delegacion
+      cuadrante: cuadrante
         ? {
-            id: delegacion.id,
+            id: cuadrante.id,
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            codigo: (delegacion as any).codigo || (delegacion as any).codigo_delegacion || "",
+            codigo: (cuadrante as any).codigo || (cuadrante as any).codigo_cuadrante || "",
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            nombre: (delegacion as any).nombre || (delegacion as any).nombre_delegacion || "",
+            nombre: (cuadrante as any).nombre || (cuadrante as any).nombre_cuadrante || "",
           }
         : null,
       mision: misionPatrulla
@@ -1132,7 +1132,7 @@ export async function asignarRecursosPrevencionService(
         patrullaId: patrulla.id,
         nombre: patrulla.nombre,
         estado: "EN_PREVENCION",
-        delegacionId: patrulla.delegacion_id,
+        cuadranteId: patrulla.cuadrante_id,
         usuarioLiderId: patrulla.usuario_lider_id,
         misionActivaId: nuevaMision.id,
         incidenteId: null,
@@ -1218,7 +1218,7 @@ export async function asignarRecursosPrevencionService(
 
 /**
  * Consulta el detalle integral de un evento de prevención comunal, incluyendo
- * punto crítico PostGIS asociado, delegación, misiones desplegadas y recursos asignados (HU-33).
+ * punto crítico PostGIS asociado, cuadrante, misiones desplegadas y recursos asignados (HU-33).
  */
 export async function obtenerDetalleEventoPrevencionService(
   eventoPrevencionId: string
@@ -1258,7 +1258,7 @@ export async function obtenerDetalleEventoPrevencionService(
           ubicacionGeoJson: toGeoJsonPoint(evento.pc_ubicacion_geojson),
         }
       : null,
-    delegacion: evento.del_id
+    cuadrante: evento.del_id
       ? {
           id: evento.del_id,
           codigo: evento.del_codigo ?? "",
@@ -1694,7 +1694,7 @@ export async function cerrarEventoPrevencionService(
         patrullaId: patrullaActualizada.id,
         nombre: patrullaActualizada.nombre,
         estado: patrullaActualizada.estado,
-        delegacionId: patrullaActualizada.delegacion_id,
+        cuadranteId: patrullaActualizada.cuadrante_id,
         usuarioLiderId: patrullaActualizada.usuario_lider_id,
         misionActivaId: null,
         incidenteId: null,
@@ -1746,7 +1746,7 @@ export async function cerrarEventoPrevencionService(
         id: cuadrillaActualizada.id,
         nombre: cuadrillaActualizada.nombre,
         estado: cuadrillaActualizada.estado,
-        delegacionId: cuadrillaActualizada.delegacion_id,
+        cuadranteId: cuadrillaActualizada.cuadrante_id,
         actualizadoEn: fechaCierre.toISOString(),
       });
     }
@@ -1759,7 +1759,7 @@ export async function cerrarEventoPrevencionService(
     });
 
     // 9. Construir respuesta consolidada del evento cerrado
-    const delegacion = await repo.buscarDelegacionPorId(trx, eventoCerrado.delegacion_id);
+    const cuadrante = await repo.buscarCuadrantePorId(trx, eventoCerrado.cuadrante_id);
     const puntoCritico = eventoCerrado.punto_critico_id
       ? await repo.buscarPuntoCriticoPorId(trx, eventoCerrado.punto_critico_id)
       : null;
@@ -1787,13 +1787,13 @@ export async function cerrarEventoPrevencionService(
             nombre: puntoCritico.nombre,
           }
         : null,
-      delegacion: delegacion
+      cuadrante: cuadrante
         ? {
-            id: delegacion.id,
+            id: cuadrante.id,
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            codigo: (delegacion as any).codigo || (delegacion as any).codigo_delegacion || "",
+            codigo: (cuadrante as any).codigo || (cuadrante as any).codigo_cuadrante || "",
             // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            nombre: (delegacion as any).nombre || (delegacion as any).nombre_delegacion || "",
+            nombre: (cuadrante as any).nombre || (cuadrante as any).nombre_cuadrante || "",
           }
         : null,
       mision: misionPatrulla
@@ -1848,7 +1848,7 @@ export async function cerrarEventoPrevencionService(
           activo: Boolean(puntoCritico.activo),
           latitud: Number(puntoCritico.latitud),
           longitud: Number(puntoCritico.longitud),
-          delegacionId: puntoCritico.delegacion_id ?? null,
+          cuadranteId: puntoCritico.cuadrante_id ?? null,
           eventoPrevencionId: eventoCerrado.id,
           eventoPrevencionCodigo: eventoCerrado.codigo,
           estadoEvento: "COMPLETADA",

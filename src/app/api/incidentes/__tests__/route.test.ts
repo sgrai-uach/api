@@ -93,7 +93,7 @@ describe("Route Handler GET /api/incidentes (Tablero Kanban y Supervisión H47)"
           verificado: false,
           fuenteOrigen: "CHATBOT",
           informanteNombre: "Vecino",
-          delegacionNombre: "Sur",
+          cuadranteNombre: "Sur",
           totalMisiones: 0,
           eventoAtpId: null,
           creadoEn: "2026-09-22T10:00:00.000Z",
@@ -131,7 +131,7 @@ describe("Route Handler GET /api/incidentes (Tablero Kanban y Supervisión H47)"
     expect(json.data[0].codigo).toBe("INC-58291045");
   });
 
-  it("debe propagar filtros homogéneos H51 (delegacionId, estado, fechaDesde, fechaHasta, eventoAtpId, busqueda) al servicio", async () => {
+  it("debe propagar filtros homogéneos H51 (cuadranteId, estado, fechaDesde, fechaHasta, eventoAtpId, busqueda) al servicio", async () => {
     vi.mocked(authService.verificarAlgunPermiso).mockResolvedValueOnce({
       id: "00000000-0000-4000-8000-000000000010",
       nombre: "Supervisor",
@@ -161,7 +161,7 @@ describe("Route Handler GET /api/incidentes (Tablero Kanban y Supervisión H47)"
     });
 
     const req = new NextRequest(
-      "http://localhost:3001/api/incidentes?delegacionId=30000000-0000-4000-8000-000000000001&estado=EN_ATENCION&fechaDesde=2026-10-01&fechaHasta=2026-10-31&eventoAtpId=50000000-0000-4000-8000-000000000001&busqueda=Picarte",
+      "http://localhost:3001/api/incidentes?cuadranteId=30000000-0000-4000-8000-000000000001&estado=EN_ATENCION&fechaDesde=2026-10-01&fechaHasta=2026-10-31&eventoAtpId=50000000-0000-4000-8000-000000000001&busqueda=Picarte",
       { headers: { "x-user-id": "00000000-0000-4000-8000-000000000003" } }
     );
     const res = await GET(req);
@@ -169,7 +169,7 @@ describe("Route Handler GET /api/incidentes (Tablero Kanban y Supervisión H47)"
     expect(res.status).toBe(200);
     expect(kanbanService.listarIncidentesKanbanService).toHaveBeenCalledWith(
       expect.objectContaining({
-        delegacionId: "30000000-0000-4000-8000-000000000001",
+        cuadranteId: "30000000-0000-4000-8000-000000000001",
         estado: "EN_ATENCION",
         fechaDesde: "2026-10-01",
         fechaHasta: "2026-10-31",
@@ -284,7 +284,7 @@ describe("Route Handler GET /api/incidentes (Tablero Kanban y Supervisión H47)"
     });
 
     const req = new NextRequest(
-      "http://localhost:3001/api/incidentes?vista=supervision&delegacionId=&estado=&prioridad=&fechaDesde=&fechaHasta=&eventoAtpId=&busqueda=%20%20",
+      "http://localhost:3001/api/incidentes?vista=supervision&cuadranteId=&estado=&prioridad=&fechaDesde=&fechaHasta=&eventoAtpId=&busqueda=%20%20",
       { headers: { "x-user-id": "00000000-0000-4000-8000-000000000010" } }
     );
     const res = await GET(req);

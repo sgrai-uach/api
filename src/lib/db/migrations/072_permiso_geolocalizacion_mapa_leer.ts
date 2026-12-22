@@ -27,7 +27,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
           VALUES (
             'geolocalizacion:mapa:leer',
             'Visualizar Mapa Operativo',
-            'Permite visualizar las capas cartográficas georreferenciadas de incidentes, puntos críticos, recursos, unidades en terreno y límites de delegaciones.',
+            'Permite visualizar las capas cartográficas georreferenciadas de incidentes, puntos críticos, recursos, unidades en terreno y límites de cuadrantes.',
             'Geolocalización'
           )
           ON CONFLICT (codigo) DO UPDATE SET
@@ -41,7 +41,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
             v_target_id,
             'geolocalizacion:mapa:leer',
             'Visualizar Mapa Operativo',
-            'Permite visualizar las capas cartográficas georreferenciadas de incidentes, puntos críticos, recursos, unidades en terreno y límites de delegaciones.',
+            'Permite visualizar las capas cartográficas georreferenciadas de incidentes, puntos críticos, recursos, unidades en terreno y límites de cuadrantes.',
             'Geolocalización'
           )
           ON CONFLICT (codigo) DO UPDATE SET

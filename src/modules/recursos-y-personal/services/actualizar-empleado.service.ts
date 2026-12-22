@@ -30,10 +30,10 @@ export class RutDuplicadoError extends Error {
   }
 }
 
-export class DelegacionNotFoundError extends Error {
-  constructor(message = "La delegación especificada no existe") {
+export class CuadranteNotFoundError extends Error {
+  constructor(message = "La cuadrante especificada no existe") {
     super(message);
-    this.name = "DelegacionNotFoundError";
+    this.name = "CuadranteNotFoundError";
   }
 }
 
@@ -90,7 +90,7 @@ export async function actualizarEmpleado(
     // 2. Estado actual del usuario (disponibilidad vigente y vigencia de la cuenta)
     const usuarioActual = await trx
       .selectFrom("usuario")
-      .select(["id", "activo", "estado_operativo", "fecha_salida", "delegacion_id"])
+      .select(["id", "activo", "estado_operativo", "fecha_salida", "cuadrante_id"])
       .where("id", "=", usuarioId)
       .executeTakeFirstOrThrow();
 
@@ -121,15 +121,15 @@ export async function actualizarEmpleado(
 
     const esRolTerrenoDestino = esRolTerreno(rolCodigoDestino);
 
-    // 4. Validar que la delegación exista si se especifica
-    if (dto.delegacion_id) {
-      const delegacion = await trx
-        .selectFrom("delegacion")
+    // 4. Validar que la cuadrante exista si se especifica
+    if (dto.cuadrante_id) {
+      const cuadrante = await trx
+        .selectFrom("cuadrante")
         .select(["id"])
-        .where("id", "=", dto.delegacion_id)
+        .where("id", "=", dto.cuadrante_id)
         .executeTakeFirst();
-      if (!delegacion) {
-        throw new DelegacionNotFoundError();
+      if (!cuadrante) {
+        throw new CuadranteNotFoundError();
       }
     }
 
@@ -168,7 +168,7 @@ export async function actualizarEmpleado(
     if (dto.email !== undefined) datosUsuario.email = dto.email;
     if (dto.telefono !== undefined) datosUsuario.telefono = dto.telefono;
     if (dto.rol_id !== undefined) datosUsuario.rol_id = dto.rol_id;
-    if (dto.delegacion_id !== undefined) datosUsuario.delegacion_id = dto.delegacion_id;
+    if (dto.cuadrante_id !== undefined) datosUsuario.cuadrante_id = dto.cuadrante_id;
     if (dto.activo !== undefined) {
       datosUsuario.activo = dto.activo;
       // Si se desactiva la cuenta y no se envió explícitamente fecha_salida, registrar la fecha actual si no tenía una
@@ -234,9 +234,9 @@ export async function actualizarEmpleado(
     if (dto.disponible_terreno !== undefined) datosPersonal.disponible_terreno = dto.disponible_terreno;
     if (dto.observaciones !== undefined) datosPersonal.observaciones = dto.observaciones;
 
-    // Si también se modificó la delegación y existe personal, sincronizar delegacion_id en personal
-    if (dto.delegacion_id !== undefined && dto.delegacion_id !== null) {
-      datosPersonal.delegacion_id = dto.delegacion_id;
+    // Si también se modificó la cuadrante y existe personal, sincronizar cuadrante_id en personal
+    if (dto.cuadrante_id !== undefined && dto.cuadrante_id !== null) {
+      datosPersonal.cuadrante_id = dto.cuadrante_id;
     }
 
     // Una cuenta deshabilitada no puede estar disponible para terreno
@@ -265,15 +265,15 @@ export async function actualizarEmpleado(
         }
       } else {
         // No tenía ficha previa en 'personal', crearla ahora
-        const delegacionFicha =
-          (datosPersonal.delegacion_id as string) ||
-          (dto.delegacion_id ?? usuarioActual.delegacion_id);
-        if (delegacionFicha) {
+        const cuadranteFicha =
+          (datosPersonal.cuadrante_id as string) ||
+          (dto.cuadrante_id ?? usuarioActual.cuadrante_id);
+        if (cuadranteFicha) {
           await trx
             .insertInto("personal")
             .values({
               usuario_id: usuarioId,
-              delegacion_id: delegacionFicha,
+              cuadrante_id: cuadranteFicha,
               especialidad: (datosPersonal.especialidad as string) || null,
               cargo: (datosPersonal.cargo as string) || null,
               disponible_terreno:
@@ -316,7 +316,7 @@ export async function actualizarEmpleado(
     const empleadoActualizado = await trx
       .selectFrom("usuario")
       .leftJoin("rol", "rol.id", "usuario.rol_id")
-      .leftJoin("delegacion", "delegacion.id", "usuario.delegacion_id")
+      .leftJoin("cuadrante", "cuadrante.id", "usuario.cuadrante_id")
       .leftJoin("personal", "personal.usuario_id", "usuario.id")
       .select([
         "usuario.id as usuario_id",
@@ -332,9 +332,9 @@ export async function actualizarEmpleado(
         "rol.id as rol_id",
         "rol.codigo as rol_codigo",
         "rol.nombre as rol_nombre",
-        "delegacion.id as delegacion_id",
-        "delegacion.codigo as delegacion_codigo",
-        "delegacion.nombre as delegacion_nombre",
+        "cuadrante.id as cuadrante_id",
+        "cuadrante.codigo as cuadrante_codigo",
+        "cuadrante.nombre as cuadrante_nombre",
         "personal.id as personal_id",
         "personal.especialidad",
         "personal.cargo",

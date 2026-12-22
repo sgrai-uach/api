@@ -64,21 +64,21 @@ describe("Route Handler GET /api/incidentes/kpis", () => {
     expect(json.errors[0].campo).toBe("fecha");
   });
 
-  it("debe retornar 400 Bad Request si delegacionId no es un UUID válido", async () => {
+  it("debe retornar 400 Bad Request si cuadranteId no es un UUID válido", async () => {
     vi.mocked(authService.verificarPermiso).mockResolvedValueOnce({
       id: "00000000-0000-4000-8000-000000000001",
       nombre: "Encargado",
       rol: "Encargado",
     });
 
-    const req = new NextRequest("http://localhost:3001/api/incidentes/kpis?delegacionId=123", {
+    const req = new NextRequest("http://localhost:3001/api/incidentes/kpis?cuadranteId=123", {
       headers: { "x-user-id": "00000000-0000-4000-8000-000000000001" },
     });
     const res = await GET(req);
 
     expect(res.status).toBe(400);
     const json = await res.json();
-    expect(json.errors[0].campo).toBe("delegacionId");
+    expect(json.errors[0].campo).toBe("cuadranteId");
   });
 
   it("debe retornar 200 OK con los contadores calculados ante parámetros válidos", async () => {
@@ -93,10 +93,11 @@ describe("Route Handler GET /api/incidentes/kpis", () => {
       data: {
         fecha: "2026-10-03",
         zonaHoraria: "America/Santiago" as const,
-        delegacionId: null,
+        cuadranteId: null,
         total: 10,
         contadores: {
           reportado: 3,
+          derivadoCuadrante: 0,
           verificando: 2,
           enAtencion: 3,
           noAbordables: 1,

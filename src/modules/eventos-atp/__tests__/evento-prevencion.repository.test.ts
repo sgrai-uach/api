@@ -141,7 +141,7 @@ describe("Repositorio EventoPrevencion - listarEventosPrevencionPaginados (H76)"
     const res = await listarEventosPrevencionPaginados({
       page: 1,
       limit: 10,
-      delegacionId: "30000000-0000-4000-8000-000000000002",
+      cuadranteId: "30000000-0000-4000-8000-000000000002",
       estado: "EN_EJECUCION",
       busqueda: "100%_test",
     });
@@ -154,7 +154,7 @@ describe("Repositorio EventoPrevencion - listarEventosPrevencionPaginados (H76)"
     const countQuery = mockState.queries[0];
     expect(countQuery.sql).toContain('"ep"."activo" = $1');
     expect(countQuery.sql).toContain('"ep"."eliminado_en" is null');
-    expect(countQuery.sql).toContain('"ep"."delegacion_id" = $');
+    expect(countQuery.sql).toContain('"ep"."cuadrante_id" = $');
     expect(countQuery.sql).toContain('"ep"."estado" = $');
     expect(countQuery.sql).toContain("ilike");
     expect(countQuery.parameters).toContain("%100\\%\\_test%");

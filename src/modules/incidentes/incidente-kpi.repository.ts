@@ -4,6 +4,7 @@ import { sql } from "kysely";
 export interface FilaContadoresKpi {
   total: number;
   reportado: number;
+  derivado_cuadrante: number;
   verificando: number;
   en_atencion: number;
   no_abordable: number;
@@ -16,7 +17,7 @@ export interface FilaContadoresKpi {
  */
 export async function obtenerContadoresIncidentesDiaRepo(
   fechaYmd: string,
-  delegacionId?: string
+  cuadranteId?: string
 ): Promise<FilaContadoresKpi> {
   let consulta = db
     .selectFrom("incidente")
@@ -31,14 +32,15 @@ export async function obtenerContadoresIncidentesDiaRepo(
       sql<Date>`((${sql.val(fechaYmd)}::date + INTERVAL '1 day') AT TIME ZONE 'America/Santiago')`
     );
 
-  if (delegacionId) {
-    consulta = consulta.where("incidente.delegacion_id", "=", delegacionId);
+  if (cuadranteId) {
+    consulta = consulta.where("incidente.cuadrante_id", "=", cuadranteId);
   }
 
   const resultado = await consulta
     .select([
       sql<number>`coalesce(count(incidente.id), 0)::int`.as("total"),
       sql<number>`coalesce(count(incidente.id) filter (where upper(incidente.estado) = 'REPORTADO'), 0)::int`.as("reportado"),
+      sql<number>`coalesce(count(incidente.id) filter (where upper(incidente.estado) = 'DERIVADO_CUADRANTE'), 0)::int`.as("derivado_cuadrante"),
       sql<number>`coalesce(count(incidente.id) filter (where upper(incidente.estado) = 'VERIFICANDO'), 0)::int`.as("verificando"),
       sql<number>`coalesce(count(incidente.id) filter (where upper(incidente.estado) = 'EN_ATENCION'), 0)::int`.as("en_atencion"),
       sql<number>`coalesce(count(incidente.id) filter (where upper(incidente.estado) = 'NO_ABORDABLE'), 0)::int`.as("no_abordable"),
@@ -49,6 +51,7 @@ export async function obtenerContadoresIncidentesDiaRepo(
   return {
     total: Number(resultado?.total ?? 0),
     reportado: Number(resultado?.reportado ?? 0),
+    derivado_cuadrante: Number(resultado?.derivado_cuadrante ?? 0),
     verificando: Number(resultado?.verificando ?? 0),
     en_atencion: Number(resultado?.en_atencion ?? 0),
     no_abordable: Number(resultado?.no_abordable ?? 0),

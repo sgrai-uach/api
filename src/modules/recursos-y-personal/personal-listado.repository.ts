@@ -10,7 +10,7 @@ import type { ListarPersonalQuery } from "./personal-listado.schema";
  * la ficha opcional de terreno (cargo, especialidad, disponible_terreno).
  */
 export async function listarPersonalPaginadoRepo(filtros: ListarPersonalQuery) {
-  const delegacionId = filtros.delegacionId ?? filtros.delegacion_id;
+  const cuadranteId = filtros.cuadranteId ?? filtros.cuadrante_id;
   const rolId = filtros.rolId ?? filtros.rol_id;
   const estadoOperativo = filtros.estadoOperativo ?? filtros.estado_operativo;
   const soloPersonal = filtros.soloPersonal ?? filtros.solo_personal;
@@ -27,7 +27,7 @@ export async function listarPersonalPaginadoRepo(filtros: ListarPersonalQuery) {
   let query = db
     .selectFrom("usuario")
     .leftJoin("rol", "rol.id", "usuario.rol_id")
-    .leftJoin("delegacion", "delegacion.id", "usuario.delegacion_id")
+    .leftJoin("cuadrante", "cuadrante.id", "usuario.cuadrante_id")
     .leftJoin("personal", "personal.usuario_id", "usuario.id");
 
   const estado = filtros.estado?.toLowerCase();
@@ -81,8 +81,8 @@ export async function listarPersonalPaginadoRepo(filtros: ListarPersonalQuery) {
     `);
   }
 
-  if (delegacionId) {
-    query = query.where("usuario.delegacion_id", "=", delegacionId);
+  if (cuadranteId) {
+    query = query.where("usuario.cuadrante_id", "=", cuadranteId);
   }
 
   if (rolId) {
@@ -163,9 +163,9 @@ export async function listarPersonalPaginadoRepo(filtros: ListarPersonalQuery) {
       "rol.id as rol_id",
       "rol.codigo as rol_codigo",
       "rol.nombre as rol_nombre",
-      "delegacion.id as delegacion_id",
-      "delegacion.codigo as delegacion_codigo",
-      "delegacion.nombre as delegacion_nombre",
+      "cuadrante.id as cuadrante_id",
+      "cuadrante.codigo as cuadrante_codigo",
+      "cuadrante.nombre as cuadrante_nombre",
       "personal.id as personal_id",
       "personal.especialidad",
       "personal.cargo",

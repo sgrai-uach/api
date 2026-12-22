@@ -4,7 +4,7 @@ import {
   calcularPrioridadBaseGrupoFamiliar,
   type DatosGrupoFamiliarInput,
 } from "../../src/modules/incidentes/prioridad-base.utils";
-import { resolverDelegacion, resolverUsuario } from "./core";
+import { resolverCuadrante, resolverUsuario } from "./core";
 
 interface AvisoSeedDef {
   id: string;
@@ -24,7 +24,7 @@ interface AvisoSeedDef {
   esDuplicado: boolean;
   avisoOriginalId: string | null;
   motivoDescarte: string | null;
-  delegacionCodigo: "DEL_NORTE" | "DEL_SUR" | "DEL_COSTA" | "DEL_CALLE_CALLE";
+  cuadranteCodigo: "CUA_NORTE" | "CUA_SUR" | "CUA_COSTA" | "CUA_CALLE_CALLE";
   asociarOperador?: boolean;
   asociarIncidente?: boolean;
 }
@@ -57,7 +57,7 @@ const AVISOS_SEED: readonly AvisoSeedDef[] = [
     esDuplicado: false,
     avisoOriginalId: null,
     motivoDescarte: null,
-    delegacionCodigo: "DEL_SUR",
+    cuadranteCodigo: "CUA_SUR",
   },
   {
     id: "a8000000-0000-4000-8000-000000000002",
@@ -84,7 +84,7 @@ const AVISOS_SEED: readonly AvisoSeedDef[] = [
     esDuplicado: false,
     avisoOriginalId: null,
     motivoDescarte: null,
-    delegacionCodigo: "DEL_COSTA",
+    cuadranteCodigo: "CUA_COSTA",
   },
   {
     id: "a8000000-0000-4000-8000-000000000003",
@@ -111,7 +111,7 @@ const AVISOS_SEED: readonly AvisoSeedDef[] = [
     esDuplicado: true,
     avisoOriginalId: AVISO_ORIGINAL_ID,
     motivoDescarte: null,
-    delegacionCodigo: "DEL_SUR",
+    cuadranteCodigo: "CUA_SUR",
   },
   {
     id: "a8000000-0000-4000-8000-000000000004",
@@ -138,7 +138,7 @@ const AVISOS_SEED: readonly AvisoSeedDef[] = [
     esDuplicado: false,
     avisoOriginalId: null,
     motivoDescarte: null,
-    delegacionCodigo: "DEL_NORTE",
+    cuadranteCodigo: "CUA_NORTE",
   },
   {
     id: "a8000000-0000-4000-8000-000000000005",
@@ -165,7 +165,7 @@ const AVISOS_SEED: readonly AvisoSeedDef[] = [
     esDuplicado: false,
     avisoOriginalId: null,
     motivoDescarte: null,
-    delegacionCodigo: "DEL_SUR",
+    cuadranteCodigo: "CUA_SUR",
     asociarOperador: true,
     asociarIncidente: true,
   },
@@ -194,7 +194,7 @@ const AVISOS_SEED: readonly AvisoSeedDef[] = [
     esDuplicado: false,
     avisoOriginalId: null,
     motivoDescarte: "Falla exclusiva de red eléctrica externa derivada a SAESA.",
-    delegacionCodigo: "DEL_CALLE_CALLE",
+    cuadranteCodigo: "CUA_CALLE_CALLE",
     asociarOperador: true,
   },
 ];
@@ -213,7 +213,7 @@ export async function sembrarAvisosCallcenter(): Promise<void> {
     .executeTakeFirst();
 
   for (const aviso of AVISOS_SEED) {
-    const delegacion = await resolverDelegacion(aviso.delegacionCodigo);
+    const cuadrante = await resolverCuadrante(aviso.cuadranteCodigo);
     const { puntaje, prioridadBase } = calcularPrioridadBaseGrupoFamiliar(aviso.datosGrupoFamiliar);
     const operadorId = aviso.asociarOperador ? operador.id : null;
     const incidenteId =
@@ -244,7 +244,7 @@ export async function sembrarAvisosCallcenter(): Promise<void> {
         motivo_descarte: aviso.motivoDescarte,
         operador_id: operadorId,
         incidente_id: incidenteId,
-        delegacion_id: delegacion.id,
+        cuadrante_id: cuadrante.id,
       })
       .onConflict((oc) =>
         oc.column("id").doUpdateSet({
@@ -269,7 +269,7 @@ export async function sembrarAvisosCallcenter(): Promise<void> {
           motivo_descarte: aviso.motivoDescarte,
           operador_id: operadorId,
           incidente_id: incidenteId,
-          delegacion_id: delegacion.id,
+          cuadrante_id: cuadrante.id,
         })
       )
       .execute();

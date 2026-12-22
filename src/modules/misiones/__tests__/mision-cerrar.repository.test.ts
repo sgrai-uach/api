@@ -40,7 +40,7 @@ describe("HU-68: mision.repository - cerrarMisionCuadrillaRepo", () => {
   const otroUsuarioId = "d0000000-0000-4000-8000-000000000099";
   const cuadrillaId = "50000000-0000-4000-8000-000000000001";
   const incidenteId = "30000000-0000-4000-8000-000000000001";
-  const delegacionId = "30000000-0000-4000-8000-000000000002";
+  const cuadranteId = "30000000-0000-4000-8000-000000000002";
   const recursoId1 = "b0000000-0000-4000-8000-000000000010";
   const adjuntoId1 = "f0000000-0000-4000-8000-000000000001";
 
@@ -72,7 +72,7 @@ describe("HU-68: mision.repository - cerrarMisionCuadrillaRepo", () => {
     cuadrilla_estado: "EN_MISION",
     cuadrilla_activo: true,
     cuadrilla_eliminado_en: null,
-    cuadrilla_delegacion_id: delegacionId,
+    cuadrilla_cuadrante_id: cuadranteId,
     cuadrilla_delegado_id: delegadoId,
     incidente_codigo: "INC-2026-0042",
     incidente_estado: "EN_ATENCION",
@@ -177,14 +177,14 @@ describe("HU-68: mision.repository - cerrarMisionCuadrillaRepo", () => {
         estado: "EN_MISION",
         activo: true,
         eliminado_en: null,
-        delegacion_id: delegacionId,
+        cuadrante_id: cuadranteId,
       }) // SELECT cuadrilla FOR UPDATE
       .mockResolvedValueOnce(undefined) // SELECT otra mision activa
       .mockResolvedValueOnce({
         id: cuadrillaId,
         nombre: "Cuadrilla Vías y Canales 1",
         estado: "DISPONIBLE",
-        delegacion_id: delegacionId,
+        cuadrante_id: cuadranteId,
       }) // UPDATE cuadrilla returning
       .mockResolvedValueOnce({
         id: incidenteId,
@@ -286,14 +286,14 @@ describe("HU-68: mision.repository - cerrarMisionCuadrillaRepo", () => {
         estado: "EN_MISION",
         activo: true,
         eliminado_en: null,
-        delegacion_id: delegacionId,
+        cuadrante_id: cuadranteId,
       }) // SELECT cuadrilla FOR UPDATE
       .mockResolvedValueOnce(undefined) // otra mision activa
       .mockResolvedValueOnce({
         id: cuadrillaId,
         nombre: "Cuadrilla Vías y Canales 1",
         estado: "DISPONIBLE",
-        delegacion_id: delegacionId,
+        cuadrante_id: cuadranteId,
       }) // UPDATE cuadrilla
       .mockResolvedValueOnce({
         id: incidenteId,
@@ -430,14 +430,14 @@ describe("HU-68: mision.repository - cerrarMisionCuadrillaRepo", () => {
         estado: "EN_MISION",
         activo: true,
         eliminado_en: null,
-        delegacion_id: delegacionId,
+        cuadrante_id: cuadranteId,
       })
       .mockResolvedValueOnce(undefined)
       .mockResolvedValueOnce({
         id: cuadrillaId,
         nombre: "Cuadrilla Vías y Canales 1",
         estado: "DISPONIBLE",
-        delegacion_id: delegacionId,
+        cuadrante_id: cuadranteId,
       })
       .mockResolvedValueOnce({
         nombre: "Admin",
@@ -529,14 +529,14 @@ describe("HU-68: mision.repository - cerrarMisionCuadrillaRepo", () => {
         estado: "EN_MISION",
         activo: true,
         eliminado_en: null,
-        delegacion_id: delegacionId,
+        cuadrante_id: cuadranteId,
       })
       .mockResolvedValueOnce(undefined)
       .mockResolvedValueOnce({
         id: cuadrillaId,
         nombre: "Cuadrilla Vías y Canales 1",
         estado: "DISPONIBLE",
-        delegacion_id: delegacionId,
+        cuadrante_id: cuadranteId,
       })
       .mockResolvedValueOnce({
         id: incidenteId,
@@ -656,7 +656,7 @@ describe("HU-68: mision.repository - cerrarMisionCuadrillaRepo", () => {
         estado: "EN_MISION",
         activo: true,
         eliminado_en: null,
-        delegacion_id: delegacionId,
+        cuadrante_id: cuadranteId,
       })
       .mockResolvedValueOnce({ id: "otra-mision-id" }) // existe otra mision activa
       .mockResolvedValueOnce({
@@ -869,7 +869,7 @@ describe("HU-68: mision.repository - cerrarMisionCuadrillaRepo", () => {
         id: cuadrillaId,
         nombre: "Cuadrilla Vías y Canales 1",
         estado: "DISPONIBLE",
-        delegacion_id: delegacionId,
+        cuadrante_id: cuadranteId,
       })
       .mockResolvedValueOnce({
         id: incidenteId,

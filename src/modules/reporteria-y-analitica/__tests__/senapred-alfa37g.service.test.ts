@@ -2,14 +2,14 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const {
   mockObtenerEventoAtpPorIdRepo,
-  mockObtenerDelegacionPorIdRepo,
+  mockObtenerCuadrantePorIdRepo,
   mockObtenerDatosCrudosAlfa37gRepo,
   mockObtenerPerfilEmisorPorIdRepo,
   mockObtenerSiguienteCorrelativoAnualRepo,
   mockRegistrarAuditoriaExportacionRepo,
 } = vi.hoisted(() => ({
   mockObtenerEventoAtpPorIdRepo: vi.fn(),
-  mockObtenerDelegacionPorIdRepo: vi.fn(),
+  mockObtenerCuadrantePorIdRepo: vi.fn(),
   mockObtenerDatosCrudosAlfa37gRepo: vi.fn(),
   mockObtenerPerfilEmisorPorIdRepo: vi.fn(),
   mockObtenerSiguienteCorrelativoAnualRepo: vi.fn(),
@@ -18,7 +18,7 @@ const {
 
 vi.mock("../senapred-alfa37g.repository", () => ({
   obtenerEventoAtpPorIdRepo: mockObtenerEventoAtpPorIdRepo,
-  obtenerDelegacionPorIdRepo: mockObtenerDelegacionPorIdRepo,
+  obtenerCuadrantePorIdRepo: mockObtenerCuadrantePorIdRepo,
   obtenerDatosCrudosAlfa37gRepo: mockObtenerDatosCrudosAlfa37gRepo,
   obtenerPerfilEmisorPorIdRepo: mockObtenerPerfilEmisorPorIdRepo,
   obtenerSiguienteCorrelativoAnualRepo: mockObtenerSiguienteCorrelativoAnualRepo,
@@ -70,7 +70,7 @@ describe("senapred-alfa37g.service (Informe ALFA oficial)", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockObtenerEventoAtpPorIdRepo.mockResolvedValue(EVENTO_ATP_MOCK);
-    mockObtenerDelegacionPorIdRepo.mockResolvedValue(null);
+    mockObtenerCuadrantePorIdRepo.mockResolvedValue(null);
     mockObtenerDatosCrudosAlfa37gRepo.mockResolvedValue(CRUDOS_VACIOS);
     mockObtenerPerfilEmisorPorIdRepo.mockResolvedValue({
       id: USUARIO_SUP.id,
@@ -79,7 +79,7 @@ describe("senapred-alfa37g.service (Informe ALFA oficial)", () => {
       email: "rgutierrez@valdivia.cl",
       telefono: "63288600",
       rol_nombre: "SUPERVISOR",
-      delegacion_nombre: null,
+      cuadrante_nombre: null,
     });
     mockObtenerSiguienteCorrelativoAnualRepo.mockResolvedValue(36);
     mockRegistrarAuditoriaExportacionRepo.mockResolvedValue({

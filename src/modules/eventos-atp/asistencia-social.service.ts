@@ -84,10 +84,10 @@ export class AsistenteSocialNoDisponibleError extends Error {
   }
 }
 
-export class DelegacionNotFoundError extends Error {
-  constructor(message = "La delegación especificada no existe.") {
+export class CuadranteNotFoundError extends Error {
+  constructor(message = "La cuadrante especificada no existe.") {
     super(message);
-    this.name = "DelegacionNotFoundError";
+    this.name = "CuadranteNotFoundError";
   }
 }
 
@@ -400,8 +400,8 @@ export function mapearFilaEventoAsistenciaSocial(
     contactoNombre: fila.contacto_nombre ?? null,
     contactoTelefono: fila.contacto_telefono ?? null,
     contactoRut: fila.contacto_rut ?? null,
-    delegacionId: fila.delegacion_id ?? null,
-    delegacionNombre: fila.delegacion_nombre ?? null,
+    cuadranteId: fila.cuadrante_id ?? null,
+    cuadranteNombre: fila.cuadrante_nombre ?? null,
     incidenteId: fila.incidente_id ?? null,
     ...(fila.incidente_codigo !== undefined
       ? { incidenteCodigo: fila.incidente_codigo ?? null }
@@ -543,7 +543,7 @@ export async function crearEventoAsistenciaSocialService(
         contactoRut: tieneFamiliasDesglosadas
           ? contactoDesdeFamilias!.contactoRut
           : datosValidados.contactoRut,
-        delegacionId: datosValidados.delegacionId,
+        cuadranteId: datosValidados.cuadranteId,
         incidenteId: datosValidados.incidenteId ?? null,
         eventoAtpId: datosValidados.eventoAtpId ?? null,
         asistenteSocialId: datosValidados.asistenteSocialId ?? null,
@@ -562,8 +562,8 @@ export async function crearEventoAsistenciaSocialService(
       if (err.motivo === "ASISTENTE_NO_ENCONTRADO") {
         throw new AsistenteSocialNotFoundError(err.message);
       }
-      if (err.motivo === "DELEGACION_NO_ENCONTRADA") {
-        throw new DelegacionNotFoundError(err.message);
+      if (err.motivo === "CUADRANTE_NO_ENCONTRADA") {
+        throw new CuadranteNotFoundError(err.message);
       }
       if (err.motivo === "INCIDENTE_NO_ENCONTRADO") {
         throw new IncidenteNotFoundError(err.message);
@@ -572,8 +572,8 @@ export async function crearEventoAsistenciaSocialService(
     }
     const pgError = err as { code?: string; constraint?: string };
     if (pgError?.code === "23503") {
-      if (pgError.constraint === "evento_asistencia_social_delegacion_id_fkey") {
-        throw new DelegacionNotFoundError();
+      if (pgError.constraint === "evento_asistencia_social_cuadrante_id_fkey") {
+        throw new CuadranteNotFoundError();
       }
       if (pgError.constraint === "evento_asistencia_social_incidente_id_fkey") {
         throw new IncidenteNotFoundError();

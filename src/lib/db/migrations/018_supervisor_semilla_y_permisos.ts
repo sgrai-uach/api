@@ -26,7 +26,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
       email,
       password_hash,
       rol_id,
-      delegacion_id,
+      cuadrante_id,
       activo
     )
     VALUES (
@@ -45,7 +45,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
       nombres = EXCLUDED.nombres,
       apellidos = EXCLUDED.apellidos,
       rol_id = EXCLUDED.rol_id,
-      delegacion_id = EXCLUDED.delegacion_id,
+      cuadrante_id = EXCLUDED.cuadrante_id,
       password_hash = EXCLUDED.password_hash,
       activo = EXCLUDED.activo;
   `.execute(db);

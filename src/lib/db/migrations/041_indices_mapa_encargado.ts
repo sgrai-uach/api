@@ -8,14 +8,14 @@ export async function up(db: Kysely<unknown>): Promise<void> {
   // Índice funcional parcial alineado con `upper(incidente.estado)` usado en `listarIncidentesMapaRepo`
   await sql`
     CREATE INDEX IF NOT EXISTS idx_incidente_mapa_activos
-      ON incidente ((upper(estado)), requiere_asistencia_social, delegacion_id)
+      ON incidente ((upper(estado)), requiere_asistencia_social, cuadrante_id)
       WHERE upper(estado) IN ('REPORTADO', 'VERIFICANDO', 'EN_ATENCION', 'EN ATENCIÓN', 'EN ATENCION');
   `.execute(db);
 
   // Índice parcial para personal con última ubicación registrada
   await sql`
     CREATE INDEX IF NOT EXISTS idx_personal_terreno_con_ubicacion
-      ON personal (usuario_id, delegacion_id)
+      ON personal (usuario_id, cuadrante_id)
       WHERE ultima_ubicacion IS NOT NULL;
   `.execute(db);
 }

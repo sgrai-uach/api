@@ -128,7 +128,7 @@ export async function listarIncidentesKanbanService(
     informanteNombre: enmascarar
       ? enmascararNombreInformante(fila.informante_nombre)
       : fila.informante_nombre,
-    delegacionNombre: fila.delegacion_nombre,
+    cuadranteNombre: fila.cuadrante_nombre,
     totalMisiones: Number(fila.total_misiones ?? 0),
     eventoAtpId: fila.evento_atp_id ?? null,
     tieneMisionDespachada: Boolean(fila.tiene_mision_despachada),
@@ -838,11 +838,11 @@ export async function obtenerDetalleIncidenteService(
             : (incidente.informante_telefono ?? null),
         }
       : null,
-    delegacion: incidente.delegacion_id
+    cuadrante: incidente.cuadrante_id
       ? {
-          id: incidente.delegacion_id,
-          nombre: incidente.delegacion_nombre ?? "",
-          descripcion: incidente.delegacion_descripcion ?? null,
+          id: incidente.cuadrante_id,
+          nombre: incidente.cuadrante_nombre ?? "",
+          descripcion: incidente.cuadrante_descripcion ?? null,
         }
       : null,
     creadoPor: incidente.creador_id

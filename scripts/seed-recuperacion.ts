@@ -20,11 +20,11 @@ export async function sembrarEventosRecuperacion() {
     .executeTakeFirst();
   const usuarioId = usuario?.id || "00000000-0000-4000-8000-000000000001";
 
-  // 2. Obtener delegaciones
-  const delegaciones = await db.selectFrom("delegacion").selectAll().execute();
-  const delNorte = delegaciones.find((d) => d.codigo === "DEL_NORTE")?.id || delegaciones[0]?.id || null;
-  const delSur = delegaciones.find((d) => d.codigo === "DEL_SUR")?.id || delegaciones[1]?.id || null;
-  const delCalleCalle = delegaciones.find((d) => d.codigo === "DEL_CALLE_CALLE")?.id || delegaciones[3]?.id || null;
+  // 2. Obtener cuadrantes
+  const cuadrantes = await db.selectFrom("cuadrante").selectAll().execute();
+  const delNorte = cuadrantes.find((d) => d.codigo === "CUA_NORTE")?.id || cuadrantes[0]?.id || null;
+  const delSur = cuadrantes.find((d) => d.codigo === "CUA_SUR")?.id || cuadrantes[1]?.id || null;
+  const delCalleCalle = cuadrantes.find((d) => d.codigo === "CUA_CALLE_CALLE")?.id || cuadrantes[3]?.id || null;
 
   // 3. Obtener o asegurar patrullas verificadoras activas
   const patrullas = await db
@@ -33,9 +33,9 @@ export async function sembrarEventosRecuperacion() {
     .where("activo", "=", true)
     .where("eliminado_en", "is", null)
     .execute();
-  let patrullaNorte = patrullas.find((p) => p.delegacion_id === delNorte) || patrullas[0];
-  const patrullaSur = patrullas.find((p) => p.delegacion_id === delSur) || patrullas[1] || patrullas[0];
-  const patrullaCalle = patrullas.find((p) => p.delegacion_id === delCalleCalle) || patrullas[2] || patrullas[0];
+  let patrullaNorte = patrullas.find((p) => p.cuadrante_id === delNorte) || patrullas[0];
+  const patrullaSur = patrullas.find((p) => p.cuadrante_id === delSur) || patrullas[1] || patrullas[0];
+  const patrullaCalle = patrullas.find((p) => p.cuadrante_id === delCalleCalle) || patrullas[2] || patrullas[0];
 
   if (!patrullaNorte) {
     const nueva = await db
@@ -45,7 +45,7 @@ export async function sembrarEventosRecuperacion() {
         codigo: "PAT-REC-01",
         nombre: "Patrulla Verificadora Las Ánimas",
         estado: "EN_RECUPERACION",
-        delegacion_id: delNorte,
+        cuadrante_id: delNorte,
         activo: true,
         creado_en: new Date(),
         actualizado_en: new Date(),
@@ -55,7 +55,7 @@ export async function sembrarEventosRecuperacion() {
     patrullaNorte = nueva;
   }
 
-  // 4. Obtener o asegurar recursos con IDs deterministas, clase, tipo_recurso y delegacion_id
+  // 4. Obtener o asegurar recursos con IDs deterministas, clase, tipo_recurso y cuadrante_id
   const recursosExistentes = await db.selectFrom("recurso").selectAll().execute();
 
   async function asegurarRecurso(
@@ -71,13 +71,13 @@ export async function sembrarEventosRecuperacion() {
       (r) => r.id === id || r.nombre.toLowerCase().includes(nombre.toLowerCase())
     );
     if (hallado) {
-      if (!hallado.clase || !hallado.tipo_recurso || !hallado.delegacion_id) {
+      if (!hallado.clase || !hallado.tipo_recurso || !hallado.cuadrante_id) {
         await db
           .updateTable("recurso")
           .set({
             clase: hallado.clase ?? clase,
             tipo_recurso: hallado.tipo_recurso ?? tipoRecurso,
-            delegacion_id: hallado.delegacion_id ?? delSur,
+            cuadrante_id: hallado.cuadrante_id ?? delSur,
           })
           .where("id", "=", hallado.id)
           .execute();
@@ -101,7 +101,7 @@ export async function sembrarEventosRecuperacion() {
         longitud: -73.2459,
         ubicacion: sql`ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326)`,
         estado: "DISPONIBLE",
-        delegacion_id: delSur,
+        cuadrante_id: delSur,
         creado_por_id: usuarioId,
         creado_en: new Date(),
         actualizado_en: new Date(),
@@ -110,7 +110,7 @@ export async function sembrarEventosRecuperacion() {
         oc.column("id").doUpdateSet({
           clase,
           tipo_recurso: tipoRecurso,
-          delegacion_id: delSur,
+          cuadrante_id: delSur,
         })
       )
       .returningAll()
@@ -197,7 +197,7 @@ export async function sembrarEventosRecuperacion() {
       longitud: -73.2295,
       estado: "EN_EJECUCION",
       familias_afectadas: 6,
-      delegacion_id: delNorte,
+      cuadrante_id: delNorte,
       patrulla_id: patrullaNorte.id,
       mision_codigo: "MIS-2026-0101",
       mision_titulo: "Distribución de Techumbre y Calefacción Las Ánimas",
@@ -221,7 +221,7 @@ export async function sembrarEventosRecuperacion() {
       longitud: -73.2145,
       estado: "EN_EJECUCION",
       familias_afectadas: 12,
-      delegacion_id: delCalleCalle,
+      cuadrante_id: delCalleCalle,
       patrulla_id: patrullaCalle?.id || patrullaNorte.id,
       mision_codigo: "MIS-2026-0102",
       mision_titulo: "Instalación de Contención Fluvial y Bombeo Collico",
@@ -245,7 +245,7 @@ export async function sembrarEventosRecuperacion() {
       longitud: -73.2511,
       estado: "PLANIFICADA",
       familias_afectadas: 3,
-      delegacion_id: delNorte,
+      cuadrante_id: delNorte,
       patrulla_id: patrullaNorte.id,
       mision_codigo: "MIS-2026-0103",
       mision_titulo: "Entrega de Abrigo y Víveres Teja Norte",
@@ -269,7 +269,7 @@ export async function sembrarEventosRecuperacion() {
       longitud: -73.2350,
       estado: "EN_EJECUCION",
       familias_afectadas: 8,
-      delegacion_id: delSur,
+      cuadrante_id: delSur,
       patrulla_id: patrullaSur?.id || patrullaNorte.id,
       mision_codigo: "MIS-2026-0104",
       mision_titulo: "Operativo Protección Impermeable Angachilla",
@@ -307,7 +307,7 @@ export async function sembrarEventosRecuperacion() {
           ubicacion: sql`ST_SetSRID(ST_MakePoint(${ev.longitud}, ${ev.latitud}), 4326)`,
           estado: ev.estado as EstadoRecuperacion,
           familias_afectadas: ev.familias_afectadas,
-          delegacion_id: ev.delegacion_id,
+          cuadrante_id: ev.cuadrante_id,
           actualizado_en: new Date(),
         })
         .where("id", "=", recId)
@@ -331,7 +331,7 @@ export async function sembrarEventosRecuperacion() {
           ubicacion: sql`ST_SetSRID(ST_MakePoint(${ev.longitud}, ${ev.latitud}), 4326)`,
           estado: ev.estado as EstadoRecuperacion,
           familias_afectadas: ev.familias_afectadas,
-          delegacion_id: ev.delegacion_id,
+          cuadrante_id: ev.cuadrante_id,
           creado_por_id: usuarioId,
           creado_en: new Date(),
           actualizado_en: new Date(),

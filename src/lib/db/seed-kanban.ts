@@ -6,12 +6,12 @@ import { calcularPrioridadBaseGrupoFamiliar } from "../../modules/incidentes/pri
 export async function sembrarDatosKanban() {
   console.log("Iniciando inserción de datos de prueba para el Tablero Kanban...");
 
-  // 1. Obtener IDs de delegaciones maestras (por código oficial o coincidencia parcial de nombre)
-  const delegaciones = await db.selectFrom("delegacion").selectAll().execute();
-  const delNorte = delegaciones.find((d) => d.codigo === "DEL_NORTE" || d.nombre.includes("Norte"))?.id;
-  const delSur = delegaciones.find((d) => d.codigo === "DEL_SUR" || d.nombre.includes("Sur"))?.id;
-  const delCosta = delegaciones.find((d) => d.codigo === "DEL_COSTA" || d.nombre.includes("Costa"))?.id;
-  const delCalleCalle = delegaciones.find((d) => d.codigo === "DEL_CALLE_CALLE" || d.nombre.includes("Calle Calle"))?.id;
+  // 1. Obtener IDs de cuadrantes maestras (por código oficial o coincidencia parcial de nombre)
+  const cuadrantes = await db.selectFrom("cuadrante").selectAll().execute();
+  const delNorte = cuadrantes.find((d) => d.codigo === "CUA_NORTE" || d.nombre.includes("Norte"))?.id;
+  const delSur = cuadrantes.find((d) => d.codigo === "CUA_SUR" || d.nombre.includes("Sur"))?.id;
+  const delCosta = cuadrantes.find((d) => d.codigo === "CUA_COSTA" || d.nombre.includes("Costa"))?.id;
+  const delCalleCalle = cuadrantes.find((d) => d.codigo === "CUA_CALLE_CALLE" || d.nombre.includes("Calle Calle"))?.id;
 
   // 2. Obtener IDs de tipos de incidente
   const tipos = await db.selectFrom("tipo_incidente").selectAll().execute();
@@ -203,7 +203,7 @@ export async function sembrarDatosKanban() {
       apellidos: "Delegado",
       email: "delegado@valdivia.cl",
       rolId: rolDelegadoId,
-      delegacionId: delSur ?? null,
+      cuadranteId: delSur ?? null,
     },
     {
       id: delegadoNorteId,
@@ -212,7 +212,7 @@ export async function sembrarDatosKanban() {
       apellidos: "Morales Ríos",
       email: "delegado.norte@valdivia.cl",
       rolId: rolDelegadoId,
-      delegacionId: delNorte ?? null,
+      cuadranteId: delNorte ?? null,
     },
     {
       id: delegadoCostaId,
@@ -221,7 +221,7 @@ export async function sembrarDatosKanban() {
       apellidos: "Oyarzún Vera",
       email: "delegado.costa@valdivia.cl",
       rolId: rolDelegadoId,
-      delegacionId: delCosta ?? null,
+      cuadranteId: delCosta ?? null,
     },
     {
       id: brigadista1Id,
@@ -230,7 +230,7 @@ export async function sembrarDatosKanban() {
       apellidos: "Obrero",
       email: "brigadista1@valdivia.cl",
       rolId: rolBrigadistaId,
-      delegacionId: delNorte ?? null,
+      cuadranteId: delNorte ?? null,
     },
     {
       id: brigadista2Id,
@@ -239,7 +239,7 @@ export async function sembrarDatosKanban() {
       apellidos: "Almonacid",
       email: "brigadista2@valdivia.cl",
       rolId: rolBrigadistaId,
-      delegacionId: delSur ?? null,
+      cuadranteId: delSur ?? null,
     },
     {
       id: patrullaCostaLiderId,
@@ -248,7 +248,7 @@ export async function sembrarDatosKanban() {
       apellidos: "Alarcón (Patrulla Costa)",
       email: "patrulla.costa@valdivia.cl",
       rolId: rolPatrullaId,
-      delegacionId: delCosta ?? null,
+      cuadranteId: delCosta ?? null,
     },
     {
       id: patrullaSurLiderId,
@@ -257,7 +257,7 @@ export async function sembrarDatosKanban() {
       apellidos: "Sánchez (Patrulla Sur)",
       email: "patrulla.sur@valdivia.cl",
       rolId: rolPatrullaId,
-      delegacionId: delSur ?? null,
+      cuadranteId: delSur ?? null,
     },
     {
       id: asistenteSocialId,
@@ -266,7 +266,7 @@ export async function sembrarDatosKanban() {
       apellidos: "Rojas Vidal",
       email: "asistente.social@valdivia.cl",
       rolId: rolAsistenteSocialId,
-      delegacionId: delSur ?? null,
+      cuadranteId: delSur ?? null,
     },
   ];
 
@@ -300,7 +300,7 @@ export async function sembrarDatosKanban() {
 
   if (delSur && delNorte && delCosta) {
     await sql`
-      INSERT INTO personal (id, usuario_id, delegacion_id, especialidad, cargo, disponible_terreno)
+      INSERT INTO personal (id, usuario_id, cuadrante_id, especialidad, cargo, disponible_terreno)
       VALUES
         ('40000000-0000-4000-8000-000000000010', ${realDelegadoSurId}, ${delSur}, 'Mando y coordinación de cuadrilla', 'Delegado de Cuadrilla', true),
         ('40000000-0000-4000-8000-000000000011', ${realDelegadoNorteId}, ${delNorte}, 'Mando y coordinación de cuadrilla', 'Delegado de Cuadrilla', true),
@@ -310,7 +310,7 @@ export async function sembrarDatosKanban() {
         ('40000000-0000-4000-8000-000000000013', ${realPatrullaCostaId}, ${delCosta}, 'Evaluación y Diagnóstico Rápido', 'Inspector Técnico de Terreno', true),
         ('40000000-0000-4000-8000-000000000014', ${realPatrullaSurId}, ${delSur}, 'Evaluación y Diagnóstico Rápido', 'Inspector Técnico de Terreno', true)
       ON CONFLICT (usuario_id) DO UPDATE SET
-        delegacion_id = EXCLUDED.delegacion_id,
+        cuadrante_id = EXCLUDED.cuadrante_id,
         especialidad = EXCLUDED.especialidad,
         cargo = EXCLUDED.cargo,
         disponible_terreno = true;
@@ -321,7 +321,7 @@ export async function sembrarDatosKanban() {
   // personal y encargados utilizables desde la PWA de terreno.
   await sql`
     INSERT INTO usuario (
-      id, rut, nombres, apellidos, email, password_hash, rol_id, delegacion_id, activo, estado_operativo
+      id, rut, nombres, apellidos, email, password_hash, rol_id, cuadrante_id, activo, estado_operativo
     )
     VALUES
       (
@@ -423,13 +423,13 @@ export async function sembrarDatosKanban() {
     ON CONFLICT (id) DO UPDATE SET
       password_hash = COALESCE(usuario.password_hash, EXCLUDED.password_hash),
       rol_id = EXCLUDED.rol_id,
-      delegacion_id = EXCLUDED.delegacion_id,
+      cuadrante_id = EXCLUDED.cuadrante_id,
       activo = true,
       estado_operativo = EXCLUDED.estado_operativo;
   `.execute(db);
 
   await sql`
-    INSERT INTO personal (id, usuario_id, delegacion_id, especialidad, cargo, disponible_terreno)
+    INSERT INTO personal (id, usuario_id, cuadrante_id, especialidad, cargo, disponible_terreno)
     VALUES
       (
         'c1000000-0000-4000-8000-000000000006',
@@ -496,7 +496,7 @@ export async function sembrarDatosKanban() {
         true
       )
     ON CONFLICT (usuario_id) DO UPDATE SET
-      delegacion_id = EXCLUDED.delegacion_id,
+      cuadrante_id = EXCLUDED.cuadrante_id,
       especialidad = EXCLUDED.especialidad,
       cargo = EXCLUDED.cargo,
       disponible_terreno = true;
@@ -504,7 +504,7 @@ export async function sembrarDatosKanban() {
 
   await sql`
     INSERT INTO patrulla_verificadora (
-      id, codigo, nombre, estado, delegacion_id, usuario_lider_id,
+      id, codigo, nombre, estado, cuadrante_id, usuario_lider_id,
       vehiculo_id, activo, eliminado_en, creado_en, actualizado_en
     )
     VALUES
@@ -538,7 +538,7 @@ export async function sembrarDatosKanban() {
       codigo = COALESCE(patrulla_verificadora.codigo, EXCLUDED.codigo),
       nombre = EXCLUDED.nombre,
       estado = EXCLUDED.estado,
-      delegacion_id = EXCLUDED.delegacion_id,
+      cuadrante_id = EXCLUDED.cuadrante_id,
       usuario_lider_id = EXCLUDED.usuario_lider_id,
       vehiculo_id = COALESCE(patrulla_verificadora.vehiculo_id, EXCLUDED.vehiculo_id),
       activo = true,
@@ -548,7 +548,7 @@ export async function sembrarDatosKanban() {
 
   await sql`
     INSERT INTO cuadrilla (
-      id, nombre, estado, delegacion_id, usuario_delegado_id,
+      id, nombre, estado, cuadrante_id, usuario_delegado_id,
       creado_por_id, creado_en, actualizado_por_id, actualizado_en,
       eliminado_en, activo
     )
@@ -595,7 +595,7 @@ export async function sembrarDatosKanban() {
     ON CONFLICT (id) DO UPDATE SET
       nombre = EXCLUDED.nombre,
       estado = EXCLUDED.estado,
-      delegacion_id = EXCLUDED.delegacion_id,
+      cuadrante_id = EXCLUDED.cuadrante_id,
       usuario_delegado_id = EXCLUDED.usuario_delegado_id,
       actualizado_por_id = EXCLUDED.actualizado_por_id,
       actualizado_en = CURRENT_TIMESTAMP,
@@ -673,7 +673,7 @@ export async function sembrarDatosKanban() {
 
   await sql`
     INSERT INTO incidente (
-      id, codigo, codigo_seguimiento, informante_id, tipo_incidente_id, delegacion_id, fuente_incidente_id,
+      id, codigo, codigo_seguimiento, informante_id, tipo_incidente_id, cuadrante_id, fuente_incidente_id,
       tipo_afectacion, descripcion, direccion_texto, referencia_ubicacion, latitud, longitud, ubicacion,
       estado, prioridad, prioridad_base, puntaje_prioridad_base, datos_grupo_familiar,
       requiere_asistencia_social, fuente_origen, creado_por_id, encargado_id,
@@ -1025,7 +1025,7 @@ export async function sembrarDatosKanban() {
       puntaje_prioridad_base = EXCLUDED.puntaje_prioridad_base,
       datos_grupo_familiar = EXCLUDED.datos_grupo_familiar,
       tipo_incidente_id = EXCLUDED.tipo_incidente_id,
-      delegacion_id = EXCLUDED.delegacion_id,
+      cuadrante_id = EXCLUDED.cuadrante_id,
       fuente_incidente_id = EXCLUDED.fuente_incidente_id,
       requiere_asistencia_social = EXCLUDED.requiere_asistencia_social,
       actualizado_en = EXCLUDED.actualizado_en;

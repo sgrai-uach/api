@@ -93,14 +93,14 @@ describe("Módulo de Incidentes — Pruebas de Esquemas Zod", () => {
     expect(parsed.estado).toBe("NO_VERIFICADO");
   });
 
-  it("debe aceptar y normalizar delegación Calle-Calle a Calle Calle", () => {
+  it("debe aceptar y normalizar cuadrante Calle-Calle a Calle Calle", () => {
     const parsed = ListarAvisosQuerySchema.parse({
-      delegacion: "Calle-Calle",
+      cuadrante: "Calle-Calle",
       busqueda: "inundación",
       origen: "WEB",
     });
 
-    expect(parsed.delegacion).toBe("Calle Calle");
+    expect(parsed.cuadrante).toBe("Calle Calle");
     expect(parsed.busqueda).toBe("inundación");
     expect(parsed.origen).toBe("WEB");
   });
@@ -219,7 +219,7 @@ describe("Módulo de Incidentes — Lógica de Negocio y Servicio", () => {
     expect(res.aviso.motivoDescarte).toBe("Llamada falsa o broma comprobada");
   });
 
-  it("debe listar avisos mapeando delegacionNombre y calculando tiempo de espera y paginación", async () => {
+  it("debe listar avisos mapeando cuadranteNombre y calculando tiempo de espera y paginación", async () => {
     const mockRepo = {
       obtenerAvisosPaginados: vi.fn().mockResolvedValue({
         rows: [
@@ -242,7 +242,7 @@ describe("Módulo de Incidentes — Lógica de Negocio y Servicio", () => {
             motivoDescarte: null,
             operadorId: null,
             incidenteId: null,
-            delegacionNombre: "Norte",
+            cuadranteNombre: "Norte",
             creadoEn: new Date(Date.now() - 20 * 60 * 1000),
             actualizadoEn: new Date(),
           },
@@ -256,12 +256,12 @@ describe("Módulo de Incidentes — Lógica de Negocio y Servicio", () => {
       page: 1,
       limit: 20,
       estado: "NO_VERIFICADO",
-      delegacion: "Norte",
+      cuadrante: "Norte",
     });
 
     expect(res.message).toBe("Avisos obtenidos exitosamente");
     expect(res.data).toHaveLength(1);
-    expect(res.data[0].delegacionNombre).toBe("Norte");
+    expect(res.data[0].cuadranteNombre).toBe("Norte");
     expect(res.data[0].minutosEnEspera).toBe(20);
     expect(res.pagination.total).toBe(1);
     expect(res.pagination.totalPages).toBe(1);

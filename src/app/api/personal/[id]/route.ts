@@ -8,7 +8,7 @@ import {
   EmailDuplicadoError,
   RutDuplicadoError,
   RolNotFoundError,
-  DelegacionNotFoundError,
+  CuadranteNotFoundError,
 } from "@/modules/recursos-y-personal/services/actualizar-empleado.service";
 import {
   eliminarEmpleadoLogico,
@@ -49,7 +49,7 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
     const empleado = await db
       .selectFrom("usuario")
       .leftJoin("rol", "rol.id", "usuario.rol_id")
-      .leftJoin("delegacion", "delegacion.id", "usuario.delegacion_id")
+      .leftJoin("cuadrante", "cuadrante.id", "usuario.cuadrante_id")
       .leftJoin("personal", "personal.usuario_id", "usuario.id")
       .select([
         "usuario.id as usuario_id",
@@ -65,9 +65,9 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         "rol.id as rol_id",
         "rol.codigo as rol_codigo",
         "rol.nombre as rol_nombre",
-        "delegacion.id as delegacion_id",
-        "delegacion.codigo as delegacion_codigo",
-        "delegacion.nombre as delegacion_nombre",
+        "cuadrante.id as cuadrante_id",
+        "cuadrante.codigo as cuadrante_codigo",
+        "cuadrante.nombre as cuadrante_nombre",
         "personal.id as personal_id",
         "personal.especialidad",
         "personal.cargo",
@@ -188,7 +188,7 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       );
     }
 
-    if (error instanceof RolNotFoundError || error instanceof DelegacionNotFoundError) {
+    if (error instanceof RolNotFoundError || error instanceof CuadranteNotFoundError) {
       return NextResponse.json(
         { error: error.message, message: error.message },
         { status: 400 }

@@ -62,7 +62,7 @@ describe("GET /api/dashboard/estadisticas (H45)", () => {
     );
   });
 
-  it("debe retornar 400 cuando delegacionId no es un UUID válido", async () => {
+  it("debe retornar 400 cuando cuadranteId no es un UUID válido", async () => {
     mockExtraerUsuarioId.mockResolvedValueOnce("00000000-0000-4000-8000-000000000010");
     mockVerificarPermiso.mockResolvedValueOnce({
       id: "00000000-0000-4000-8000-000000000010",
@@ -71,7 +71,7 @@ describe("GET /api/dashboard/estadisticas (H45)", () => {
     });
 
     const req = new NextRequest(
-      "http://localhost:3000/api/dashboard/estadisticas?delegacionId=no-uuid"
+      "http://localhost:3000/api/dashboard/estadisticas?cuadranteId=no-uuid"
     );
     const res = await GET(req);
 
@@ -119,7 +119,7 @@ describe("GET /api/dashboard/estadisticas (H45)", () => {
           fechaDesde: "2026-10-01",
           fechaHasta: "2026-12-07",
           zonaHoraria: "America/Santiago",
-          delegacionId: "30000000-0000-4000-8000-000000000001",
+          cuadranteId: "30000000-0000-4000-8000-000000000001",
           estado: null,
           eventoAtpId: null,
           busqueda: null,
@@ -150,7 +150,7 @@ describe("GET /api/dashboard/estadisticas (H45)", () => {
             EN_MANTENCION: 0,
             NO_DISPONIBLE: 0,
           },
-          consumoPorDelegacion: [],
+          consumoPorCuadrante: [],
           alertasBajoStock: [],
         },
         incidentesMensuales: [],
@@ -162,14 +162,14 @@ describe("GET /api/dashboard/estadisticas (H45)", () => {
           NO_ABORDABLE: 0,
         },
         incidentesPorTipologia: [],
-        tiemposPorDelegacion: [],
+        tiemposPorCuadrante: [],
         actualizadoEn: "2026-12-07T18:00:00.000Z",
       },
     };
     mockObtenerDashboard.mockResolvedValueOnce(payloadMock);
 
     const req = new NextRequest(
-      "http://localhost:3000/api/dashboard/estadisticas?periodo=trimestre&delegacionId=30000000-0000-4000-8000-000000000001"
+      "http://localhost:3000/api/dashboard/estadisticas?periodo=trimestre&cuadranteId=30000000-0000-4000-8000-000000000001"
     );
     const res = await GET(req);
     const body = await res.json();
@@ -178,7 +178,7 @@ describe("GET /api/dashboard/estadisticas (H45)", () => {
     expect(body.data.kpis.totalIncidentes).toBe(10);
     expect(mockObtenerDashboard).toHaveBeenCalledWith({
       periodo: "trimestre",
-      delegacionId: "30000000-0000-4000-8000-000000000001",
+      cuadranteId: "30000000-0000-4000-8000-000000000001",
     });
   });
 
@@ -195,7 +195,7 @@ describe("GET /api/dashboard/estadisticas (H45)", () => {
     });
 
     const req = new NextRequest(
-      "http://localhost:3000/api/dashboard/estadisticas?delegacionId=&estado=&fechaDesde=&fechaHasta=&eventoAtpId=&busqueda=%20%20"
+      "http://localhost:3000/api/dashboard/estadisticas?cuadranteId=&estado=&fechaDesde=&fechaHasta=&eventoAtpId=&busqueda=%20%20"
     );
     const res = await GET(req);
 

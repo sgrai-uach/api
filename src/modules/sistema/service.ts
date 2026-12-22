@@ -1,11 +1,17 @@
 import { getRedisClient } from "@/lib/redis";
 import { registrarAuditoriaSeguridad } from "@/lib/logging/security-logger";
+import { notificarCuadrantesActualizados } from "@/lib/socket";
+import { invalidarCacheLimitesCuadrantes } from "@/modules/geolocalizacion/cuadrante-limites.importer";
 import type { UsuarioAutenticado } from "@/modules/seguridad/types";
 import packageJson from "../../../package.json";
 import { sistemaRepository, SistemaRepository } from "./repository";
 import type {
+  ActualizarCuadranteInput,
   ActualizarTipoAfectacionInput,
+  CrearCuadranteInput,
   CrearTipoAfectacionInput,
+  CuadranteConfigItem,
+  ListarCuadrantesConfigResponse,
   ListarTiposAfectacionConfigResponse,
   SistemaInfoResponse,
   TipoAfectacionConfigItem,
@@ -52,6 +58,8 @@ export class SistemaService {
           totalPermisos: dbInfo.totalPermisos,
           tiposAfectacionActivos: dbInfo.tiposAfectacionActivos,
           tiposAfectacionTotales: dbInfo.tiposAfectacionTotales,
+          cuadrantesActivos: dbInfo.cuadrantesActivos,
+          cuadrantesTotales: dbInfo.cuadrantesTotales,
         },
       },
     };
@@ -128,6 +136,111 @@ export class SistemaService {
 
     return {
       message: `Tipo de afectación '${eliminado.nombre}' eliminado exitosamente.`,
+      id: eliminado.id,
+    };
+  }
+
+  async listarCuadrantes(): Promise<ListarCuadrantesConfigResponse> {
+    const items = await this.repo.listarCuadrantes();
+    return {
+      data: items,
+      total: items.length,
+    };
+  }
+
+  async crearCuadrante(
+    input: CrearCuadranteInput,
+    usuario: UsuarioAutenticado
+  ): Promise<{ message: string; data: CuadranteConfigItem }> {
+    const creado = await this.repo.crearCuadrante(input);
+
+    await invalidarCacheLimitesCuadrantes();
+    notificarCuadrantesActualizados({
+      accion: "CREADO",
+      cuadranteId: creado.id,
+      actualizadoEn: new Date().toISOString(),
+    });
+
+    await registrarAuditoriaSeguridad({
+      evento: "CUADRANTE_CREADO",
+      severidad: "INFO",
+      usuarioId: usuario.id,
+      ruta: "/api/sistema/cuadrantes",
+      metodo: "POST",
+      codigoHttp: 201,
+      detalle: {
+        id: creado.id,
+        codigo: creado.codigo,
+        nombre: creado.nombre,
+        totalVertices: creado.coordenadas.length,
+      },
+    });
+
+    return {
+      message: "Cuadrante creado exitosamente.",
+      data: creado,
+    };
+  }
+
+  async actualizarCuadrante(
+    id: string,
+    input: ActualizarCuadranteInput,
+    usuario: UsuarioAutenticado
+  ): Promise<{ message: string; data: CuadranteConfigItem }> {
+    const actualizado = await this.repo.actualizarCuadrante(id, input);
+
+    await invalidarCacheLimitesCuadrantes();
+    notificarCuadrantesActualizados({
+      accion: "ACTUALIZADO",
+      cuadranteId: actualizado.id,
+      actualizadoEn: new Date().toISOString(),
+    });
+
+    await registrarAuditoriaSeguridad({
+      evento: "CUADRANTE_ACTUALIZADO",
+      severidad: "INFO",
+      usuarioId: usuario.id,
+      ruta: `/api/sistema/cuadrantes/${id}`,
+      metodo: "PATCH",
+      codigoHttp: 200,
+      detalle: {
+        id: actualizado.id,
+        codigo: actualizado.codigo,
+        nombre: actualizado.nombre,
+      },
+    });
+
+    return {
+      message: "Cuadrante actualizado exitosamente.",
+      data: actualizado,
+    };
+  }
+
+  async eliminarCuadrante(
+    id: string,
+    usuario: UsuarioAutenticado
+  ): Promise<{ message: string; id: string }> {
+    const eliminado = await this.repo.eliminarCuadrante(id);
+
+    await invalidarCacheLimitesCuadrantes();
+    notificarCuadrantesActualizados({
+      accion: "ELIMINADO",
+      cuadranteId: eliminado.id,
+      actualizadoEn: new Date().toISOString(),
+    });
+
+    await registrarAuditoriaSeguridad({
+      evento: "CUADRANTE_ELIMINADO",
+      severidad: "WARN",
+      usuarioId: usuario.id,
+      ruta: `/api/sistema/cuadrantes/${id}`,
+      metodo: "DELETE",
+      codigoHttp: 200,
+      detalle: { id: eliminado.id, nombre: eliminado.nombre },
+    });
+
+    return {
+      message: `Cuadrante '${eliminado.nombre}' eliminado exitosamente.`,
       id: eliminado.id,
     };
   }

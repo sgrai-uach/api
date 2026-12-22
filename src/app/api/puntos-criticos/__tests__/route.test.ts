@@ -94,10 +94,10 @@ describe("Route Handlers /api/puntos-criticos (HU-57, HU-58)", () => {
             estadoTexto: "Activo",
             latitud: -39.8456,
             longitud: -73.2389,
-            delegacion: {
+            cuadrante: {
               id: "30000000-0000-4000-8000-000000000001",
               codigo: "DEL-SUR",
-              nombre: "Delegación Municipal Sur",
+              nombre: "Cuadrante Sur",
             },
             creadoEn: "2026-06-15T12:00:00.000Z",
           },
@@ -133,7 +133,7 @@ describe("Route Handlers /api/puntos-criticos (HU-57, HU-58)", () => {
       descripcion: "Anegamiento recurrente en invierno",
       tipoRiesgo: "Inundación y anegamiento",
       prioridad: "ALTA",
-      delegacionId: "30000000-0000-4000-8000-000000000001",
+      cuadranteId: "30000000-0000-4000-8000-000000000001",
       latitud: -39.835,
       longitud: -73.245,
     };
@@ -203,9 +203,9 @@ describe("Route Handlers /api/puntos-criticos (HU-57, HU-58)", () => {
       expect(body.errors).toBeDefined();
     });
 
-    it("debe responder 400 si el servicio lanza BadRequestError por delegación inexistente", async () => {
+    it("debe responder 400 si el servicio lanza BadRequestError por cuadrante inexistente", async () => {
       vi.spyOn(puntoCriticoService, "crearPuntoCritico").mockRejectedValueOnce(
-        new BadRequestError("La delegación territorial no existe en el sistema.")
+        new BadRequestError("La cuadrante territorial no existe en el sistema.")
       );
 
       const req = new NextRequest("http://localhost:3000/api/puntos-criticos", {
@@ -217,7 +217,7 @@ describe("Route Handlers /api/puntos-criticos (HU-57, HU-58)", () => {
       const res = await POST(req);
       expect(res.status).toBe(400);
       const body = await res.json();
-      expect(body.message).toContain("delegación territorial no existe");
+      expect(body.message).toContain("cuadrante territorial no existe");
     });
 
     it("debe responder 409 si el servicio lanza ConflictError por código duplicado", async () => {
@@ -249,10 +249,10 @@ describe("Route Handlers /api/puntos-criticos (HU-57, HU-58)", () => {
         estadoTexto: "Activo",
         latitud: payloadValido.latitud,
         longitud: payloadValido.longitud,
-        delegacion: {
-          id: payloadValido.delegacionId,
+        cuadrante: {
+          id: payloadValido.cuadranteId,
           codigo: "DEL-SUR",
-          nombre: "Delegación Municipal Sur",
+          nombre: "Cuadrante Sur",
         },
         creadoEn: "2026-10-05T00:00:00.000Z",
         creadoPorId: adminId,

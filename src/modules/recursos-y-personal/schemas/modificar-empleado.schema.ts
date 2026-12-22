@@ -19,7 +19,7 @@ export const ModificarEmpleadoSchema = z
       .max(50, "El teléfono no puede superar los 50 caracteres")
       .optional(),
     rol_id: z.string().uuid("rol_id debe ser un UUID válido").optional(),
-    delegacion_id: z.string().uuid("delegacion_id debe ser un UUID válido").nullable().optional(),
+    cuadrante_id: z.string().uuid("cuadrante_id debe ser un UUID válido").nullable().optional(),
     activo: z.boolean().optional(),
     fecha_ingreso: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Formato de fecha de ingreso debe ser YYYY-MM-DD").nullable().optional(),
     fecha_salida: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Formato de fecha de salida debe ser YYYY-MM-DD").nullable().optional(),
@@ -63,9 +63,9 @@ export const EmpleadoConsolidadoSchema = z.object({
   rol_id: z.string().uuid(),
   rol_codigo: z.string(),
   rol_nombre: z.string(),
-  delegacion_id: z.string().uuid().nullable().optional(),
-  delegacion_codigo: z.string().nullable().optional(),
-  delegacion_nombre: z.string().nullable().optional(),
+  cuadrante_id: z.string().uuid().nullable().optional(),
+  cuadrante_codigo: z.string().nullable().optional(),
+  cuadrante_nombre: z.string().nullable().optional(),
   personal_id: z.string().uuid().nullable().optional(),
   especialidad: z.string().nullable().optional(),
   cargo: z.string().nullable().optional(),
@@ -102,11 +102,13 @@ export const CatalogosResponseSchema = z.object({
         nombre: z.string(),
       })
     ),
-    delegaciones: z.array(
+    cuadrantes: z.array(
       z.object({
         id: z.string().uuid(),
         codigo: z.string(),
         nombre: z.string(),
+        color: z.string().optional(),
+        textura: z.string().optional(),
       })
     ),
     especialidades: z.array(z.string()),

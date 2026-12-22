@@ -565,7 +565,7 @@ export class SeguridadService {
       rolId: usuario.rol_id,
       rolCodigo: usuario.rol_codigo,
       rolNombre: usuario.rol_nombre,
-      delegacionId: usuario.delegacion_id,
+      cuadranteId: usuario.cuadrante_id,
       ver: usuario.token_version ?? 1,
     };
 
@@ -590,8 +590,8 @@ export class SeguridadService {
           rolId: usuario.rol_id,
           rolNombre: usuario.rol_nombre,
           rolCodigo: usuario.rol_codigo,
-          delegacionId: usuario.delegacion_id,
-          delegacionNombre: usuario.delegacion_nombre ?? null,
+          cuadranteId: usuario.cuadrante_id,
+          cuadranteNombre: usuario.cuadrante_nombre ?? null,
           permisos,
           unidadId: unidad.unidadId,
           unidadNombre: unidad.unidadNombre,

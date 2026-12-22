@@ -9,7 +9,7 @@ import {
   AsistenteSocialNotFoundError,
   EstadoEventoAsistenciaSocialInvalidoError,
   AsistenteSocialNoDisponibleError,
-  DelegacionNotFoundError,
+  CuadranteNotFoundError,
   IncidenteNotFoundError,
   EventoAsistenciaSocialIncidenteDuplicadoError,
   IncidenteNoEncontradoError,
@@ -67,7 +67,7 @@ describe("asistencia-social.service - Lógica de Negocio y RBAC (H28)", () => {
     contactoNombre: "María González",
     contactoTelefono: "+56912345678",
     contactoRut: "12.345.678-9",
-    delegacionId: "30000000-0000-4000-8000-000000000001",
+    cuadranteId: "30000000-0000-4000-8000-000000000001",
   };
 
   const filaGuardadaMock: repository.FilaEventoAsistenciaSocialConRelaciones = {
@@ -87,8 +87,8 @@ describe("asistencia-social.service - Lógica de Negocio y RBAC (H28)", () => {
     contacto_nombre: inputCrear.contactoNombre,
     contacto_telefono: inputCrear.contactoTelefono,
     contacto_rut: inputCrear.contactoRut,
-    delegacion_id: inputCrear.delegacionId,
-    delegacion_nombre: "Delegación Municipal Costa",
+    cuadrante_id: inputCrear.cuadranteId,
+    cuadrante_nombre: "Cuadrante Costa",
     incidente_id: null,
     evento_atp_id: null,
     asistente_social_id: null,
@@ -500,19 +500,19 @@ describe("asistencia-social.service - Lógica de Negocio y RBAC (H28)", () => {
   });
 
   describe("Regresiones crearEventoAsistenciaSocialService (BUG-H31-API-03 / API-05)", () => {
-    it("BUG-H31-API-05: debe lanzar DelegacionNotFoundError cuando la delegación no existe", async () => {
+    it("BUG-H31-API-05: debe lanzar CuadranteNotFoundError cuando la cuadrante no existe", async () => {
       vi.spyOn(authService, "verificarPermiso").mockResolvedValueOnce(usuarioEncargado);
       vi.spyOn(repository, "generarSiguienteCodigoAsistenciaSocial").mockResolvedValueOnce("AS-2026-0099");
       vi.spyOn(repository, "insertarEventoAsistenciaSocial").mockRejectedValueOnce(
         new repository.AsistenteSocialRepoError(
-          "DELEGACION_NO_ENCONTRADA",
-          "La delegación especificada no existe."
+          "CUADRANTE_NO_ENCONTRADA",
+          "La cuadrante especificada no existe."
         )
       );
 
       await expect(
         crearEventoAsistenciaSocialService(inputCrear, usuarioEncargado.id)
-      ).rejects.toThrow(DelegacionNotFoundError);
+      ).rejects.toThrow(CuadranteNotFoundError);
     });
 
     it("BUG-H31-API-05: debe mapear error PG 23503 de incidente_id a IncidenteNotFoundError", async () => {

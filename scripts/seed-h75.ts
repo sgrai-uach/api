@@ -21,7 +21,7 @@ import { limpiarReferenciasRecursoSeed } from "./seed/core";
 
 const IDS = {
   usuarioEncargado: "00000000-0000-4000-8000-000000000003",
-  delegacionCosta: "30000000-0000-4000-8000-000000000003",
+  cuadranteCosta: "30000000-0000-4000-8000-000000000003",
   recursos: {
     kitsEmergencia: "75000000-0000-4000-8000-000000000001",
     frazadas: "75000000-0000-4000-8000-000000000002",
@@ -69,7 +69,7 @@ export async function sembrarFixtureH75() {
     await sql`
       INSERT INTO recurso (
         id, nombre, clase, tipo_recurso, es_individual, estado, cantidad_inventario, cantidad_en_uso, cantidad_minima,
-        latitud, longitud, ubicacion, descripcion, delegacion_id, creado_por_id
+        latitud, longitud, ubicacion, descripcion, cuadrante_id, creado_por_id
       ) VALUES
       (
         ${IDS.recursos.kitsEmergencia},
@@ -78,7 +78,7 @@ export async function sembrarFixtureH75() {
         false, 'DISPONIBLE', 40, 0, 10,
         -39.8142, -73.2459, ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326),
         'Kits de emergencia básica para entrega en terreno',
-        ${IDS.delegacionCosta}, ${IDS.usuarioEncargado}
+        ${IDS.cuadranteCosta}, ${IDS.usuarioEncargado}
       ),
       (
         ${IDS.recursos.frazadas},
@@ -87,19 +87,19 @@ export async function sembrarFixtureH75() {
         false, 'BAJO_STOCK', 8, 0, 10,
         -39.8142, -73.2459, ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326),
         'Frazadas térmicas para familias damnificadas',
-        ${IDS.delegacionCosta}, ${IDS.usuarioEncargado}
+        ${IDS.cuadranteCosta}, ${IDS.usuarioEncargado}
       );
     `.execute(trx);
 
     await sql`
       INSERT INTO patrulla_verificadora (
-        id, nombre, codigo, estado, delegacion_id, activo
+        id, nombre, codigo, estado, cuadrante_id, activo
       ) VALUES (
         ${IDS.patrullas.enRecuperacion},
         'Patrulla Recuperación H75-Alfa',
         'PAT-H75-01',
         'EN_RECUPERACION',
-        ${IDS.delegacionCosta},
+        ${IDS.cuadranteCosta},
         true
       );
     `.execute(trx);
@@ -107,7 +107,7 @@ export async function sembrarFixtureH75() {
     await sql`
       INSERT INTO recuperacion (
         id, codigo, nombre, descripcion, sector, direccion_texto, prioridad,
-        latitud, longitud, ubicacion, estado, familias_afectadas, delegacion_id, creado_por_id
+        latitud, longitud, ubicacion, estado, familias_afectadas, cuadrante_id, creado_por_id
       ) VALUES
       (
         ${IDS.operativos.enEjecucion},
@@ -118,7 +118,7 @@ export async function sembrarFixtureH75() {
         'Camino Real 450',
         'ALTA',
         -39.8685, -73.3958, ST_SetSRID(ST_MakePoint(-73.3958, -39.8685), 4326),
-        'EN_EJECUCION', 12, ${IDS.delegacionCosta}, ${IDS.usuarioEncargado}
+        'EN_EJECUCION', 12, ${IDS.cuadranteCosta}, ${IDS.usuarioEncargado}
       ),
       (
         ${IDS.operativos.planificada},
@@ -129,7 +129,7 @@ export async function sembrarFixtureH75() {
         'Sector Playa',
         'MEDIA',
         -39.8490, -73.3980, ST_SetSRID(ST_MakePoint(-73.3980, -39.8490), 4326),
-        'PLANIFICADA', 4, ${IDS.delegacionCosta}, ${IDS.usuarioEncargado}
+        'PLANIFICADA', 4, ${IDS.cuadranteCosta}, ${IDS.usuarioEncargado}
       ),
       (
         ${IDS.operativos.completada},
@@ -140,7 +140,7 @@ export async function sembrarFixtureH75() {
         'Ruta T-340 Km 12',
         'BAJA',
         -39.7320, -73.4010, ST_SetSRID(ST_MakePoint(-73.4010, -39.7320), 4326),
-        'COMPLETADA', 2, ${IDS.delegacionCosta}, ${IDS.usuarioEncargado}
+        'COMPLETADA', 2, ${IDS.cuadranteCosta}, ${IDS.usuarioEncargado}
       );
     `.execute(trx);
 

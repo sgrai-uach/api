@@ -323,6 +323,22 @@ export function emitirPuntoCriticoCreado(payload: Record<string, unknown>): void
 }
 
 /**
+ * Emite la notificación de cambio en el catálogo o geometría de cuadrantes
+ * para refrescar en tiempo real todos los mapas y selectores del sistema.
+ */
+export function notificarCuadrantesActualizados(payload: {
+  accion: "CREADO" | "ACTUALIZADO" | "ELIMINADO";
+  cuadranteId: string;
+  actualizadoEn: string;
+}): void {
+  emitirEventoASalas(
+    ["sala:encargados", "encargado", "supervisor", "mapa", "admin", "administrador", "call-center"],
+    "cuadrantes:actualizados",
+    payload
+  );
+}
+
+/**
  * Emite la notificación de nuevo Evento ATP creado a las salas operativas,
  * administrativas y al mapa interactivo (H61).
  */
@@ -652,7 +668,7 @@ export function notificarPatrullaActualizada(payload: {
   patrullaId: string;
   nombre: string;
   estado: string;
-  delegacionId: string | null;
+  cuadranteId: string | null;
   usuarioLiderId: string | null;
   misionActivaId?: string | null;
   incidenteId?: string | null;
@@ -695,7 +711,7 @@ export function notificarPatrullaCreada(payload: {
   codigo?: string | null;
   nombre: string;
   estado: string;
-  delegacionId: string | null;
+  cuadranteId: string | null;
   vehiculoId?: string | null;
   usuarioLiderId: string | null;
   creadoEn: string;

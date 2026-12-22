@@ -72,8 +72,8 @@ function crearInformeEjemplo(): InformeAlfaOficialConsolidado {
     filtros: {
       fechaDesde: null,
       fechaHasta: null,
-      delegacionId: null,
-      delegacionNombre: "Todas las delegaciones comunales",
+      cuadranteId: null,
+      cuadranteNombre: "Todas las cuadrantes comunales",
     },
     resumenMetricas: {
       numeroInforme: "36 A/2026",

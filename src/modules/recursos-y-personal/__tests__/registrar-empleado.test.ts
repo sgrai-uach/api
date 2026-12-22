@@ -4,7 +4,7 @@ import {
   RutDuplicadoError,
   EmailDuplicadoError,
   RolNotFoundError,
-  DelegacionNotFoundError,
+  CuadranteNotFoundError,
 } from "../services/registrar-empleado.service";
 import { db } from "@/lib/db";
 import bcrypt from "bcryptjs";
@@ -40,7 +40,7 @@ describe("Módulo Recursos y Personal — Servicio registrarEmpleado", () => {
     telefono: "+56912345678",
     password: "Password2026",
     rol_id: "20000000-0000-4000-8000-000000000002",
-    delegacion_id: "30000000-0000-4000-8000-000000000001",
+    cuadrante_id: "30000000-0000-4000-8000-000000000001",
     activo: true,
     estado_operativo: "disponible" as const,
     disponible_terreno: true,
@@ -119,7 +119,7 @@ describe("Módulo Recursos y Personal — Servicio registrarEmpleado", () => {
     ).rejects.toThrow(RolNotFoundError);
   });
 
-  it("debe lanzar DelegacionNotFoundError si la delegacion_id no se encuentra en el catálogo", async () => {
+  it("debe lanzar CuadranteNotFoundError si la cuadrante_id no se encuentra en el catálogo", async () => {
     let callCount = 0;
     const mockTrx = createBaseMockTrx();
     mockTrx.executeTakeFirst.mockImplementation(async () => {
@@ -127,7 +127,7 @@ describe("Módulo Recursos y Personal — Servicio registrarEmpleado", () => {
       if (callCount === 1) return null; // RUT libre
       if (callCount === 2) return null; // Email libre
       if (callCount === 3) return { id: "rol-id", codigo: "CALL_CENTER", nombre: "Call Center" }; // Rol existe
-      if (callCount === 4) return null; // Delegación NO encontrada
+      if (callCount === 4) return null; // Cuadrante NO encontrada
       return null;
     });
 
@@ -139,7 +139,7 @@ describe("Módulo Recursos y Personal — Servicio registrarEmpleado", () => {
 
     await expect(
       registrarEmpleado(dtoBase, "admin-uuid")
-    ).rejects.toThrow(DelegacionNotFoundError);
+    ).rejects.toThrow(CuadranteNotFoundError);
   });
 
   it("debe insertar en usuario, registrar auditoría y retornar el funcionario consolidado", async () => {
@@ -152,7 +152,7 @@ describe("Módulo Recursos y Personal — Servicio registrarEmpleado", () => {
       if (selectCallCount === 1) return null; // RUT libre
       if (selectCallCount === 2) return null; // Email libre
       if (selectCallCount === 3) return { id: "rol-id", codigo: "CALL_CENTER", nombre: "Call Center" };
-      if (selectCallCount === 4) return { id: "del-id", codigo: "DEL_NORTE", nombre: "Delegación Municipal Norte" };
+      if (selectCallCount === 4) return { id: "del-id", codigo: "CUA_NORTE", nombre: "Cuadrante Norte" };
       return null;
     });
     mockTrx.executeTakeFirstOrThrow.mockResolvedValue({
@@ -168,9 +168,9 @@ describe("Módulo Recursos y Personal — Servicio registrarEmpleado", () => {
       rol_id: "rol-id",
       rol_codigo: "CALL_CENTER",
       rol_nombre: "Call Center",
-      delegacion_id: "del-id",
-      delegacion_codigo: "DEL_NORTE",
-      delegacion_nombre: "Delegación Municipal Norte",
+      cuadrante_id: "del-id",
+      cuadrante_codigo: "CUA_NORTE",
+      cuadrante_nombre: "Cuadrante Norte",
       personal_id: null,
       especialidad: null,
       cargo: null,
@@ -208,7 +208,7 @@ describe("Módulo Recursos y Personal — Servicio registrarEmpleado", () => {
       if (selectCallCount === 1) return null; // RUT libre
       if (selectCallCount === 2) return null; // Email libre
       if (selectCallCount === 3) return { id: "rol-id", codigo: "CALL_CENTER", nombre: "Call Center" };
-      if (selectCallCount === 4) return { id: "del-id", codigo: "DEL_NORTE", nombre: "Delegación Municipal Norte" };
+      if (selectCallCount === 4) return { id: "del-id", codigo: "CUA_NORTE", nombre: "Cuadrante Norte" };
       return null;
     });
     mockTrx.executeTakeFirstOrThrow.mockResolvedValue({
@@ -225,9 +225,9 @@ describe("Módulo Recursos y Personal — Servicio registrarEmpleado", () => {
       rol_id: "rol-id",
       rol_codigo: "CALL_CENTER",
       rol_nombre: "Call Center",
-      delegacion_id: "del-id",
-      delegacion_codigo: "DEL_NORTE",
-      delegacion_nombre: "Delegación Municipal Norte",
+      cuadrante_id: "del-id",
+      cuadrante_codigo: "CUA_NORTE",
+      cuadrante_nombre: "Cuadrante Norte",
       personal_id: null,
       especialidad: null,
       cargo: null,
@@ -259,7 +259,7 @@ describe("Módulo Recursos y Personal — Servicio registrarEmpleado", () => {
       if (selectCallCount === 1) return null; // RUT libre
       if (selectCallCount === 2) return null; // Email libre
       if (selectCallCount === 3) return { id: "rol-id", codigo: "CALL_CENTER", nombre: "Call Center" };
-      if (selectCallCount === 4) return { id: "del-id", codigo: "DEL_NORTE", nombre: "Delegación Municipal Norte" };
+      if (selectCallCount === 4) return { id: "del-id", codigo: "CUA_NORTE", nombre: "Cuadrante Norte" };
       return null;
     });
     mockTrx.executeTakeFirstOrThrow.mockResolvedValue({});
@@ -294,7 +294,7 @@ describe("Módulo Recursos y Personal — Servicio registrarEmpleado", () => {
       if (selectCallCount === 1) return null; // RUT libre
       if (selectCallCount === 2) return null; // Email libre
       if (selectCallCount === 3) return { id: "rol-id", codigo: "PATRULLA_VERIFICADORA", nombre: "Patrulla Verificadora" };
-      if (selectCallCount === 4) return { id: "del-id", codigo: "DEL_SUR", nombre: "Delegación Municipal Sur" };
+      if (selectCallCount === 4) return { id: "del-id", codigo: "CUA_SUR", nombre: "Cuadrante Sur" };
       return null;
     });
     mockTrx.executeTakeFirstOrThrow.mockResolvedValue({
@@ -310,9 +310,9 @@ describe("Módulo Recursos y Personal — Servicio registrarEmpleado", () => {
       rol_id: "rol-id",
       rol_codigo: "PATRULLA_VERIFICADORA",
       rol_nombre: "Patrulla Verificadora",
-      delegacion_id: "del-id",
-      delegacion_codigo: "DEL_SUR",
-      delegacion_nombre: "Delegación Municipal Sur",
+      cuadrante_id: "del-id",
+      cuadrante_codigo: "CUA_SUR",
+      cuadrante_nombre: "Cuadrante Sur",
       personal_id: "nuevo-personal-uuid",
       especialidad: "Evaluador Rápido",
       cargo: "Patrullero Terreno",
@@ -351,7 +351,7 @@ describe("Módulo Recursos y Personal — Servicio registrarEmpleado", () => {
       telefono: "+56977889900",
       password: "Password2026",
       rol_id: "20000000-0000-4000-8000-000000000002",
-      delegacion_id: "30000000-0000-4000-8000-000000000001",
+      cuadrante_id: "30000000-0000-4000-8000-000000000001",
       activo: true,
     };
 
@@ -364,7 +364,7 @@ describe("Módulo Recursos y Personal — Servicio registrarEmpleado", () => {
       if (selectCallCount === 1) return null; // RUT libre
       if (selectCallCount === 2) return null; // Email libre
       if (selectCallCount === 3) return { id: "rol-id", codigo: "CALL_CENTER", nombre: "Call Center" };
-      if (selectCallCount === 4) return { id: "del-id", codigo: "DEL_NORTE", nombre: "Delegación Municipal Norte" };
+      if (selectCallCount === 4) return { id: "del-id", codigo: "CUA_NORTE", nombre: "Cuadrante Norte" };
       return null;
     });
     mockTrx.executeTakeFirstOrThrow.mockResolvedValue({
@@ -380,9 +380,9 @@ describe("Módulo Recursos y Personal — Servicio registrarEmpleado", () => {
       rol_id: "rol-id",
       rol_codigo: "CALL_CENTER",
       rol_nombre: "Call Center",
-      delegacion_id: "del-id",
-      delegacion_codigo: "DEL_NORTE",
-      delegacion_nombre: "Delegación Municipal Norte",
+      cuadrante_id: "del-id",
+      cuadrante_codigo: "CUA_NORTE",
+      cuadrante_nombre: "Cuadrante Norte",
       personal_id: null,
       especialidad: null,
       cargo: null,

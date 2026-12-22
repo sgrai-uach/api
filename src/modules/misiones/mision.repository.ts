@@ -73,7 +73,7 @@ export interface MisionDetalleQueryResult {
     incidente_requiere_asistencia_social?: boolean | null;
     incidente_fecha_cierre?: Date | string | null;
     incidente_motivo_no_abordable?: string | null;
-    incidente_delegacion_nombre?: string | null;
+    incidente_cuadrante_nombre?: string | null;
 
     // Prevención
     prevencion_codigo?: string | null;
@@ -81,7 +81,7 @@ export interface MisionDetalleQueryResult {
     prevencion_descripcion?: string | null;
     prevencion_latitud?: number | string | null;
     prevencion_longitud?: number | string | null;
-    prevencion_delegacion_nombre?: string | null;
+    prevencion_cuadrante_nombre?: string | null;
 
     // Evento de Prevención
     evento_prevencion_codigo?: string | null;
@@ -92,7 +92,7 @@ export interface MisionDetalleQueryResult {
     evento_prevencion_estado?: string | null;
     evento_prevencion_latitud?: number | string | null;
     evento_prevencion_longitud?: number | string | null;
-    evento_prevencion_delegacion_nombre?: string | null;
+    evento_prevencion_cuadrante_nombre?: string | null;
 
     // Evento ATP vinculado
     evento_atp_id?: string | null;
@@ -114,7 +114,7 @@ export interface MisionDetalleQueryResult {
     // Cuadrilla
     cuadrilla_nombre?: string | null;
     cuadrilla_estado?: string | null;
-    cuadrilla_delegacion_nombre?: string | null;
+    cuadrilla_cuadrante_nombre?: string | null;
     delegado_id?: string | null;
     delegado_nombre?: string | null;
     delegado_email?: string | null;
@@ -122,7 +122,7 @@ export interface MisionDetalleQueryResult {
     // Patrulla
     patrulla_nombre?: string | null;
     patrulla_estado?: string | null;
-    patrulla_delegacion_nombre?: string | null;
+    patrulla_cuadrante_nombre?: string | null;
     lider_id?: string | null;
     lider_nombre?: string | null;
     lider_email?: string | null;
@@ -231,14 +231,14 @@ export async function obtenerMisionDetallePorIdRepo(
     db
       .selectFrom("mision")
       .leftJoin("incidente", "incidente.id", "mision.incidente_id")
-      .leftJoin("delegacion as delegacion_incidente", "delegacion_incidente.id", "incidente.delegacion_id")
+      .leftJoin("cuadrante as cuadrante_incidente", "cuadrante_incidente.id", "incidente.cuadrante_id")
       .leftJoin("prevencion", "prevencion.id", "mision.prevencion_id")
-      .leftJoin("delegacion as delegacion_prevencion", "delegacion_prevencion.id", "prevencion.delegacion_id")
+      .leftJoin("cuadrante as cuadrante_prevencion", "cuadrante_prevencion.id", "prevencion.cuadrante_id")
       .leftJoin("evento_prevencion", "evento_prevencion.id", "mision.evento_prevencion_id")
       .leftJoin(
-        "delegacion as delegacion_evento_prevencion",
-        "delegacion_evento_prevencion.id",
-        "evento_prevencion.delegacion_id"
+        "cuadrante as cuadrante_evento_prevencion",
+        "cuadrante_evento_prevencion.id",
+        "evento_prevencion.cuadrante_id"
       )
       .leftJoin("recuperacion", "recuperacion.id", "mision.recuperacion_id")
       .leftJoin("evento_atp", (join) =>
@@ -251,10 +251,10 @@ export async function obtenerMisionDetallePorIdRepo(
       .leftJoin("usuario as creador", "creador.id", "mision.creado_por_id")
       .leftJoin("usuario as encargado", "encargado.id", "mision.encargado_id")
       .leftJoin("cuadrilla", "cuadrilla.id", "mision.cuadrilla_id")
-      .leftJoin("delegacion as delegacion_cuadrilla", "delegacion_cuadrilla.id", "cuadrilla.delegacion_id")
+      .leftJoin("cuadrante as cuadrante_cuadrilla", "cuadrante_cuadrilla.id", "cuadrilla.cuadrante_id")
       .leftJoin("usuario as delegado", "delegado.id", "cuadrilla.usuario_delegado_id")
       .leftJoin("patrulla_verificadora", "patrulla_verificadora.id", "mision.patrulla_id")
-      .leftJoin("delegacion as delegacion_patrulla", "delegacion_patrulla.id", "patrulla_verificadora.delegacion_id")
+      .leftJoin("cuadrante as cuadrante_patrulla", "cuadrante_patrulla.id", "patrulla_verificadora.cuadrante_id")
       .leftJoin("usuario as lider", "lider.id", "patrulla_verificadora.usuario_lider_id")
       .select([
         "mision.id",
@@ -307,7 +307,7 @@ export async function obtenerMisionDetallePorIdRepo(
         "incidente.requiere_asistencia_social as incidente_requiere_asistencia_social",
         "incidente.fecha_cierre as incidente_fecha_cierre",
         "incidente.motivo_no_abordable as incidente_motivo_no_abordable",
-        "delegacion_incidente.nombre as incidente_delegacion_nombre",
+        "cuadrante_incidente.nombre as incidente_cuadrante_nombre",
 
         // Prevención
         "prevencion.codigo as prevencion_codigo",
@@ -315,7 +315,7 @@ export async function obtenerMisionDetallePorIdRepo(
         "prevencion.descripcion as prevencion_descripcion",
         "prevencion.latitud as prevencion_latitud",
         "prevencion.longitud as prevencion_longitud",
-        "delegacion_prevencion.nombre as prevencion_delegacion_nombre",
+        "cuadrante_prevencion.nombre as prevencion_cuadrante_nombre",
 
         // Evento de Prevención
         "evento_prevencion.codigo as evento_prevencion_codigo",
@@ -326,7 +326,7 @@ export async function obtenerMisionDetallePorIdRepo(
         "evento_prevencion.estado as evento_prevencion_estado",
         "evento_prevencion.latitud as evento_prevencion_latitud",
         "evento_prevencion.longitud as evento_prevencion_longitud",
-        "delegacion_evento_prevencion.nombre as evento_prevencion_delegacion_nombre",
+        "cuadrante_evento_prevencion.nombre as evento_prevencion_cuadrante_nombre",
 
         // Evento ATP vinculado
         "evento_atp.id as evento_atp_id",
@@ -348,7 +348,7 @@ export async function obtenerMisionDetallePorIdRepo(
         // Cuadrilla
         "cuadrilla.nombre as cuadrilla_nombre",
         "cuadrilla.estado as cuadrilla_estado",
-        "delegacion_cuadrilla.nombre as cuadrilla_delegacion_nombre",
+        "cuadrante_cuadrilla.nombre as cuadrilla_cuadrante_nombre",
         "delegado.id as delegado_id",
         "delegado.nombre as delegado_nombre",
         "delegado.email as delegado_email",
@@ -356,7 +356,7 @@ export async function obtenerMisionDetallePorIdRepo(
         // Patrulla
         "patrulla_verificadora.nombre as patrulla_nombre",
         "patrulla_verificadora.estado as patrulla_estado",
-        "delegacion_patrulla.nombre as patrulla_delegacion_nombre",
+        "cuadrante_patrulla.nombre as patrulla_cuadrante_nombre",
         "lider.id as lider_id",
         "lider.nombre as lider_nombre",
         "lider.email as lider_email",
@@ -755,7 +755,7 @@ export interface MisionVerificacionCreadaResult {
     id: string;
     nombre: string;
     estado: string;
-    delegacionId: string | null;
+    cuadranteId: string | null;
     usuarioLiderId: string | null;
   };
   hitoInicial: {
@@ -791,7 +791,7 @@ export async function crearMisionVerificacionRepo(
         "prioridad",
         "tipo_afectacion",
         "direccion_texto",
-        "delegacion_id",
+        "cuadrante_id",
       ])
       .where("id", "=", input.incidenteId)
       .forUpdate()
@@ -831,7 +831,7 @@ export async function crearMisionVerificacionRepo(
       .where("id", "=", input.patrullaId)
       .where("estado", "=", "DISPONIBLE")
       .where("eliminado_en", "is", null)
-      .returning(["id", "nombre", "estado", "delegacion_id", "usuario_lider_id"])
+      .returning(["id", "nombre", "estado", "cuadrante_id", "usuario_lider_id"])
       .executeTakeFirst();
 
     if (!patrullaActualizada) {
@@ -965,7 +965,7 @@ export async function crearMisionVerificacionRepo(
         id: patrullaActualizada.id,
         nombre: patrullaActualizada.nombre,
         estado: patrullaActualizada.estado,
-        delegacionId: patrullaActualizada.delegacion_id,
+        cuadranteId: patrullaActualizada.cuadrante_id,
         usuarioLiderId: patrullaActualizada.usuario_lider_id,
       },
       hitoInicial: {
@@ -1162,7 +1162,7 @@ export interface AsignarCuadrillaResult {
     id: string;
     nombre: string;
     estado: "EN_MISION";
-    delegacionId?: string | null;
+    cuadranteId?: string | null;
   };
   incidente: {
     id: string;
@@ -1273,7 +1273,7 @@ export async function asignarCuadrillaIncidenteRepo(
         "folio",
         "estado",
         "prioridad",
-        "delegacion_id",
+        "cuadrante_id",
         "tipo_afectacion",
         "direccion_texto",
       ])
@@ -1301,7 +1301,7 @@ export async function asignarCuadrillaIncidenteRepo(
     // 2. Bloqueo pesimista y validación de cuadrilla activa (BUG-H21-API-01, BUG-H21-API-02)
     const cuadrilla = await trx
       .selectFrom("cuadrilla")
-      .select(["id", "nombre", "estado", "delegacion_id", "usuario_delegado_id"])
+      .select(["id", "nombre", "estado", "cuadrante_id", "usuario_delegado_id"])
       .where("id", "=", input.cuadrillaId)
       .where("eliminado_en", "is", null)
       .where("activo", "=", true)
@@ -1756,7 +1756,7 @@ export async function asignarCuadrillaIncidenteRepo(
         id: cuadrilla.id,
         nombre: cuadrilla.nombre,
         estado: "EN_MISION",
-        delegacionId: cuadrilla.delegacion_id,
+        cuadranteId: cuadrilla.cuadrante_id,
       },
       incidente: {
         id: incidenteActualizado.id,
@@ -1857,7 +1857,7 @@ export interface CrearReporteVerificacionResult {
     id: string;
     nombre: string;
     estado: string;
-    delegacionId: string | null;
+    cuadranteId: string | null;
     usuarioLiderId: string | null;
   } | null;
   incidente: {
@@ -1947,7 +1947,7 @@ export async function crearReporteVerificacionYCerrarMisionRepo(
           "patrulla_verificadora.nombre as patrulla_nombre",
           "patrulla_verificadora.estado as patrulla_estado",
           "patrulla_verificadora.activo as patrulla_activo",
-          "patrulla_verificadora.delegacion_id as patrulla_delegacion_id",
+          "patrulla_verificadora.cuadrante_id as patrulla_cuadrante_id",
           "patrulla_verificadora.usuario_lider_id as patrulla_lider_id",
           "incidente.codigo as incidente_codigo",
           "incidente.estado as incidente_estado",
@@ -2334,7 +2334,7 @@ export async function crearReporteVerificacionYCerrarMisionRepo(
             id: misionExistente.patrulla_id,
             nombre: misionExistente.patrulla_nombre ?? "Patrulla Verificadora",
             estado: misionExistente.patrulla_estado ?? "EN_VERIFICACION",
-            delegacionId: misionExistente.patrulla_delegacion_id ?? null,
+            cuadranteId: misionExistente.patrulla_cuadrante_id ?? null,
             usuarioLiderId: misionExistente.patrulla_lider_id ?? null,
           }
           : null;
@@ -2362,7 +2362,7 @@ export async function crearReporteVerificacionYCerrarMisionRepo(
             id: misionExistente.patrulla_id,
             nombre: misionExistente.patrulla_nombre ?? "Patrulla Verificadora",
             estado: "DISPONIBLE",
-            delegacionId: misionExistente.patrulla_delegacion_id ?? null,
+            cuadranteId: misionExistente.patrulla_cuadrante_id ?? null,
             usuarioLiderId: misionExistente.patrulla_lider_id ?? null,
           };
         }
@@ -2578,7 +2578,7 @@ export interface AceptarMisionPatrullaResult {
     id: string;
     nombre: string;
     estado: string;
-    delegacionId?: string | null;
+    cuadranteId?: string | null;
     usuarioDelegadoId?: string | null;
   } | null;
   patrulla: {
@@ -2627,7 +2627,7 @@ const ETIQUETAS_ESTADO_MISION_REPO: Record<string, string> = {
   CANCELADA: "Cancelada",
   RECHAZADA: "Rechazada",
   REPORTADO: "Reportado",
-  DERIVADO_CUADRANTE: "Derivado a Polígono",
+  DERIVADO_CUADRANTE: "Derivado a Cuadrante",
   VERIFICANDO: "Verificando",
   EN_ATENCION: "En atención",
   RESUELTO: "Resuelto",
@@ -2687,7 +2687,7 @@ export async function aceptarMisionPatrullaRepo(
         "cuadrilla.estado as cuadrilla_estado",
         "cuadrilla.activo as cuadrilla_activo",
         "cuadrilla.eliminado_en as cuadrilla_eliminado_en",
-        "cuadrilla.delegacion_id as cuadrilla_delegacion_id",
+        "cuadrilla.cuadrante_id as cuadrilla_cuadrante_id",
         "cuadrilla.usuario_delegado_id as cuadrilla_delegado_id",
         "patrulla_verificadora.nombre as patrulla_nombre",
         "patrulla_verificadora.estado as patrulla_estado",
@@ -2828,7 +2828,7 @@ export async function aceptarMisionPatrullaRepo(
           "id",
           "nombre",
           "estado",
-          "delegacion_id",
+          "cuadrante_id",
           "usuario_delegado_id",
         ])
         .executeTakeFirst();
@@ -2841,8 +2841,8 @@ export async function aceptarMisionPatrullaRepo(
 
       const cuadrillaNombreFinal =
         cuadrillaActualizada.nombre ?? misionExistente.cuadrilla_nombre ?? "Cuadrilla Operativa";
-      const cuadrillaDelegacionFinal =
-        cuadrillaActualizada.delegacion_id ?? misionExistente.cuadrilla_delegacion_id ?? null;
+      const cuadrillaCuadranteFinal =
+        cuadrillaActualizada.cuadrante_id ?? misionExistente.cuadrilla_cuadrante_id ?? null;
       const cuadrillaDelegadoFinal =
         cuadrillaActualizada.usuario_delegado_id ?? misionExistente.cuadrilla_delegado_id ?? null;
 
@@ -2926,7 +2926,7 @@ export async function aceptarMisionPatrullaRepo(
           id: misionExistente.cuadrilla_id,
           nombre: cuadrillaNombreFinal,
           estado: cuadrillaActualizada?.estado ?? "EN_MISION",
-          delegacionId: cuadrillaDelegacionFinal,
+          cuadranteId: cuadrillaCuadranteFinal,
           usuarioDelegadoId: cuadrillaDelegadoFinal,
         },
         patrulla: null,
@@ -3419,7 +3419,7 @@ export interface RechazarMisionCuadrillaResult {
     id: string;
     nombre: string;
     estado: string;
-    delegacionId?: string | null;
+    cuadranteId?: string | null;
     usuarioDelegadoId?: string | null;
   };
   incidente: {
@@ -3457,7 +3457,7 @@ export interface RechazarMisionPatrullaResult {
     id: string;
     nombre: string;
     estado: string;
-    delegacionId?: string | null;
+    cuadranteId?: string | null;
     usuarioLiderId?: string | null;
   };
   incidente: {
@@ -3656,7 +3656,7 @@ interface MisionCuadrillaRow {
   cuadrilla_estado?: string | null;
   cuadrilla_activo?: boolean | null;
   cuadrilla_eliminado_en?: Date | string | null;
-  cuadrilla_delegacion_id?: string | null;
+  cuadrilla_cuadrante_id?: string | null;
   cuadrilla_delegado_id?: string | null;
   incidente_codigo?: string | null;
   incidente_estado?: string | null;
@@ -3674,7 +3674,7 @@ interface MisionPatrullaRow {
   patrulla_estado?: string | null;
   patrulla_activo?: boolean | null;
   patrulla_eliminado_en?: Date | string | null;
-  patrulla_delegacion_id?: string | null;
+  patrulla_cuadrante_id?: string | null;
   patrulla_lider_id?: string | null;
   incidente_codigo?: string | null;
   incidente_estado?: string | null;
@@ -3766,7 +3766,7 @@ async function ejecutarRechazoCuadrillaEnTrx(
 
   let cuadrillaNombre = misionExistente.cuadrilla_nombre ?? "Cuadrilla Operativa";
   let cuadrillaEstado = misionExistente.cuadrilla_estado ?? "DISPONIBLE";
-  let cuadrillaDelegacionId = misionExistente.cuadrilla_delegacion_id ?? null;
+  let cuadrillaCuadranteId = misionExistente.cuadrilla_cuadrante_id ?? null;
   let cuadrillaDelegadoId = misionExistente.cuadrilla_delegado_id ?? null;
 
   if (misionExistente.cuadrilla_activo !== false && !misionExistente.cuadrilla_eliminado_en) {
@@ -3793,7 +3793,7 @@ async function ejecutarRechazoCuadrillaEnTrx(
           "id",
           "nombre",
           "estado",
-          "delegacion_id",
+          "cuadrante_id",
           "usuario_delegado_id",
         ])
         .executeTakeFirst();
@@ -3801,7 +3801,7 @@ async function ejecutarRechazoCuadrillaEnTrx(
       if (cuadrillaRes) {
         cuadrillaNombre = cuadrillaRes.nombre;
         cuadrillaEstado = cuadrillaRes.estado;
-        cuadrillaDelegacionId = cuadrillaRes.delegacion_id;
+        cuadrillaCuadranteId = cuadrillaRes.cuadrante_id;
         cuadrillaDelegadoId = cuadrillaRes.usuario_delegado_id;
       }
 
@@ -3913,7 +3913,7 @@ async function ejecutarRechazoCuadrillaEnTrx(
       id: misionExistente.cuadrilla_id,
       nombre: cuadrillaNombre,
       estado: cuadrillaEstado,
-      delegacionId: cuadrillaDelegacionId,
+      cuadranteId: cuadrillaCuadranteId,
       usuarioDelegadoId: cuadrillaDelegadoId,
     },
     incidente: incidenteResultado,
@@ -4018,7 +4018,7 @@ async function ejecutarRechazoPatrullaEnTrx(
 
   let patrullaNombre = misionExistente.patrulla_nombre ?? "Patrulla Verificadora";
   let patrullaEstado = misionExistente.patrulla_estado ?? "DISPONIBLE";
-  let patrullaDelegacionId = misionExistente.patrulla_delegacion_id ?? null;
+  let patrullaCuadranteId = misionExistente.patrulla_cuadrante_id ?? null;
   let patrullaLiderId = misionExistente.patrulla_lider_id ?? null;
 
   if (misionExistente.patrulla_activo && !misionExistente.patrulla_eliminado_en) {
@@ -4031,13 +4031,13 @@ async function ejecutarRechazoPatrullaEnTrx(
       .where("id", "=", misionExistente.patrulla_id)
       .where("activo", "=", true)
       .where("eliminado_en", "is", null)
-      .returning(["id", "nombre", "estado", "delegacion_id", "usuario_lider_id"])
+      .returning(["id", "nombre", "estado", "cuadrante_id", "usuario_lider_id"])
       .executeTakeFirst();
 
     if (patrullaRes) {
       patrullaNombre = patrullaRes.nombre;
       patrullaEstado = patrullaRes.estado;
-      patrullaDelegacionId = patrullaRes.delegacion_id;
+      patrullaCuadranteId = patrullaRes.cuadrante_id;
       patrullaLiderId = patrullaRes.usuario_lider_id;
     }
   }
@@ -4113,7 +4113,7 @@ async function ejecutarRechazoPatrullaEnTrx(
       id: misionExistente.patrulla_id,
       nombre: patrullaNombre,
       estado: patrullaEstado,
-      delegacionId: patrullaDelegacionId,
+      cuadranteId: patrullaCuadranteId,
       usuarioLiderId: patrullaLiderId,
     },
     incidente: {
@@ -4163,7 +4163,7 @@ export async function rechazarMisionCuadrillaRepo(
         "cuadrilla.estado as cuadrilla_estado",
         "cuadrilla.activo as cuadrilla_activo",
         "cuadrilla.eliminado_en as cuadrilla_eliminado_en",
-        "cuadrilla.delegacion_id as cuadrilla_delegacion_id",
+        "cuadrilla.cuadrante_id as cuadrilla_cuadrante_id",
         "cuadrilla.usuario_delegado_id as cuadrilla_delegado_id",
         "incidente.codigo as incidente_codigo",
         "incidente.estado as incidente_estado",
@@ -4218,7 +4218,7 @@ export async function rechazarMisionPatrullaRepo(
         "patrulla_verificadora.estado as patrulla_estado",
         "patrulla_verificadora.activo as patrulla_activo",
         "patrulla_verificadora.eliminado_en as patrulla_eliminado_en",
-        "patrulla_verificadora.delegacion_id as patrulla_delegacion_id",
+        "patrulla_verificadora.cuadrante_id as patrulla_cuadrante_id",
         "patrulla_verificadora.usuario_lider_id as patrulla_lider_id",
         "rol_lider.codigo as lider_rol_codigo",
         "rol_lider.nombre as lider_rol_nombre",
@@ -4276,13 +4276,13 @@ export async function rechazarMisionRepo(
         "cuadrilla.estado as cuadrilla_estado",
         "cuadrilla.activo as cuadrilla_activo",
         "cuadrilla.eliminado_en as cuadrilla_eliminado_en",
-        "cuadrilla.delegacion_id as cuadrilla_delegacion_id",
+        "cuadrilla.cuadrante_id as cuadrilla_cuadrante_id",
         "cuadrilla.usuario_delegado_id as cuadrilla_delegado_id",
         "patrulla_verificadora.nombre as patrulla_nombre",
         "patrulla_verificadora.estado as patrulla_estado",
         "patrulla_verificadora.activo as patrulla_activo",
         "patrulla_verificadora.eliminado_en as patrulla_eliminado_en",
-        "patrulla_verificadora.delegacion_id as patrulla_delegacion_id",
+        "patrulla_verificadora.cuadrante_id as patrulla_cuadrante_id",
         "patrulla_verificadora.usuario_lider_id as patrulla_lider_id",
         "incidente.codigo as incidente_codigo",
         "incidente.estado as incidente_estado",
@@ -4419,7 +4419,7 @@ export interface CerrarMisionCuadrillaResult {
     id: string;
     nombre: string;
     estado: string;
-    delegacionId: string | null;
+    cuadranteId: string | null;
   };
   incidente: {
     id: string;
@@ -4494,7 +4494,7 @@ export async function cerrarMisionCuadrillaRepo(
           "cuadrilla.estado as cuadrilla_estado",
           "cuadrilla.activo as cuadrilla_activo",
           "cuadrilla.eliminado_en as cuadrilla_eliminado_en",
-          "cuadrilla.delegacion_id as cuadrilla_delegacion_id",
+          "cuadrilla.cuadrante_id as cuadrilla_cuadrante_id",
           "cuadrilla.usuario_delegado_id as cuadrilla_delegado_id",
           "incidente.codigo as incidente_codigo",
           "incidente.estado as incidente_estado",
@@ -4979,7 +4979,7 @@ export async function cerrarMisionCuadrillaRepo(
       // 9. Bloquear cuadrilla (mision -> recurso -> cuadrilla) y transicionar a DISPONIBLE si no hay otra misión activa
       const cuadrillaBloqueada = await trx
         .selectFrom("cuadrilla")
-        .select(["id", "nombre", "estado", "activo", "eliminado_en", "delegacion_id"])
+        .select(["id", "nombre", "estado", "activo", "eliminado_en", "cuadrante_id"])
         .where("id", "=", misionExistente.cuadrilla_id)
         .forUpdate()
         .executeTakeFirst();
@@ -4988,8 +4988,8 @@ export async function cerrarMisionCuadrillaRepo(
         cuadrillaBloqueada?.nombre ?? misionExistente.cuadrilla_nombre ?? "Cuadrilla Operativa";
       let cuadrillaEstado =
         cuadrillaBloqueada?.estado ?? misionExistente.cuadrilla_estado ?? "EN_MISION";
-      let cuadrillaDelegacionId =
-        cuadrillaBloqueada?.delegacion_id ?? misionExistente.cuadrilla_delegacion_id ?? null;
+      let cuadrillaCuadranteId =
+        cuadrillaBloqueada?.cuadrante_id ?? misionExistente.cuadrilla_cuadrante_id ?? null;
       const cuadrillaDelegadoId = misionExistente.cuadrilla_delegado_id ?? null;
 
       if (
@@ -5017,13 +5017,13 @@ export async function cerrarMisionCuadrillaRepo(
             .where("id", "=", misionExistente.cuadrilla_id)
             .where("activo", "=", true)
             .where("eliminado_en", "is", null)
-            .returning(["id", "nombre", "estado", "delegacion_id"])
+            .returning(["id", "nombre", "estado", "cuadrante_id"])
             .executeTakeFirst();
 
           if (cuadrillaRes) {
             cuadrillaNombre = cuadrillaRes.nombre;
             cuadrillaEstado = cuadrillaRes.estado;
-            cuadrillaDelegacionId = cuadrillaRes.delegacion_id;
+            cuadrillaCuadranteId = cuadrillaRes.cuadrante_id;
           } else {
             cuadrillaEstado = "DISPONIBLE";
           }
@@ -5197,7 +5197,7 @@ export async function cerrarMisionCuadrillaRepo(
           id: misionExistente.cuadrilla_id,
           nombre: cuadrillaNombre,
           estado: cuadrillaEstado,
-          delegacionId: cuadrillaDelegacionId,
+          cuadranteId: cuadrillaCuadranteId,
         },
         incidente: incidenteResultado,
         recursosActualizados,

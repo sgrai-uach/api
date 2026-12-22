@@ -2,7 +2,7 @@ import { sql } from "kysely";
 import {
   LIMITE_MAXIMO_MAPA,
   type BoundingBox,
-  type DelegacionResumenMapa,
+  type CuadranteResumenMapa,
   type MapaCapaMeta,
 } from "./mapa.schema";
 
@@ -30,11 +30,11 @@ export function aIsoStringNullable(
   return aIsoString(valor);
 }
 
-export function mapearDelegacionMapa(
+export function mapearCuadranteMapa(
   id: string | null | undefined,
   codigo: string | null | undefined,
   nombre: string | null | undefined
-): DelegacionResumenMapa | null {
+): CuadranteResumenMapa | null {
   if (!id) return null;
   return {
     id,

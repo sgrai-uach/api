@@ -37,7 +37,7 @@ describe("Route Handler GET /api/terreno/misiones/pendientes (HU-35)", () => {
     rolId: "20000000-0000-4000-8000-000000000004",
     rolNombre: "Patrulla Verificadora",
     activo: true,
-    delegacionId: "30000000-0000-4000-8000-000000000001",
+    cuadranteId: "30000000-0000-4000-8000-000000000001",
     permisos: ["misiones:terreno:verificar"],
   };
 

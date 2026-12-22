@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
 import {
-  DelegacionResumenMapaSchema,
+  CuadranteResumenMapaSchema,
   MapaCapaMetaSchema,
   MapaFiltroBaseQuerySchema,
 } from "@/modules/geolocalizacion/mapa.schema";
@@ -41,7 +41,7 @@ export const RecursoMapaItemSchema = z.object({
   }),
   latitud: z.number().openapi({ example: -39.8142 }),
   longitud: z.number().openapi({ example: -73.2459 }),
-  delegacion: DelegacionResumenMapaSchema.nullable(),
+  cuadrante: CuadranteResumenMapaSchema.nullable(),
   actualizadoEn: z.string().openapi({ example: "2026-12-01T12:00:00.000Z" }),
 });
 

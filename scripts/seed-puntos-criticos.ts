@@ -7,12 +7,12 @@ import { sql } from "kysely";
 export async function sembrarPuntosCriticos() {
   console.log("Iniciando inserción de puntos críticos de prueba...");
 
-  // 1. Obtener delegaciones
-  const delegaciones = await db.selectFrom("delegacion").selectAll().execute();
-  const delNorte = delegaciones.find((d) => d.codigo === "DEL_NORTE")?.id || "30000000-0000-4000-8000-000000000001";
-  const delSur = delegaciones.find((d) => d.codigo === "DEL_SUR")?.id || "30000000-0000-4000-8000-000000000002";
-  const delCosta = delegaciones.find((d) => d.codigo === "DEL_COSTA")?.id || "30000000-0000-4000-8000-000000000003";
-  const delCalleCalle = delegaciones.find((d) => d.codigo === "DEL_CALLE_CALLE")?.id || "30000000-0000-4000-8000-000000000004";
+  // 1. Obtener cuadrantes
+  const cuadrantes = await db.selectFrom("cuadrante").selectAll().execute();
+  const delNorte = cuadrantes.find((d) => d.codigo === "CUA_NORTE")?.id || "30000000-0000-4000-8000-000000000001";
+  const delSur = cuadrantes.find((d) => d.codigo === "CUA_SUR")?.id || "30000000-0000-4000-8000-000000000002";
+  const delCosta = cuadrantes.find((d) => d.codigo === "CUA_COSTA")?.id || "30000000-0000-4000-8000-000000000003";
+  const delCalleCalle = cuadrantes.find((d) => d.codigo === "CUA_CALLE_CALLE")?.id || "30000000-0000-4000-8000-000000000004";
 
   // 2. Obtener un usuario creador institucional (Admin o Encargado)
   const admin = await db
@@ -38,7 +38,7 @@ export async function sembrarPuntosCriticos() {
       prioridad: "ALTA",
       latitud: -39.8456,
       longitud: -73.2389,
-      delegacion_id: delSur,
+      cuadrante_id: delSur,
       activo: true,
     },
     {
@@ -50,7 +50,7 @@ export async function sembrarPuntosCriticos() {
       prioridad: "MEDIA",
       latitud: -39.8182,
       longitud: -73.2120,
-      delegacion_id: delCalleCalle,
+      cuadrante_id: delCalleCalle,
       activo: true,
     },
     {
@@ -62,7 +62,7 @@ export async function sembrarPuntosCriticos() {
       prioridad: "CRITICA",
       latitud: -39.8510,
       longitud: -73.3850,
-      delegacion_id: delCosta,
+      cuadrante_id: delCosta,
       activo: true,
     },
     {
@@ -74,7 +74,7 @@ export async function sembrarPuntosCriticos() {
       prioridad: "MEDIA",
       latitud: -39.8055,
       longitud: -73.2325,
-      delegacion_id: delNorte,
+      cuadrante_id: delNorte,
       activo: true,
     },
     {
@@ -86,7 +86,7 @@ export async function sembrarPuntosCriticos() {
       prioridad: "BAJA",
       latitud: -39.8120,
       longitud: -73.2540,
-      delegacion_id: delNorte,
+      cuadrante_id: delNorte,
       activo: true,
     },
     {
@@ -98,7 +98,7 @@ export async function sembrarPuntosCriticos() {
       prioridad: "ALTA",
       latitud: -39.8620,
       longitud: -73.2310,
-      delegacion_id: delSur,
+      cuadrante_id: delSur,
       activo: true,
     },
   ];
@@ -107,7 +107,7 @@ export async function sembrarPuntosCriticos() {
     await sql`
       INSERT INTO prevencion (
         id, codigo, nombre, descripcion, tipo_riesgo, prioridad,
-        latitud, longitud, ubicacion, delegacion_id, activo, creado_por_id,
+        latitud, longitud, ubicacion, cuadrante_id, activo, creado_por_id,
         creado_en, actualizado_en
       )
       VALUES (
@@ -120,7 +120,7 @@ export async function sembrarPuntosCriticos() {
         ${pc.latitud},
         ${pc.longitud},
         ST_SetSRID(ST_MakePoint(${pc.longitud}, ${pc.latitud}), 4326),
-        ${pc.delegacion_id},
+        ${pc.cuadrante_id},
         ${pc.activo},
         ${usuarioId},
         CURRENT_TIMESTAMP,
@@ -134,7 +134,7 @@ export async function sembrarPuntosCriticos() {
         latitud = EXCLUDED.latitud,
         longitud = EXCLUDED.longitud,
         ubicacion = EXCLUDED.ubicacion,
-        delegacion_id = EXCLUDED.delegacion_id,
+        cuadrante_id = EXCLUDED.cuadrante_id,
         activo = true,
         eliminado_en = NULL,
         eliminado_por_id = NULL,

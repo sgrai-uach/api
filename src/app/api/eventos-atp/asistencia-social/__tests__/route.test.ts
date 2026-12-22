@@ -46,8 +46,8 @@ describe("Route Handlers /api/eventos-atp/asistencia-social (H28)", () => {
     contactoNombre: payloadValido.contactoNombre,
     contactoTelefono: payloadValido.contactoTelefono,
     contactoRut: null,
-    delegacionId: null,
-    delegacionNombre: null,
+    cuadranteId: null,
+    cuadranteNombre: null,
     incidenteId: null,
     eventoAtpId: null,
     asistenteSocialId: null,
@@ -79,24 +79,24 @@ describe("Route Handlers /api/eventos-atp/asistencia-social (H28)", () => {
       expect(body.message).not.toContain("X-User-Id");
     });
 
-    it("BUG-H31-API-05: debe responder 404 si delegacionId o incidenteId no existe", async () => {
+    it("BUG-H31-API-05: debe responder 404 si cuadranteId o incidenteId no existe", async () => {
       vi.spyOn(authGuard, "extraerUsuarioId").mockResolvedValueOnce(usuarioEncargadoId);
       vi.spyOn(asistenciaSocialService, "crearEventoAsistenciaSocialService").mockRejectedValueOnce(
-        new asistenciaSocialService.DelegacionNotFoundError("La delegación especificada no existe.")
+        new asistenciaSocialService.CuadranteNotFoundError("La cuadrante especificada no existe.")
       );
 
       const req = new NextRequest("http://localhost:3000/api/eventos-atp/asistencia-social", {
         method: "POST",
         body: JSON.stringify({
           ...payloadValido,
-          delegacionId: "30000000-0000-4000-8000-999999999999",
+          cuadranteId: "30000000-0000-4000-8000-999999999999",
         }),
       });
 
       const res = await POST(req);
       expect(res.status).toBe(404);
       const body = await res.json();
-      expect(body.message).toContain("delegación");
+      expect(body.message).toContain("cuadrante");
     });
 
     it("debe responder 403 si el usuario carece del permiso asistencia_social:crear", async () => {

@@ -89,7 +89,7 @@ export async function GET(req: NextRequest) {
  *
  * - Requiere autenticación JWT.
  * - Requiere rol Administrador o el permiso eventos_atp:crear.
- * - Persiste evento_atp y evento_atp_delegacion en una sola transacción.
+ * - Persiste evento_atp y evento_atp_cuadrante en una sola transacción.
  * - Emite el evento WebSocket evento_atp:creado.
  */
 export async function POST(req: NextRequest) {

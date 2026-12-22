@@ -6,7 +6,7 @@ import {
   RutDuplicadoError,
   EmailDuplicadoError,
   RolNotFoundError,
-  DelegacionNotFoundError,
+  CuadranteNotFoundError,
 } from "@/modules/recursos-y-personal/services/registrar-empleado.service";
 import { EstadoOperativoInvalidoError } from "@/modules/recursos-y-personal/estado-operativo";
 import { ListarPersonalQuerySchema } from "@/modules/recursos-y-personal/personal-listado.schema";
@@ -24,7 +24,7 @@ import { ForbiddenError, UnauthorizedError } from "@/modules/seguridad/errors";
  * - rolCodigo / rol_codigo: código canónico del rol (ej. ASISTENTE_SOCIAL)
  * - q / busqueda: término de búsqueda (RUT, nombres, apellidos, email)
  * - solo_personal / soloPersonal: 'true' si solo se buscan usuarios con ficha operativa en 'personal'
- * - delegacion_id / delegacionId: UUID de delegación territorial
+ * - cuadrante_id / cuadranteId: UUID de cuadrante territorial
  * - rol_id / rolId: UUID de rol
  * - estadoOperativo: estado operativo (disponibilidad actual) del funcionario
  * - incluirInactivos: 'true' para incluir funcionarios dados de baja (activo = false)
@@ -143,7 +143,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 409 });
     }
 
-    if (error instanceof RolNotFoundError || error instanceof DelegacionNotFoundError) {
+    if (error instanceof RolNotFoundError || error instanceof CuadranteNotFoundError) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
 

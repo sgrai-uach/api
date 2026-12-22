@@ -73,7 +73,7 @@ describe("Servicio actualizarEmpleado (H11 - disponibilidad en usuario)", () => 
   const fichaPersonal = {
     id: "personal-1",
     usuario_id: "usuario-1",
-    delegacion_id: "delegacion-1",
+    cuadrante_id: "cuadrante-1",
     especialidad: "Motosierrista",
     cargo: "Brigadista",
     disponible_terreno: true,
@@ -88,7 +88,7 @@ describe("Servicio actualizarEmpleado (H11 - disponibilidad en usuario)", () => 
         activo: true,
         estado_operativo: "descanso",
         fecha_salida: null,
-        delegacion_id: "delegacion-1",
+        cuadrante_id: "cuadrante-1",
       },
       rol: { id: "rol-admin", codigo: "CALL_CENTER" },
     });
@@ -111,7 +111,7 @@ describe("Servicio actualizarEmpleado (H11 - disponibilidad en usuario)", () => 
         activo: true,
         estado_operativo: "en_mision",
         fecha_salida: null,
-        delegacion_id: "delegacion-1",
+        cuadrante_id: "cuadrante-1",
       },
       rol: { id: "rol-admin", codigo: "CALL_CENTER" },
     });
@@ -132,7 +132,7 @@ describe("Servicio actualizarEmpleado (H11 - disponibilidad en usuario)", () => 
         activo: true,
         estado_operativo: "disponible",
         fecha_salida: null,
-        delegacion_id: "delegacion-1",
+        cuadrante_id: "cuadrante-1",
         rol_codigo: "BRIGADISTA",
       },
     });
@@ -158,7 +158,7 @@ describe("Servicio actualizarEmpleado (H11 - disponibilidad en usuario)", () => 
         activo: true,
         estado_operativo: "disponible",
         fecha_salida: null,
-        delegacion_id: "delegacion-1",
+        cuadrante_id: "cuadrante-1",
         rol_codigo: "CALL_CENTER",
       },
     });

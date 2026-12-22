@@ -13,7 +13,7 @@ describe("obtenerDashboardEstadisticasService (H45)", () => {
     vi.clearAllMocks();
   });
 
-  it("debe consolidar inventario BAJO_STOCK, incidentes mensuales por estado/tipología y tiempos por delegación", async () => {
+  it("debe consolidar inventario BAJO_STOCK, incidentes mensuales por estado/tipología y tiempos por cuadrante", async () => {
     mockRepo.mockResolvedValueOnce({
       recursos: [
         {
@@ -24,8 +24,8 @@ describe("obtenerDashboardEstadisticasService (H45)", () => {
           cantidad_inventario: 40,
           cantidad_en_uso: 32,
           cantidad_minima: 10,
-          delegacion_id: "30000000-0000-4000-8000-000000000001",
-          delegacion_nombre: "Delegación Norte",
+          cuadrante_id: "30000000-0000-4000-8000-000000000001",
+          cuadrante_nombre: "Cuadrante Norte",
         },
         {
           id: "rec-2",
@@ -35,8 +35,8 @@ describe("obtenerDashboardEstadisticasService (H45)", () => {
           cantidad_inventario: 10,
           cantidad_en_uso: 2,
           cantidad_minima: 2,
-          delegacion_id: "30000000-0000-4000-8000-000000000002",
-          delegacion_nombre: "Delegación Sur",
+          cuadrante_id: "30000000-0000-4000-8000-000000000002",
+          cuadrante_nombre: "Cuadrante Sur",
         },
       ],
       incidentesMensualesEstado: [
@@ -79,11 +79,11 @@ describe("obtenerDashboardEstadisticasService (H45)", () => {
           cantidad: 3,
         },
       ],
-      tiemposDelegacion: [
+      tiemposCuadrante: [
         {
-          delegacion_id: "30000000-0000-4000-8000-000000000001",
-          delegacion_codigo: "DEL_NORTE",
-          delegacion_nombre: "Delegación Norte",
+          cuadrante_id: "30000000-0000-4000-8000-000000000001",
+          cuadrante_codigo: "CUA_NORTE",
+          cuadrante_nombre: "Cuadrante Norte",
           total_incidentes: 6,
           incidentes_con_respuesta: 6,
           incidentes_resueltos: 3,
@@ -91,9 +91,9 @@ describe("obtenerDashboardEstadisticasService (H45)", () => {
           promedio_resolucion_min: 120.0,
         },
         {
-          delegacion_id: "30000000-0000-4000-8000-000000000002",
-          delegacion_codigo: "DEL_SUR",
-          delegacion_nombre: "Delegación Sur",
+          cuadrante_id: "30000000-0000-4000-8000-000000000002",
+          cuadrante_codigo: "CUA_SUR",
+          cuadrante_nombre: "Cuadrante Sur",
           total_incidentes: 2,
           incidentes_con_respuesta: 2,
           incidentes_resueltos: 1,
@@ -156,7 +156,7 @@ describe("obtenerDashboardEstadisticasService (H45)", () => {
       recursos: [],
       incidentesMensualesEstado: [],
       incidentesMensualesTipologia: [],
-      tiemposDelegacion: [],
+      tiemposCuadrante: [],
       conteoMisiones: { misiones_totales: 0, misiones_completadas: 0 },
     });
 
@@ -171,7 +171,7 @@ describe("obtenerDashboardEstadisticasService (H45)", () => {
     expect(res.data.kpis.consumoInventarioPorcentaje).toBe(0);
     expect(res.data.inventario.alertasBajoStock).toEqual([]);
     expect(res.data.incidentesPorTipologia).toEqual([]);
-    expect(res.data.tiemposPorDelegacion).toEqual([]);
+    expect(res.data.tiemposPorCuadrante).toEqual([]);
   });
 
   it("BUG-H45-API-02: consolida tipologías duplicadas entre incidentes catalogados y tipo_incidente_id null", async () => {
@@ -220,7 +220,7 @@ describe("obtenerDashboardEstadisticasService (H45)", () => {
           cantidad: 1,
         },
       ],
-      tiemposDelegacion: [],
+      tiemposCuadrante: [],
       conteoMisiones: { misiones_totales: 0, misiones_completadas: 0 },
     });
 

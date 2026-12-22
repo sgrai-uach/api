@@ -262,7 +262,7 @@ describe("Módulo de Seguridad — Esquemas Zod", () => {
         nombre: "Administrador Municipal",
         email: "admin@valdivia.cl",
         activo: true,
-        delegacionId: "30000000-0000-4000-8000-000000000001",
+        cuadranteId: "30000000-0000-4000-8000-000000000001",
         rol: {
           id: "20000000-0000-4000-8000-000000000001",
           nombre: "Administrador",
@@ -277,15 +277,15 @@ describe("Módulo de Seguridad — Esquemas Zod", () => {
     expect(resultado.success).toBe(true);
   });
 
-  it("debe aceptar UsuarioActivoResponseSchema con delegacionId nulo u omitido", () => {
-    const payloadSinDelegacion = {
+  it("debe aceptar UsuarioActivoResponseSchema con cuadranteId nulo u omitido", () => {
+    const payloadSinCuadrante = {
       data: {
         id: "00000000-0000-4000-8000-000000000001",
         rut: "11111111-1",
         nombre: "Administrador Central",
         email: "admin@valdivia.cl",
         activo: true,
-        delegacionId: null,
+        cuadranteId: null,
         rol: {
           id: "20000000-0000-4000-8000-000000000001",
           nombre: "Administrador",
@@ -296,7 +296,7 @@ describe("Módulo de Seguridad — Esquemas Zod", () => {
       },
     };
 
-    expect(UsuarioActivoResponseSchema.safeParse(payloadSinDelegacion).success).toBe(true);
+    expect(UsuarioActivoResponseSchema.safeParse(payloadSinCuadrante).success).toBe(true);
   });
 
   it("debe rechazar UsuarioActivoResponseSchema con email inválido o UUID incorrecto", () => {
@@ -1317,7 +1317,7 @@ describe("Módulo de Seguridad — Route Handlers HTTP", () => {
         nombre: "Administrador General",
         email: "admin@valdivia.cl",
         activo: true,
-        delegacionId: null,
+        cuadranteId: null,
         rol: {
           id: "20000000-0000-4000-8000-000000000001",
           nombre: "Administrador",
@@ -1350,7 +1350,7 @@ describe("Módulo de Seguridad — Route Handlers HTTP", () => {
         nombre: "Operador Patrulla",
         email: "patrulla@valdivia.cl",
         activo: true,
-        delegacionId: null,
+        cuadranteId: null,
         rol: {
           id: "20000000-0000-4000-8000-000000000004",
           nombre: "Patrulla Verificadora",
@@ -1386,7 +1386,7 @@ describe("Módulo de Seguridad — Route Handlers HTTP", () => {
         nombre: "Operador Patrulla",
         email: "patrulla@valdivia.cl",
         activo: true,
-        delegacionId: null,
+        cuadranteId: null,
         rol: {
           id: "20000000-0000-4000-8000-000000000004",
           nombre: "Patrulla Verificadora",
@@ -1443,7 +1443,7 @@ describe("Módulo de Seguridad — Route Handlers HTTP", () => {
         nombre: "Usuario Desactivado",
         email: "inactivo@valdivia.cl",
         activo: false,
-        delegacionId: null,
+        cuadranteId: null,
         rol: {
           id: "20000000-0000-4000-8000-000000000002",
           nombre: "Call Center",

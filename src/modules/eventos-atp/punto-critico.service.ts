@@ -20,16 +20,16 @@ import {
   contarPuntosCriticos,
   obtenerPuntoCriticoPorId,
   obtenerPuntoCriticoDetallePorId,
-  obtenerDelegacionPorId,
+  obtenerCuadrantePorId,
   determinarPrefijoPuntoCritico,
   generarSiguienteCodigoPuntoCritico,
   insertarPuntoCritico,
-  verificarDelegacionExiste,
+  verificarCuadranteExiste,
   verificarMisionesActivasPuntoCritico,
   marcarPuntoCriticoEliminado,
   actualizarPuntoCritico,
   type FiltrosListarPuntosCriticos,
-  type FilaPuntoCriticoConDelegacion,
+  type FilaPuntoCriticoConCuadrante,
   type DatosCrearPuntoCritico,
   type DatosActualizarPuntoCritico,
 } from "./punto-critico.repository";
@@ -48,7 +48,7 @@ import {
  * Transforma un registro de la base de datos relacional al formato canónico del frontend.
  */
 export function mapearFilaPuntoCritico(
-  fila: FilaPuntoCriticoConDelegacion
+  fila: FilaPuntoCriticoConCuadrante
 ): PuntoCriticoItemResponse {
   const activo = Boolean(fila.activo);
 
@@ -63,11 +63,11 @@ export function mapearFilaPuntoCritico(
     estadoTexto: activo ? "Activo" : "Inactivo",
     latitud: Number(fila.latitud),
     longitud: Number(fila.longitud),
-    delegacion: fila.delegacion_id
+    cuadrante: fila.cuadrante_id
       ? {
-          id: fila.delegacion_id,
-          codigo: fila.delegacion_codigo ?? "",
-          nombre: fila.delegacion_nombre ?? "",
+          id: fila.cuadrante_id,
+          codigo: fila.cuadrante_codigo ?? "",
+          nombre: fila.cuadrante_nombre ?? "",
         }
       : null,
     creadoEn:
@@ -81,7 +81,7 @@ export function mapearFilaPuntoCritico(
  * Transforma un registro de la base de datos relacional al formato detallado con auditoría.
  */
 export function mapearFilaPuntoCriticoDetalle(
-  fila: FilaPuntoCriticoConDelegacion
+  fila: FilaPuntoCriticoConCuadrante
 ): PuntoCriticoDetalleResponse {
   const base = mapearFilaPuntoCritico(fila);
 
@@ -123,7 +123,7 @@ export async function listarPuntosCriticos(
       : undefined;
 
   const filtros: FiltrosListarPuntosCriticos = {
-    delegacionId: query.delegacionId,
+    cuadranteId: query.cuadranteId,
     activo,
     prioridad: query.prioridad,
     busqueda: query.busqueda,
@@ -152,7 +152,7 @@ export async function listarPuntosCriticos(
 /**
  * Registra un nuevo punto crítico o sector vulnerable en el sistema (HU-58).
  * - Restringido exclusivamente al perfil Administrador con permiso puntos_criticos:crear.
- * - Genera automáticamente el código correlativo según la delegación territorial o general (PC-VAL-001, etc.).
+ * - Genera automáticamente el código correlativo según la cuadrante territorial o general (PC-VAL-001, etc.).
  * - Persiste las coordenadas geográficas con PostGIS (EPSG:4326) y registra la auditoría del creador.
  * - Emite notificación reactiva vía Socket.io para actualización inmediata en mapas interactivos y salas operativas.
  */
@@ -168,16 +168,16 @@ export async function crearPuntoCritico(
   // Validar y normalizar datos de entrada con el esquema Zod
   const datosValidados = CrearPuntoCriticoBodySchema.parse(input);
 
-  // 2. Validar existencia de la delegación territorial si se proporciona y obtener su código
+  // 2. Validar existencia de la cuadrante territorial si se proporciona y obtener su código
   let prefijo = "PC-VAL";
-  if (datosValidados.delegacionId) {
-    const delegacion = await obtenerDelegacionPorId(datosValidados.delegacionId);
-    if (!delegacion) {
+  if (datosValidados.cuadranteId) {
+    const cuadrante = await obtenerCuadrantePorId(datosValidados.cuadranteId);
+    if (!cuadrante) {
       throw new BadRequestError(
-        `La delegación territorial con ID '${datosValidados.delegacionId}' no existe en el sistema.`
+        `La cuadrante territorial con ID '${datosValidados.cuadranteId}' no existe en el sistema.`
       );
     }
-    prefijo = determinarPrefijoPuntoCritico(delegacion.codigo);
+    prefijo = determinarPrefijoPuntoCritico(cuadrante.codigo);
   }
 
   // 3. Generar automáticamente código institucional único
@@ -190,7 +190,7 @@ export async function crearPuntoCritico(
     descripcion: datosValidados.descripcion,
     tipoRiesgo: datosValidados.tipoRiesgo,
     prioridad: datosValidados.prioridad,
-    delegacionId: datosValidados.delegacionId,
+    cuadranteId: datosValidados.cuadranteId,
     latitud: Number(datosValidados.latitud),
     longitud: Number(datosValidados.longitud),
   };
@@ -253,12 +253,12 @@ export async function editarPuntoCritico(
     );
   }
 
-  // 4. Validar existencia de la delegación territorial si se proporciona
-  if (input.delegacionId) {
-    const existeDelegacion = await verificarDelegacionExiste(input.delegacionId);
-    if (!existeDelegacion) {
+  // 4. Validar existencia de la cuadrante territorial si se proporciona
+  if (input.cuadranteId) {
+    const existeCuadrante = await verificarCuadranteExiste(input.cuadranteId);
+    if (!existeCuadrante) {
       throw new BadRequestError(
-        `La delegación territorial con ID '${input.delegacionId}' no existe en el sistema.`
+        `La cuadrante territorial con ID '${input.cuadranteId}' no existe en el sistema.`
       );
     }
   }
@@ -269,7 +269,7 @@ export async function editarPuntoCritico(
     descripcion: input.descripcion ?? null,
     tipoRiesgo: input.tipoRiesgo ?? null,
     prioridad: input.prioridad,
-    delegacionId: input.delegacionId ?? null,
+    cuadranteId: input.cuadranteId ?? null,
     latitud: Number(input.latitud),
     longitud: Number(input.longitud),
   };

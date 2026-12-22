@@ -22,7 +22,7 @@ export class AsistenteSocialRepoError extends Error {
     public readonly motivo:
       | "ASISTENTE_NO_ENCONTRADO"
       | "ASISTENTE_NO_ELEGIBLE"
-      | "DELEGACION_NO_ENCONTRADA"
+      | "CUADRANTE_NO_ENCONTRADA"
       | "INCIDENTE_NO_ENCONTRADO"
       | "INCIDENTE_YA_TIENE_EVENTO_ACTIVO",
     message: string
@@ -45,7 +45,7 @@ export interface DatosInsertarEventoAsistenciaSocialRepo {
   contactoNombre?: string | null;
   contactoTelefono?: string | null;
   contactoRut?: string | null;
-  delegacionId?: string | null;
+  cuadranteId?: string | null;
   incidenteId?: string | null;
   eventoAtpId?: string | null;
   asistenteSocialId?: string | null;
@@ -68,8 +68,8 @@ export interface FilaEventoAsistenciaSocialConRelaciones {
   contacto_nombre: string | null;
   contacto_telefono: string | null;
   contacto_rut: string | null;
-  delegacion_id: string | null;
-  delegacion_nombre: string | null;
+  cuadrante_id: string | null;
+  cuadrante_nombre: string | null;
   incidente_id: string | null;
   incidente_codigo?: string | null;
   evento_atp_id?: string | null;
@@ -95,7 +95,7 @@ export interface FilaEventoAsistenciaSocialConRelaciones {
 
 export interface FiltrosListarEventosAsistenciaSocial {
   estado?: EstadoEventoAsistenciaSocial;
-  delegacionId?: string;
+  cuadranteId?: string;
   prioridad?: PrioridadEventoAsistenciaSocial;
   busqueda?: string;
   incidenteId?: string;
@@ -113,7 +113,7 @@ type DbExecutor = Kysely<Database> | Transaction<Database>;
 function consultarEventoConRelacionesBase(executor: DbExecutor) {
   return executor
     .selectFrom("evento_asistencia_social")
-    .leftJoin("delegacion", "delegacion.id", "evento_asistencia_social.delegacion_id")
+    .leftJoin("cuadrante", "cuadrante.id", "evento_asistencia_social.cuadrante_id")
     .leftJoin("incidente", "incidente.id", "evento_asistencia_social.incidente_id")
     .innerJoin("usuario as creador", "creador.id", "evento_asistencia_social.creado_por_id")
     .leftJoin("usuario as asignador", "asignador.id", "evento_asistencia_social.asignado_por_id")
@@ -133,8 +133,8 @@ function consultarEventoConRelacionesBase(executor: DbExecutor) {
       "evento_asistencia_social.contacto_nombre",
       "evento_asistencia_social.contacto_telefono",
       "evento_asistencia_social.contacto_rut",
-      "evento_asistencia_social.delegacion_id",
-      sql<string | null>`COALESCE(delegacion.nombre, delegacion.nombre_delegacion)`.as("delegacion_nombre"),
+      "evento_asistencia_social.cuadrante_id",
+      sql<string | null>`COALESCE(cuadrante.nombre, cuadrante.nombre_cuadrante)`.as("cuadrante_nombre"),
       "evento_asistencia_social.incidente_id",
       "evento_asistencia_social.incidente_id",
       "incidente.codigo as incidente_codigo",
@@ -386,16 +386,16 @@ export async function insertarEventoAsistenciaSocial(
   const ejecutarInsercion = async (
     trx: DbExecutor
   ): Promise<FilaEventoAsistenciaSocialConRelaciones> => {
-    if (datos.delegacionId) {
-      const delegacionExiste = await trx
-        .selectFrom("delegacion")
+    if (datos.cuadranteId) {
+      const cuadranteExiste = await trx
+        .selectFrom("cuadrante")
         .select("id")
-        .where("id", "=", datos.delegacionId)
+        .where("id", "=", datos.cuadranteId)
         .executeTakeFirst();
-      if (!delegacionExiste) {
+      if (!cuadranteExiste) {
         throw new AsistenteSocialRepoError(
-          "DELEGACION_NO_ENCONTRADA",
-          "La delegación especificada no existe."
+          "CUADRANTE_NO_ENCONTRADA",
+          "La cuadrante especificada no existe."
         );
       }
     }
@@ -459,7 +459,7 @@ export async function insertarEventoAsistenciaSocial(
         contacto_nombre: datos.contactoNombre ?? null,
         contacto_telefono: datos.contactoTelefono ?? null,
         contacto_rut: datos.contactoRut ?? null,
-        delegacion_id: datos.delegacionId ?? null,
+        cuadrante_id: datos.cuadranteId ?? null,
         incidente_id: datos.incidenteId ?? null,
         evento_atp_id: datos.eventoAtpId ?? null,
         asistente_social_id: asistenteIdLimpio,
@@ -502,7 +502,7 @@ export async function insertarEventoAsistenciaSocial(
 }
 
 /**
- * Busca un evento de asistencia social por su UUID con los nombres de delegación, creador y asistente social.
+ * Busca un evento de asistencia social por su UUID con los nombres de cuadrante, creador y asistente social.
  */
 export async function buscarEventoAsistenciaSocialPorId(
   id: string,
@@ -536,8 +536,8 @@ export async function listarEventosAsistenciaSocialPaginados(
     query = query.where("evento_asistencia_social.estado", "=", filtros.estado);
   }
 
-  if (filtros.delegacionId) {
-    query = query.where("evento_asistencia_social.delegacion_id", "=", filtros.delegacionId);
+  if (filtros.cuadranteId) {
+    query = query.where("evento_asistencia_social.cuadrante_id", "=", filtros.cuadranteId);
   }
 
   if (filtros.prioridad) {
@@ -605,8 +605,8 @@ export async function contarEventosAsistenciaSocial(
     query = query.where("evento_asistencia_social.estado", "=", filtros.estado);
   }
 
-  if (filtros.delegacionId) {
-    query = query.where("evento_asistencia_social.delegacion_id", "=", filtros.delegacionId);
+  if (filtros.cuadranteId) {
+    query = query.where("evento_asistencia_social.cuadrante_id", "=", filtros.cuadranteId);
   }
 
   if (filtros.prioridad) {
@@ -1046,7 +1046,7 @@ export async function derivarIncidenteAAsistenciaSocialRepo(
         "incidente.latitud",
         "incidente.longitud",
         "incidente.requiere_asistencia_social",
-        "incidente.delegacion_id",
+        "incidente.cuadrante_id",
         "incidente.aviso_id",
         "incidente.evento_atp_id",
         "incidente.asterisk_caller_phone",
@@ -1087,7 +1087,7 @@ export async function derivarIncidenteAAsistenciaSocialRepo(
         "contacto_nombre",
         "contacto_telefono",
         "contacto_rut",
-        "delegacion_id",
+        "cuadrante_id",
         "evento_atp_id",
         "detalles_evaluacion",
       ])
@@ -1278,7 +1278,7 @@ export async function derivarIncidenteAAsistenciaSocialRepo(
           contacto_nombre: contactoNombre,
           contacto_telefono: contactoTelefono,
           contacto_rut: contactoRut,
-          delegacion_id: incidente.delegacion_id ?? eventoExistente.delegacion_id ?? null,
+          cuadrante_id: incidente.cuadrante_id ?? eventoExistente.cuadrante_id ?? null,
           evento_atp_id: incidente.evento_atp_id ?? eventoExistente.evento_atp_id ?? null,
           asistente_social_id: input.asistenteSocialId,
           detalles_evaluacion: detallesEvaluacionJson,
@@ -1307,7 +1307,7 @@ export async function derivarIncidenteAAsistenciaSocialRepo(
           contacto_nombre: contactoNombre,
           contacto_telefono: contactoTelefono,
           contacto_rut: contactoRut,
-          delegacion_id: incidente.delegacion_id ?? null,
+          cuadrante_id: incidente.cuadrante_id ?? null,
           incidente_id: input.incidenteId,
           asistente_social_id: input.asistenteSocialId,
           evento_atp_id: incidente.evento_atp_id ?? null,

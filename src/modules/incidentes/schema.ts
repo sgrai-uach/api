@@ -25,22 +25,22 @@ export const ListarAvisosQuerySchema = z.object({
       description: "Estado del aviso a consultar (por defecto NO_VERIFICADO; si es TODOS omite el filtro)",
       example: "NO_VERIFICADO",
     }),
-  delegacionId: z
+  cuadranteId: z
     .string()
     .uuid("Debe ser un UUID válido")
     .optional()
     .openapi({
-      description: "Filtrar por UUID de delegación territorial (tiene prioridad sobre 'delegacion')",
+      description: "Filtrar por UUID de cuadrante territorial (tiene prioridad sobre 'cuadrante')",
       example: "30000000-0000-4000-8000-000000000001",
     }),
-  delegacion: z
+  cuadrante: z
     .string()
     .trim()
     .max(100)
     .optional()
     .transform((val) => (val === "Calle-Calle" ? "Calle Calle" : val))
     .openapi({
-      description: "Delegación territorial ('Norte', 'Sur', 'Costa', 'Calle Calle', 'TODAS')",
+      description: "Cuadrante territorial ('Norte', 'Sur', 'Costa', 'Calle Calle', 'TODAS')",
       example: "Norte",
     }),
   busqueda: z.string().trim().max(100).optional().openapi({
@@ -146,19 +146,19 @@ export const CrearAvisoInputSchema = z
       .openapi({
         description: "ID opcional del catálogo de tipo de incidente",
       }),
-    delegacionId: z
+    cuadranteId: z
       .string()
       .uuid("Debe ser un UUID válido")
       .optional()
       .openapi({
-        description: "ID opcional de la delegación territorial",
+        description: "ID opcional de la cuadrante territorial",
       }),
-    delegacion: z
+    cuadrante: z
       .string()
       .trim()
       .optional()
       .openapi({
-        description: "Nombre opcional de delegación territorial",
+        description: "Nombre opcional de cuadrante territorial",
       }),
     datosInformante: z
       .object({
@@ -257,8 +257,8 @@ export const AvisoItemSchema = z
     motivoDescarte: z.string().nullable(),
     operadorId: z.string().uuid().nullable(),
     incidenteId: z.string().uuid().nullable(),
-    delegacionNombre: z.string().nullable().openapi({
-      description: "Nombre de la delegación territorial asignada (ej. Norte, Sur, Costa, Calle Calle)",
+    cuadranteNombre: z.string().nullable().openapi({
+      description: "Nombre de la cuadrante territorial asignada (ej. Norte, Sur, Costa, Calle Calle)",
       example: "Norte",
     }),
     minutosEnEspera: z.number().int().nonnegative(),

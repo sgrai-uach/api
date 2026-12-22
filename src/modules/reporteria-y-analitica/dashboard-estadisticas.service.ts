@@ -1,13 +1,13 @@
 import { obtenerDatosDashboardEstadisticasRepo } from "./dashboard-estadisticas.repository";
 import type {
   AlertaBajoStockItem,
-  ConsumoInventarioDelegacionItem,
+  ConsumoInventarioCuadranteItem,
   ConteoEstadosIncidente,
   DashboardEstadisticasQuery,
   DashboardEstadisticasResponse,
   IncidenteMensualItem,
   IncidenteTipologiaItem,
-  TiempoDelegacionItem,
+  TiempoCuadranteItem,
 } from "./dashboard-estadisticas.schema";
 import {
   ZONA_HORARIA_CHILE,
@@ -34,7 +34,7 @@ export async function obtenerDashboardEstadisticasService(
   const crudo = await obtenerDatosDashboardEstadisticasRepo({
     fechaDesde: rango.fechaDesde,
     fechaHasta: rango.fechaHasta,
-    delegacionId: query.delegacionId,
+    cuadranteId: query.cuadranteId,
     estado: query.estado,
     eventoAtpId: query.eventoAtpId,
     busqueda: busquedaNormalizada,
@@ -53,11 +53,11 @@ export async function obtenerDashboardEstadisticasService(
   let totalUnidadesEnUso = 0;
   let totalUnidadesDisponible = 0;
   const alertasBajoStock: AlertaBajoStockItem[] = [];
-  const mapaDelegacionInv = new Map<
+  const mapaCuadranteInv = new Map<
     string,
     {
-      delegacionId: string | null;
-      delegacionNombre: string;
+      cuadranteId: string | null;
+      cuadranteNombre: string;
       totalRecursos: number;
       unidadesInventario: number;
       unidadesEnUso: number;
@@ -84,11 +84,11 @@ export async function obtenerDashboardEstadisticasService(
     totalUnidadesEnUso += enUso;
     totalUnidadesDisponible += disponible;
 
-    const claveDel = recurso.delegacion_id ?? "SIN_DELEGACION";
-    const nombreDel = recurso.delegacion_nombre?.trim() || "Sin delegación";
-    const acc = mapaDelegacionInv.get(claveDel) ?? {
-      delegacionId: recurso.delegacion_id,
-      delegacionNombre: nombreDel,
+    const claveDel = recurso.cuadrante_id ?? "SIN_CUADRANTE";
+    const nombreDel = recurso.cuadrante_nombre?.trim() || "Sin cuadrante";
+    const acc = mapaCuadranteInv.get(claveDel) ?? {
+      cuadranteId: recurso.cuadrante_id,
+      cuadranteNombre: nombreDel,
       totalRecursos: 0,
       unidadesInventario: 0,
       unidadesEnUso: 0,
@@ -103,15 +103,15 @@ export async function obtenerDashboardEstadisticasService(
     if (estadoOp === "BAJO_STOCK") {
       acc.recursosBajoStock += 1;
     }
-    mapaDelegacionInv.set(claveDel, acc);
+    mapaCuadranteInv.set(claveDel, acc);
 
     if (estadoOp === "BAJO_STOCK") {
       alertasBajoStock.push({
         id: recurso.id,
         nombre: recurso.nombre,
         esIndividual: recurso.es_individual,
-        delegacionId: recurso.delegacion_id,
-        delegacionNombre: recurso.delegacion_nombre,
+        cuadranteId: recurso.cuadrante_id,
+        cuadranteNombre: recurso.cuadrante_nombre,
         cantidadInventario: inventario,
         cantidadEnUso: enUso,
         cantidadDisponible: disponible,
@@ -129,8 +129,8 @@ export async function obtenerDashboardEstadisticasService(
     return b.porcentajeUso - a.porcentajeUso;
   });
 
-  const consumoPorDelegacion: ConsumoInventarioDelegacionItem[] = Array.from(
-    mapaDelegacionInv.values()
+  const consumoPorCuadrante: ConsumoInventarioCuadranteItem[] = Array.from(
+    mapaCuadranteInv.values()
   )
     .map((d) => ({
       ...d,
@@ -259,12 +259,12 @@ export async function obtenerDashboardEstadisticasService(
       porcentaje: calcularPorcentaje(item.total, totalIncidentes),
     }));
 
-  // 3. Tiempos promedio de respuesta y resolución por delegación
-  const tiemposPorDelegacion: TiempoDelegacionItem[] = crudo.tiemposDelegacion
+  // 3. Tiempos promedio de respuesta y resolución por cuadrante
+  const tiemposPorCuadrante: TiempoCuadranteItem[] = crudo.tiemposCuadrante
     .map((d) => ({
-      delegacionId: d.delegacion_id,
-      delegacionCodigo: d.delegacion_codigo,
-      delegacionNombre: d.delegacion_nombre?.trim() || "Sin delegación",
+      cuadranteId: d.cuadrante_id,
+      cuadranteCodigo: d.cuadrante_codigo,
+      cuadranteNombre: d.cuadrante_nombre?.trim() || "Sin cuadrante",
       totalIncidentes: d.total_incidentes,
       incidentesConRespuesta: d.incidentes_con_respuesta,
       incidentesResueltos: d.incidentes_resueltos,
@@ -276,18 +276,18 @@ export async function obtenerDashboardEstadisticasService(
     .sort(
       (a, b) =>
         b.totalIncidentes - a.totalIncidentes ||
-        a.delegacionNombre.localeCompare(b.delegacionNombre, "es")
+        a.cuadranteNombre.localeCompare(b.cuadranteNombre, "es")
     );
 
   const tiempoPromedioRespuestaMin = calcularPromedioPonderado(
-    crudo.tiemposDelegacion.map((d) => ({
+    crudo.tiemposCuadrante.map((d) => ({
       promedio: d.promedio_respuesta_min,
       cantidad: d.incidentes_con_respuesta,
     }))
   );
 
   const tiempoPromedioResolucionMin = calcularPromedioPonderado(
-    crudo.tiemposDelegacion.map((d) => ({
+    crudo.tiemposCuadrante.map((d) => ({
       promedio: d.promedio_resolucion_min,
       cantidad: d.incidentes_resueltos,
     }))
@@ -306,7 +306,7 @@ export async function obtenerDashboardEstadisticasService(
         fechaDesde: rango.fechaDesde,
         fechaHasta: rango.fechaHasta,
         zonaHoraria: ZONA_HORARIA_CHILE,
-        delegacionId: query.delegacionId ?? null,
+        cuadranteId: query.cuadranteId ?? null,
         estado: query.estado ?? null,
         eventoAtpId: query.eventoAtpId ?? null,
         busqueda: busquedaNormalizada ?? null,
@@ -334,13 +334,13 @@ export async function obtenerDashboardEstadisticasService(
         totalUnidadesDisponible,
         porcentajeConsumo: porcentajeConsumoGlobal,
         porEstado: porEstadoInventario,
-        consumoPorDelegacion,
+        consumoPorCuadrante,
         alertasBajoStock,
       },
       incidentesMensuales,
       incidentesPorEstado,
       incidentesPorTipologia,
-      tiemposPorDelegacion,
+      tiemposPorCuadrante,
       actualizadoEn: ahora.toISOString(),
     },
   };

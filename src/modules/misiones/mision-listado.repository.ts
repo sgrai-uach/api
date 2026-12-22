@@ -33,8 +33,8 @@ export interface FilaMisionListado {
   cuadrilla_nombre: string | null;
   patrulla_id: string | null;
   patrulla_nombre: string | null;
-  delegacion_id: string | null;
-  delegacion_nombre: string | null;
+  cuadrante_id: string | null;
+  cuadrante_nombre: string | null;
   fecha_inicio: Date | string | null;
   fecha_cierre: Date | string | null;
   evaluador_id?: string | null;
@@ -76,11 +76,11 @@ export async function listarMisionesPaginadoRepo(
     )
     .leftJoin("cuadrilla", "cuadrilla.id", "mision.cuadrilla_id")
     .leftJoin("patrulla_verificadora", "patrulla_verificadora.id", "mision.patrulla_id")
-    .leftJoin("delegacion", (join) =>
+    .leftJoin("cuadrante", (join) =>
       join.on(
-        "delegacion.id",
+        "cuadrante.id",
         "=",
-        sql`COALESCE(incidente.delegacion_id, evento_prevencion.delegacion_id, prevencion.delegacion_id, recuperacion.delegacion_id, cuadrilla.delegacion_id, patrulla_verificadora.delegacion_id)`
+        sql`COALESCE(incidente.cuadrante_id, evento_prevencion.cuadrante_id, prevencion.cuadrante_id, recuperacion.cuadrante_id, cuadrilla.cuadrante_id, patrulla_verificadora.cuadrante_id)`
       )
     );
 
@@ -101,8 +101,8 @@ export async function listarMisionesPaginadoRepo(
     baseQuery = baseQuery.where("mision.prioridad", "=", filtros.prioridad);
   }
 
-  if (filtros.delegacionId) {
-    baseQuery = baseQuery.where("delegacion.id", "=", filtros.delegacionId);
+  if (filtros.cuadranteId) {
+    baseQuery = baseQuery.where("cuadrante.id", "=", filtros.cuadranteId);
   }
 
   if (filtros.incidenteId) {
@@ -240,8 +240,8 @@ export async function listarMisionesPaginadoRepo(
       "cuadrilla.nombre as cuadrilla_nombre",
       "mision.patrulla_id",
       "patrulla_verificadora.nombre as patrulla_nombre",
-      sql<string | null>`COALESCE(incidente.delegacion_id, evento_prevencion.delegacion_id, prevencion.delegacion_id, recuperacion.delegacion_id, cuadrilla.delegacion_id, patrulla_verificadora.delegacion_id)`.as("delegacion_id"),
-      "delegacion.nombre as delegacion_nombre",
+      sql<string | null>`COALESCE(incidente.cuadrante_id, evento_prevencion.cuadrante_id, prevencion.cuadrante_id, recuperacion.cuadrante_id, cuadrilla.cuadrante_id, patrulla_verificadora.cuadrante_id)`.as("cuadrante_id"),
+      "cuadrante.nombre as cuadrante_nombre",
       "mision.fecha_inicio",
       "mision.fecha_cierre",
       sql<string | null>`(

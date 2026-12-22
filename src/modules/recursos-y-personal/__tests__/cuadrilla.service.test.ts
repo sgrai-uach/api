@@ -20,12 +20,12 @@ import {
 describe("Servicios de Cuadrillas Operativas (cuadrilla.service.ts)", () => {
   const usuarioAdminId = "00000000-0000-4000-8000-000000000001";
   const cuadrillaId = "50000000-0000-4000-8000-000000000001";
-  const delegacionId = "30000000-0000-4000-8000-000000000001";
+  const cuadranteId = "30000000-0000-4000-8000-000000000001";
   const delegadoId = "00000000-0000-4000-8000-000000000005";
   const personalId = "40000000-0000-4000-8000-000000000001";
   const recursoId = "e1000000-0000-4000-8000-000000000001";
 
-  const delegacionMock = { id: delegacionId, nombre: "Delegación Norte", activo: true };
+  const cuadranteMock = { id: cuadranteId, nombre: "Cuadrante Norte", activo: true };
   const delegadoMock = {
     id: delegadoId,
     nombre: "Carlos Delegado",
@@ -33,7 +33,7 @@ describe("Servicios de Cuadrillas Operativas (cuadrilla.service.ts)", () => {
     rut: "15.111.222-3",
     activo: true,
     rol_id: "20000000-0000-4000-8000-000000000005",
-    delegacion_id: delegacionId,
+    cuadrante_id: cuadranteId,
     rol_codigo: "DELEGADO_CUADRILLA",
   };
   const rolDelegadoMock = { id: "rol-delegado-id", codigo: "DELEGADO_CUADRILLA", nombre: "Delegado" };
@@ -72,8 +72,8 @@ describe("Servicios de Cuadrillas Operativas (cuadrilla.service.ts)", () => {
     actualizado_en: new Date("2026-10-26T01:30:00Z"),
     creado_por_id: usuarioAdminId,
     actualizado_por_id: usuarioAdminId,
-    delegacion_id: delegacionId,
-    delegacion_nombre: "Delegación Norte",
+    cuadrante_id: cuadranteId,
+    cuadrante_nombre: "Cuadrante Norte",
     delegado_id: delegadoId,
     delegado_nombre: "Carlos Delegado",
     delegado_email: "carlos@valdivia.cl",
@@ -126,20 +126,20 @@ describe("Servicios de Cuadrillas Operativas (cuadrilla.service.ts)", () => {
   });
 
   describe("listarCuadrillas", () => {
-    it("caso 1: debe retornar listado con filtros combinados (delegacionId + estado)", async () => {
+    it("caso 1: debe retornar listado con filtros combinados (cuadranteId + estado)", async () => {
       const spyRepo = vi.spyOn(repo, "listarCuadrillasPaginadas").mockResolvedValue({
         cuadrillas: [resultadoConsolidadoMock],
         total: 1,
       });
 
       const res = await listarCuadrillas(
-        { delegacionId, estado: "DISPONIBLE" },
+        { cuadranteId, estado: "DISPONIBLE" },
         usuarioAdminId
       );
 
       expect(spyRepo).toHaveBeenCalledWith(
         expect.objectContaining({
-          delegacionId,
+          cuadranteId,
           estado: "DISPONIBLE",
           pagina: 1,
           limite: 10,
@@ -349,13 +349,13 @@ describe("Servicios de Cuadrillas Operativas (cuadrilla.service.ts)", () => {
   describe("crearCuadrilla", () => {
     const inputCrear = {
       nombre: "Nueva Cuadrilla",
-      delegacionId,
+      cuadranteId,
       usuarioDelegadoId: delegadoId,
     };
 
     it("debe crear cuadrilla exitosamente y emitir evento WebSocket", async () => {
       vi.spyOn(repo, "buscarCuadrillaPorNombre").mockResolvedValue(undefined);
-      vi.spyOn(repo, "obtenerDelegacionPorId").mockResolvedValue(delegacionMock);
+      vi.spyOn(repo, "obtenerCuadrantePorId").mockResolvedValue(cuadranteMock);
       vi.spyOn(repo, "obtenerUsuarioPorId").mockResolvedValue(delegadoMock);
       vi.spyOn(repo, "obtenerRolPorCodigo").mockResolvedValue(rolDelegadoMock);
       vi.spyOn(repo, "insertarCuadrillaConDelegado").mockResolvedValue({
@@ -379,16 +379,16 @@ describe("Servicios de Cuadrillas Operativas (cuadrilla.service.ts)", () => {
       await expect(crearCuadrilla(inputCrear, usuarioAdminId)).rejects.toThrow(ConflictError);
     });
 
-    it("debe lanzar NotFoundError si la delegación no existe", async () => {
+    it("debe lanzar NotFoundError si la cuadrante no existe", async () => {
       vi.spyOn(repo, "buscarCuadrillaPorNombre").mockResolvedValue(undefined);
-      vi.spyOn(repo, "obtenerDelegacionPorId").mockResolvedValue(undefined);
+      vi.spyOn(repo, "obtenerCuadrantePorId").mockResolvedValue(undefined);
 
       await expect(crearCuadrilla(inputCrear, usuarioAdminId)).rejects.toThrow(NotFoundError);
     });
 
     it("debe rechazar con ConflictError si el delegado ya lidera o integra otra cuadrilla activa", async () => {
       vi.spyOn(repo, "buscarCuadrillaPorNombre").mockResolvedValue(undefined);
-      vi.spyOn(repo, "obtenerDelegacionPorId").mockResolvedValue(delegacionMock);
+      vi.spyOn(repo, "obtenerCuadrantePorId").mockResolvedValue(cuadranteMock);
       vi.spyOn(repo, "obtenerUsuarioPorId").mockResolvedValue(delegadoMock);
       vi.spyOn(repo, "verificarDelegadoAsignadoAOtraCuadrilla").mockResolvedValue({
         asignado: true,
@@ -403,7 +403,7 @@ describe("Servicios de Cuadrillas Operativas (cuadrilla.service.ts)", () => {
 
     it("debe rechazar con BadRequestError si el delegado no tiene rol brigadista ni delegado de cuadrilla", async () => {
       vi.spyOn(repo, "buscarCuadrillaPorNombre").mockResolvedValue(undefined);
-      vi.spyOn(repo, "obtenerDelegacionPorId").mockResolvedValue(delegacionMock);
+      vi.spyOn(repo, "obtenerCuadrantePorId").mockResolvedValue(cuadranteMock);
       vi.spyOn(repo, "obtenerUsuarioPorId").mockResolvedValue({
         ...delegadoMock,
         rol_codigo: "ENCARGADO",
@@ -416,7 +416,7 @@ describe("Servicios de Cuadrillas Operativas (cuadrilla.service.ts)", () => {
 
     it("debe permitir designar como delegado a un delegado de cuadrilla ya constituido", async () => {
       vi.spyOn(repo, "buscarCuadrillaPorNombre").mockResolvedValue(undefined);
-      vi.spyOn(repo, "obtenerDelegacionPorId").mockResolvedValue(delegacionMock);
+      vi.spyOn(repo, "obtenerCuadrantePorId").mockResolvedValue(cuadranteMock);
       vi.spyOn(repo, "obtenerUsuarioPorId").mockResolvedValue({
         ...delegadoMock,
         rol_codigo: "DELEGADO_CUADRILLA",
@@ -440,7 +440,7 @@ describe("Servicios de Cuadrillas Operativas (cuadrilla.service.ts)", () => {
   describe("editarCuadrilla", () => {
     const inputValido = {
       nombre: "Cuadrilla Vías y Despeje Urbano",
-      delegacionId,
+      cuadranteId,
       usuarioDelegadoId: delegadoId,
       recursos: [{ recursoId, cantidad: 1 }],
       trabajadores: [{ personalId }],
@@ -450,7 +450,7 @@ describe("Servicios de Cuadrillas Operativas (cuadrilla.service.ts)", () => {
       id: cuadrillaId,
       nombre: "Cuadrilla Anterior",
       estado: "DISPONIBLE",
-      delegacion_id: delegacionId,
+      cuadrante_id: cuadranteId,
       usuario_delegado_id: "00000000-0000-4000-8000-000000000099",
       eliminado_en: null,
     };
@@ -459,7 +459,7 @@ describe("Servicios de Cuadrillas Operativas (cuadrilla.service.ts)", () => {
       vi.spyOn(repo, "obtenerCuadrillaPorIdParaEdicion").mockResolvedValue(cuadrillaActualMock);
       vi.spyOn(repo, "verificarMisionesActivasCuadrilla").mockResolvedValue(false);
       vi.spyOn(repo, "buscarCuadrillaPorNombreExcluyendoId").mockResolvedValue(undefined);
-      vi.spyOn(repo, "obtenerDelegacionPorId").mockResolvedValue(delegacionMock);
+      vi.spyOn(repo, "obtenerCuadrantePorId").mockResolvedValue(cuadranteMock);
       vi.spyOn(repo, "obtenerUsuarioPorId").mockResolvedValue(delegadoMock);
       vi.spyOn(repo, "obtenerRolPorCodigo").mockImplementation(async (codigo) => {
         if (codigo === "DELEGADO_CUADRILLA") return rolDelegadoMock;
@@ -546,9 +546,9 @@ describe("Servicios de Cuadrillas Operativas (cuadrilla.service.ts)", () => {
       );
     });
 
-    it("debe lanzar BadRequestError si la delegación está inactiva", async () => {
-      vi.spyOn(repo, "obtenerDelegacionPorId").mockResolvedValue({
-        ...delegacionMock,
+    it("debe lanzar BadRequestError si la cuadrante está inactiva", async () => {
+      vi.spyOn(repo, "obtenerCuadrantePorId").mockResolvedValue({
+        ...cuadranteMock,
         activo: false,
       });
 
@@ -700,7 +700,7 @@ describe("Servicios de Cuadrillas Operativas (cuadrilla.service.ts)", () => {
       id: cuadrillaId,
       nombre: "Cuadrilla Alfa",
       estado: "DISPONIBLE" as const,
-      delegacion_id: delegacionId,
+      cuadrante_id: cuadranteId,
       usuario_delegado_id: delegadoId,
       eliminado_en: null,
     };

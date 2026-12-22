@@ -236,8 +236,8 @@ export const BorradorInformeAlfaQuerySchema = z
         "Fecha de término opcional de corte parcial en zona America/Santiago (YYYY-MM-DD)",
       example: "2026-07-09",
     }),
-    delegacionId: optionalUuidQuery("delegación").openapi({
-      description: "UUID opcional de delegación municipal",
+    cuadranteId: optionalUuidQuery("cuadrante").openapi({
+      description: "UUID opcional de cuadrante municipal",
       example: "30000000-0000-4000-8000-000000000001",
     }),
   })
@@ -290,8 +290,8 @@ export const BorradorInformeAlfaDataSchema = z
       fechaTermino: z.string(),
     }),
     filtros: z.object({
-      delegacionId: z.string().uuid().nullable(),
-      delegacionNombre: z.string(),
+      cuadranteId: z.string().uuid().nullable(),
+      cuadranteNombre: z.string(),
       fechaDesde: z.string().nullable(),
       fechaHasta: z.string().nullable(),
     }),
@@ -348,7 +348,7 @@ export const EmitirInformeAlfaBodySchema = z
     formato: FormatoSenapredSchema.optional().default("pdf"),
     fechaDesde: optionalFechaIsoCortaQuery,
     fechaHasta: optionalFechaIsoCortaQuery,
-    delegacionId: optionalUuidQuery("delegación"),
+    cuadranteId: optionalUuidQuery("cuadrante"),
     numeroInforme: z
       .string()
       .trim()
@@ -459,8 +459,8 @@ export interface InformeAlfaOficialConsolidado {
   filtros: {
     fechaDesde: string | null;
     fechaHasta: string | null;
-    delegacionId: string | null;
-    delegacionNombre: string;
+    cuadranteId: string | null;
+    cuadranteNombre: string;
   };
   resumenMetricas: ResumenMetricasAuditoriaAlfa37g;
 }

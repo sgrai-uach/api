@@ -246,8 +246,8 @@ export async function crearEventoRecuperacionService(
       });
     }
 
-    // 5. Determinar delegación territorial
-    const delegacionIdEfectiva = input.delegacionId ?? patrulla.delegacion_id;
+    // 5. Determinar cuadrante territorial
+    const cuadranteIdEfectiva = input.cuadranteId ?? patrulla.cuadrante_id;
 
     // 6. Generar correlativos oficiales
     const codigoRecuperacion = await repo.generarSiguienteCodigoRecuperacion(trx);
@@ -266,7 +266,7 @@ export async function crearEventoRecuperacionService(
       latitud: input.latitud,
       longitud: input.longitud,
       familiasAfectadas: input.familiasAfectadas,
-      delegacionId: delegacionIdEfectiva,
+      cuadranteId: cuadranteIdEfectiva,
       eventoAtpId: input.eventoAtpId ?? null,
       creadoPorId: usuarioId,
     });
@@ -307,15 +307,15 @@ export async function crearEventoRecuperacionService(
       await repo.actualizarEstadoPersonalLider(trx, patrulla.usuario_lider_id, "en_mision");
     }
 
-    // 12. Obtener datos complementarios de delegación
-    let delegacionData = null;
-    if (delegacionIdEfectiva) {
-      const del = await repo.buscarDelegacionPorId(trx, delegacionIdEfectiva);
+    // 12. Obtener datos complementarios de cuadrante
+    let cuadranteData = null;
+    if (cuadranteIdEfectiva) {
+      const del = await repo.buscarCuadrantePorId(trx, cuadranteIdEfectiva);
       if (del) {
-        delegacionData = {
+        cuadranteData = {
           id: del.id,
-          codigo: del.codigo || del.codigo_delegacion || "",
-          nombre: del.nombre || del.nombre_delegacion || "",
+          codigo: del.codigo || del.codigo_cuadrante || "",
+          nombre: del.nombre || del.nombre_cuadrante || "",
         };
       }
     }
@@ -334,7 +334,7 @@ export async function crearEventoRecuperacionService(
       longitud: Number(recuperacionCreada.longitud),
       estado: recuperacionCreada.estado as EstadoRecuperacion,
       familiasAfectadas: Number(recuperacionCreada.familias_afectadas),
-      delegacion: delegacionData,
+      cuadrante: cuadranteData,
       mision: {
         id: misionCreada.id,
         codigo: misionCreada.codigo,
@@ -363,7 +363,7 @@ export async function crearEventoRecuperacionService(
           patrullaId: patrulla.id,
           estado: "EN_RECUPERACION",
           nombre: patrulla.nombre,
-          delegacionId: patrulla.delegacion_id,
+          cuadranteId: patrulla.cuadrante_id,
           usuarioLiderId: patrulla.usuario_lider_id ?? null,
           misionActivaId: misionCreada.id,
           actualizadoEn: new Date().toISOString(),
@@ -599,7 +599,7 @@ export async function asignarRecursosRecuperacionService(
         patrullaId: patrulla.id,
         estado: "EN_RECUPERACION",
         nombre: patrulla.nombre,
-        delegacionId: patrulla.delegacion_id,
+        cuadranteId: patrulla.cuadrante_id,
         usuarioLiderId: patrulla.usuario_lider_id ?? null,
         misionActivaId: misionCreada.id,
         actualizadoEn: new Date().toISOString(),
@@ -750,14 +750,14 @@ export async function obtenerDetalleRecuperacionService(
     // Si no está disponible en el repositorio de drawer (ej. fallo o método no implementado en mock antiguo de HU-32), armar estructurado
   }
 
-  let delegacionData = null;
-  if (eventoExistente.delegacion_id) {
-    const del = await repo.buscarDelegacionPorId(db, eventoExistente.delegacion_id);
+  let cuadranteData = null;
+  if (eventoExistente.cuadrante_id) {
+    const del = await repo.buscarCuadrantePorId(db, eventoExistente.cuadrante_id);
     if (del) {
-      delegacionData = {
+      cuadranteData = {
         id: del.id,
-        codigo: del.codigo || del.codigo_delegacion || "",
-        nombre: del.nombre || del.nombre_delegacion || "",
+        codigo: del.codigo || del.codigo_cuadrante || "",
+        nombre: del.nombre || del.nombre_cuadrante || "",
       };
     }
   }
@@ -780,7 +780,7 @@ export async function obtenerDetalleRecuperacionService(
     estado: eventoExistente.estado,
     eventoAtpId: eventoExistente.evento_atp_id ?? null,
     familiasAfectadas: Number(eventoExistente.familias_afectadas),
-    delegacion: delegacionData,
+    cuadrante: cuadranteData,
     misiones: misionesDb.map((m) => ({
       id: m.id,
       codigo: m.codigo,
@@ -836,14 +836,14 @@ async function construirRespuestaRecuperacion(
   registro: NonNullable<Awaited<ReturnType<typeof repo.buscarRecuperacionPorId>>>,
   recursosRespuesta: Array<{ recursoId: string; nombre: string; cantidadAsignada: number }>
 ): Promise<EventoRecuperacionResponse> {
-  let delegacionData = null;
-  if (registro.delegacion_id) {
-    const del = await repo.buscarDelegacionPorId(trx, registro.delegacion_id);
+  let cuadranteData = null;
+  if (registro.cuadrante_id) {
+    const del = await repo.buscarCuadrantePorId(trx, registro.cuadrante_id);
     if (del) {
-      delegacionData = {
+      cuadranteData = {
         id: del.id,
-        codigo: del.codigo || del.codigo_delegacion || "",
-        nombre: del.nombre || del.nombre_delegacion || "",
+        codigo: del.codigo || del.codigo_cuadrante || "",
+        nombre: del.nombre || del.nombre_cuadrante || "",
       };
     }
   }
@@ -867,7 +867,7 @@ async function construirRespuestaRecuperacion(
     longitud: Number(registro.longitud),
     estado: registro.estado,
     familiasAfectadas: Number(registro.familias_afectadas),
-    delegacion: delegacionData,
+    cuadrante: cuadranteData,
     mision: mision
       ? {
         id: mision.id,
@@ -969,7 +969,7 @@ export async function editarEventoRecuperacionService(
     patrullaId: string;
     nombre: string;
     estado: string;
-    delegacionId: string | null;
+    cuadranteId: string | null;
     usuarioLiderId: string | null;
     misionActivaId?: string | null;
   }> = [];
@@ -1250,7 +1250,7 @@ export async function editarEventoRecuperacionService(
           patrullaId: patrullaAsignada.id,
           nombre: patrullaAsignada.nombre,
           estado: patrullaAsignada.estado,
-          delegacionId: patrullaAsignada.delegacion_id,
+          cuadranteId: patrullaAsignada.cuadrante_id,
           usuarioLiderId: patrullaAsignada.usuario_lider_id,
           misionActivaId: misionActual?.id ?? null,
         });
@@ -1269,7 +1269,7 @@ export async function editarEventoRecuperacionService(
                 patrullaId: patrullaLiberada.id,
                 nombre: patrullaLiberada.nombre,
                 estado: patrullaLiberada.estado,
-                delegacionId: patrullaLiberada.delegacion_id,
+                cuadranteId: patrullaLiberada.cuadrante_id,
                 usuarioLiderId: patrullaLiberada.usuario_lider_id,
                 misionActivaId: null,
               });
@@ -1410,7 +1410,7 @@ export async function editarEventoRecuperacionService(
         patrullaId: p.patrullaId,
         nombre: p.nombre,
         estado: p.estado,
-        delegacionId: p.delegacionId,
+        cuadranteId: p.cuadranteId,
         usuarioLiderId: p.usuarioLiderId,
         misionActivaId: p.misionActivaId ?? null,
         incidenteId: null,
@@ -1830,7 +1830,7 @@ export async function cerrarRecuperacionService(
               patrullaId: patrulla.id,
               nombre: patrulla.nombre,
               estado: "DISPONIBLE",
-              delegacionId: patrulla.delegacion_id,
+              cuadranteId: patrulla.cuadrante_id,
               usuarioLiderId: patrulla.usuario_lider_id,
               misionActivaId: null,
               incidenteId: null,

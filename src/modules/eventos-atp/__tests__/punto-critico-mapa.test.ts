@@ -42,7 +42,7 @@ describe("Capa Cartográfica de Puntos Críticos (HU-49)", () => {
     vi.restoreAllMocks();
   });
 
-  it("debe validar query params de prioridad, delegacionId y bbox", () => {
+  it("debe validar query params de prioridad, cuadranteId y bbox", () => {
     expect(
       ListarPuntosCriticosMapaQuerySchema.safeParse({
         prioridad: "CRITICA",
@@ -85,9 +85,9 @@ describe("Capa Cartográfica de Puntos Críticos (HU-49)", () => {
           prioridad: "ALTA",
           latitud: "-39.8456000",
           longitud: "-73.2389000",
-          delegacion_id: "30000000-0000-4000-8000-000000000002",
-          delegacion_codigo: "DEL_SUR",
-          delegacion_nombre: "Delegación Municipal Sur",
+          cuadrante_id: "30000000-0000-4000-8000-000000000002",
+          cuadrante_codigo: "CUA_SUR",
+          cuadrante_nombre: "Cuadrante Sur",
           misiones_preventivas_activas: 2,
           creado_en: new Date("2026-06-15T12:00:00.000Z"),
           actualizado_en: null,

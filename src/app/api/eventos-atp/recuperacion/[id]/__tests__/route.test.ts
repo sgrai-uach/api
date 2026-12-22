@@ -104,10 +104,10 @@ describe("Route Handler GET /api/eventos-atp/recuperacion/[id] (HU-73 - Drawer)"
       longitud: -73.2459,
       estado: "PLANIFICADA",
       familiasAfectadas: 4,
-      delegacion: {
+      cuadrante: {
         id: "30000000-0000-4000-8000-000000000001",
         codigo: "DEL-NORTE",
-        nombre: "Delegación Norte",
+        nombre: "Cuadrante Norte",
       },
       creadoPor: {
         id: usuarioEncargadoId,
@@ -187,10 +187,10 @@ describe("Route Handler GET /api/eventos-atp/recuperacion/[id] (HU-73 - Drawer)"
       longitud: -73.2289,
       estado: "PLANIFICADA",
       familiasAfectadas: 42,
-      delegacion: {
+      cuadrante: {
         id: "30000000-0000-4000-8000-000000000002",
         codigo: "DEL-SUR",
-        nombre: "Delegación Sur",
+        nombre: "Cuadrante Sur",
       },
       creadoPor: {
         id: usuarioEncargadoId,
@@ -472,7 +472,7 @@ describe("Route Handler PATCH /api/eventos-atp/recuperacion/[id] (HU-74)", () =>
       longitud: -73.2459,
       estado: "PLANIFICADA",
       familiasAfectadas: 4,
-      delegacion: null,
+      cuadrante: null,
       mision: {
         id: "60000000-0000-4000-8000-000000000001",
         codigo: "MIS-2026-0001",

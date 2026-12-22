@@ -14,7 +14,7 @@ export interface TokenPayload {
   rolId: string;
   rolCodigo: string;
   rolNombre: string;
-  delegacionId: string | null;
+  cuadranteId: string | null;
   jti?: string;
   ver?: number;
   exp?: number;
@@ -80,7 +80,7 @@ export async function generarTokenJwt(
     rolId: payload.rolId,
     rolCodigo: payload.rolCodigo,
     rolNombre: payload.rolNombre,
-    delegacionId: payload.delegacionId,
+    cuadranteId: payload.cuadranteId,
     ver: typeof payload.ver === "number" ? payload.ver : 1,
   };
 
@@ -131,7 +131,7 @@ export async function verificarTokenJwt(token: string): Promise<TokenPayload> {
     rolId: (payload.rolId as string) ?? "",
     rolCodigo: (payload.rolCodigo as string) ?? "",
     rolNombre: (payload.rolNombre as string) ?? "",
-    delegacionId: (payload.delegacionId as string | null) ?? null,
+    cuadranteId: (payload.cuadranteId as string | null) ?? null,
     jti: typeof payload.jti === "string" ? payload.jti : undefined,
     ver: typeof payload.ver === "number" ? payload.ver : undefined,
     exp: typeof payload.exp === "number" ? payload.exp : undefined,

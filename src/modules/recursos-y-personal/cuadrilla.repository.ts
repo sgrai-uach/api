@@ -6,7 +6,7 @@ export interface FilaCuadrillaParaEdicion {
   nombre: string;
   estado: "DISPONIBLE" | "EN_MISION" | "NO_DISPONIBLE";
   activo?: boolean;
-  delegacion_id: string | null;
+  cuadrante_id: string | null;
   usuario_delegado_id: string | null;
   eliminado_en?: Date | null;
 }
@@ -22,9 +22,9 @@ export interface FilaCuadrillaDetalleConsolidado {
   actualizado_por_id: string | null;
   eliminado_en?: Date | null;
   eliminado_por_id?: string | null;
-  delegacion_id: string | null;
-  delegacion_nombre: string | null;
-  delegacion_codigo?: string | null;
+  cuadrante_id: string | null;
+  cuadrante_nombre: string | null;
+  cuadrante_codigo?: string | null;
   delegado_id: string | null;
   delegado_nombre: string | null;
   delegado_email: string | null;
@@ -72,7 +72,7 @@ export interface FilaCuadrillaDetalleConsolidado {
 
 export interface DatosCrearCuadrilla {
   nombre: string;
-  delegacionId: string;
+  cuadranteId: string;
   usuarioDelegadoId: string;
   creadoPorId: string;
 }
@@ -80,7 +80,7 @@ export interface DatosCrearCuadrilla {
 export interface DatosActualizarCuadrilla {
   id: string;
   nombre: string;
-  delegacionId: string;
+  cuadranteId: string;
   usuarioDelegadoId: string;
   delegadoAnteriorId: string | null;
   actualizadoPorId: string;
@@ -92,7 +92,7 @@ export interface FiltrosListarCuadrillas {
   pagina: number;
   limite: number;
   busqueda?: string;
-  delegacionId?: string;
+  cuadranteId?: string;
   estado?: "DISPONIBLE" | "EN_MISION" | "NO_DISPONIBLE" | "INACTIVAS" | "TODAS";
   activo?: boolean | "true" | "false" | "all";
   incluirInactivas?: boolean;
@@ -124,7 +124,7 @@ export async function obtenerCuadrillaPorIdParaEdicion(
       "nombre",
       "estado",
       "activo",
-      "delegacion_id",
+      "cuadrante_id",
       "usuario_delegado_id",
       "eliminado_en",
     ])
@@ -142,7 +142,7 @@ export async function obtenerCuadrillaDetalleUnitario(
 ): Promise<FilaCuadrillaDetalleConsolidado | undefined> {
   const cuadrillaFila = await db
     .selectFrom("cuadrilla")
-    .leftJoin("delegacion", "delegacion.id", "cuadrilla.delegacion_id")
+    .leftJoin("cuadrante", "cuadrante.id", "cuadrilla.cuadrante_id")
     .leftJoin("usuario", "usuario.id", "cuadrilla.usuario_delegado_id")
     .select([
       "cuadrilla.id as id",
@@ -155,9 +155,9 @@ export async function obtenerCuadrillaDetalleUnitario(
       "cuadrilla.actualizado_por_id as actualizado_por_id",
       "cuadrilla.eliminado_en as eliminado_en",
       "cuadrilla.eliminado_por_id as eliminado_por_id",
-      "delegacion.id as delegacion_id",
-      "delegacion.nombre as delegacion_nombre",
-      "delegacion.codigo as delegacion_codigo",
+      "cuadrante.id as cuadrante_id",
+      "cuadrante.nombre as cuadrante_nombre",
+      "cuadrante.codigo as cuadrante_codigo",
       "usuario.id as delegado_id",
       "usuario.nombre as delegado_nombre",
       "usuario.email as delegado_email",
@@ -311,9 +311,9 @@ export async function obtenerCuadrillaDetalleUnitario(
     actualizado_por_id: cuadrillaFila.actualizado_por_id ?? null,
     eliminado_en: cuadrillaFila.eliminado_en ?? null,
     eliminado_por_id: cuadrillaFila.eliminado_por_id ?? null,
-    delegacion_id: cuadrillaFila.delegacion_id,
-    delegacion_nombre: cuadrillaFila.delegacion_nombre,
-    delegacion_codigo: cuadrillaFila.delegacion_codigo ?? null,
+    cuadrante_id: cuadrillaFila.cuadrante_id,
+    cuadrante_nombre: cuadrillaFila.cuadrante_nombre,
+    cuadrante_codigo: cuadrillaFila.cuadrante_codigo ?? null,
     delegado_id: cuadrillaFila.delegado_id,
     delegado_nombre: cuadrillaFila.delegado_nombre,
     delegado_email: cuadrillaFila.delegado_email,
@@ -360,7 +360,7 @@ export async function listarCuadrillasPaginadas(filtros: FiltrosListarCuadrillas
 }> {
   let consultaBase = db
     .selectFrom("cuadrilla")
-    .leftJoin("delegacion", "delegacion.id", "cuadrilla.delegacion_id")
+    .leftJoin("cuadrante", "cuadrante.id", "cuadrilla.cuadrante_id")
     .leftJoin("usuario", "usuario.id", "cuadrilla.usuario_delegado_id");
 
   const soloInactivas =
@@ -390,8 +390,8 @@ export async function listarCuadrillasPaginadas(filtros: FiltrosListarCuadrillas
     }
   }
 
-  if (filtros.delegacionId) {
-    consultaBase = consultaBase.where("cuadrilla.delegacion_id", "=", filtros.delegacionId);
+  if (filtros.cuadranteId) {
+    consultaBase = consultaBase.where("cuadrilla.cuadrante_id", "=", filtros.cuadranteId);
   }
 
   if (filtros.estado && filtros.estado !== "TODAS" && filtros.estado !== "INACTIVAS") {
@@ -433,9 +433,9 @@ export async function listarCuadrillasPaginadas(filtros: FiltrosListarCuadrillas
       "cuadrilla.actualizado_por_id as actualizado_por_id",
       "cuadrilla.eliminado_en as eliminado_en",
       "cuadrilla.eliminado_por_id as eliminado_por_id",
-      "delegacion.id as delegacion_id",
-      "delegacion.nombre as delegacion_nombre",
-      "delegacion.codigo as delegacion_codigo",
+      "cuadrante.id as cuadrante_id",
+      "cuadrante.nombre as cuadrante_nombre",
+      "cuadrante.codigo as cuadrante_codigo",
       "usuario.id as delegado_id",
       "usuario.nombre as delegado_nombre",
       "usuario.email as delegado_email",
@@ -558,9 +558,9 @@ export async function listarCuadrillasPaginadas(filtros: FiltrosListarCuadrillas
       actualizado_por_id: c.actualizado_por_id ?? null,
       eliminado_en: c.eliminado_en ?? null,
       eliminado_por_id: c.eliminado_por_id ?? null,
-      delegacion_id: c.delegacion_id,
-      delegacion_nombre: c.delegacion_nombre,
-      delegacion_codigo: c.delegacion_codigo ?? null,
+      cuadrante_id: c.cuadrante_id,
+      cuadrante_nombre: c.cuadrante_nombre,
+      cuadrante_codigo: c.cuadrante_codigo ?? null,
       delegado_id: c.delegado_id,
       delegado_nombre: c.delegado_nombre,
       delegado_email: c.delegado_email,
@@ -593,11 +593,11 @@ export async function insertarCuadrillaConDelegado(
       .values({
         nombre: datos.nombre.trim(),
         estado: "DISPONIBLE",
-        delegacion_id: datos.delegacionId,
+        cuadrante_id: datos.cuadranteId,
         usuario_delegado_id: datos.usuarioDelegadoId,
         creado_por_id: datos.creadoPorId,
       })
-      .returning(["id", "nombre", "estado", "creado_en", "creado_por_id", "delegacion_id", "usuario_delegado_id"])
+      .returning(["id", "nombre", "estado", "creado_en", "creado_por_id", "cuadrante_id", "usuario_delegado_id"])
       .executeTakeFirstOrThrow();
 
     // 2. Si el usuario no tiene el rol DELEGADO_CUADRILLA, promoverlo y registrar en auditoría
@@ -625,7 +625,7 @@ export async function insertarCuadrillaConDelegado(
     // 3. Consultar datos consolidados para la respuesta
     const filaConsolidada = await trx
       .selectFrom("cuadrilla")
-      .leftJoin("delegacion", "delegacion.id", "cuadrilla.delegacion_id")
+      .leftJoin("cuadrante", "cuadrante.id", "cuadrilla.cuadrante_id")
     .leftJoin("usuario", "usuario.id", "cuadrilla.usuario_delegado_id")
       .select([
         "cuadrilla.id as id",
@@ -633,9 +633,9 @@ export async function insertarCuadrillaConDelegado(
         "cuadrilla.estado as estado",
         "cuadrilla.creado_en as creado_en",
         "cuadrilla.creado_por_id as creado_por_id",
-        "delegacion.id as delegacion_id",
-        "delegacion.nombre as delegacion_nombre",
-        "delegacion.codigo as delegacion_codigo",
+        "cuadrante.id as cuadrante_id",
+        "cuadrante.nombre as cuadrante_nombre",
+        "cuadrante.codigo as cuadrante_codigo",
         "usuario.id as delegado_id",
         "usuario.nombre as delegado_nombre",
         "usuario.email as delegado_email",
@@ -652,9 +652,9 @@ export async function insertarCuadrillaConDelegado(
       actualizado_en: null,
       creado_por_id: filaConsolidada.creado_por_id ?? null,
       actualizado_por_id: null,
-      delegacion_id: filaConsolidada.delegacion_id,
-      delegacion_nombre: filaConsolidada.delegacion_nombre,
-      delegacion_codigo: filaConsolidada.delegacion_codigo ?? null,
+      cuadrante_id: filaConsolidada.cuadrante_id,
+      cuadrante_nombre: filaConsolidada.cuadrante_nombre,
+      cuadrante_codigo: filaConsolidada.cuadrante_codigo ?? null,
       delegado_id: filaConsolidada.delegado_id,
       delegado_nombre: filaConsolidada.delegado_nombre,
       delegado_email: filaConsolidada.delegado_email,
@@ -701,13 +701,13 @@ export async function buscarCuadrillaPorNombreExcluyendoId(
 }
 
 /**
- * Consulta la delegación por ID y verifica si está activa.
+ * Consulta la cuadrante por ID y verifica si está activa.
  */
-export async function obtenerDelegacionPorId(delegacionId: string) {
+export async function obtenerCuadrantePorId(cuadranteId: string) {
   return await db
-    .selectFrom("delegacion")
+    .selectFrom("cuadrante")
     .select(["id", "nombre", "activo"])
-    .where("id", "=", delegacionId)
+    .where("id", "=", cuadranteId)
     .executeTakeFirst();
 }
 
@@ -725,7 +725,7 @@ export async function obtenerUsuarioPorId(usuarioId: string) {
       "usuario.rut as rut",
       "usuario.activo as activo",
       "usuario.rol_id as rol_id",
-      "usuario.delegacion_id as delegacion_id",
+      "usuario.cuadrante_id as cuadrante_id",
       "rol.codigo as rol_codigo",
     ])
     .where("usuario.id", "=", usuarioId)
@@ -959,7 +959,7 @@ export async function actualizarCuadrillaConDotacionTransaccional(
       .updateTable("cuadrilla")
       .set({
         nombre: datos.nombre.trim(),
-        delegacion_id: datos.delegacionId,
+        cuadrante_id: datos.cuadranteId,
         usuario_delegado_id: datos.usuarioDelegadoId,
         actualizado_por_id: datos.actualizadoPorId,
         actualizado_en: sql`CURRENT_TIMESTAMP`,
@@ -1184,7 +1184,7 @@ export async function actualizarCuadrillaConDotacionTransaccional(
     // 5. Consultar entidad consolidada para la respuesta
     const cuadrillaFila = await trx
       .selectFrom("cuadrilla")
-      .leftJoin("delegacion", "delegacion.id", "cuadrilla.delegacion_id")
+      .leftJoin("cuadrante", "cuadrante.id", "cuadrilla.cuadrante_id")
     .leftJoin("usuario", "usuario.id", "cuadrilla.usuario_delegado_id")
       .select([
         "cuadrilla.id as id",
@@ -1197,9 +1197,9 @@ export async function actualizarCuadrillaConDotacionTransaccional(
         "cuadrilla.actualizado_por_id as actualizado_por_id",
         "cuadrilla.eliminado_en as eliminado_en",
         "cuadrilla.eliminado_por_id as eliminado_por_id",
-        "delegacion.id as delegacion_id",
-        "delegacion.nombre as delegacion_nombre",
-        "delegacion.codigo as delegacion_codigo",
+        "cuadrante.id as cuadrante_id",
+        "cuadrante.nombre as cuadrante_nombre",
+        "cuadrante.codigo as cuadrante_codigo",
         "usuario.id as delegado_id",
         "usuario.nombre as delegado_nombre",
         "usuario.email as delegado_email",
@@ -1258,9 +1258,9 @@ export async function actualizarCuadrillaConDotacionTransaccional(
       actualizado_por_id: cuadrillaFila.actualizado_por_id ?? null,
       eliminado_en: cuadrillaFila.eliminado_en ?? null,
       eliminado_por_id: cuadrillaFila.eliminado_por_id ?? null,
-      delegacion_id: cuadrillaFila.delegacion_id,
-      delegacion_nombre: cuadrillaFila.delegacion_nombre,
-      delegacion_codigo: cuadrillaFila.delegacion_codigo ?? null,
+      cuadrante_id: cuadrillaFila.cuadrante_id,
+      cuadrante_nombre: cuadrillaFila.cuadrante_nombre,
+      cuadrante_codigo: cuadrillaFila.cuadrante_codigo ?? null,
       delegado_id: cuadrillaFila.delegado_id,
       delegado_nombre: cuadrillaFila.delegado_nombre,
       delegado_email: cuadrillaFila.delegado_email,

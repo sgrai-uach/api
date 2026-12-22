@@ -17,9 +17,9 @@ describe("Route Handlers /api/cuadrillas (GET / POST)", () => {
     id: cuadrillaIdMock,
     nombre: "Cuadrilla Vías y Calles",
     estado: "DISPONIBLE" as const,
-    delegacion: {
+    cuadrante: {
       id: "30000000-0000-4000-8000-000000000001",
-      nombre: "Delegación Municipal Calle Calle",
+      nombre: "Cuadrante Calle Calle",
     },
     delegado: {
       id: "00000000-0000-4000-8000-000000000005",
@@ -37,7 +37,7 @@ describe("Route Handlers /api/cuadrillas (GET / POST)", () => {
 
   const payloadCrearValido = {
     nombre: "Cuadrilla Vías y Calles",
-    delegacionId: "30000000-0000-4000-8000-000000000001",
+    cuadranteId: "30000000-0000-4000-8000-000000000001",
     usuarioDelegadoId: "00000000-0000-4000-8000-000000000005",
   };
 
@@ -74,9 +74,9 @@ describe("Route Handlers /api/cuadrillas (GET / POST)", () => {
       expect(data.meta.total).toBe(1);
     });
 
-    it("debe retornar 200 OK filtrando por delegacionId UUID y estado", async () => {
+    it("debe retornar 200 OK filtrando por cuadranteId UUID y estado", async () => {
       vi.spyOn(authGuard, "extraerUsuarioId").mockResolvedValue(usuarioAdminId);
-      const delegacionIdUuid = "30000000-0000-4000-8000-000000000001";
+      const cuadranteIdUuid = "30000000-0000-4000-8000-000000000001";
       const spyListar = vi.spyOn(cuadrillaService, "listarCuadrillas").mockResolvedValue({
         message: "Listado de cuadrillas obtenido exitosamente",
         data: [cuadrillaMock],
@@ -94,14 +94,14 @@ describe("Route Handlers /api/cuadrillas (GET / POST)", () => {
       });
 
       const req = new NextRequest(
-        `http://localhost:3000/api/cuadrillas?delegacionId=${delegacionIdUuid}&estado=DISPONIBLE`
+        `http://localhost:3000/api/cuadrillas?cuadranteId=${cuadranteIdUuid}&estado=DISPONIBLE`
       );
       const res = await GET(req);
 
       expect(res.status).toBe(200);
       expect(spyListar).toHaveBeenCalledWith(
         expect.objectContaining({
-          delegacionId: delegacionIdUuid,
+          cuadranteId: cuadranteIdUuid,
           estado: "DISPONIBLE",
         }),
         usuarioAdminId
@@ -149,7 +149,7 @@ describe("Route Handlers /api/cuadrillas (GET / POST)", () => {
     it("debe retornar 400 Bad Request si los parámetros de query son inválidos", async () => {
       vi.spyOn(authGuard, "extraerUsuarioId").mockResolvedValue(usuarioAdminId);
 
-      const req = new NextRequest("http://localhost:3000/api/cuadrillas?delegacionId=invalido");
+      const req = new NextRequest("http://localhost:3000/api/cuadrillas?cuadranteId=invalido");
       const res = await GET(req);
 
       expect(res.status).toBe(400);

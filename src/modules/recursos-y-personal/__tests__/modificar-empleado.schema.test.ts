@@ -10,7 +10,7 @@ describe("ModificarEmpleadoSchema (HU-12)", () => {
       email: "juan.perez@valdivia.cl",
       telefono: "+56912345678",
       rol_id: "6e206d80-b1ab-4b5a-8dda-c65e9e1fce68",
-      delegacion_id: "3bccea9e-289a-4fcc-88aa-50386c8e59fa",
+      cuadrante_id: "3bccea9e-289a-4fcc-88aa-50386c8e59fa",
       activo: true,
       fecha_ingreso: "2024-01-15",
       fecha_salida: null,

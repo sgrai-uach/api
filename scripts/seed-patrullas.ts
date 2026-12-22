@@ -5,7 +5,7 @@ import { db } from "../src/lib/db";
 import { sql } from "kysely";
 import {
   HASH_VALDIVIA_2026,
-  resolverDelegacion,
+  resolverCuadrante,
   resolverRol,
   resolverUsuario,
   upsertPersonalSeed,
@@ -15,11 +15,11 @@ import {
 export async function sembrarPatrullasVerificadoras() {
   console.log("Iniciando inserción de patrullas verificadoras de prueba...");
 
-  // 1. Delegaciones Municipales de Valdivia y rol dinámico
-  const delNorte = (await resolverDelegacion("DEL_NORTE")).id;
-  const delSur = (await resolverDelegacion("DEL_SUR")).id;
-  const delCosta = (await resolverDelegacion("DEL_COSTA")).id;
-  const delCalleCalle = (await resolverDelegacion("DEL_CALLE_CALLE")).id;
+  // 1. Cuadrantes Municipales de Valdivia y rol dinámico
+  const delNorte = (await resolverCuadrante("CUA_NORTE")).id;
+  const delSur = (await resolverCuadrante("CUA_SUR")).id;
+  const delCosta = (await resolverCuadrante("CUA_COSTA")).id;
+  const delCalleCalle = (await resolverCuadrante("CUA_CALLE_CALLE")).id;
   const rolPatrullaId = (await resolverRol("PATRULLA_VERIFICADORA")).id;
   const admin = await resolverUsuario("admin@valdivia.cl");
 
@@ -32,7 +32,7 @@ export async function sembrarPatrullasVerificadoras() {
       nombres: "Pedro",
       apellidos: "Valenzuela",
       email: "pedro.patrulla@valdivia.cl",
-      delegacion_id: delNorte,
+      cuadrante_id: delNorte,
     },
     {
       id: "d1000000-0000-4000-8000-000000000002",
@@ -41,7 +41,7 @@ export async function sembrarPatrullasVerificadoras() {
       nombres: "Loreto",
       apellidos: "Sánchez",
       email: "loreto.patrulla@valdivia.cl",
-      delegacion_id: delSur,
+      cuadrante_id: delSur,
     },
     {
       id: "d1000000-0000-4000-8000-000000000003",
@@ -50,7 +50,7 @@ export async function sembrarPatrullasVerificadoras() {
       nombres: "Matías",
       apellidos: "Alarcón",
       email: "matias.patrulla@valdivia.cl",
-      delegacion_id: delCosta,
+      cuadrante_id: delCosta,
     },
     {
       id: "d1000000-0000-4000-8000-000000000004",
@@ -59,7 +59,7 @@ export async function sembrarPatrullasVerificadoras() {
       nombres: "Ignacio",
       apellidos: "Cárdenas",
       email: "ignacio.patrulla@valdivia.cl",
-      delegacion_id: delCalleCalle,
+      cuadrante_id: delCalleCalle,
     },
     {
       id: "d1000000-0000-4000-8000-000000000005",
@@ -68,7 +68,7 @@ export async function sembrarPatrullasVerificadoras() {
       nombres: "Francisca",
       apellidos: "Morales",
       email: "francisca.patrulla@valdivia.cl",
-      delegacion_id: delSur,
+      cuadrante_id: delSur,
     },
   ];
 
@@ -80,7 +80,7 @@ export async function sembrarPatrullasVerificadoras() {
       apellidos: u.apellidos,
       email: u.email,
       rolId: rolPatrullaId,
-      delegacionId: u.delegacion_id,
+      cuadranteId: u.cuadrante_id,
       passwordHash: HASH_VALDIVIA_2026,
       activo: true,
       estadoOperativo: "disponible",
@@ -89,7 +89,7 @@ export async function sembrarPatrullasVerificadoras() {
     await upsertPersonalSeed({
       id: u.personalId,
       usuarioId,
-      delegacionId: u.delegacion_id,
+      cuadranteId: u.cuadrante_id,
       cargo: "Inspector Técnico de Terreno",
       especialidad: "Evaluación y Diagnóstico Rápido de Emergencias",
       disponibleTerreno: true,
@@ -104,25 +104,25 @@ export async function sembrarPatrullasVerificadoras() {
       id: "b1000000-0000-4000-8000-000000000001",
       nombre: "Camioneta Toyota Hilux 4x4 Patrulla Norte (Patente: TH-81-22)",
       tipoRecurso: "Camioneta 4x4",
-      delegacion_id: delNorte,
+      cuadrante_id: delNorte,
     },
     {
       id: "b1000000-0000-4000-8000-000000000002",
       nombre: "Camioneta Nissan Navara 4x4 Patrulla Sur (Patente: NN-45-67)",
       tipoRecurso: "Camioneta 4x4",
-      delegacion_id: delSur,
+      cuadrante_id: delSur,
     },
     {
       id: "b1000000-0000-4000-8000-000000000003",
       nombre: "Furgón Hyundai H-1 Patrulla Costa (Patente: HH-90-12)",
       tipoRecurso: "Furgón",
-      delegacion_id: delCosta,
+      cuadrante_id: delCosta,
     },
     {
       id: "b1000000-0000-4000-8000-000000000004",
       nombre: "Camioneta Mitsubishi L200 Patrulla Calle Calle (Patente: ML-34-56)",
       tipoRecurso: "Camioneta 4x4",
-      delegacion_id: delCalleCalle,
+      cuadrante_id: delCalleCalle,
     },
   ];
 
@@ -130,7 +130,7 @@ export async function sembrarPatrullasVerificadoras() {
     await sql`
       INSERT INTO recurso (
         id, nombre, clase, tipo_recurso, es_individual, estado, cantidad_inventario, cantidad_en_uso, cantidad_minima,
-        latitud, longitud, ubicacion, descripcion, delegacion_id, creado_por_id
+        latitud, longitud, ubicacion, descripcion, cuadrante_id, creado_por_id
       )
       VALUES (
         ${v.id},
@@ -146,28 +146,28 @@ export async function sembrarPatrullasVerificadoras() {
         -73.2459,
         ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326),
         'Vehículo de inspección y transporte ágil de patrulla verificadora',
-        ${v.delegacion_id},
+        ${v.cuadrante_id},
         ${admin.id}
       )
       ON CONFLICT (id) DO UPDATE SET
         nombre = EXCLUDED.nombre,
         clase = EXCLUDED.clase,
         tipo_recurso = EXCLUDED.tipo_recurso,
-        delegacion_id = EXCLUDED.delegacion_id,
+        cuadrante_id = EXCLUDED.cuadrante_id,
         estado = 'DISPONIBLE';
     `.execute(db);
   }
 
   console.log("Vehículos individuales asignables creados.");
 
-  // 4. Sembrar Patrullas Verificadoras de prueba en todas las delegaciones de Valdivia
+  // 4. Sembrar Patrullas Verificadoras de prueba en todas las cuadrantes de Valdivia
   const patrullas = [
     {
       id: "f1000000-0000-4000-8000-000000000010",
       codigo: "PV-NORTE-01",
       nombre: "Patrulla Rápida Las Ánimas",
       estado: "DISPONIBLE",
-      delegacion_id: delNorte,
+      cuadrante_id: delNorte,
       usuario_lider_id: "d1000000-0000-4000-8000-000000000001",
       vehiculo_id: "b1000000-0000-4000-8000-000000000001",
       latitud: -39.8052,
@@ -178,7 +178,7 @@ export async function sembrarPatrullasVerificadoras() {
       codigo: "PV-SUR-02",
       nombre: "Patrulla Rápida Angachilla",
       estado: "DISPONIBLE",
-      delegacion_id: delSur,
+      cuadrante_id: delSur,
       usuario_lider_id: "d1000000-0000-4000-8000-000000000002",
       vehiculo_id: "b1000000-0000-4000-8000-000000000002",
       latitud: -39.8310,
@@ -189,7 +189,7 @@ export async function sembrarPatrullasVerificadoras() {
       codigo: "PV-COSTA-02",
       nombre: "Patrulla Rápida Niebla-Costa",
       estado: "DISPONIBLE",
-      delegacion_id: delCosta,
+      cuadrante_id: delCosta,
       usuario_lider_id: "d1000000-0000-4000-8000-000000000003",
       vehiculo_id: "b1000000-0000-4000-8000-000000000003",
       latitud: -39.8652,
@@ -200,7 +200,7 @@ export async function sembrarPatrullasVerificadoras() {
       codigo: "PV-CALLE-01",
       nombre: "Patrulla Rápida Collico-Corvi",
       estado: "DISPONIBLE",
-      delegacion_id: delCalleCalle,
+      cuadrante_id: delCalleCalle,
       usuario_lider_id: "d1000000-0000-4000-8000-000000000004",
       vehiculo_id: "b1000000-0000-4000-8000-000000000004",
       latitud: -39.8174,
@@ -211,7 +211,7 @@ export async function sembrarPatrullasVerificadoras() {
       codigo: "PV-CENTRO-01",
       nombre: "Patrulla Central Urbana - Isla Teja",
       estado: "DISPONIBLE",
-      delegacion_id: delSur,
+      cuadrante_id: delSur,
       usuario_lider_id: "d1000000-0000-4000-8000-000000000005",
       vehiculo_id: null,
       latitud: -39.8142,
@@ -222,7 +222,7 @@ export async function sembrarPatrullasVerificadoras() {
   for (const p of patrullas) {
     await sql`
       INSERT INTO patrulla_verificadora (
-        id, codigo, nombre, estado, delegacion_id, usuario_lider_id, vehiculo_id,
+        id, codigo, nombre, estado, cuadrante_id, usuario_lider_id, vehiculo_id,
         latitud, longitud, ubicacion, eliminado_en
       )
       VALUES (
@@ -230,7 +230,7 @@ export async function sembrarPatrullasVerificadoras() {
         ${p.codigo},
         ${p.nombre},
         ${p.estado},
-        ${p.delegacion_id},
+        ${p.cuadrante_id},
         ${p.usuario_lider_id},
         ${p.vehiculo_id},
         ${p.latitud},
@@ -242,7 +242,7 @@ export async function sembrarPatrullasVerificadoras() {
         codigo = EXCLUDED.codigo,
         nombre = EXCLUDED.nombre,
         estado = EXCLUDED.estado,
-        delegacion_id = EXCLUDED.delegacion_id,
+        cuadrante_id = EXCLUDED.cuadrante_id,
         usuario_lider_id = EXCLUDED.usuario_lider_id,
         vehiculo_id = EXCLUDED.vehiculo_id,
         latitud = EXCLUDED.latitud,
@@ -259,7 +259,7 @@ export async function sembrarPatrullasVerificadoras() {
   // Mostrar resumen de patrullas disponibles actuales
   const listado = await db
     .selectFrom("patrulla_verificadora")
-    .select(["id", "codigo", "nombre", "estado", "delegacion_id"])
+    .select(["id", "codigo", "nombre", "estado", "cuadrante_id"])
     .where("eliminado_en", "is", null)
     .execute();
 

@@ -390,7 +390,7 @@ describe("Mision Repository - aceptarMisionCuadrilla (HU-40)", () => {
   const integranteId = "d0000000-0000-4000-8000-000000000002";
   const cuadrillaId = "50000000-0000-4000-8000-000000000001";
   const incidenteId = "30000000-0000-4000-8000-000000000001";
-  const delegacionId = "30000000-0000-4000-8000-000000000002";
+  const cuadranteId = "30000000-0000-4000-8000-000000000002";
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -487,7 +487,7 @@ describe("Mision Repository - aceptarMisionCuadrilla (HU-40)", () => {
         cuadrilla_estado: "DISPONIBLE",
         cuadrilla_activo: true,
         cuadrilla_eliminado_en: null,
-        cuadrilla_delegacion_id: delegacionId,
+        cuadrilla_cuadrante_id: cuadranteId,
         cuadrilla_delegado_id: delegadoId,
         incidente_codigo: "INC-2026-0001",
         incidente_estado: "VERIFICANDO",
@@ -511,7 +511,7 @@ describe("Mision Repository - aceptarMisionCuadrilla (HU-40)", () => {
         id: cuadrillaId,
         nombre: "Cuadrilla Vías y Canales 1",
         estado: "EN_MISION",
-        delegacion_id: delegacionId,
+        cuadrante_id: cuadranteId,
         usuario_delegado_id: delegadoId,
       },
       incidenteActualizado: {
@@ -585,7 +585,7 @@ describe("Mision Repository - aceptarMisionCuadrilla (HU-40)", () => {
         cuadrilla_estado: "DISPONIBLE",
         cuadrilla_activo: true,
         cuadrilla_eliminado_en: null,
-        cuadrilla_delegacion_id: delegacionId,
+        cuadrilla_cuadrante_id: cuadranteId,
         cuadrilla_delegado_id: delegadoId,
       },
       misionActualizada: {
@@ -606,7 +606,7 @@ describe("Mision Repository - aceptarMisionCuadrilla (HU-40)", () => {
         id: cuadrillaId,
         nombre: "Cuadrilla Mitigación Sur",
         estado: "EN_MISION",
-        delegacion_id: delegacionId,
+        cuadrante_id: cuadranteId,
         usuario_delegado_id: delegadoId,
       },
       hitoRegistrado: {
@@ -645,7 +645,7 @@ describe("Mision Repository - aceptarMisionCuadrilla (HU-40)", () => {
         cuadrilla_estado: "EN_MISION",
         cuadrilla_activo: true,
         cuadrilla_eliminado_en: null,
-        cuadrilla_delegacion_id: delegacionId,
+        cuadrilla_cuadrante_id: cuadranteId,
         cuadrilla_delegado_id: delegadoId,
         incidente_codigo: "INC-2026-0001",
         incidente_estado: "EN_ATENCION",
@@ -670,7 +670,7 @@ describe("Mision Repository - aceptarMisionCuadrilla (HU-40)", () => {
         id: cuadrillaId,
         nombre: "Cuadrilla Vías y Canales 1",
         estado: "EN_MISION",
-        delegacion_id: delegacionId,
+        cuadrante_id: cuadranteId,
         usuario_delegado_id: delegadoId,
       },
       incidenteActualizado: {
@@ -862,7 +862,7 @@ describe("Mision Repository - aceptarMisionCuadrilla (HU-40)", () => {
         cuadrilla_estado: "EN_MISION",
         cuadrilla_activo: true,
         cuadrilla_eliminado_en: null,
-        cuadrilla_delegacion_id: delegacionId,
+        cuadrilla_cuadrante_id: cuadranteId,
         cuadrilla_delegado_id: delegadoId,
         incidente_codigo: "INC-2026-0001",
         incidente_estado: "EN_ATENCION",

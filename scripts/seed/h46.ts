@@ -2,7 +2,7 @@ import {
   HASH_VALDIVIA_2026,
   db,
   sql,
-  resolverDelegacion,
+  resolverCuadrante,
   resolverFuenteIncidente,
   resolverRol,
   resolverTipoIncidente,
@@ -383,7 +383,7 @@ async function upsertEventoAtpFixture(params: {
   fechaTermino: Date;
   estado: "ACTIVO" | "FINALIZADO";
   creadoPorId: string;
-  delegacionIds: string[];
+  cuadranteIds: string[];
 }): Promise<string> {
   const res = await sql<{ id: string }>`
     INSERT INTO evento_atp (
@@ -419,15 +419,15 @@ async function upsertEventoAtpFixture(params: {
   const eventoId = res.rows[0]?.id ?? params.id;
 
   await sql`
-    DELETE FROM evento_atp_delegacion
+    DELETE FROM evento_atp_cuadrante
     WHERE evento_atp_id = ${eventoId}::uuid
   `.execute(db);
 
-  for (const delId of params.delegacionIds) {
+  for (const delId of params.cuadranteIds) {
     await sql`
-      INSERT INTO evento_atp_delegacion (evento_atp_id, delegacion_id)
+      INSERT INTO evento_atp_cuadrante (evento_atp_id, cuadrante_id)
       VALUES (${eventoId}::uuid, ${delId}::uuid)
-      ON CONFLICT (evento_atp_id, delegacion_id) DO NOTHING
+      ON CONFLICT (evento_atp_id, cuadrante_id) DO NOTHING
     `.execute(db);
   }
 
@@ -445,12 +445,12 @@ export async function sembrarFixtureH46(): Promise<void> {
       AND (telefono IS NULL OR TRIM(telefono) = '')
   `.execute(db);
 
-  // 2. Resolver delegaciones y usuarios base
+  // 2. Resolver cuadrantes y usuarios base
   const [delNorte, delSur, delCosta, delCalleCalle] = await Promise.all([
-    resolverDelegacion("DEL_NORTE"),
-    resolverDelegacion("DEL_SUR"),
-    resolverDelegacion("DEL_COSTA"),
-    resolverDelegacion("DEL_CALLE_CALLE"),
+    resolverCuadrante("CUA_NORTE"),
+    resolverCuadrante("CUA_SUR"),
+    resolverCuadrante("CUA_COSTA"),
+    resolverCuadrante("CUA_CALLE_CALLE"),
   ]);
 
   const [admin, encargado, rolAsistente] = await Promise.all([
@@ -466,7 +466,7 @@ export async function sembrarFixtureH46(): Promise<void> {
     apellidos: "Rojas Vidal",
     email: "asistente.social@valdivia.cl",
     rolId: rolAsistente.id,
-    delegacionId: delSur.id,
+    cuadranteId: delSur.id,
     passwordHash: HASH_VALDIVIA_2026,
     telefono: "+56984000001",
     activo: true,
@@ -502,12 +502,12 @@ export async function sembrarFixtureH46(): Promise<void> {
   const [patrullas, cuadrillas, recursos] = await Promise.all([
     db
       .selectFrom("patrulla_verificadora")
-      .select(["id", "codigo", "delegacion_id", "usuario_lider_id"])
+      .select(["id", "codigo", "cuadrante_id", "usuario_lider_id"])
       .where("eliminado_en", "is", null)
       .execute(),
     db
       .selectFrom("cuadrilla")
-      .select(["id", "nombre", "delegacion_id"])
+      .select(["id", "nombre", "cuadrante_id"])
       .where("eliminado_en", "is", null)
       .execute(),
     db
@@ -518,9 +518,9 @@ export async function sembrarFixtureH46(): Promise<void> {
   ]);
 
   const patrullaPorDel = (delId: string) =>
-    patrullas.find((p) => p.delegacion_id === delId) ?? patrullas[0] ?? null;
+    patrullas.find((p) => p.cuadrante_id === delId) ?? patrullas[0] ?? null;
   const cuadrillaPorDel = (delId: string) =>
-    cuadrillas.find((c) => c.delegacion_id === delId) ?? cuadrillas[0] ?? null;
+    cuadrillas.find((c) => c.cuadrante_id === delId) ?? cuadrillas[0] ?? null;
 
   const patSur = patrullaPorDel(delSur.id);
   const patNorte = patrullaPorDel(delNorte.id);
@@ -560,7 +560,7 @@ export async function sembrarFixtureH46(): Promise<void> {
     fechaTermino: fechaTerminoAtp1,
     estado: "ACTIVO",
     creadoPorId: admin.id,
-    delegacionIds: [delNorte.id, delSur.id, delCosta.id, delCalleCalle.id],
+    cuadranteIds: [delNorte.id, delSur.id, delCosta.id, delCalleCalle.id],
   });
 
   const atp2Id = await upsertEventoAtpFixture({
@@ -575,7 +575,7 @@ export async function sembrarFixtureH46(): Promise<void> {
     fechaTermino: fechaHaceDias(15, 22, 0),
     estado: "FINALIZADO",
     creadoPorId: admin.id,
-    delegacionIds: [delCosta.id],
+    cuadranteIds: [delCosta.id],
   });
 
   // 6. Insertar 6 incidentes (5 en ATP-2026-ALFA-01 + 1 en ATP-2026-ALFA-02)
@@ -586,7 +586,7 @@ export async function sembrarFixtureH46(): Promise<void> {
 
   await sql`
     INSERT INTO incidente (
-      id, codigo, codigo_seguimiento, folio, tipo_incidente_id, delegacion_id,
+      id, codigo, codigo_seguimiento, folio, tipo_incidente_id, cuadrante_id,
       fuente_incidente_id, tipo_afectacion, descripcion, direccion_texto,
       latitud, longitud, ubicacion, estado, prioridad, prioridad_sugerida,
       requiere_asistencia_social, fuente_origen, creado_por_id, encargado_id,
@@ -809,7 +809,7 @@ export async function sembrarFixtureH46(): Promise<void> {
       id, codigo, descripcion, tipo_afectacion, personas_afectadas, familias_afectadas,
       direccion_texto, latitud, longitud, ubicacion,
       contacto_nombre, contacto_telefono, contacto_rut,
-      prioridad, estado, incidente_id, delegacion_id, asistente_social_id, evento_atp_id,
+      prioridad, estado, incidente_id, cuadrante_id, asistente_social_id, evento_atp_id,
       detalles_evaluacion, folio_fibe, nivel_dano_vivienda, observaciones_fibe,
       fibe_registrada_en, fibe_registrada_por_id, creado_por_id, actualizado_por_id,
       creado_en, actualizado_en
@@ -890,7 +890,7 @@ export async function sembrarFixtureH46(): Promise<void> {
   await sql`
     INSERT INTO evento_prevencion (
       id, codigo, nombre, descripcion, prioridad, estado, sector, direccion_texto,
-      delegacion_id, latitud, longitud, ubicacion, evento_atp_id, creado_por_id,
+      cuadrante_id, latitud, longitud, ubicacion, evento_atp_id, creado_por_id,
       activo, creado_en, actualizado_en
     )
     VALUES (
@@ -916,7 +916,7 @@ export async function sembrarFixtureH46(): Promise<void> {
     INSERT INTO recuperacion (
       id, codigo, nombre, descripcion, sector, direccion_texto, prioridad,
       contacto_nombre, contacto_telefono, latitud, longitud, ubicacion,
-      estado, familias_afectadas, delegacion_id, evento_atp_id, creado_por_id,
+      estado, familias_afectadas, cuadrante_id, evento_atp_id, creado_por_id,
       creado_en, actualizado_en
     )
     VALUES (

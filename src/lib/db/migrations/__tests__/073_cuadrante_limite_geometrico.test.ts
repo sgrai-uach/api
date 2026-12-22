@@ -8,7 +8,7 @@ import {
   type CompiledQuery,
   type DatabaseConnection,
 } from "kysely";
-import { up, down } from "../073_delegacion_limite_geometrico";
+import { up, down } from "../073_cuadrante_limite_geometrico";
 
 function crearDbDePruebas() {
   const queries: CompiledQuery[] = [];
@@ -34,18 +34,18 @@ function crearDbDePruebas() {
   return { db, sql: () => queries.map((q) => q.sql).join("\n") };
 }
 
-describe("Migración 098 - Columna geométrica límite en delegación (HU-49)", () => {
+describe("Migración 098 - Columna geométrica límite en cuadrante (HU-49)", () => {
   it("debe agregar limite geometry(MultiPolygon, 4326), índice GIST y restricción ST_IsValid", async () => {
     const { db, sql } = crearDbDePruebas();
 
     await up(db);
 
     const sqlEjecutado = sql();
-    expect(sqlEjecutado).toContain("ALTER TABLE delegacion");
+    expect(sqlEjecutado).toContain("ALTER TABLE cuadrante");
     expect(sqlEjecutado).toContain("limite geometry(MultiPolygon, 4326) DEFAULT NULL");
-    expect(sqlEjecutado).toContain("idx_delegacion_limite");
+    expect(sqlEjecutado).toContain("idx_cuadrante_limite");
     expect(sqlEjecutado).toContain("USING GIST (limite)");
-    expect(sqlEjecutado).toContain("chk_delegacion_limite_valido");
+    expect(sqlEjecutado).toContain("chk_cuadrante_limite_valido");
     expect(sqlEjecutado).toContain("ST_IsValid(limite)");
   });
 
@@ -55,8 +55,8 @@ describe("Migración 098 - Columna geométrica límite en delegación (HU-49)", 
     await down(db);
 
     const sqlEjecutado = sql();
-    expect(sqlEjecutado).toContain("DROP CONSTRAINT IF EXISTS chk_delegacion_limite_valido");
-    expect(sqlEjecutado).toContain("DROP INDEX IF EXISTS idx_delegacion_limite");
+    expect(sqlEjecutado).toContain("DROP CONSTRAINT IF EXISTS chk_cuadrante_limite_valido");
+    expect(sqlEjecutado).toContain("DROP INDEX IF EXISTS idx_cuadrante_limite");
     expect(sqlEjecutado).toContain("DROP COLUMN IF EXISTS limite");
   });
 });

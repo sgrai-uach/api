@@ -107,7 +107,7 @@ describe("Mision Service - enviarReporteVerificacionService y detalle de evaluac
         id: patrullaId,
         nombre: "Patrulla Costa-1",
         estado: "DISPONIBLE",
-        delegacionId: "30000000-0000-4000-8000-000000000003",
+        cuadranteId: "30000000-0000-4000-8000-000000000003",
         usuarioLiderId: usuarioId,
       },
       incidente: {
@@ -306,7 +306,7 @@ describe("Mision Service - enviarReporteVerificacionService y detalle de evaluac
         id: patrullaId,
         nombre: "Patrulla Costa-1",
         estado: "DISPONIBLE",
-        delegacionId: "30000000-0000-4000-8000-000000000003",
+        cuadranteId: "30000000-0000-4000-8000-000000000003",
         usuarioLiderId: usuarioId,
       },
       incidente: {

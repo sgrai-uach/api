@@ -73,12 +73,12 @@ export const FechaIsoCortaSchema = z
   });
 
 export const FiltrosSupervisorBaseFields = {
-  delegacionId: z
+  cuadranteId: z
     .string()
-    .uuid("El identificador de delegación debe ser un UUID válido")
+    .uuid("El identificador de cuadrante debe ser un UUID válido")
     .optional()
     .openapi({
-      description: "Filtrar por UUID de delegación territorial",
+      description: "Filtrar por UUID de cuadrante territorial",
       example: "30000000-0000-4000-8000-000000000001",
     }),
   fechaDesde: FechaIsoCortaSchema.optional().openapi({

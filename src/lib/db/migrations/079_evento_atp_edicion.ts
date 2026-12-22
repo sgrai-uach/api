@@ -28,7 +28,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
       gen_random_uuid(),
       'eventos_atp:editar',
       'Editar Eventos ATP',
-      'Permite modificar datos, nivel de alerta, fechas, delegaciones y decretar el cierre oficial de un Evento de Alerta Temprana Preventiva',
+      'Permite modificar datos, nivel de alerta, fechas, cuadrantes y decretar el cierre oficial de un Evento de Alerta Temprana Preventiva',
       'Eventos ATP'
     )
     ON CONFLICT (codigo) DO NOTHING;

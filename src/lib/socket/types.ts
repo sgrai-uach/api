@@ -108,7 +108,7 @@ export interface ServerToClientEvents {
     patrullaId: string;
     nombre: string;
     estado: string;
-    delegacionId: string | null;
+    cuadranteId: string | null;
     usuarioLiderId: string | null;
     misionActivaId?: string | null;
     incidenteId?: string | null;
@@ -198,6 +198,11 @@ export interface ServerToClientEvents {
   "mision:apoyo_solicitado": (payload: MisionApoyoSolicitadoPayload) => void;
   "telemetria:posicion": (payload: PosicionUnidadActivaDTO | TelemetriaPosicionDTO) => void;
   "telemetria:inactiva": (payload: TelemetriaInactivaDTO) => void;
+  "cuadrantes:actualizados": (payload: {
+    accion: "CREADO" | "ACTUALIZADO" | "ELIMINADO";
+    cuadranteId: string;
+    actualizadoEn: string;
+  }) => void;
 }
 
 export interface ClientToServerEvents {

@@ -59,22 +59,22 @@ function crearDbDePruebas() {
 }
 
 describe("Migración 071 - Índices de listado de cuadrillas (H80)", () => {
-  it("debe crear los índices parciales para delegacion, estado, delegacion+estado y orden DESC en registros activos", async () => {
+  it("debe crear los índices parciales para cuadrante, estado, cuadrante+estado y orden DESC en registros activos", async () => {
     const { db, sql } = crearDbDePruebas();
 
     await up(db);
 
     const sqlEjecutado = sql();
 
-    expect(sqlEjecutado).toContain("CREATE INDEX IF NOT EXISTS idx_cuadrilla_delegacion_id");
-    expect(sqlEjecutado).toContain("ON cuadrilla (delegacion_id)");
+    expect(sqlEjecutado).toContain("CREATE INDEX IF NOT EXISTS idx_cuadrilla_cuadrante_id");
+    expect(sqlEjecutado).toContain("ON cuadrilla (cuadrante_id)");
     expect(sqlEjecutado).toContain("WHERE eliminado_en IS NULL");
 
     expect(sqlEjecutado).toContain("CREATE INDEX IF NOT EXISTS idx_cuadrilla_estado");
     expect(sqlEjecutado).toContain("ON cuadrilla (estado)");
 
-    expect(sqlEjecutado).toContain("CREATE INDEX IF NOT EXISTS idx_cuadrilla_delegacion_estado");
-    expect(sqlEjecutado).toContain("ON cuadrilla (delegacion_id, estado)");
+    expect(sqlEjecutado).toContain("CREATE INDEX IF NOT EXISTS idx_cuadrilla_cuadrante_estado");
+    expect(sqlEjecutado).toContain("ON cuadrilla (cuadrante_id, estado)");
 
     expect(sqlEjecutado).toContain("CREATE INDEX IF NOT EXISTS idx_cuadrilla_creado_en_desc");
     expect(sqlEjecutado).toContain("ON cuadrilla (creado_en DESC)");
@@ -88,9 +88,9 @@ describe("Migración 071 - Índices de listado de cuadrillas (H80)", () => {
     const sqlEjecutado = sql();
 
     expect(sqlEjecutado).toContain("DROP INDEX IF EXISTS idx_cuadrilla_creado_en_desc");
-    expect(sqlEjecutado).toContain("DROP INDEX IF EXISTS idx_cuadrilla_delegacion_estado");
+    expect(sqlEjecutado).toContain("DROP INDEX IF EXISTS idx_cuadrilla_cuadrante_estado");
     expect(sqlEjecutado).toContain("DROP INDEX IF EXISTS idx_cuadrilla_estado");
-    expect(sqlEjecutado).toContain("DROP INDEX IF EXISTS idx_cuadrilla_delegacion_id");
+    expect(sqlEjecutado).toContain("DROP INDEX IF EXISTS idx_cuadrilla_cuadrante_id");
   });
 });
 

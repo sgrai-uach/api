@@ -15,9 +15,9 @@ export interface FilaPatrullaConsulta {
   patrulla_ultima_actualizacion_ubicacion: Date | string | null;
   patrulla_creado_en: Date | string;
   patrulla_actualizado_en: Date | string;
-  delegacion_id: string | null;
-  delegacion_nombre: string | null;
-  delegacion_codigo: string | null;
+  cuadrante_id: string | null;
+  cuadrante_nombre: string | null;
+  cuadrante_codigo: string | null;
   vehiculo_id: string | null;
   vehiculo_nombre: string | null;
   vehiculo_detalles: Record<string, unknown> | null;
@@ -58,7 +58,7 @@ export interface FilaIntegranteConsulta {
 }
 
 /**
- * Consulta paginada de patrullas verificadoras con delegación, vehículo, líder, integrantes y misión activa.
+ * Consulta paginada de patrullas verificadoras con cuadrante, vehículo, líder, integrantes y misión activa.
  */
 export async function listarPatrullasRepo(filtros: ListarPatrullasQuery) {
   const page = filtros.page || 1;
@@ -67,7 +67,7 @@ export async function listarPatrullasRepo(filtros: ListarPatrullasQuery) {
 
   let baseQuery = db
     .selectFrom("patrulla_verificadora as pv")
-    .leftJoin("delegacion as del", "del.id", "pv.delegacion_id")
+    .leftJoin("cuadrante as del", "del.id", "pv.cuadrante_id")
     .leftJoin("usuario as u", "u.id", "pv.usuario_lider_id")
     .leftJoin("recurso as r", "r.id", "pv.vehiculo_id");
 
@@ -77,8 +77,8 @@ export async function listarPatrullasRepo(filtros: ListarPatrullasQuery) {
     baseQuery = baseQuery.where("pv.eliminado_en", "is", null).where("pv.activo", "=", true);
   }
 
-  if (filtros.delegacionId) {
-    baseQuery = baseQuery.where("pv.delegacion_id", "=", filtros.delegacionId);
+  if (filtros.cuadranteId) {
+    baseQuery = baseQuery.where("pv.cuadrante_id", "=", filtros.cuadranteId);
   }
 
   if (filtros.estado) {
@@ -114,9 +114,9 @@ export async function listarPatrullasRepo(filtros: ListarPatrullasQuery) {
       "pv.ultima_actualizacion_ubicacion as patrulla_ultima_actualizacion_ubicacion",
       "pv.creado_en as patrulla_creado_en",
       "pv.actualizado_en as patrulla_actualizado_en",
-      "del.id as delegacion_id",
-      "del.nombre as delegacion_nombre",
-      "del.codigo as delegacion_codigo",
+      "del.id as cuadrante_id",
+      "del.nombre as cuadrante_nombre",
+      "del.codigo as cuadrante_codigo",
       "r.id as vehiculo_id",
       "r.nombre as vehiculo_nombre",
       "r.detalles as vehiculo_detalles",
@@ -271,7 +271,7 @@ export async function listarPatrullasRepo(filtros: ListarPatrullasQuery) {
 export async function obtenerPatrullaPorIdRepo(id: string) {
   const fila = await db
     .selectFrom("patrulla_verificadora as pv")
-    .leftJoin("delegacion as del", "del.id", "pv.delegacion_id")
+    .leftJoin("cuadrante as del", "del.id", "pv.cuadrante_id")
     .leftJoin("usuario as u", "u.id", "pv.usuario_lider_id")
     .leftJoin("recurso as r", "r.id", "pv.vehiculo_id")
     .leftJoin("mision as m", (join) =>
@@ -291,9 +291,9 @@ export async function obtenerPatrullaPorIdRepo(id: string) {
       "pv.ultima_actualizacion_ubicacion as patrulla_ultima_actualizacion_ubicacion",
       "pv.creado_en as patrulla_creado_en",
       "pv.actualizado_en as patrulla_actualizado_en",
-      "del.id as delegacion_id",
-      "del.nombre as delegacion_nombre",
-      "del.codigo as delegacion_codigo",
+      "del.id as cuadrante_id",
+      "del.nombre as cuadrante_nombre",
+      "del.codigo as cuadrante_codigo",
       "r.id as vehiculo_id",
       "r.nombre as vehiculo_nombre",
       "r.detalles as vehiculo_detalles",
@@ -414,11 +414,11 @@ export async function obtenerPersonalParaPatrullaRepo(personalIds: string[]) {
 }
 
 /**
- * Verifica la existencia de una delegación activa.
+ * Verifica la existencia de una cuadrante activa.
  */
-export async function obtenerDelegacionPorIdRepo(id: string) {
+export async function obtenerCuadrantePorIdRepo(id: string) {
   return await db
-    .selectFrom("delegacion")
+    .selectFrom("cuadrante")
     .where("id", "=", id)
     .select(["id", "nombre", "codigo"])
     .executeTakeFirst();
@@ -427,7 +427,7 @@ export async function obtenerDelegacionPorIdRepo(id: string) {
 export interface DatosCrearPatrullaRepo {
   codigo: string;
   nombre: string;
-  delegacionId: string;
+  cuadranteId: string;
   vehiculoId: string | null;
   usuarioLiderId: string | null;
   latitud: number | null;
@@ -448,7 +448,7 @@ export async function crearPatrullaTransaccionalRepo(datos: DatosCrearPatrullaRe
         codigo: datos.codigo.trim().toUpperCase(),
         nombre: datos.nombre.trim(),
         estado: "DISPONIBLE",
-        delegacion_id: datos.delegacionId,
+        cuadrante_id: datos.cuadranteId,
         vehiculo_id: datos.vehiculoId,
         usuario_lider_id: datos.usuarioLiderId,
         latitud: datos.latitud,
@@ -557,7 +557,7 @@ export async function actualizarEstadoPatrullaRepo(
 export interface DatosModificarPatrullaRepo {
   id: string;
   nombre?: string;
-  delegacionId: string;
+  cuadranteId: string;
   vehiculoId: string | null;
   usuarioLiderId: string | null;
   personalLiderId?: string | null;
@@ -568,7 +568,7 @@ export interface DatosModificarPatrullaRepo {
 
 /**
  * Modifica de forma transaccional una patrulla verificadora:
- * - Actualiza delegación, vehículo, líder y auditoría (actualizado_en).
+ * - Actualiza cuadrante, vehículo, líder y auditoría (actualizado_en).
  * - Libera el vehículo previo si cambió o se desasignó, y reserva el nuevo si aplica.
  * - Sincroniza la dotación en patrulla_personal y actualiza el estado operativo en personal.
  */
@@ -624,7 +624,7 @@ export async function modificarPatrullaTransaccionalRepo(
     let updateBuilder = trx
       .updateTable("patrulla_verificadora")
       .set({
-        delegacion_id: datos.delegacionId,
+        cuadrante_id: datos.cuadranteId,
         vehiculo_id: datos.vehiculoId,
         usuario_lider_id: datos.usuarioLiderId,
         actualizado_en: sql`CURRENT_TIMESTAMP`,

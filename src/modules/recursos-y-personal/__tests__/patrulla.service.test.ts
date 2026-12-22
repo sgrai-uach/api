@@ -45,9 +45,9 @@ describe("Módulo Recursos y Personal - Servicio de Patrullas Verificadoras", ()
     patrulla_activo: true,
     patrulla_eliminado_en: null,
     patrulla_eliminado_por_id: null,
-    delegacion_id: "30000000-0000-4000-8000-000000000003",
-    delegacion_nombre: "Delegación Municipal Costa",
-    delegacion_codigo: "DEL_COSTA",
+    cuadrante_id: "30000000-0000-4000-8000-000000000003",
+    cuadrante_nombre: "Cuadrante Costa",
+    cuadrante_codigo: "CUA_COSTA",
     vehiculo_id: "e1000000-0000-4000-8000-000000000002",
     vehiculo_nombre: "Camioneta 4x4 Navara",
     vehiculo_detalles: { patente: "CD-FG-23" },
@@ -138,7 +138,7 @@ describe("Módulo Recursos y Personal - Servicio de Patrullas Verificadoras", ()
       expect(item.latitud).toBe(-39.86523);
       expect(item.longitud).toBe(-73.39841);
       expect(item.lider?.nombre).toBe("Encargado de Operaciones");
-      expect(item.delegacion?.codigo).toBe("DEL_COSTA");
+      expect(item.cuadrante?.codigo).toBe("CUA_COSTA");
       expect(item.integrantes).toHaveLength(1);
       expect(item.integrantes[0].nombre).toBe("Juan Brigadista");
       expect(item.misionActiva).not.toBeNull();
@@ -259,7 +259,7 @@ describe("Módulo Recursos y Personal - Servicio de Patrullas Verificadoras", ()
     const inputCrear = {
       codigo: "PV-NORTE-01",
       nombre: "Patrulla Norte 1",
-      delegacionId: "30000000-0000-4000-8000-000000000001",
+      cuadranteId: "30000000-0000-4000-8000-000000000001",
       vehiculoId: "e1000000-0000-4000-8000-000000000002",
       personalIds: ["b1000000-0000-4000-8000-000000000001"],
       usuarioLiderId: "c1000000-0000-4000-8000-000000000001",
@@ -299,10 +299,10 @@ describe("Módulo Recursos y Personal - Servicio de Patrullas Verificadoras", ()
       vi.spyOn(authService, "verificarPermiso").mockResolvedValueOnce(mockAdminUsuario);
 
       vi.spyOn(patrullaRepo, "buscarPatrullaPorCodigoRepo").mockResolvedValueOnce(undefined);
-      vi.spyOn(patrullaRepo, "obtenerDelegacionPorIdRepo").mockResolvedValueOnce({
+      vi.spyOn(patrullaRepo, "obtenerCuadrantePorIdRepo").mockResolvedValueOnce({
         id: "30000000-0000-4000-8000-000000000001",
-        nombre: "Delegación Municipal Norte",
-        codigo: "DEL_NORTE",
+        nombre: "Cuadrante Norte",
+        codigo: "CUA_NORTE",
       });
       vi.spyOn(patrullaRepo, "obtenerVehiculoPorIdRepo").mockResolvedValueOnce(mockVehiculoValido);
       vi.spyOn(patrullaRepo, "obtenerPersonalParaPatrullaRepo").mockResolvedValueOnce(mockPersonalValido);
@@ -361,11 +361,11 @@ describe("Módulo Recursos y Personal - Servicio de Patrullas Verificadoras", ()
       await expect(crearPatrullaService(inputCrear, adminUserId)).rejects.toThrow(ConflictError);
     });
 
-    it("debe rechazar con NotFoundError si la delegación base no existe", async () => {
+    it("debe rechazar con NotFoundError si la cuadrante base no existe", async () => {
       vi.spyOn(authService, "verificarPermiso").mockResolvedValueOnce(mockAdminUsuario);
 
       vi.spyOn(patrullaRepo, "buscarPatrullaPorCodigoRepo").mockResolvedValueOnce(undefined);
-      vi.spyOn(patrullaRepo, "obtenerDelegacionPorIdRepo").mockResolvedValueOnce(undefined);
+      vi.spyOn(patrullaRepo, "obtenerCuadrantePorIdRepo").mockResolvedValueOnce(undefined);
 
       await expect(crearPatrullaService(inputCrear, adminUserId)).rejects.toThrow(NotFoundError);
     });
@@ -374,10 +374,10 @@ describe("Módulo Recursos y Personal - Servicio de Patrullas Verificadoras", ()
       vi.spyOn(authService, "verificarPermiso").mockResolvedValueOnce(mockAdminUsuario);
 
       vi.spyOn(patrullaRepo, "buscarPatrullaPorCodigoRepo").mockResolvedValueOnce(undefined);
-      vi.spyOn(patrullaRepo, "obtenerDelegacionPorIdRepo").mockResolvedValueOnce({
+      vi.spyOn(patrullaRepo, "obtenerCuadrantePorIdRepo").mockResolvedValueOnce({
         id: "30000000-0000-4000-8000-000000000001",
-        nombre: "Delegación Norte",
-        codigo: "DEL_NORTE",
+        nombre: "Cuadrante Norte",
+        codigo: "CUA_NORTE",
       });
       vi.spyOn(patrullaRepo, "obtenerVehiculoPorIdRepo").mockResolvedValueOnce({
         ...mockVehiculoValido,
@@ -391,10 +391,10 @@ describe("Módulo Recursos y Personal - Servicio de Patrullas Verificadoras", ()
       vi.spyOn(authService, "verificarPermiso").mockResolvedValueOnce(mockAdminUsuario);
 
       vi.spyOn(patrullaRepo, "buscarPatrullaPorCodigoRepo").mockResolvedValueOnce(undefined);
-      vi.spyOn(patrullaRepo, "obtenerDelegacionPorIdRepo").mockResolvedValueOnce({
+      vi.spyOn(patrullaRepo, "obtenerCuadrantePorIdRepo").mockResolvedValueOnce({
         id: "30000000-0000-4000-8000-000000000001",
-        nombre: "Delegación Norte",
-        codigo: "DEL_NORTE",
+        nombre: "Cuadrante Norte",
+        codigo: "CUA_NORTE",
       });
       vi.spyOn(patrullaRepo, "obtenerVehiculoPorIdRepo").mockResolvedValueOnce({
         ...mockVehiculoValido,
@@ -409,10 +409,10 @@ describe("Módulo Recursos y Personal - Servicio de Patrullas Verificadoras", ()
       vi.spyOn(authService, "verificarPermiso").mockResolvedValueOnce(mockAdminUsuario);
 
       vi.spyOn(patrullaRepo, "buscarPatrullaPorCodigoRepo").mockResolvedValueOnce(undefined);
-      vi.spyOn(patrullaRepo, "obtenerDelegacionPorIdRepo").mockResolvedValueOnce({
+      vi.spyOn(patrullaRepo, "obtenerCuadrantePorIdRepo").mockResolvedValueOnce({
         id: "30000000-0000-4000-8000-000000000001",
-        nombre: "Delegación Norte",
-        codigo: "DEL_NORTE",
+        nombre: "Cuadrante Norte",
+        codigo: "CUA_NORTE",
       });
       vi.spyOn(patrullaRepo, "obtenerVehiculoPorIdRepo").mockResolvedValueOnce({
         ...mockVehiculoValido,
@@ -432,9 +432,9 @@ describe("Módulo Recursos y Personal - Servicio de Patrullas Verificadoras", ()
           patrulla_ultima_actualizacion_ubicacion: "2026-11-03T10:00:00.000Z",
           patrulla_creado_en: "2026-11-03T10:00:00.000Z",
           patrulla_actualizado_en: "2026-11-03T10:00:00.000Z",
-          delegacion_id: "30000000-0000-4000-8000-000000000001",
-          delegacion_nombre: "Delegación Norte",
-          delegacion_codigo: "DEL_NORTE",
+          cuadrante_id: "30000000-0000-4000-8000-000000000001",
+          cuadrante_nombre: "Cuadrante Norte",
+          cuadrante_codigo: "CUA_NORTE",
           vehiculo_id: mockVehiculoValido.id,
           vehiculo_nombre: mockVehiculoValido.nombre,
           vehiculo_detalles: mockVehiculoValido.detalles,
@@ -481,10 +481,10 @@ describe("Módulo Recursos y Personal - Servicio de Patrullas Verificadoras", ()
       vi.spyOn(authService, "verificarPermiso").mockResolvedValueOnce(mockAdminUsuario);
 
       vi.spyOn(patrullaRepo, "buscarPatrullaPorCodigoRepo").mockResolvedValueOnce(undefined);
-      vi.spyOn(patrullaRepo, "obtenerDelegacionPorIdRepo").mockResolvedValueOnce({
+      vi.spyOn(patrullaRepo, "obtenerCuadrantePorIdRepo").mockResolvedValueOnce({
         id: "30000000-0000-4000-8000-000000000001",
-        nombre: "Delegación Norte",
-        codigo: "DEL_NORTE",
+        nombre: "Cuadrante Norte",
+        codigo: "CUA_NORTE",
       });
       vi.spyOn(patrullaRepo, "obtenerVehiculoPorIdRepo").mockResolvedValueOnce(mockVehiculoValido);
       vi.spyOn(patrullaRepo, "obtenerPersonalParaPatrullaRepo").mockResolvedValueOnce([
@@ -501,10 +501,10 @@ describe("Módulo Recursos y Personal - Servicio de Patrullas Verificadoras", ()
       vi.spyOn(authService, "verificarPermiso").mockResolvedValueOnce(mockAdminUsuario);
 
       vi.spyOn(patrullaRepo, "buscarPatrullaPorCodigoRepo").mockResolvedValueOnce(undefined);
-      vi.spyOn(patrullaRepo, "obtenerDelegacionPorIdRepo").mockResolvedValueOnce({
+      vi.spyOn(patrullaRepo, "obtenerCuadrantePorIdRepo").mockResolvedValueOnce({
         id: "30000000-0000-4000-8000-000000000001",
-        nombre: "Delegación Norte",
-        codigo: "DEL_NORTE",
+        nombre: "Cuadrante Norte",
+        codigo: "CUA_NORTE",
       });
       vi.spyOn(patrullaRepo, "obtenerVehiculoPorIdRepo").mockResolvedValueOnce(mockVehiculoValido);
       vi.spyOn(patrullaRepo, "obtenerPersonalParaPatrullaRepo").mockResolvedValueOnce([
@@ -525,9 +525,9 @@ describe("Módulo Recursos y Personal - Servicio de Patrullas Verificadoras", ()
           patrulla_ultima_actualizacion_ubicacion: null,
           patrulla_creado_en: "2026-11-03T10:00:00.000Z",
           patrulla_actualizado_en: "2026-11-03T10:00:00.000Z",
-          delegacion_id: "30000000-0000-4000-8000-000000000001",
-          delegacion_nombre: "Delegación Norte",
-          delegacion_codigo: "DEL_NORTE",
+          cuadrante_id: "30000000-0000-4000-8000-000000000001",
+          cuadrante_nombre: "Cuadrante Norte",
+          cuadrante_codigo: "CUA_NORTE",
           vehiculo_id: null,
           vehiculo_nombre: null,
           vehiculo_detalles: null,
@@ -574,10 +574,10 @@ describe("Módulo Recursos y Personal - Servicio de Patrullas Verificadoras", ()
       vi.spyOn(authService, "verificarPermiso").mockResolvedValueOnce(mockAdminUsuario);
 
       vi.spyOn(patrullaRepo, "buscarPatrullaPorCodigoRepo").mockResolvedValueOnce(undefined);
-      vi.spyOn(patrullaRepo, "obtenerDelegacionPorIdRepo").mockResolvedValueOnce({
+      vi.spyOn(patrullaRepo, "obtenerCuadrantePorIdRepo").mockResolvedValueOnce({
         id: "30000000-0000-4000-8000-000000000001",
-        nombre: "Delegación Norte",
-        codigo: "DEL_NORTE",
+        nombre: "Cuadrante Norte",
+        codigo: "CUA_NORTE",
       });
       vi.spyOn(patrullaRepo, "obtenerVehiculoPorIdRepo").mockResolvedValueOnce(mockVehiculoValido);
       vi.spyOn(patrullaRepo, "obtenerPersonalParaPatrullaRepo").mockResolvedValueOnce([
@@ -594,10 +594,10 @@ describe("Módulo Recursos y Personal - Servicio de Patrullas Verificadoras", ()
       vi.spyOn(authService, "verificarPermiso").mockResolvedValueOnce(mockAdminUsuario);
 
       vi.spyOn(patrullaRepo, "buscarPatrullaPorCodigoRepo").mockResolvedValueOnce(undefined);
-      vi.spyOn(patrullaRepo, "obtenerDelegacionPorIdRepo").mockResolvedValueOnce({
+      vi.spyOn(patrullaRepo, "obtenerCuadrantePorIdRepo").mockResolvedValueOnce({
         id: "30000000-0000-4000-8000-000000000001",
-        nombre: "Delegación Norte",
-        codigo: "DEL_NORTE",
+        nombre: "Cuadrante Norte",
+        codigo: "CUA_NORTE",
       });
       vi.spyOn(patrullaRepo, "obtenerVehiculoPorIdRepo").mockResolvedValueOnce(undefined);
 
@@ -669,7 +669,7 @@ describe("Módulo Recursos y Personal - Servicio de Patrullas Verificadoras", ()
   describe("modificarPatrullaService (Edición de Patrulla - HU-84)", () => {
     const inputModificar = {
       nombre: "Patrulla Costa Renovada",
-      delegacionId: "30000000-0000-4000-8000-000000000003",
+      cuadranteId: "30000000-0000-4000-8000-000000000003",
       vehiculoId: "e1000000-0000-4000-8000-000000000002",
       personalIds: ["b1000000-0000-4000-8000-000000000001"],
       usuarioLiderId: "c1000000-0000-4000-8000-000000000001",
@@ -776,13 +776,13 @@ describe("Módulo Recursos y Personal - Servicio de Patrullas Verificadoras", ()
       ).rejects.toThrow(ConflictError);
     });
 
-    it("debe rechazar con NotFoundError si la delegación base no existe", async () => {
+    it("debe rechazar con NotFoundError si la cuadrante base no existe", async () => {
       vi.spyOn(authService, "verificarPermiso").mockResolvedValueOnce(mockAdminUsuario);
       vi.spyOn(patrullaRepo, "obtenerPatrullaPorIdRepo").mockResolvedValueOnce({
         fila: mockFilaDisponible,
         integrantes: [mockIntegrante],
       });
-      vi.spyOn(patrullaRepo, "obtenerDelegacionPorIdRepo").mockResolvedValueOnce(undefined);
+      vi.spyOn(patrullaRepo, "obtenerCuadrantePorIdRepo").mockResolvedValueOnce(undefined);
 
       await expect(
         modificarPatrullaService(patrullaId, inputModificar, adminUserId)
@@ -800,10 +800,10 @@ describe("Módulo Recursos y Personal - Servicio de Patrullas Verificadoras", ()
           fila: mockFilaDisponible,
           integrantes: [mockIntegrante],
         });
-      vi.spyOn(patrullaRepo, "obtenerDelegacionPorIdRepo").mockResolvedValueOnce({
+      vi.spyOn(patrullaRepo, "obtenerCuadrantePorIdRepo").mockResolvedValueOnce({
         id: "30000000-0000-4000-8000-000000000003",
-        nombre: "Delegación Costa",
-        codigo: "DEL_COSTA",
+        nombre: "Cuadrante Costa",
+        codigo: "CUA_COSTA",
       });
       vi.spyOn(patrullaRepo, "obtenerPersonalParaPatrullaRepo").mockResolvedValueOnce(mockPersonalExistente);
       const spyRepo = vi.spyOn(patrullaRepo, "modificarPatrullaTransaccionalRepo").mockResolvedValueOnce();
@@ -843,10 +843,10 @@ describe("Módulo Recursos y Personal - Servicio de Patrullas Verificadoras", ()
           },
           integrantes: [mockIntegrante],
         });
-      vi.spyOn(patrullaRepo, "obtenerDelegacionPorIdRepo").mockResolvedValueOnce({
+      vi.spyOn(patrullaRepo, "obtenerCuadrantePorIdRepo").mockResolvedValueOnce({
         id: "30000000-0000-4000-8000-000000000003",
-        nombre: "Delegación Costa",
-        codigo: "DEL_COSTA",
+        nombre: "Cuadrante Costa",
+        codigo: "CUA_COSTA",
       });
       vi.spyOn(patrullaRepo, "obtenerPersonalParaPatrullaRepo").mockResolvedValueOnce(mockPersonalExistente);
       const spyRepo = vi.spyOn(patrullaRepo, "modificarPatrullaTransaccionalRepo").mockResolvedValueOnce();
@@ -875,10 +875,10 @@ describe("Módulo Recursos y Personal - Servicio de Patrullas Verificadoras", ()
         fila: mockFilaDisponible,
         integrantes: [mockIntegrante],
       });
-      vi.spyOn(patrullaRepo, "obtenerDelegacionPorIdRepo").mockResolvedValueOnce({
+      vi.spyOn(patrullaRepo, "obtenerCuadrantePorIdRepo").mockResolvedValueOnce({
         id: "30000000-0000-4000-8000-000000000003",
-        nombre: "Delegación Costa",
-        codigo: "DEL_COSTA",
+        nombre: "Cuadrante Costa",
+        codigo: "CUA_COSTA",
       });
       vi.spyOn(patrullaRepo, "obtenerVehiculoPorIdRepo").mockResolvedValueOnce({
         ...mockVehiculoDisponible,
@@ -901,10 +901,10 @@ describe("Módulo Recursos y Personal - Servicio de Patrullas Verificadoras", ()
         fila: mockFilaDisponible,
         integrantes: [mockIntegrante],
       });
-      vi.spyOn(patrullaRepo, "obtenerDelegacionPorIdRepo").mockResolvedValueOnce({
+      vi.spyOn(patrullaRepo, "obtenerCuadrantePorIdRepo").mockResolvedValueOnce({
         id: "30000000-0000-4000-8000-000000000003",
-        nombre: "Delegación Costa",
-        codigo: "DEL_COSTA",
+        nombre: "Cuadrante Costa",
+        codigo: "CUA_COSTA",
       });
       vi.spyOn(patrullaRepo, "obtenerVehiculoPorIdRepo").mockResolvedValueOnce({
         ...mockVehiculoDisponible,
@@ -928,10 +928,10 @@ describe("Módulo Recursos y Personal - Servicio de Patrullas Verificadoras", ()
         fila: mockFilaDisponible,
         integrantes: [mockIntegrante], // personal_id: "b1000000-..."
       });
-      vi.spyOn(patrullaRepo, "obtenerDelegacionPorIdRepo").mockResolvedValueOnce({
+      vi.spyOn(patrullaRepo, "obtenerCuadrantePorIdRepo").mockResolvedValueOnce({
         id: "30000000-0000-4000-8000-000000000003",
-        nombre: "Delegación Costa",
-        codigo: "DEL_COSTA",
+        nombre: "Cuadrante Costa",
+        codigo: "CUA_COSTA",
       });
       vi.spyOn(patrullaRepo, "obtenerPersonalParaPatrullaRepo").mockResolvedValueOnce([
         mockPersonalExistente[0],
@@ -962,10 +962,10 @@ describe("Módulo Recursos y Personal - Servicio de Patrullas Verificadoras", ()
           fila: mockFilaDisponible,
           integrantes: [mockIntegrante],
         });
-      vi.spyOn(patrullaRepo, "obtenerDelegacionPorIdRepo").mockResolvedValueOnce({
+      vi.spyOn(patrullaRepo, "obtenerCuadrantePorIdRepo").mockResolvedValueOnce({
         id: "30000000-0000-4000-8000-000000000003",
-        nombre: "Delegación Costa",
-        codigo: "DEL_COSTA",
+        nombre: "Cuadrante Costa",
+        codigo: "CUA_COSTA",
       });
       // El funcionario existente tiene estado_operativo "en_patrulla", y el nuevo "disponible"
       vi.spyOn(patrullaRepo, "obtenerPersonalParaPatrullaRepo").mockResolvedValueOnce([
@@ -997,10 +997,10 @@ describe("Módulo Recursos y Personal - Servicio de Patrullas Verificadoras", ()
           fila: mockFilaDisponible,
           integrantes: [mockIntegrante],
         });
-      vi.spyOn(patrullaRepo, "obtenerDelegacionPorIdRepo").mockResolvedValueOnce({
+      vi.spyOn(patrullaRepo, "obtenerCuadrantePorIdRepo").mockResolvedValueOnce({
         id: "30000000-0000-4000-8000-000000000003",
-        nombre: "Delegación Costa",
-        codigo: "DEL_COSTA",
+        nombre: "Cuadrante Costa",
+        codigo: "CUA_COSTA",
       });
       // 2 integrantes: el segundo será el líder designado
       vi.spyOn(patrullaRepo, "obtenerPersonalParaPatrullaRepo").mockResolvedValueOnce([
@@ -1044,10 +1044,10 @@ describe("Módulo Recursos y Personal - Servicio de Patrullas Verificadoras", ()
           fila: filaModificada,
           integrantes: [mockIntegrante],
         });
-      vi.spyOn(patrullaRepo, "obtenerDelegacionPorIdRepo").mockResolvedValueOnce({
+      vi.spyOn(patrullaRepo, "obtenerCuadrantePorIdRepo").mockResolvedValueOnce({
         id: "30000000-0000-4000-8000-000000000003",
-        nombre: "Delegación Costa",
-        codigo: "DEL_COSTA",
+        nombre: "Cuadrante Costa",
+        codigo: "CUA_COSTA",
       });
       vi.spyOn(patrullaRepo, "obtenerPersonalParaPatrullaRepo").mockResolvedValueOnce(mockPersonalExistente);
       vi.spyOn(patrullaRepo, "modificarPatrullaTransaccionalRepo").mockResolvedValueOnce();

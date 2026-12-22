@@ -22,12 +22,12 @@ describe("Módulo Incidentes - KPIs y Dashboard de Estados (HU-18)", () => {
     it("debe validar correctamente parámetros de consulta válidos", () => {
       const valido = IncidentesKpisQuerySchema.safeParse({
         fecha: "2026-10-03",
-        delegacionId: "11111111-1111-4111-8111-111111111111",
+        cuadranteId: "11111111-1111-4111-8111-111111111111",
       });
       expect(valido.success).toBe(true);
       if (valido.success) {
         expect(valido.data.fecha).toBe("2026-10-03");
-        expect(valido.data.delegacionId).toBe("11111111-1111-4111-8111-111111111111");
+        expect(valido.data.cuadranteId).toBe("11111111-1111-4111-8111-111111111111");
       }
     });
 
@@ -36,7 +36,7 @@ describe("Módulo Incidentes - KPIs y Dashboard de Estados (HU-18)", () => {
       expect(valido.success).toBe(true);
       if (valido.success) {
         expect(valido.data.fecha).toBeUndefined();
-        expect(valido.data.delegacionId).toBeUndefined();
+        expect(valido.data.cuadranteId).toBeUndefined();
       }
     });
 
@@ -50,9 +50,9 @@ describe("Módulo Incidentes - KPIs y Dashboard de Estados (HU-18)", () => {
       }
     });
 
-    it("debe rechazar un delegacionId que no sea UUID", () => {
+    it("debe rechazar un cuadranteId que no sea UUID", () => {
       const invalido = IncidentesKpisQuerySchema.safeParse({
-        delegacionId: "no-es-uuid",
+        cuadranteId: "no-es-uuid",
       });
       expect(invalido.success).toBe(false);
     });
@@ -63,7 +63,7 @@ describe("Módulo Incidentes - KPIs y Dashboard de Estados (HU-18)", () => {
         data: {
           fecha: "2026-10-03",
           zonaHoraria: "America/Santiago" as const,
-          delegacionId: null,
+          cuadranteId: null,
           total: 10,
           contadores: {
             reportado: 2,
@@ -86,6 +86,7 @@ describe("Módulo Incidentes - KPIs y Dashboard de Estados (HU-18)", () => {
       const mockContadores: repo.FilaContadoresKpi = {
         total: 15,
         reportado: 4,
+        derivado_cuadrante: 0,
         verificando: 2,
         en_atencion: 5,
         no_abordable: 1,
@@ -107,6 +108,7 @@ describe("Módulo Incidentes - KPIs y Dashboard de Estados (HU-18)", () => {
       expect(resultado.data.total).toBe(15);
       expect(resultado.data.contadores).toEqual({
         reportado: 4,
+        derivadoCuadrante: 0,
         verificando: 2,
         enAtencion: 5,
         noAbordables: 1,
@@ -114,10 +116,11 @@ describe("Módulo Incidentes - KPIs y Dashboard de Estados (HU-18)", () => {
       });
     });
 
-    it("debe consultar la fecha y delegación específica si se indican en la consulta", async () => {
+    it("debe consultar la fecha y cuadrante específica si se indican en la consulta", async () => {
       const mockContadores: repo.FilaContadoresKpi = {
         total: 5,
         reportado: 1,
+        derivado_cuadrante: 0,
         verificando: 1,
         en_atencion: 2,
         no_abordable: 0,
@@ -128,7 +131,7 @@ describe("Módulo Incidentes - KPIs y Dashboard de Estados (HU-18)", () => {
 
       const resultado = await obtenerIncidentesKpisService({
         fecha: "2026-10-01",
-        delegacionId: "22222222-2222-4222-8222-222222222222",
+        cuadranteId: "22222222-2222-4222-8222-222222222222",
       });
 
       expect(repo.obtenerContadoresIncidentesDiaRepo).toHaveBeenCalledWith(
@@ -136,7 +139,7 @@ describe("Módulo Incidentes - KPIs y Dashboard de Estados (HU-18)", () => {
         "22222222-2222-4222-8222-222222222222"
       );
       expect(resultado.data.fecha).toBe("2026-10-01");
-      expect(resultado.data.delegacionId).toBe("22222222-2222-4222-8222-222222222222");
+      expect(resultado.data.cuadranteId).toBe("22222222-2222-4222-8222-222222222222");
       expect(resultado.data.contadores.enAtencion).toBe(2);
     });
 
@@ -144,6 +147,7 @@ describe("Módulo Incidentes - KPIs y Dashboard de Estados (HU-18)", () => {
       vi.mocked(repo.obtenerContadoresIncidentesDiaRepo).mockResolvedValueOnce({
         total: 0,
         reportado: 0,
+        derivado_cuadrante: 0,
         verificando: 0,
         en_atencion: 0,
         no_abordable: 0,
@@ -155,6 +159,7 @@ describe("Módulo Incidentes - KPIs y Dashboard de Estados (HU-18)", () => {
       expect(resultado.data.total).toBe(0);
       expect(resultado.data.contadores).toEqual({
         reportado: 0,
+        derivadoCuadrante: 0,
         verificando: 0,
         enAtencion: 0,
         noAbordables: 0,

@@ -23,10 +23,10 @@ describe("Route Handlers /api/patrullas", () => {
     latitud: -39.86523,
     longitud: -73.39841,
     ultimaActualizacionUbicacion: "2026-10-20T22:00:00.000Z",
-    delegacion: {
+    cuadrante: {
       id: "30000000-0000-4000-8000-000000000003",
-      nombre: "Delegación Costa",
-      codigo: "DEL_COSTA",
+      nombre: "Cuadrante Costa",
+      codigo: "CUA_COSTA",
     },
     lider: {
       id: "00000000-0000-4000-8000-000000000003",
@@ -62,7 +62,7 @@ describe("Route Handlers /api/patrullas", () => {
     it("debe retornar 400 si los parámetros de consulta son inválidos", async () => {
       vi.spyOn(authGuard, "extraerUsuarioId").mockResolvedValueOnce(adminId);
 
-      const req = new NextRequest("http://localhost:3000/api/patrullas?delegacionId=no-es-uuid");
+      const req = new NextRequest("http://localhost:3000/api/patrullas?cuadranteId=no-es-uuid");
       const res = await GET(req);
 
       expect(res.status).toBe(400);
@@ -222,7 +222,7 @@ describe("Route Handlers /api/patrullas", () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           estado: "DISPONIBLE",
-          motivo: "Reincorporación a base de delegación",
+          motivo: "Reincorporación a base de cuadrante",
         }),
       });
 
@@ -237,7 +237,7 @@ describe("Route Handlers /api/patrullas", () => {
     const validPayload = {
       codigo: "PV-NORTE-01",
       nombre: "Patrulla Rápida Norte 1",
-      delegacionId: "30000000-0000-4000-8000-000000000001",
+      cuadranteId: "30000000-0000-4000-8000-000000000001",
       vehiculoId: "e1000000-0000-4000-8000-000000000002",
       personalIds: ["b1000000-0000-4000-8000-000000000001"],
     };
@@ -291,7 +291,7 @@ describe("Route Handlers /api/patrullas", () => {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           codigo: "P", // muy corto
-          delegacionId: "no-es-uuid",
+          cuadranteId: "no-es-uuid",
         }),
       });
 
@@ -350,10 +350,10 @@ describe("Route Handlers /api/patrullas", () => {
       expect(json.message).toContain("ya se encuentra registrado");
     });
 
-    it("debe retornar 404 Not Found si la delegación o vehículo no existen", async () => {
+    it("debe retornar 404 Not Found si la cuadrante o vehículo no existen", async () => {
       vi.spyOn(authGuard, "extraerUsuarioId").mockResolvedValueOnce(adminId);
       vi.spyOn(patrullaService, "crearPatrullaService").mockRejectedValueOnce(
-        new NotFoundError("La delegación municipal con ID '30000000-0000-4000-8000-000000000001' no existe.")
+        new NotFoundError("La cuadrante municipal con ID '30000000-0000-4000-8000-000000000001' no existe.")
       );
 
       const req = new NextRequest("http://localhost:3000/api/patrullas", {
@@ -388,7 +388,7 @@ describe("Route Handlers /api/patrullas", () => {
   describe("PUT /api/patrullas/[id] (Modificar Patrulla - HU-84)", () => {
     const validEditPayload = {
       nombre: "Patrulla Costa 01 - Actualizada",
-      delegacionId: "30000000-0000-4000-8000-000000000003",
+      cuadranteId: "30000000-0000-4000-8000-000000000003",
       vehiculoId: "e1000000-0000-4000-8000-000000000005",
       personalIds: [
         "b1000000-0000-4000-8000-000000000001",
@@ -500,7 +500,7 @@ describe("Route Handlers /api/patrullas", () => {
       expect(res.status).toBe(403);
     });
 
-    it("debe retornar 404 Not Found si la patrulla, delegación o vehículo no existen", async () => {
+    it("debe retornar 404 Not Found si la patrulla, cuadrante o vehículo no existen", async () => {
       vi.spyOn(authGuard, "extraerUsuarioId").mockResolvedValueOnce(adminId);
       vi.spyOn(patrullaService, "modificarPatrullaService").mockRejectedValueOnce(
         new NotFoundError("La patrulla verificadora solicitada no existe.")

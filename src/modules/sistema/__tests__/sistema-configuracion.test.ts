@@ -33,7 +33,7 @@ describe("Módulo Sistema: Información del Sistema y Tipos de Afectación", () 
       rolId,
       rolCodigo: "SOPORTE",
       rolNombre: "Soporte",
-      delegacionId: null,
+      cuadranteId: null,
     });
   });
 
@@ -77,6 +77,8 @@ describe("Módulo Sistema: Información del Sistema y Tipos de Afectación", () 
       totalPermisos: 42,
       tiposAfectacionActivos: 11,
       tiposAfectacionTotales: 12,
+      cuadrantesActivos: 4,
+      cuadrantesTotales: 4,
     });
 
     const request = new NextRequest("http://localhost:3000/api/sistema/info", {

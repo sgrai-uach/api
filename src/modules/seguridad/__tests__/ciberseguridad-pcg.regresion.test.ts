@@ -114,7 +114,7 @@ describe("Regresión Ciberseguridad PCG-CIB-001 (api)", () => {
       rolId: "20000000-0000-4000-8000-000000000001",
       rolCodigo: "ENCARGADO",
       rolNombre: "Encargado",
-      delegacionId: null,
+      cuadranteId: null,
     });
 
     const decoded = await verificarTokenJwt(token);

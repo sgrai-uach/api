@@ -19,7 +19,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
   `.execute(db);
 
   // 3. Índices de optimización en cuadrilla
-  await sql`CREATE INDEX IF NOT EXISTS idx_cuadrilla_delegacion ON cuadrilla (delegacion_id);`.execute(db);
+  await sql`CREATE INDEX IF NOT EXISTS idx_cuadrilla_cuadrante ON cuadrilla (cuadrante_id);`.execute(db);
   await sql`CREATE INDEX IF NOT EXISTS idx_cuadrilla_usuario_delegado ON cuadrilla (usuario_delegado_id);`.execute(db);
   await sql`CREATE INDEX IF NOT EXISTS idx_cuadrilla_creado_por ON cuadrilla (creado_por_id);`.execute(db);
   await sql`CREATE INDEX IF NOT EXISTS idx_cuadrilla_eliminado_en ON cuadrilla (eliminado_en);`.execute(db);
@@ -29,7 +29,7 @@ export async function down(db: Kysely<unknown>): Promise<void> {
   await sql`DROP INDEX IF EXISTS idx_cuadrilla_eliminado_en;`.execute(db);
   await sql`DROP INDEX IF EXISTS idx_cuadrilla_creado_por;`.execute(db);
   await sql`DROP INDEX IF EXISTS idx_cuadrilla_usuario_delegado;`.execute(db);
-  await sql`DROP INDEX IF EXISTS idx_cuadrilla_delegacion;`.execute(db);
+  await sql`DROP INDEX IF EXISTS idx_cuadrilla_cuadrante;`.execute(db);
   await sql`DROP INDEX IF EXISTS idx_cuadrilla_nombre_unique;`.execute(db);
 
   await sql`

@@ -45,7 +45,7 @@ describe("Módulo Eventos ATP / Puntos Críticos (HU-57) - Pruebas Unitarias", (
       const parsed = ListarPuntosCriticosQuerySchema.parse({});
       expect(parsed.pagina).toBe(1);
       expect(parsed.limite).toBe(10);
-      expect(parsed.delegacionId).toBeUndefined();
+      expect(parsed.cuadranteId).toBeUndefined();
       expect(parsed.activo).toBeUndefined();
       expect(parsed.prioridad).toBeUndefined();
     });
@@ -77,10 +77,10 @@ describe("Módulo Eventos ATP / Puntos Críticos (HU-57) - Pruebas Unitarias", (
         estadoTexto: "Activo",
         latitud: -39.8456,
         longitud: -73.2389,
-        delegacion: {
+        cuadrante: {
           id: "30000000-0000-4000-8000-000000000001",
           codigo: "DEL-SUR",
-          nombre: "Delegación Municipal Sur",
+          nombre: "Cuadrante Sur",
         },
         creadoEn: "2026-06-15T12:00:00.000Z",
       };
@@ -91,8 +91,8 @@ describe("Módulo Eventos ATP / Puntos Críticos (HU-57) - Pruebas Unitarias", (
   });
 
   describe("2. Mapeo de Fila a Objeto de Dominio (mapearFilaPuntoCritico)", () => {
-    it("debe formatear campos correctamente y manejar delegación nula", () => {
-      const filaDb: puntoCriticoRepository.FilaPuntoCriticoConDelegacion = {
+    it("debe formatear campos correctamente y manejar cuadrante nula", () => {
+      const filaDb: puntoCriticoRepository.FilaPuntoCriticoConCuadrante = {
         id: "40000000-0000-4000-8000-000000000002",
         codigo: "PC-COL-02",
         nombre: "Ladera Collico",
@@ -103,9 +103,9 @@ describe("Módulo Eventos ATP / Puntos Críticos (HU-57) - Pruebas Unitarias", (
         latitud: "-39.8189",
         longitud: "-73.2123",
         creado_en: new Date("2026-06-18T09:30:00.000Z"),
-        delegacion_id: null,
-        delegacion_codigo: null,
-        delegacion_nombre: null,
+        cuadrante_id: null,
+        cuadrante_codigo: null,
+        cuadrante_nombre: null,
       };
 
       const resultado = mapearFilaPuntoCritico(filaDb);
@@ -114,13 +114,13 @@ describe("Módulo Eventos ATP / Puntos Críticos (HU-57) - Pruebas Unitarias", (
       expect(resultado.codigo).toBe("PC-COL-02");
       expect(resultado.latitud).toBe(-39.8189);
       expect(resultado.longitud).toBe(-73.2123);
-      expect(resultado.delegacion).toBeNull();
+      expect(resultado.cuadrante).toBeNull();
       expect(resultado.estadoTexto).toBe("Activo");
       expect(resultado.creadoEn).toBe("2026-06-18T09:30:00.000Z");
     });
 
     it("debe asignar 'Inactivo' cuando activo es falso", () => {
-      const filaDb: puntoCriticoRepository.FilaPuntoCriticoConDelegacion = {
+      const filaDb: puntoCriticoRepository.FilaPuntoCriticoConCuadrante = {
         id: "40000000-0000-4000-8000-000000000005",
         codigo: "PC-COR-05",
         nombre: "Población Corvi",
@@ -131,15 +131,15 @@ describe("Módulo Eventos ATP / Puntos Críticos (HU-57) - Pruebas Unitarias", (
         latitud: -39.8277,
         longitud: -73.2245,
         creado_en: new Date("2026-08-01T16:45:00.000Z"),
-        delegacion_id: "30000000-0000-4000-8000-000000000004",
-        delegacion_codigo: "DEL-CALLE",
-        delegacion_nombre: "Delegación Municipal Calle Calle",
+        cuadrante_id: "30000000-0000-4000-8000-000000000004",
+        cuadrante_codigo: "DEL-CALLE",
+        cuadrante_nombre: "Cuadrante Calle Calle",
       };
 
       const resultado = mapearFilaPuntoCritico(filaDb);
       expect(resultado.activo).toBe(false);
       expect(resultado.estadoTexto).toBe("Inactivo");
-      expect(resultado.delegacion?.nombre).toBe("Delegación Municipal Calle Calle");
+      expect(resultado.cuadrante?.nombre).toBe("Cuadrante Calle Calle");
     });
   });
 
@@ -200,7 +200,7 @@ describe("Módulo Eventos ATP / Puntos Críticos (HU-57) - Pruebas Unitarias", (
     });
 
     it("Criterios 1, 2 y 4: debe retornar colección paginada con metadatos calculados", async () => {
-      const mockFilas: puntoCriticoRepository.FilaPuntoCriticoConDelegacion[] = [
+      const mockFilas: puntoCriticoRepository.FilaPuntoCriticoConCuadrante[] = [
         {
           id: "40000000-0000-4000-8000-000000000001",
           codigo: "PC-ANG-01",
@@ -212,9 +212,9 @@ describe("Módulo Eventos ATP / Puntos Críticos (HU-57) - Pruebas Unitarias", (
           latitud: -39.8456,
           longitud: -73.2389,
           creado_en: new Date("2026-06-15T12:00:00.000Z"),
-          delegacion_id: "30000000-0000-4000-8000-000000000002",
-          delegacion_codigo: "DEL-SUR",
-          delegacion_nombre: "Delegación Municipal Sur",
+          cuadrante_id: "30000000-0000-4000-8000-000000000002",
+          cuadrante_codigo: "DEL-SUR",
+          cuadrante_nombre: "Cuadrante Sur",
         },
       ];
 
@@ -232,7 +232,7 @@ describe("Módulo Eventos ATP / Puntos Críticos (HU-57) - Pruebas Unitarias", (
       expect(respuesta.data).toHaveLength(1);
       expect(respuesta.data[0].codigo).toBe("PC-ANG-01");
       expect(respuesta.data[0].prioridad).toBe("ALTA");
-      expect(respuesta.data[0].delegacion?.nombre).toBe("Delegación Municipal Sur");
+      expect(respuesta.data[0].cuadrante?.nombre).toBe("Cuadrante Sur");
       expect(respuesta.meta).toEqual({
         total: 1,
         pagina: 1,
@@ -250,7 +250,7 @@ describe("Módulo Eventos ATP / Puntos Críticos (HU-57) - Pruebas Unitarias", (
           descripcion: "Monitoreo por riesgo de remoción en ladera",
           tipoRiesgo: "Deslizamiento / Remoción en masa",
           prioridad: "ALTA",
-          delegacionId: "30000000-0000-4000-8000-000000000001",
+          cuadranteId: "30000000-0000-4000-8000-000000000001",
           latitud: -39.815,
           longitud: -73.235,
         };
@@ -335,7 +335,7 @@ describe("Módulo Eventos ATP / Puntos Críticos (HU-57) - Pruebas Unitarias", (
         vi.spyOn(seguridadService, "validarAccesoAdministrador").mockResolvedValueOnce(adminMock);
         vi.spyOn(puntoCriticoRepository, "generarSiguienteCodigoPuntoCritico").mockResolvedValueOnce("PC-VAL-001");
 
-        const filaMock: puntoCriticoRepository.FilaPuntoCriticoConDelegacion = {
+        const filaMock: puntoCriticoRepository.FilaPuntoCriticoConCuadrante = {
           id: "40000000-0000-4000-8000-000000000099",
           codigo: "PC-VAL-001",
           nombre: "Punto Costanera Norte",
@@ -347,9 +347,9 @@ describe("Módulo Eventos ATP / Puntos Críticos (HU-57) - Pruebas Unitarias", (
           longitud: -73.24,
           creado_en: new Date("2026-10-05T00:00:00.000Z"),
           creado_por_id: adminMock.id,
-          delegacion_id: null,
-          delegacion_codigo: null,
-          delegacion_nombre: null,
+          cuadrante_id: null,
+          cuadrante_codigo: null,
+          cuadrante_nombre: null,
         };
 
         const insertarSpy = vi
@@ -386,16 +386,16 @@ describe("Módulo Eventos ATP / Puntos Críticos (HU-57) - Pruebas Unitarias", (
         expect(resultado.activo).toBe(true);
       });
 
-      it("Flujo Feliz con Delegación: debe consultar delegación y generar código con prefijo territorial", async () => {
+      it("Flujo Feliz con Cuadrante: debe consultar cuadrante y generar código con prefijo territorial", async () => {
         vi.spyOn(seguridadService, "validarAccesoAdministrador").mockResolvedValueOnce(adminMock);
-        vi.spyOn(puntoCriticoRepository, "obtenerDelegacionPorId").mockResolvedValueOnce({
+        vi.spyOn(puntoCriticoRepository, "obtenerCuadrantePorId").mockResolvedValueOnce({
           id: "30000000-0000-4000-8000-000000000002",
-          codigo: "DEL_SUR",
-          nombre: "Delegación Municipal Sur",
+          codigo: "CUA_SUR",
+          nombre: "Cuadrante Sur",
         });
         vi.spyOn(puntoCriticoRepository, "generarSiguienteCodigoPuntoCritico").mockResolvedValueOnce("PC-SUR-005");
 
-        const filaMock: puntoCriticoRepository.FilaPuntoCriticoConDelegacion = {
+        const filaMock: puntoCriticoRepository.FilaPuntoCriticoConCuadrante = {
           id: "40000000-0000-4000-8000-000000000088",
           codigo: "PC-SUR-005",
           nombre: "Sector Guacamayo Sur",
@@ -407,9 +407,9 @@ describe("Módulo Eventos ATP / Puntos Críticos (HU-57) - Pruebas Unitarias", (
           longitud: -73.25,
           creado_en: new Date("2026-10-05T00:00:00.000Z"),
           creado_por_id: adminMock.id,
-          delegacion_id: "30000000-0000-4000-8000-000000000002",
-          delegacion_codigo: "DEL_SUR",
-          delegacion_nombre: "Delegación Municipal Sur",
+          cuadrante_id: "30000000-0000-4000-8000-000000000002",
+          cuadrante_codigo: "CUA_SUR",
+          cuadrante_nombre: "Cuadrante Sur",
         };
 
         vi.spyOn(puntoCriticoRepository, "insertarPuntoCritico").mockResolvedValueOnce(filaMock);
@@ -420,7 +420,7 @@ describe("Módulo Eventos ATP / Puntos Críticos (HU-57) - Pruebas Unitarias", (
             nombre: "Sector Guacamayo Sur",
             tipoRiesgo: "Desborde de cauce / humedal",
             prioridad: "ALTA",
-            delegacionId: "30000000-0000-4000-8000-000000000002",
+            cuadranteId: "30000000-0000-4000-8000-000000000002",
             latitud: -39.85,
             longitud: -73.25,
           },
@@ -428,19 +428,19 @@ describe("Módulo Eventos ATP / Puntos Críticos (HU-57) - Pruebas Unitarias", (
         );
 
         expect(resultado.codigo).toBe("PC-SUR-005");
-        expect(resultado.delegacion?.codigo).toBe("DEL_SUR");
+        expect(resultado.cuadrante?.codigo).toBe("CUA_SUR");
         expect(socketSpy).toHaveBeenCalledTimes(1);
       });
 
-      it("debe lanzar BadRequestError si la delegación territorial proporcionada no existe", async () => {
+      it("debe lanzar BadRequestError si la cuadrante territorial proporcionada no existe", async () => {
         vi.spyOn(seguridadService, "validarAccesoAdministrador").mockResolvedValueOnce(adminMock);
-        vi.spyOn(puntoCriticoRepository, "obtenerDelegacionPorId").mockResolvedValueOnce(null);
+        vi.spyOn(puntoCriticoRepository, "obtenerCuadrantePorId").mockResolvedValueOnce(null);
 
         await expect(
           crearPuntoCritico(
             {
-              nombre: "Punto con delegación inexistente",
-              delegacionId: "30000000-0000-4000-8000-999999999999",
+              nombre: "Punto con cuadrante inexistente",
+              cuadranteId: "30000000-0000-4000-8000-999999999999",
               latitud: -39.8,
               longitud: -73.2,
             },
@@ -489,7 +489,7 @@ describe("Módulo Eventos ATP / Puntos Críticos (HU-57) - Pruebas Unitarias", (
         descripcion: "Monitoreo reforzado de caudal",
         tipoRiesgo: "Anegamiento severo",
         prioridad: "CRITICA",
-        delegacionId: "30000000-0000-4000-8000-000000000001",
+        cuadranteId: "30000000-0000-4000-8000-000000000001",
         latitud: -39.8456,
         longitud: -73.2389,
       };
@@ -550,10 +550,10 @@ describe("Módulo Eventos ATP / Puntos Críticos (HU-57) - Pruebas Unitarias", (
         estadoTexto: "Activo",
         latitud: -39.8456,
         longitud: -73.2389,
-        delegacion: {
+        cuadrante: {
           id: "30000000-0000-4000-8000-000000000001",
           codigo: "DEL-SUR",
-          nombre: "Delegación Municipal Sur",
+          nombre: "Cuadrante Sur",
         },
         creadoEn: "2026-06-15T12:00:00.000Z",
         actualizadoEn: "2026-10-04T19:00:00.000Z",
@@ -569,7 +569,7 @@ describe("Módulo Eventos ATP / Puntos Críticos (HU-57) - Pruebas Unitarias", (
     });
 
     it("debe mapear correctamente una fila con auditoría de edición mediante mapearFilaPuntoCriticoDetalle", () => {
-      const fila: puntoCriticoRepository.FilaPuntoCriticoConDelegacion = {
+      const fila: puntoCriticoRepository.FilaPuntoCriticoConCuadrante = {
         id: "40000000-0000-4000-8000-000000000001",
         codigo: "PC-ANG-01",
         nombre: "Sector Humedal Angachilla",
@@ -582,9 +582,9 @@ describe("Módulo Eventos ATP / Puntos Críticos (HU-57) - Pruebas Unitarias", (
         creado_en: new Date("2026-06-15T12:00:00.000Z"),
         actualizado_en: new Date("2026-10-04T19:00:00.000Z"),
         actualizado_por_id: "00000000-0000-4000-8000-000000000001",
-        delegacion_id: "30000000-0000-4000-8000-000000000001",
-        delegacion_codigo: "DEL-SUR",
-        delegacion_nombre: "Delegación Municipal Sur",
+        cuadrante_id: "30000000-0000-4000-8000-000000000001",
+        cuadrante_codigo: "DEL-SUR",
+        cuadrante_nombre: "Cuadrante Sur",
       };
 
       const dto = mapearFilaPuntoCriticoDetalle(fila);
@@ -632,7 +632,7 @@ describe("Módulo Eventos ATP / Puntos Críticos (HU-57) - Pruebas Unitarias", (
       rolNombre: "Administrador",
     };
 
-    const puntoExistenteMock: puntoCriticoRepository.FilaPuntoCriticoConDelegacion = {
+    const puntoExistenteMock: puntoCriticoRepository.FilaPuntoCriticoConCuadrante = {
       id: "40000000-0000-4000-8000-000000000001",
       codigo: "PC-ANG-01",
       nombre: "Sector Humedal Angachilla",
@@ -645,9 +645,9 @@ describe("Módulo Eventos ATP / Puntos Críticos (HU-57) - Pruebas Unitarias", (
       creado_en: new Date("2026-05-10T14:30:00.000Z"),
       actualizado_en: null,
       actualizado_por_id: null,
-      delegacion_id: "30000000-0000-4000-8000-000000000001",
-      delegacion_codigo: "DEL-SUR",
-      delegacion_nombre: "Delegación Municipal Sur",
+      cuadrante_id: "30000000-0000-4000-8000-000000000001",
+      cuadrante_codigo: "DEL-SUR",
+      cuadrante_nombre: "Cuadrante Sur",
     };
 
     it("debe rechazar edición si el usuario no es Administrador", async () => {
@@ -708,12 +708,12 @@ describe("Módulo Eventos ATP / Puntos Críticos (HU-57) - Pruebas Unitarias", (
       ).rejects.toThrow(ConflictError);
     });
 
-    it("debe lanzar BadRequestError si la delegación proporcionada no existe", async () => {
+    it("debe lanzar BadRequestError si la cuadrante proporcionada no existe", async () => {
       vi.spyOn(seguridadService, "validarAccesoAdministrador").mockResolvedValueOnce(adminMock);
       vi.spyOn(puntoCriticoRepository, "obtenerPuntoCriticoDetallePorId").mockResolvedValueOnce(
         puntoExistenteMock
       );
-      vi.spyOn(puntoCriticoRepository, "verificarDelegacionExiste").mockResolvedValueOnce(false);
+      vi.spyOn(puntoCriticoRepository, "verificarCuadranteExiste").mockResolvedValueOnce(false);
 
       await expect(
         editarPuntoCritico(
@@ -721,7 +721,7 @@ describe("Módulo Eventos ATP / Puntos Críticos (HU-57) - Pruebas Unitarias", (
           {
             nombre: "Nombre nuevo",
             prioridad: "MEDIA",
-            delegacionId: "50000000-0000-4000-8000-000000000001",
+            cuadranteId: "50000000-0000-4000-8000-000000000001",
             latitud: -39.8456,
             longitud: -73.2389,
           },
@@ -742,7 +742,7 @@ describe("Módulo Eventos ATP / Puntos Críticos (HU-57) - Pruebas Unitarias", (
           actualizado_en: new Date("2026-10-04T19:00:00.000Z"),
           actualizado_por_id: adminMock.id,
         });
-      vi.spyOn(puntoCriticoRepository, "verificarDelegacionExiste").mockResolvedValueOnce(true);
+      vi.spyOn(puntoCriticoRepository, "verificarCuadranteExiste").mockResolvedValueOnce(true);
 
       const actualizarSpy = vi
         .spyOn(puntoCriticoRepository, "actualizarPuntoCritico")
@@ -842,7 +842,7 @@ describe("Módulo Eventos ATP / Puntos Críticos (HU-57) - Pruebas Unitarias", (
       const detalle = await obtenerDetallePuntoCritico(puntoExistenteMock.id, adminMock.id);
       expect(detalle.id).toBe(puntoExistenteMock.id);
       expect(detalle.codigo).toBe(puntoExistenteMock.codigo);
-      expect(detalle.delegacion?.codigo).toBe("DEL-SUR");
+      expect(detalle.cuadrante?.codigo).toBe("DEL-SUR");
     });
   });
 
@@ -895,7 +895,7 @@ describe("Módulo Eventos ATP / Puntos Críticos (HU-57) - Pruebas Unitarias", (
         latitud: -39.84,
         longitud: -73.23,
         ubicacion: null,
-        delegacion_id: null,
+        cuadrante_id: null,
         creado_en: new Date(),
         creado_por_id: null,
         actualizado_en: null,
@@ -922,7 +922,7 @@ describe("Módulo Eventos ATP / Puntos Críticos (HU-57) - Pruebas Unitarias", (
         latitud: -39.84,
         longitud: -73.23,
         ubicacion: null,
-        delegacion_id: null,
+        cuadrante_id: null,
         creado_en: new Date(),
         creado_por_id: null,
         actualizado_en: null,
@@ -957,7 +957,7 @@ describe("Módulo Eventos ATP / Puntos Críticos (HU-57) - Pruebas Unitarias", (
         latitud: -39.84,
         longitud: -73.23,
         ubicacion: null,
-        delegacion_id: null,
+        cuadrante_id: null,
         creado_en: new Date(),
         creado_por_id: null,
         actualizado_en: null,

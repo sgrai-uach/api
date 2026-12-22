@@ -55,9 +55,9 @@ describe("Módulo Recursos y Personal - Patrullas Verificadoras Schemas", () => 
       }
     });
 
-    it("debe admitir filtros de delegacionId y estado canónico", () => {
+    it("debe admitir filtros de cuadranteId y estado canónico", () => {
       const query = {
-        delegacionId: "30000000-0000-4000-8000-000000000001",
+        cuadranteId: "30000000-0000-4000-8000-000000000001",
         estado: "DISPONIBLE",
         busqueda: "Costa",
         page: "2",
@@ -67,7 +67,7 @@ describe("Módulo Recursos y Personal - Patrullas Verificadoras Schemas", () => 
       const resultado = ListarPatrullasQuerySchema.safeParse(query);
       expect(resultado.success).toBe(true);
       if (resultado.success) {
-        expect(resultado.data.delegacionId).toBe("30000000-0000-4000-8000-000000000001");
+        expect(resultado.data.cuadranteId).toBe("30000000-0000-4000-8000-000000000001");
         expect(resultado.data.estado).toBe("DISPONIBLE");
         expect(resultado.data.busqueda).toBe("Costa");
         expect(resultado.data.page).toBe(2);
@@ -75,9 +75,9 @@ describe("Módulo Recursos y Personal - Patrullas Verificadoras Schemas", () => 
       }
     });
 
-    it("debe rechazar delegacionId que no sea un UUID válido", () => {
+    it("debe rechazar cuadranteId que no sea un UUID válido", () => {
       const resultado = ListarPatrullasQuerySchema.safeParse({
-        delegacionId: "invalido-123",
+        cuadranteId: "invalido-123",
       });
       expect(resultado.success).toBe(false);
     });
@@ -153,10 +153,10 @@ describe("Módulo Recursos y Personal - Patrullas Verificadoras Schemas", () => 
         latitud: -39.86523,
         longitud: -73.39841,
         ultimaActualizacionUbicacion: "2026-10-20T22:00:00.000Z",
-        delegacion: {
+        cuadrante: {
           id: "30000000-0000-4000-8000-000000000003",
-          nombre: "Delegación Municipal Costa",
-          codigo: "DEL_COSTA",
+          nombre: "Cuadrante Costa",
+          codigo: "CUA_COSTA",
         },
         lider: {
           id: "00000000-0000-4000-8000-000000000003",
@@ -211,7 +211,7 @@ describe("Módulo Recursos y Personal - Patrullas Verificadoras Schemas", () => 
         latitud: null,
         longitud: null,
         ultimaActualizacionUbicacion: null,
-        delegacion: null,
+        cuadrante: null,
         vehiculo: null,
         lider: null,
         integrantes: [],
@@ -237,7 +237,7 @@ describe("Módulo Recursos y Personal - Patrullas Verificadoras Schemas", () => 
     const payloadValido = {
       codigo: "PV-NORTE-01",
       nombre: "Patrulla Rápida Norte 1",
-      delegacionId: "30000000-0000-4000-8000-000000000001",
+      cuadranteId: "30000000-0000-4000-8000-000000000001",
       vehiculoId: "e1000000-0000-4000-8000-000000000002",
       personalIds: ["b1000000-0000-4000-8000-000000000001"],
       usuarioLiderId: "c1000000-0000-4000-8000-000000000001",
@@ -255,7 +255,7 @@ describe("Módulo Recursos y Personal - Patrullas Verificadoras Schemas", () => 
     it("debe aceptar payload válido sin vehiculoId ni usuarioLiderId opcionales", () => {
       const payloadMinimo = {
         codigo: "PV-SUR-02",
-        delegacionId: "30000000-0000-4000-8000-000000000002",
+        cuadranteId: "30000000-0000-4000-8000-000000000002",
         personalIds: ["b1000000-0000-4000-8000-000000000002"],
       };
       const resultado = CrearPatrullaInputSchema.safeParse(payloadMinimo);
@@ -302,10 +302,10 @@ describe("Módulo Recursos y Personal - Patrullas Verificadoras Schemas", () => 
       }
     });
 
-    it("debe rechazar delegacionId con formato UUID inválido", () => {
+    it("debe rechazar cuadranteId con formato UUID inválido", () => {
       const resultado = CrearPatrullaInputSchema.safeParse({
         ...payloadValido,
-        delegacionId: "invalido-no-uuid",
+        cuadranteId: "invalido-no-uuid",
       });
       expect(resultado.success).toBe(false);
     });
@@ -321,7 +321,7 @@ describe("Módulo Recursos y Personal - Patrullas Verificadoras Schemas", () => 
           latitud: null,
           longitud: null,
           ultimaActualizacionUbicacion: null,
-          delegacion: null,
+          cuadrante: null,
           vehiculo: null,
           lider: null,
           integrantes: [],

@@ -2,7 +2,7 @@ import { z } from "zod";
 import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
 import {
   BboxParamSchema,
-  DelegacionResumenMapaSchema,
+  CuadranteResumenMapaSchema,
   MapaCapaMetaSchema,
   MisionActivaMapaSchema,
 } from "./mapa.schema";
@@ -175,12 +175,12 @@ export const ListarPosicionesQuerySchema = z.object({
       example: true,
     }),
   bbox: BboxParamSchema.optional(),
-  delegacionId: z
+  cuadranteId: z
     .string()
-    .uuid("El parámetro delegacionId debe ser un UUID válido.")
+    .uuid("El parámetro cuadranteId debe ser un UUID válido.")
     .optional()
     .openapi({
-      description: "Filtrar unidades en terreno por UUID de delegación territorial",
+      description: "Filtrar unidades en terreno por UUID de cuadrante territorial",
       example: "30000000-0000-4000-8000-000000000001",
     }),
 });
@@ -219,7 +219,7 @@ export const PosicionUnidadActivaSchema = z.object({
     description: "Estado operativo actual de la unidad en terreno",
     example: "EN_VERIFICACION",
   }),
-  delegacion: DelegacionResumenMapaSchema.nullable().optional(),
+  cuadrante: CuadranteResumenMapaSchema.nullable().optional(),
   misionActiva: MisionActivaMapaSchema.nullable().optional(),
 });
 

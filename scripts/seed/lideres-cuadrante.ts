@@ -2,7 +2,7 @@ import { sql } from "kysely";
 import { db } from "../../src/lib/db";
 import {
   HASH_VALDIVIA_2026,
-  resolverDelegacion,
+  resolverCuadrante,
   resolverRol,
   upsertPersonalSeed,
   upsertUsuarioSeed,
@@ -16,7 +16,7 @@ interface LiderCuadranteSeedDef {
   nombres: string;
   apellidos: string;
   telefono: string;
-  delegacionCodigo: "DEL_NORTE" | "DEL_SUR" | "DEL_COSTA" | "DEL_CALLE_CALLE";
+  cuadranteCodigo: "CUA_NORTE" | "CUA_SUR" | "CUA_COSTA" | "CUA_CALLE_CALLE";
 }
 
 const LIDERES_CUADRANTE: readonly LiderCuadranteSeedDef[] = [
@@ -26,9 +26,9 @@ const LIDERES_CUADRANTE: readonly LiderCuadranteSeedDef[] = [
     email: "lider.norte@valdivia.cl",
     rut: "16.100.201-1",
     nombres: "Rodrigo",
-    apellidos: "Cárdenas (Líder Polígono Norte)",
+    apellidos: "Cárdenas (Líder Cuadrante Norte)",
     telefono: "+56991002001",
-    delegacionCodigo: "DEL_NORTE",
+    cuadranteCodigo: "CUA_NORTE",
   },
   {
     usuarioId: "d1000000-0000-4000-8000-000000000022",
@@ -36,9 +36,9 @@ const LIDERES_CUADRANTE: readonly LiderCuadranteSeedDef[] = [
     email: "lider.sur@valdivia.cl",
     rut: "16.100.202-k",
     nombres: "Lorena",
-    apellidos: "Vidal (Líder Polígono Sur)",
+    apellidos: "Vidal (Líder Cuadrante Sur)",
     telefono: "+56991002002",
-    delegacionCodigo: "DEL_SUR",
+    cuadranteCodigo: "CUA_SUR",
   },
   {
     usuarioId: "d1000000-0000-4000-8000-000000000023",
@@ -46,9 +46,9 @@ const LIDERES_CUADRANTE: readonly LiderCuadranteSeedDef[] = [
     email: "lider.costa@valdivia.cl",
     rut: "16.100.203-8",
     nombres: "Cristian",
-    apellidos: "Alarcón (Líder Polígono Costa)",
+    apellidos: "Alarcón (Líder Cuadrante Costa)",
     telefono: "+56991002003",
-    delegacionCodigo: "DEL_COSTA",
+    cuadranteCodigo: "CUA_COSTA",
   },
   {
     usuarioId: "d1000000-0000-4000-8000-000000000024",
@@ -56,22 +56,22 @@ const LIDERES_CUADRANTE: readonly LiderCuadranteSeedDef[] = [
     email: "lider.callecalle@valdivia.cl",
     rut: "16.100.204-6",
     nombres: "Marcela",
-    apellidos: "Fuentes (Líder Polígono Calle Calle)",
+    apellidos: "Fuentes (Líder Cuadrante Calle Calle)",
     telefono: "+56991002004",
-    delegacionCodigo: "DEL_CALLE_CALLE",
+    cuadranteCodigo: "CUA_CALLE_CALLE",
   },
 ];
 
 /**
- * Siembra los 4 usuarios con rol LIDER_CUADRANTE (uno por cada polígono/delegación municipal).
+ * Siembra los 4 usuarios con rol LIDER_CUADRANTE (uno por cada cuadrante/cuadrante municipal).
  */
 export async function sembrarLideresCuadrante(): Promise<void> {
-  console.log("🧭 Sembrando líderes de cuadrante / polígono (LIDER_CUADRANTE)...");
+  console.log("🧭 Sembrando líderes de cuadrante / cuadrante (LIDER_CUADRANTE)...");
 
   const rolLider = await resolverRol("LIDER_CUADRANTE");
 
   for (const lider of LIDERES_CUADRANTE) {
-    const delegacion = await resolverDelegacion(lider.delegacionCodigo);
+    const cuadrante = await resolverCuadrante(lider.cuadranteCodigo);
     const usuarioId = await upsertUsuarioSeed({
       id: lider.usuarioId,
       rut: lider.rut,
@@ -79,7 +79,7 @@ export async function sembrarLideresCuadrante(): Promise<void> {
       apellidos: lider.apellidos,
       email: lider.email,
       rolId: rolLider.id,
-      delegacionId: delegacion.id,
+      cuadranteId: cuadrante.id,
       passwordHash: HASH_VALDIVIA_2026,
       telefono: lider.telefono,
       activo: true,
@@ -89,9 +89,9 @@ export async function sembrarLideresCuadrante(): Promise<void> {
     await upsertPersonalSeed({
       id: lider.personalId,
       usuarioId,
-      delegacionId: delegacion.id,
-      cargo: "Líder de Polígono",
-      especialidad: `Coordinación ${delegacion.nombre}`,
+      cuadranteId: cuadrante.id,
+      cargo: "Líder de Cuadrante",
+      especialidad: `Coordinación ${cuadrante.nombre}`,
       disponibleTerreno: true,
     });
   }

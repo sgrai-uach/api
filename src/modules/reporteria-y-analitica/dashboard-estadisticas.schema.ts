@@ -82,7 +82,7 @@ export const FiltrosAplicadosDashboardSchema = z
     fechaDesde: z.string().openapi({ example: "2026-12-01" }),
     fechaHasta: z.string().openapi({ example: "2026-12-07" }),
     zonaHoraria: z.string().openapi({ example: "America/Santiago" }),
-    delegacionId: z.string().uuid().nullable(),
+    cuadranteId: z.string().uuid().nullable(),
     estado: EstadoIncidenteDashboardEnum.nullable(),
     eventoAtpId: z.string().uuid().nullable(),
     busqueda: z.string().nullable(),
@@ -110,8 +110,8 @@ export const AlertaBajoStockItemSchema = z
     id: z.string().uuid(),
     nombre: z.string().openapi({ example: "Sacos de Arena" }),
     esIndividual: z.boolean(),
-    delegacionId: z.string().uuid().nullable(),
-    delegacionNombre: z.string().nullable().openapi({ example: "Delegación Norte" }),
+    cuadranteId: z.string().uuid().nullable(),
+    cuadranteNombre: z.string().nullable().openapi({ example: "Cuadrante Norte" }),
     cantidadInventario: z.number().int().nonnegative().openapi({ example: 40 }),
     cantidadEnUso: z.number().int().nonnegative().openapi({ example: 32 }),
     cantidadDisponible: z.number().int().nonnegative().openapi({ example: 8 }),
@@ -121,10 +121,10 @@ export const AlertaBajoStockItemSchema = z
   })
   .openapi("AlertaBajoStockItem");
 
-export const ConsumoInventarioDelegacionItemSchema = z
+export const ConsumoInventarioCuadranteItemSchema = z
   .object({
-    delegacionId: z.string().uuid().nullable(),
-    delegacionNombre: z.string().openapi({ example: "Delegación Norte" }),
+    cuadranteId: z.string().uuid().nullable(),
+    cuadranteNombre: z.string().openapi({ example: "Cuadrante Norte" }),
     totalRecursos: z.number().int().nonnegative().openapi({ example: 10 }),
     unidadesInventario: z.number().int().nonnegative().openapi({ example: 150 }),
     unidadesEnUso: z.number().int().nonnegative().openapi({ example: 75 }),
@@ -132,7 +132,7 @@ export const ConsumoInventarioDelegacionItemSchema = z
     porcentajeConsumo: z.number().nonnegative().openapi({ example: 50 }),
     recursosBajoStock: z.number().int().nonnegative().openapi({ example: 2 }),
   })
-  .openapi("ConsumoInventarioDelegacionItem");
+  .openapi("ConsumoInventarioCuadranteItem");
 
 export const InventarioPorEstadoSchema = z.object({
   DISPONIBLE: z.number().int().nonnegative(),
@@ -150,7 +150,7 @@ export const ResumenInventarioDashboardSchema = z
     totalUnidadesDisponible: z.number().int().nonnegative().openapi({ example: 320 }),
     porcentajeConsumo: z.number().nonnegative().openapi({ example: 38.5 }),
     porEstado: InventarioPorEstadoSchema,
-    consumoPorDelegacion: z.array(ConsumoInventarioDelegacionItemSchema),
+    consumoPorCuadrante: z.array(ConsumoInventarioCuadranteItemSchema),
     alertasBajoStock: z.array(AlertaBajoStockItemSchema),
   })
   .openapi("ResumenInventarioDashboard");
@@ -187,18 +187,18 @@ export const IncidenteTipologiaItemSchema = z
   })
   .openapi("IncidenteTipologiaItem");
 
-export const TiempoDelegacionItemSchema = z
+export const TiempoCuadranteItemSchema = z
   .object({
-    delegacionId: z.string().uuid().nullable(),
-    delegacionCodigo: z.string().nullable().openapi({ example: "DEL_NORTE" }),
-    delegacionNombre: z.string().openapi({ example: "Delegación Norte" }),
+    cuadranteId: z.string().uuid().nullable(),
+    cuadranteCodigo: z.string().nullable().openapi({ example: "CUA_NORTE" }),
+    cuadranteNombre: z.string().openapi({ example: "Cuadrante Norte" }),
     totalIncidentes: z.number().int().nonnegative().openapi({ example: 15 }),
     incidentesConRespuesta: z.number().int().nonnegative().openapi({ example: 14 }),
     incidentesResueltos: z.number().int().nonnegative().openapi({ example: 10 }),
     tiempoPromedioRespuestaMin: z.number().nonnegative().nullable().openapi({ example: 19.4 }),
     tiempoPromedioResolucionMin: z.number().nonnegative().nullable().openapi({ example: 162.5 }),
   })
-  .openapi("TiempoDelegacionItem");
+  .openapi("TiempoCuadranteItem");
 
 export const DashboardEstadisticasDataSchema = z
   .object({
@@ -208,7 +208,7 @@ export const DashboardEstadisticasDataSchema = z
     incidentesMensuales: z.array(IncidenteMensualItemSchema),
     incidentesPorEstado: ConteoEstadosIncidenteSchema,
     incidentesPorTipologia: z.array(IncidenteTipologiaItemSchema),
-    tiemposPorDelegacion: z.array(TiempoDelegacionItemSchema),
+    tiemposPorCuadrante: z.array(TiempoCuadranteItemSchema),
     actualizadoEn: z.string().datetime().openapi({ example: "2026-12-07T18:15:00.000Z" }),
   })
   .openapi("DashboardEstadisticasData");
@@ -231,6 +231,6 @@ export type DashboardEstadisticasResponse = z.infer<typeof DashboardEstadisticas
 export type ConteoEstadosIncidente = z.infer<typeof ConteoEstadosIncidenteSchema>;
 export type IncidenteMensualItem = z.infer<typeof IncidenteMensualItemSchema>;
 export type IncidenteTipologiaItem = z.infer<typeof IncidenteTipologiaItemSchema>;
-export type TiempoDelegacionItem = z.infer<typeof TiempoDelegacionItemSchema>;
+export type TiempoCuadranteItem = z.infer<typeof TiempoCuadranteItemSchema>;
 export type AlertaBajoStockItem = z.infer<typeof AlertaBajoStockItemSchema>;
-export type ConsumoInventarioDelegacionItem = z.infer<typeof ConsumoInventarioDelegacionItemSchema>;
+export type ConsumoInventarioCuadranteItem = z.infer<typeof ConsumoInventarioCuadranteItemSchema>;

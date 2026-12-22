@@ -370,7 +370,7 @@ describe("Mision Repository - crearReporteVerificacionYCerrarMisionRepo (HU-39 /
         patrulla_nombre: "Patrulla Costa-1",
         patrulla_estado: "EN_VERIFICACION",
         patrulla_activo: true,
-        patrulla_delegacion_id: "30000000-0000-4000-8000-000000000003",
+        patrulla_cuadrante_id: "30000000-0000-4000-8000-000000000003",
         patrulla_lider_id: liderId,
         incidente_codigo: "INC-2026-0001",
         incidente_estado: "VERIFICANDO",

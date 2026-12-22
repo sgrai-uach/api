@@ -2,7 +2,7 @@ import {
   HASH_VALDIVIA_2026,
   db,
   sql,
-  resolverDelegacion,
+  resolverCuadrante,
   resolverFuenteIncidente,
   resolverRol,
   resolverTipoIncidente,
@@ -141,8 +141,8 @@ export async function sembrarFixtureH38(
 
   console.log("Iniciando fixture de pruebas HU-38 (evaluar terreno / asignar prioridad)...");
 
-  const [delegacion, rolPatrulla, admin, encargado, tipoIncidente, fuente] = await Promise.all([
-    resolverDelegacion("DEL_SUR"),
+  const [cuadrante, rolPatrulla, admin, encargado, tipoIncidente, fuente] = await Promise.all([
+    resolverCuadrante("CUA_SUR"),
     resolverRol("PATRULLA_VERIFICADORA"),
     resolverUsuario("admin@valdivia.cl"),
     resolverUsuario("encargado@valdivia.cl"),
@@ -161,7 +161,7 @@ export async function sembrarFixtureH38(
   // 1. Usuario patrulla con credenciales de desarrollo.
   await sql`
     INSERT INTO usuario (
-      id, rut, nombres, apellidos, email, password_hash, rol_id, delegacion_id,
+      id, rut, nombres, apellidos, email, password_hash, rol_id, cuadrante_id,
       activo, estado_operativo, fecha_ingreso
     )
     VALUES (
@@ -172,7 +172,7 @@ export async function sembrarFixtureH38(
       ${EMAIL_H38},
       ${HASH_VALDIVIA_2026},
       ${rolPatrulla.id}::uuid,
-      ${delegacion.id}::uuid,
+      ${cuadrante.id}::uuid,
       true,
       'disponible',
       CURRENT_DATE - interval '30 days'
@@ -181,12 +181,12 @@ export async function sembrarFixtureH38(
 
   await sql`
     INSERT INTO personal (
-      id, usuario_id, delegacion_id, especialidad, cargo, disponible_terreno
+      id, usuario_id, cuadrante_id, especialidad, cargo, disponible_terreno
     )
     VALUES (
       ${IDS.personal}::uuid,
       ${IDS.usuario}::uuid,
-      ${delegacion.id}::uuid,
+      ${cuadrante.id}::uuid,
       'Evaluación técnica de emergencias y priorización en terreno',
       'Inspector Técnico de Terreno',
       true
@@ -196,7 +196,7 @@ export async function sembrarFixtureH38(
   // 2. Patrulla verificadora liderada por el usuario H38.
   await sql`
     INSERT INTO patrulla_verificadora (
-      id, codigo, nombre, estado, delegacion_id, usuario_lider_id,
+      id, codigo, nombre, estado, cuadrante_id, usuario_lider_id,
       latitud, longitud, ubicacion, activo, eliminado_en, creado_en, actualizado_en
     )
     VALUES (
@@ -204,7 +204,7 @@ export async function sembrarFixtureH38(
       'PV-H38-01',
       'Patrulla Verificadora H38',
       'DISPONIBLE',
-      ${delegacion.id}::uuid,
+      ${cuadrante.id}::uuid,
       ${IDS.usuario}::uuid,
       -39.8142,
       -73.2459,
@@ -240,7 +240,7 @@ export async function sembrarFixtureH38(
   await sql`
     INSERT INTO incidente (
       id, codigo, codigo_seguimiento, folio, informante_id, tipo_incidente_id,
-      delegacion_id, fuente_incidente_id, tipo_afectacion, descripcion,
+      cuadrante_id, fuente_incidente_id, tipo_afectacion, descripcion,
       direccion_texto, latitud, longitud, ubicacion, estado, prioridad,
       prioridad_sugerida, justificacion_prioridad, requiere_asistencia_social,
       fuente_origen, creado_por_id, encargado_id, creado_en, actualizado_en
@@ -253,7 +253,7 @@ export async function sembrarFixtureH38(
         'FOL-H38-0001',
         ${IDS.informante}::uuid,
         ${tipoIncidente.id}::uuid,
-        ${delegacion.id}::uuid,
+        ${cuadrante.id}::uuid,
         ${fuente.id}::uuid,
         'Inundación',
         'Anegamiento de patio y acceso principal por acumulación de aguas lluvias. Familia solicita evaluación técnica en terreno.',
@@ -279,7 +279,7 @@ export async function sembrarFixtureH38(
         'FOL-H38-0002',
         ${IDS.informante}::uuid,
         ${tipoIncidente.id}::uuid,
-        ${delegacion.id}::uuid,
+        ${cuadrante.id}::uuid,
         ${fuente.id}::uuid,
         'Inundación',
         'Filtración severa en dormitorio principal con riesgo eléctrico activo. Adulto mayor electrodependiente en el hogar.',

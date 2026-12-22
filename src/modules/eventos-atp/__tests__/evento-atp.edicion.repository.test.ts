@@ -13,14 +13,14 @@ import {
 
 const usuarioId = "00000000-0000-4000-8000-000000000001";
 const eventoId = "50000000-0000-4000-8000-000000000001";
-const delegacionNorte = "30000000-0000-4000-8000-000000000001";
-const delegacionSur = "30000000-0000-4000-8000-000000000002";
+const cuadranteNorte = "30000000-0000-4000-8000-000000000001";
+const cuadranteSur = "30000000-0000-4000-8000-000000000002";
 
 interface Escenario {
   evento?: Record<string, any> | null;
-  delegacionesActuales?: string[];
-  delegacionesValidas?: string[];
-  delegacionesRespuesta?: Array<Record<string, any>>;
+  cuadrantesActuales?: string[];
+  cuadrantesValidas?: string[];
+  cuadrantesRespuesta?: Array<Record<string, any>>;
 }
 
 function crearTransaccionFalsa(escenario: Escenario = {}) {
@@ -67,27 +67,27 @@ function crearTransaccionFalsa(escenario: Escenario = {}) {
         return builder(async () => evento);
       }
 
-      if (tabla === "delegacion") {
+      if (tabla === "cuadrante") {
         return builder(async () =>
-          (escenario.delegacionesValidas ?? [
-            delegacionNorte,
-            delegacionSur,
+          (escenario.cuadrantesValidas ?? [
+            cuadranteNorte,
+            cuadranteSur,
           ]).map((id) => ({ id }))
         );
       }
 
-      if (tabla === "evento_atp_delegacion") {
+      if (tabla === "evento_atp_cuadrante") {
         return builder(async () =>
-          (escenario.delegacionesActuales ?? [delegacionNorte]).map((id) => ({
-            delegacion_id: id,
+          (escenario.cuadrantesActuales ?? [cuadranteNorte]).map((id) => ({
+            cuadrante_id: id,
           }))
         );
       }
 
-      if (tabla === "evento_atp_delegacion as ed") {
+      if (tabla === "evento_atp_cuadrante as ed") {
         return builder(async () =>
-          escenario.delegacionesRespuesta ?? [
-            { id: delegacionNorte, codigo: "DEL_NORTE", nombre: "Delegación Municipal Norte" },
+          escenario.cuadrantesRespuesta ?? [
+            { id: cuadranteNorte, codigo: "CUA_NORTE", nombre: "Cuadrante Norte" },
           ]
         );
       }
@@ -214,14 +214,14 @@ describe("actualizarEventoAtpRepo (H64)", () => {
     ).rejects.toBeInstanceOf(BadRequestError);
   });
 
-  it("actualiza datos, sincroniza delegaciones y registra auditoría", async () => {
+  it("actualiza datos, sincroniza cuadrantes y registra auditoría", async () => {
     await actualizarEventoAtpRepo(
       eventoId,
       {
         nombre: "Evento actualizado",
         nivelAlerta: "ROJA",
         fechaTermino: new Date("2026-05-04T18:00:00.000Z"),
-        delegacionIds: [delegacionSur],
+        cuadranteIds: [cuadranteSur],
       },
       usuarioId
     );
@@ -237,9 +237,9 @@ describe("actualizarEventoAtpRepo (H64)", () => {
     expect(transaccionActual.eliminados).toHaveLength(1);
   });
 
-  it("rechaza delegaciones inexistentes sin actualizar el evento", async () => {
+  it("rechaza cuadrantes inexistentes sin actualizar el evento", async () => {
     transaccionActual = crearTransaccionFalsa({
-      delegacionesValidas: [delegacionNorte],
+      cuadrantesValidas: [cuadranteNorte],
     });
     vi.spyOn(db, "transaction").mockReturnValue({
       execute: async (callback: (trx: any) => Promise<any>) =>
@@ -249,7 +249,7 @@ describe("actualizarEventoAtpRepo (H64)", () => {
     await expect(
       actualizarEventoAtpRepo(
         eventoId,
-        { delegacionIds: [delegacionSur] },
+        { cuadranteIds: [cuadranteSur] },
         usuarioId
       )
     ).rejects.toBeInstanceOf(BadRequestError);

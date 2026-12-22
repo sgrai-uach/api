@@ -35,8 +35,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn("latitud", "decimal(10, 7)", (col) => col.notNull())
     .addColumn("longitud", "decimal(10, 7)", (col) => col.notNull())
     .addColumn("ubicacion", sql`geometry(Point, 4326)`)
-    .addColumn("delegacion_id", "uuid", (col) =>
-      col.references("delegacion.id").onDelete("set null")
+    .addColumn("cuadrante_id", "uuid", (col) =>
+      col.references("cuadrante.id").onDelete("set null")
     )
     .addColumn("activo", "boolean", (col) => col.notNull().defaultTo(true))
     .addColumn("creado_en", "timestamptz", (col) =>
@@ -55,8 +55,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn("estado", "varchar(50)", (col) =>
       col.notNull().defaultTo("DISPONIBLE")
     )
-    .addColumn("delegacion_id", "uuid", (col) =>
-      col.references("delegacion.id").onDelete("set null")
+    .addColumn("cuadrante_id", "uuid", (col) =>
+      col.references("cuadrante.id").onDelete("set null")
     )
     .addColumn("usuario_lider_id", "uuid", (col) =>
       col.references("usuario.id").onDelete("set null")
@@ -75,8 +75,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn("estado", "varchar(50)", (col) =>
       col.notNull().defaultTo("DISPONIBLE")
     )
-    .addColumn("delegacion_id", "uuid", (col) =>
-      col.references("delegacion.id").onDelete("set null")
+    .addColumn("cuadrante_id", "uuid", (col) =>
+      col.references("cuadrante.id").onDelete("set null")
     )
     .addColumn("usuario_delegado_id", "uuid", (col) =>
       col.references("usuario.id").onDelete("set null")
@@ -158,14 +158,14 @@ export async function up(db: Kysely<unknown>): Promise<void> {
   await sql`CREATE INDEX IF NOT EXISTS idx_mision_patrulla ON mision (patrulla_id);`.execute(db);
   await sql`CREATE INDEX IF NOT EXISTS idx_mision_estado ON mision (estado);`.execute(db);
 
-  // 7. Vincular columnas delegacion_id y fuente_incidente_id en incidente
+  // 7. Vincular columnas cuadrante_id y fuente_incidente_id en incidente
   await sql`
     DO $$ BEGIN
       IF NOT EXISTS (
         SELECT 1 FROM information_schema.columns 
-        WHERE table_name = 'incidente' AND column_name = 'delegacion_id'
+        WHERE table_name = 'incidente' AND column_name = 'cuadrante_id'
       ) THEN
-        ALTER TABLE incidente ADD COLUMN delegacion_id UUID REFERENCES delegacion(id) ON DELETE SET NULL;
+        ALTER TABLE incidente ADD COLUMN cuadrante_id UUID REFERENCES cuadrante(id) ON DELETE SET NULL;
       END IF;
 
       IF NOT EXISTS (
@@ -177,13 +177,13 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     END $$;
   `.execute(db);
 
-  await sql`CREATE INDEX IF NOT EXISTS idx_incidente_delegacion_id ON incidente (delegacion_id);`.execute(db);
+  await sql`CREATE INDEX IF NOT EXISTS idx_incidente_cuadrante_id ON incidente (cuadrante_id);`.execute(db);
   await sql`CREATE INDEX IF NOT EXISTS idx_incidente_fuente_id ON incidente (fuente_incidente_id);`.execute(db);
 }
 
 export async function down(db: Kysely<unknown>): Promise<void> {
   await sql`ALTER TABLE incidente DROP COLUMN IF EXISTS fuente_incidente_id;`.execute(db);
-  await sql`ALTER TABLE incidente DROP COLUMN IF EXISTS delegacion_id;`.execute(db);
+  await sql`ALTER TABLE incidente DROP COLUMN IF EXISTS cuadrante_id;`.execute(db);
   await db.schema.dropTable("mision").ifExists().execute();
   await db.schema.dropTable("cuadrilla_recurso").ifExists().execute();
   await db.schema.dropTable("cuadrilla").ifExists().execute();

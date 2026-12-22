@@ -7,19 +7,19 @@ import { db } from "../src/lib/db";
 export async function sembrarEventosPrevencion() {
   console.log("Iniciando inserción de eventos de prevención de prueba (H76)...");
 
-  // 1. Obtener delegaciones territoriales
-  const delegaciones = await db.selectFrom("delegacion").selectAll().execute();
+  // 1. Obtener cuadrantes territoriales
+  const cuadrantes = await db.selectFrom("cuadrante").selectAll().execute();
   const delNorte =
-    delegaciones.find((d) => d.codigo === "DEL_NORTE")?.id ||
+    cuadrantes.find((d) => d.codigo === "CUA_NORTE")?.id ||
     "30000000-0000-4000-8000-000000000001";
   const delSur =
-    delegaciones.find((d) => d.codigo === "DEL_SUR")?.id ||
+    cuadrantes.find((d) => d.codigo === "CUA_SUR")?.id ||
     "30000000-0000-4000-8000-000000000002";
   const delCosta =
-    delegaciones.find((d) => d.codigo === "DEL_COSTA")?.id ||
+    cuadrantes.find((d) => d.codigo === "CUA_COSTA")?.id ||
     "30000000-0000-4000-8000-000000000003";
   const delCalleCalle =
-    delegaciones.find((d) => d.codigo === "DEL_CALLE_CALLE")?.id ||
+    cuadrantes.find((d) => d.codigo === "CUA_CALLE_CALLE")?.id ||
     "30000000-0000-4000-8000-000000000004";
 
   // 2. Obtener usuario creador con rol ENCARGADO o ADMIN (BUG-H76-API-03)
@@ -69,7 +69,7 @@ export async function sembrarEventosPrevencion() {
   const diasAtras = (dias: number) => new Date(ahoraMs - dias * 24 * 60 * 60 * 1000);
   const diasAdelante = (dias: number) => new Date(ahoraMs + dias * 24 * 60 * 60 * 1000);
 
-  // 5. Eventos de prevención de prueba (cubre los 4 estados, 4 delegaciones y compromisos COGRID)
+  // 5. Eventos de prevención de prueba (cubre los 4 estados, 4 cuadrantes y compromisos COGRID)
   const eventosPrueba = [
     {
       id: "81000000-0000-4000-8000-000000000001",
@@ -82,7 +82,7 @@ export async function sembrarEventosPrevencion() {
       sector: "Humedal Angachilla",
       direccionTexto: "Pasaje Los Robles s/n con Av. Simpson",
       puntoCriticoId: pcMap.get("PC-ANG-01") ?? null,
-      delegacionId: delSur,
+      cuadranteId: delSur,
       latitud: -39.8456,
       longitud: -73.2389,
       esCompromisoCogrid: true,
@@ -109,7 +109,7 @@ export async function sembrarEventosPrevencion() {
       sector: "Curva Los Pelúes",
       direccionTexto: "Ruta T-350 km 6",
       puntoCriticoId: pcMap.get("PC-NIE-03") ?? null,
-      delegacionId: delCosta,
+      cuadranteId: delCosta,
       latitud: -39.851,
       longitud: -73.385,
       esCompromisoCogrid: false,
@@ -136,7 +136,7 @@ export async function sembrarEventosPrevencion() {
       sector: "Las Ánimas",
       direccionTexto: "Calle Sedeño con Bombero Schade",
       puntoCriticoId: pcMap.get("PC-ANIM-04") ?? null,
-      delegacionId: delNorte,
+      cuadranteId: delNorte,
       latitud: -39.8055,
       longitud: -73.2325,
       esCompromisoCogrid: true,
@@ -163,7 +163,7 @@ export async function sembrarEventosPrevencion() {
       sector: "Collico",
       direccionTexto: "Borde Río Calle Calle s/n",
       puntoCriticoId: pcMap.get("PC-COL-02") ?? null,
-      delegacionId: delCalleCalle,
+      cuadranteId: delCalleCalle,
       latitud: -39.8182,
       longitud: -73.212,
       esCompromisoCogrid: true,
@@ -190,7 +190,7 @@ export async function sembrarEventosPrevencion() {
       sector: "Guacamayo",
       direccionTexto: "Av. Circunvalación Sur altura 2400",
       puntoCriticoId: null,
-      delegacionId: delSur,
+      cuadranteId: delSur,
       latitud: -39.864,
       longitud: -73.2295,
       esCompromisoCogrid: false,
@@ -212,7 +212,7 @@ export async function sembrarEventosPrevencion() {
     await sql`
       INSERT INTO evento_prevencion (
         id, codigo, nombre, descripcion, prioridad, estado, sector, direccion_texto,
-        punto_critico_id, delegacion_id, latitud, longitud, ubicacion,
+        punto_critico_id, cuadrante_id, latitud, longitud, ubicacion,
         es_compromiso_cogrid, estado_compromiso_cogrid, observacion_cogrid,
         creado_por_id, activo, eliminado_en, creado_en, actualizado_en
       )
@@ -226,7 +226,7 @@ export async function sembrarEventosPrevencion() {
         ${ev.sector},
         ${ev.direccionTexto},
         ${ev.puntoCriticoId},
-        ${ev.delegacionId},
+        ${ev.cuadranteId},
         ${ev.latitud},
         ${ev.longitud},
         ST_SetSRID(ST_MakePoint(${ev.longitud}, ${ev.latitud}), 4326),
@@ -247,7 +247,7 @@ export async function sembrarEventosPrevencion() {
         sector = EXCLUDED.sector,
         direccion_texto = EXCLUDED.direccion_texto,
         punto_critico_id = EXCLUDED.punto_critico_id,
-        delegacion_id = EXCLUDED.delegacion_id,
+        cuadrante_id = EXCLUDED.cuadrante_id,
         latitud = EXCLUDED.latitud,
         longitud = EXCLUDED.longitud,
         ubicacion = EXCLUDED.ubicacion,

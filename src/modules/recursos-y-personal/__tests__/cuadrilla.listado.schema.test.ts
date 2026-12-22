@@ -9,7 +9,7 @@ describe("Módulo Recursos y Personal - ListarCuadrillasQuerySchema (H80)", () =
       expect(resultado.data.pagina).toBeUndefined();
       expect(resultado.data.limite).toBeUndefined();
       expect(resultado.data.busqueda).toBeUndefined();
-      expect(resultado.data.delegacionId).toBeUndefined();
+      expect(resultado.data.cuadranteId).toBeUndefined();
       expect(resultado.data.estado).toBeUndefined();
     }
   });
@@ -26,26 +26,26 @@ describe("Módulo Recursos y Personal - ListarCuadrillasQuerySchema (H80)", () =
     }
   });
 
-  it("caso 3: delegacionId UUID válido es aceptado", () => {
+  it("caso 3: cuadranteId UUID válido es aceptado", () => {
     const validUuid = "30000000-0000-4000-8000-000000000001";
     const resultado = ListarCuadrillasQuerySchema.safeParse({
-      delegacionId: validUuid,
+      cuadranteId: validUuid,
     });
     expect(resultado.success).toBe(true);
     if (resultado.success) {
-      expect(resultado.data.delegacionId).toBe(validUuid);
+      expect(resultado.data.cuadranteId).toBe(validUuid);
     }
   });
 
-  it("caso 4: delegacionId no-UUID falla con error en el campo delegacionId", () => {
+  it("caso 4: cuadranteId no-UUID falla con error en el campo cuadranteId", () => {
     const resultado = ListarCuadrillasQuerySchema.safeParse({
-      delegacionId: "invalido-no-uuid",
+      cuadranteId: "invalido-no-uuid",
     });
     expect(resultado.success).toBe(false);
     if (!resultado.success) {
-      const issue = resultado.error.issues.find((i) => i.path.includes("delegacionId"));
+      const issue = resultado.error.issues.find((i) => i.path.includes("cuadranteId"));
       expect(issue).toBeDefined();
-      expect(issue?.message).toBe("El identificador de delegación debe ser un UUID válido");
+      expect(issue?.message).toBe("El identificador de cuadrante debe ser un UUID válido");
     }
   });
 

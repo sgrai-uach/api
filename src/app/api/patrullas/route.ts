@@ -23,7 +23,7 @@ import {
  * para el Centro de Mando del Encargado (HU-16).
  *
  * Filtros admitidos en query parameters:
- * - delegacionId: UUID de la delegación territorial adscrita.
+ * - cuadranteId: UUID de la cuadrante territorial adscrita.
  * - estado: DISPONIBLE | EN_VERIFICACION | EN_PREVENCION | EN_RECUPERACION | EN_MISION | NO_DISPONIBLE
  * - busqueda: Filtro textual sobre el código, nombre de patrulla o líder.
  * - page: Número de página (default 1).
@@ -77,7 +77,7 @@ export async function GET(req: NextRequest) {
  * POST /api/patrullas
  *
  * Registra una nueva patrulla verificadora ingresando su código único,
- * delegación base y asignando dotación de personal y vehículo institucional (HU-83).
+ * cuadrante base y asignando dotación de personal y vehículo institucional (HU-83).
  *
  * Requiere autorización RBAC: permiso 'recursos:crear' (Administrador o logística).
  */

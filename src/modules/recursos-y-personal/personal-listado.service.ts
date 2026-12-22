@@ -31,8 +31,8 @@ export async function listarPersonalService(
     telefono: e.telefono ?? null,
     rol_codigo: e.rol_codigo ?? null,
     rol_nombre: e.rol_nombre ?? null,
-    delegacion_codigo: e.delegacion_codigo ?? null,
-    delegacion_nombre: e.delegacion_nombre ?? null,
+    cuadrante_codigo: e.cuadrante_codigo ?? null,
+    cuadrante_nombre: e.cuadrante_nombre ?? null,
     observaciones: e.observaciones ?? null,
     // La disponibilidad siempre está presente en `usuario.estado_operativo`
     estado_operativo: (e.estado_operativo ??

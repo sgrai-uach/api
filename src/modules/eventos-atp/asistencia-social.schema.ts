@@ -234,13 +234,13 @@ export const CrearEventoAsistenciaSocialInputSchema = z.object({
       description: "RUT preliminar del contacto o afectado",
       example: "12.345.678-9",
     }),
-  delegacionId: z
+  cuadranteId: z
     .string()
-    .uuid("El UUID de delegación es inválido")
+    .uuid("El UUID de cuadrante es inválido")
     .optional()
     .nullable()
     .openapi({
-      description: "Identificador de la delegación territorial correspondiente",
+      description: "Identificador de la cuadrante territorial correspondiente",
       example: "30000000-0000-4000-8000-000000000001",
     }),
   incidenteId: z
@@ -300,12 +300,12 @@ export const ListarEventosAsistenciaSocialQuerySchema = z.object({
     description: "Filtrar por estado del ciclo de vida (ej. PENDIENTE)",
     example: "PENDIENTE",
   }),
-  delegacionId: z
+  cuadranteId: z
     .string()
-    .uuid("UUID de delegación territorial inválido")
+    .uuid("UUID de cuadrante territorial inválido")
     .optional()
     .openapi({
-      description: "Filtrar por delegación municipal territorial",
+      description: "Filtrar por cuadrante municipal territorial",
       example: "30000000-0000-4000-8000-000000000001",
     }),
   prioridad: PrioridadEventoAsistenciaSocialSchema.optional().openapi({
@@ -385,8 +385,8 @@ export const EventoAsistenciaSocialResponseSchema = z.object({
   contactoNombre: z.string().nullable().openapi({ example: "María González" }),
   contactoTelefono: z.string().nullable().openapi({ example: "+56912345678" }),
   contactoRut: z.string().nullable().openapi({ example: "12.345.678-9" }),
-  delegacionId: z.string().uuid().nullable().openapi({ example: "30000000-0000-4000-8000-000000000001" }),
-  delegacionNombre: z.string().nullable().openapi({ example: "Delegación Municipal Costa" }),
+  cuadranteId: z.string().uuid().nullable().openapi({ example: "30000000-0000-4000-8000-000000000001" }),
+  cuadranteNombre: z.string().nullable().openapi({ example: "Cuadrante Costa" }),
   incidenteId: z.string().uuid().nullable().openapi({ example: null }),
   incidenteCodigo: z
     .string()

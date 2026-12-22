@@ -250,7 +250,7 @@ describe("Socket.io mision:hito_registrado (HU-23)", () => {
       rolId: "20000000-0000-4000-8000-000000000003",
       rolCodigo: "ENCARGADO",
       rolNombre: "Encargado",
-      delegacionId: null,
+      cuadranteId: null,
     });
 
     vi.spyOn(console, "warn").mockImplementation(() => {});
@@ -302,7 +302,7 @@ describe("Socket.io mision:hito_registrado (HU-23)", () => {
       rolId: "20000000-0000-4000-8000-000000000002",
       rolCodigo: "CALL_CENTER",
       rolNombre: "Call Center",
-      delegacionId: null,
+      cuadranteId: null,
     });
 
     vi.spyOn(console, "warn").mockImplementation(() => {});

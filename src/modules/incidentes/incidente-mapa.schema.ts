@@ -2,7 +2,7 @@ import { z } from "zod";
 import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
 import {
   MapaFiltroBaseQuerySchema,
-  DelegacionResumenMapaSchema,
+  CuadranteResumenMapaSchema,
   MisionActivaMapaSchema,
   MapaCapaMetaSchema,
   GeoJsonPointSchema,
@@ -17,6 +17,7 @@ extendZodWithOpenApi(z);
 
 export const EstadoIncidenteActivoMapaEnum = z.enum([
   "REPORTADO",
+  "DERIVADO_CUADRANTE",
   "VERIFICANDO",
   "EN_ATENCION",
 ]);
@@ -78,7 +79,7 @@ export const IncidenteMapaItemSchema = z.object({
   estado: EstadoIncidenteActivoMapaEnum.openapi({ example: "VERIFICANDO" }),
   prioridad: PrioridadIncidenteEnum.openapi({ example: "ALTA" }),
   requiereAsistenciaSocial: z.boolean().openapi({ example: false }),
-  delegacion: DelegacionResumenMapaSchema.nullable(),
+  cuadrante: CuadranteResumenMapaSchema.nullable(),
   misionActiva: MisionActivaMapaSchema.nullable(),
   creadoEn: z.string().openapi({ example: "2026-12-01T12:00:00.000Z" }),
   actualizadoEn: z.string().openapi({ example: "2026-12-01T12:15:00.000Z" }),
@@ -111,8 +112,8 @@ export const IncidenteMapaFeatureSchema = z.object({
     estado: z.string(),
     direccionTexto: z.string(),
     requiereAsistenciaSocial: z.boolean(),
-    delegacionId: z.string().uuid().nullable(),
-    delegacionNombre: z.string().nullable(),
+    cuadranteId: z.string().uuid().nullable(),
+    cuadranteNombre: z.string().nullable(),
     misionActivaId: z.string().uuid().nullable(),
     creadoEn: z.string(),
   }),

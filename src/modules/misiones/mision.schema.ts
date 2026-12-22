@@ -235,7 +235,7 @@ export const IncidenteMisionResumenSchema = z.object({
   requiereAsistenciaSocial: z.boolean().openapi({ description: "Requiere derivación social / ficha FIBE" }),
   fechaCierre: z.string().nullable().optional().openapi({ description: "Fecha y hora de cierre del incidente si fue cerrado o declarado NO_ABORDABLE" }),
   motivoNoAbordable: z.string().nullable().optional().openapi({ description: "Motivo fundado registrado si el incidente fue declarado NO_ABORDABLE" }),
-  delegacionNombre: z.string().nullable().openapi({ description: "Delegación territorial asignada" }),
+  cuadranteNombre: z.string().nullable().openapi({ description: "Cuadrante territorial asignada" }),
 });
 
 export type IncidenteMisionResumen = z.infer<typeof IncidenteMisionResumenSchema>;
@@ -248,7 +248,7 @@ export const PrevencionMisionResumenSchema = z.object({
   descripcion: z.string().nullable().openapi({ description: "Detalle de vulnerabilidad del sector" }),
   latitud: z.number().openapi({ description: "Latitud WGS84" }),
   longitud: z.number().openapi({ description: "Longitud WGS84" }),
-  delegacionNombre: z.string().nullable().openapi({ description: "Delegación territorial" }),
+  cuadranteNombre: z.string().nullable().openapi({ description: "Cuadrante territorial" }),
 });
 
 export type PrevencionMisionResumen = z.infer<typeof PrevencionMisionResumenSchema>;
@@ -271,7 +271,7 @@ export const CuadrillaMisionDetalleSchema = z.object({
   id: z.string().uuid().openapi({ description: "Identificador único UUID de la cuadrilla" }),
   nombre: z.string().openapi({ description: "Nombre identificador de la cuadrilla" }),
   estado: z.string().openapi({ description: "Estado operativo de la cuadrilla (DISPONIBLE, EN_MISION, NO_DISPONIBLE)" }),
-  delegacionNombre: z.string().nullable().openapi({ description: "Delegación territorial base" }),
+  cuadranteNombre: z.string().nullable().openapi({ description: "Cuadrante territorial base" }),
   delegado: z.object({
     id: z.string().uuid(),
     nombre: z.string(),
@@ -287,7 +287,7 @@ export const PatrullaMisionDetalleSchema = z.object({
   id: z.string().uuid().openapi({ description: "Identificador único UUID de la patrulla" }),
   nombre: z.string().openapi({ description: "Nombre identificador de la patrulla verificadora" }),
   estado: z.string().openapi({ description: "Estado operativo (DISPONIBLE, EN_VERIFICACION, EN_PREVENCION, NO_DISPONIBLE)" }),
-  delegacionNombre: z.string().nullable().openapi({ description: "Delegación territorial base" }),
+  cuadranteNombre: z.string().nullable().openapi({ description: "Cuadrante territorial base" }),
   lider: z.object({
     id: z.string().uuid(),
     nombre: z.string(),
@@ -308,7 +308,7 @@ export const EventoPrevencionMisionResumenSchema = z.object({
   estado: z.string().openapi({ description: "Estado operativo del evento preventivo" }),
   latitud: z.number().openapi({ description: "Latitud WGS84" }),
   longitud: z.number().openapi({ description: "Longitud WGS84" }),
-  delegacionNombre: z.string().nullable().openapi({ description: "Delegación territorial asociada" }),
+  cuadranteNombre: z.string().nullable().openapi({ description: "Cuadrante territorial asociada" }),
 });
 export type EventoPrevencionMisionResumen = z.infer<typeof EventoPrevencionMisionResumenSchema>;
 
@@ -621,7 +621,7 @@ export const AceptarMisionResponseSchema = z
             description: "Actualizado a EN_MISION al aceptar la asignación (HU-40)",
             example: "EN_MISION",
           }),
-          delegacionId: z.string().uuid().nullable().optional(),
+          cuadranteId: z.string().uuid().nullable().optional(),
         })
         .nullable()
         .optional(),
@@ -780,7 +780,7 @@ export const AsignarCuadrillaMisionResponseSchema = z
         id: z.string().uuid(),
         nombre: z.string(),
         estado: z.string().openapi({ example: "EN_MISION" }),
-        delegacionId: z.string().uuid().nullable().optional(),
+        cuadranteId: z.string().uuid().nullable().optional(),
       }),
       incidente: z.object({
         id: z.string().uuid(),
@@ -1349,7 +1349,7 @@ export const RechazarMisionResponseSchema = z
           id: z.string().uuid(),
           nombre: z.string(),
           estado: z.string().openapi({ example: "DISPONIBLE" }),
-          delegacionId: z.string().uuid().nullable().optional(),
+          cuadranteId: z.string().uuid().nullable().optional(),
           usuarioDelegadoId: z.string().uuid().nullable().optional(),
         })
         .nullable()
@@ -1359,7 +1359,7 @@ export const RechazarMisionResponseSchema = z
           id: z.string().uuid(),
           nombre: z.string(),
           estado: z.string().openapi({ example: "DISPONIBLE" }),
-          delegacionId: z.string().uuid().nullable().optional(),
+          cuadranteId: z.string().uuid().nullable().optional(),
           usuarioLiderId: z.string().uuid().nullable().optional(),
         })
         .nullable()
@@ -1815,7 +1815,7 @@ export const CerrarMisionCuadrillaResponseSchema = z
         id: z.string().uuid(),
         nombre: z.string(),
         estado: z.string().openapi({ example: "DISPONIBLE" }),
-        delegacionId: z.string().uuid().nullable().optional(),
+        cuadranteId: z.string().uuid().nullable().optional(),
       }),
       incidente: z
         .object({

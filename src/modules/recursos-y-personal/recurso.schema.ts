@@ -71,7 +71,7 @@ export const CrearRecursoInputSchema = z.object({
   clase: z.string().trim().max(100).optional().nullable(),
   tipoRecurso: z.string().trim().max(100).optional().nullable(),
   detalles: DetallesRecursoSchema.optional().default({}),
-  delegacionId: z.string().uuid("Formato de UUID de delegación inválido").optional().nullable(),
+  cuadranteId: z.string().uuid("Formato de UUID de cuadrante inválido").optional().nullable(),
 });
 
 export type CrearRecursoInput = z.infer<typeof CrearRecursoInputSchema>;
@@ -91,7 +91,7 @@ export const RecursoResponseSchema = z.object({
   clase: z.string().nullable().optional(),
   tipoRecurso: z.string().nullable().optional(),
   detalles: z.record(z.string(), z.unknown()),
-  delegacionId: z.string().uuid().nullable().optional(),
+  cuadranteId: z.string().uuid().nullable().optional(),
   creadoPorId: z.string().uuid(),
   actualizadoPorId: z.string().uuid().nullable().optional(),
   creadoEn: z.string(),
@@ -158,9 +158,9 @@ export const ActualizarRecursoInputSchema = z.object({
   detalles: DetallesRecursoSchema.optional().default({}).openapi({
     description: "Especificaciones técnicas detalladas según el tipo de maquinaria",
   }),
-  delegacionId: z
+  cuadranteId: z
     .string()
-    .uuid("Formato de UUID de delegación inválido")
+    .uuid("Formato de UUID de cuadrante inválido")
     .optional()
     .nullable()
     .openapi({
@@ -198,7 +198,7 @@ export const RecursoDetalleResponseSchema = z.object({
   longitud: z.number(),
   descripcion: z.string().nullable(),
   detalles: z.record(z.string(), z.unknown()),
-  delegacion: z
+  cuadrante: z
     .object({
       id: z.string().uuid(),
       codigo: z.string(),
@@ -206,9 +206,9 @@ export const RecursoDetalleResponseSchema = z.object({
     })
     .nullable()
     .openapi({
-      description: "Datos de la delegación territorial de procedencia",
+      description: "Datos de la cuadrante territorial de procedencia",
     }),
-  delegacionId: z.string().uuid().nullable().optional(),
+  cuadranteId: z.string().uuid().nullable().optional(),
   creadoPorId: z.string().uuid(),
   actualizadoPorId: z.string().uuid().nullable().optional(),
   creadoEn: z.string(),
@@ -235,8 +235,8 @@ export const ListarRecursosQuerySchema = z.object({
     description: "Alias legado de 'limit' (retrocompatibilidad, máximo 100)",
     example: 10,
   }),
-  delegacionId: z.string().uuid().optional().openapi({
-    description: "Filtrar por UUID de delegación territorial",
+  cuadranteId: z.string().uuid().optional().openapi({
+    description: "Filtrar por UUID de cuadrante territorial",
     example: "30000000-0000-4000-8000-000000000001",
   }),
   estado: EstadoRecursoSchema.optional().openapi({
@@ -306,7 +306,7 @@ export const RecursoItemResponseSchema = z.object({
   longitud: z.number(),
   descripcion: z.string().nullable(),
   detalles: z.record(z.string(), z.unknown()),
-  delegacion: z
+  cuadrante: z
     .object({
       id: z.string().uuid(),
       codigo: z.string(),
@@ -314,7 +314,7 @@ export const RecursoItemResponseSchema = z.object({
     })
     .nullable()
     .openapi({
-      description: "Datos de la delegación territorial de procedencia",
+      description: "Datos de la cuadrante territorial de procedencia",
     }),
   creadoPorId: z.string().uuid(),
   creadoEn: z.string(),

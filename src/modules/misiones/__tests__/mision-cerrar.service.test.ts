@@ -117,7 +117,7 @@ describe("Mision Service - cerrarMisionCuadrillaService (HU-68)", () => {
         id: cuadrillaId,
         nombre: "Cuadrilla Vías y Canales 1",
         estado: "DISPONIBLE",
-        delegacionId: "30000000-0000-4000-8000-000000000002",
+        cuadranteId: "30000000-0000-4000-8000-000000000002",
       },
       incidente: {
         id: incidenteId,
@@ -186,7 +186,7 @@ describe("Mision Service - cerrarMisionCuadrillaService (HU-68)", () => {
       id: cuadrillaId,
       nombre: "Cuadrilla Vías y Canales 1",
       estado: "DISPONIBLE",
-      delegacionId: "30000000-0000-4000-8000-000000000002",
+      cuadranteId: "30000000-0000-4000-8000-000000000002",
     });
     expect(socketLib.emitirRecursoActualizado).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -260,7 +260,7 @@ describe("Mision Service - cerrarMisionCuadrillaService (HU-68)", () => {
         id: cuadrillaId,
         nombre: "Cuadrilla Sur",
         estado: "DISPONIBLE",
-        delegacionId: null,
+        cuadranteId: null,
       },
       incidente: null,
       recursosActualizados: [],
@@ -437,7 +437,7 @@ describe("Mision Service - cerrarMisionCuadrillaService (HU-68)", () => {
         id: cuadrillaId,
         nombre: "Cuadrilla Norte",
         estado: "DISPONIBLE",
-        delegacionId: null,
+        cuadranteId: null,
       },
       incidente: {
         id: incidenteId,

@@ -25,12 +25,12 @@ export type EstadoPatrullaType = z.infer<typeof EstadoPatrullaEnum>;
  * Parámetros de consulta para listar patrullas verificadoras con paginación estricta y filtros.
  */
 export const ListarPatrullasQuerySchema = PaginationQuerySchema.extend({
-  delegacionId: z
+  cuadranteId: z
     .string()
-    .uuid("El parámetro delegacionId debe ser un UUID válido.")
+    .uuid("El parámetro cuadranteId debe ser un UUID válido.")
     .optional()
     .openapi({
-      description: "Filtrar por UUID de delegación territorial municipal asignada",
+      description: "Filtrar por UUID de cuadrante territorial municipal asignada",
       example: "30000000-0000-4000-8000-000000000001",
     }),
   estado: EstadoPatrullaEnum.optional().openapi({
@@ -149,14 +149,14 @@ export const PatrullaItemResponseSchema = z.object({
     .string()
     .nullable()
     .openapi({ description: "Timestamp ISO de última actualización de coordenadas" }),
-  delegacion: z
+  cuadrante: z
     .object({
       id: z.string().uuid(),
       nombre: z.string(),
       codigo: z.string().nullable(),
     })
     .nullable()
-    .openapi({ description: "Delegación territorial asignada" }),
+    .openapi({ description: "Cuadrante territorial asignada" }),
   vehiculo: VehiculoPatrullaSchema.nullable().optional().openapi({
     description: "Vehículo institucional individual asignado",
   }),
@@ -265,11 +265,11 @@ export const CrearPatrullaInputSchema = z.object({
       description: "Nombre descriptivo de la patrulla (si se omite, se utiliza el código)",
       example: "Patrulla Norte 01",
     }),
-  delegacionId: z
+  cuadranteId: z
     .string()
-    .uuid("El parámetro delegacionId debe ser un UUID válido.")
+    .uuid("El parámetro cuadranteId debe ser un UUID válido.")
     .openapi({
-      description: "UUID de la delegación municipal base",
+      description: "UUID de la cuadrante municipal base",
       example: "30000000-0000-4000-8000-000000000001",
     }),
   vehiculoId: z
@@ -315,7 +315,7 @@ export type CrearPatrullaResponseDTO = z.infer<typeof CrearPatrullaResponseSchem
 
 /**
  * Entrada para modificar una patrulla verificadora registrada (PUT /api/patrullas/:id).
- * Permite reasignar delegación base, vehículo institucional y dotación de funcionarios.
+ * Permite reasignar cuadrante base, vehículo institucional y dotación de funcionarios.
  */
 export const ModificarPatrullaInputSchema = z.object({
   nombre: z
@@ -328,11 +328,11 @@ export const ModificarPatrullaInputSchema = z.object({
       description: "Nombre descriptivo de la patrulla verificadora",
       example: "Patrulla Norte 01",
     }),
-  delegacionId: z
+  cuadranteId: z
     .string()
-    .uuid("El parámetro delegacionId debe ser un UUID válido.")
+    .uuid("El parámetro cuadranteId debe ser un UUID válido.")
     .openapi({
-      description: "UUID de la delegación municipal base adscrita",
+      description: "UUID de la cuadrante municipal base adscrita",
       example: "30000000-0000-4000-8000-000000000001",
     }),
   vehiculoId: z

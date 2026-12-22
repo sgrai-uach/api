@@ -15,12 +15,12 @@ export interface DatosInsertarRecurso {
   clase?: string | null;
   tipo_recurso?: string | null;
   detalles: Record<string, unknown>;
-  delegacion_id?: string | null;
+  cuadrante_id?: string | null;
   creado_por_id: string;
 }
 
 export interface FiltrosListarRecursos {
-  delegacionId?: string;
+  cuadranteId?: string;
   estado?: EstadoRecurso;
   esIndividual?: boolean;
   clase?: string;
@@ -49,7 +49,7 @@ export async function insertarRecurso(datos: DatosInsertarRecurso) {
       clase: datos.clase ?? null,
       tipo_recurso: datos.tipo_recurso ?? null,
       detalles: datos.detalles,
-      delegacion_id: datos.delegacion_id ?? null,
+      cuadrante_id: datos.cuadrante_id ?? null,
       creado_por_id: datos.creado_por_id,
     })
     .returning([
@@ -66,7 +66,7 @@ export async function insertarRecurso(datos: DatosInsertarRecurso) {
       "clase",
       "tipo_recurso",
       "detalles",
-      "delegacion_id",
+      "cuadrante_id",
       "creado_por_id",
       "actualizado_por_id",
       "creado_en",
@@ -88,14 +88,14 @@ export interface DatosActualizarRecurso {
   clase?: string | null;
   tipo_recurso?: string | null;
   detalles: Record<string, unknown>;
-  delegacion_id?: string | null;
+  cuadrante_id?: string | null;
   actualizado_por_id: string;
 }
 
 export async function obtenerRecursoPorId(id: string, incluirEliminados: boolean = false) {
   let query = db
     .selectFrom("recurso")
-    .leftJoin("delegacion", "delegacion.id", "recurso.delegacion_id")
+    .leftJoin("cuadrante", "cuadrante.id", "recurso.cuadrante_id")
     .select([
       "recurso.id",
       "recurso.nombre",
@@ -116,9 +116,9 @@ export async function obtenerRecursoPorId(id: string, incluirEliminados: boolean
       "recurso.creado_en",
       "recurso.actualizado_en",
       "recurso.eliminado_en",
-      "delegacion.id as delegacion_id",
-      "delegacion.codigo_delegacion as delegacion_codigo",
-      "delegacion.nombre_delegacion as delegacion_nombre",
+      "cuadrante.id as cuadrante_id",
+      "cuadrante.codigo_cuadrante as cuadrante_codigo",
+      "cuadrante.nombre_cuadrante as cuadrante_nombre",
     ])
     .where("recurso.id", "=", id);
 
@@ -145,7 +145,7 @@ export async function actualizarRecurso(id: string, datos: DatosActualizarRecurs
       clase: datos.clase ?? null,
       tipo_recurso: datos.tipo_recurso ?? null,
       detalles: datos.detalles,
-      delegacion_id: datos.delegacion_id ?? null,
+      cuadrante_id: datos.cuadrante_id ?? null,
       actualizado_por_id: datos.actualizado_por_id,
       actualizado_en: sql`CURRENT_TIMESTAMP`,
     })
@@ -165,7 +165,7 @@ export async function actualizarRecurso(id: string, datos: DatosActualizarRecurs
       "clase",
       "tipo_recurso",
       "detalles",
-      "delegacion_id",
+      "cuadrante_id",
       "creado_por_id",
       "actualizado_por_id",
       "creado_en",
@@ -185,7 +185,7 @@ export async function listarRecursosPaginados(
 
   let query = db
     .selectFrom("recurso")
-    .leftJoin("delegacion", "delegacion.id", "recurso.delegacion_id")
+    .leftJoin("cuadrante", "cuadrante.id", "recurso.cuadrante_id")
     .where("recurso.eliminado_en", "is", null)
     .select([
       "recurso.id",
@@ -204,13 +204,13 @@ export async function listarRecursosPaginados(
       "recurso.creado_por_id",
       "recurso.creado_en",
       "recurso.actualizado_en",
-      "delegacion.id as delegacion_id",
-      "delegacion.codigo_delegacion as delegacion_codigo",
-      "delegacion.nombre_delegacion as delegacion_nombre",
+      "cuadrante.id as cuadrante_id",
+      "cuadrante.codigo_cuadrante as cuadrante_codigo",
+      "cuadrante.nombre_cuadrante as cuadrante_nombre",
     ]);
 
-  if (filtros.delegacionId) {
-    query = query.where("recurso.delegacion_id", "=", filtros.delegacionId);
+  if (filtros.cuadranteId) {
+    query = query.where("recurso.cuadrante_id", "=", filtros.cuadranteId);
   }
 
   if (filtros.estado) {
@@ -245,8 +245,8 @@ export async function listarRecursosPaginados(
 export async function contarRecursos(filtros: FiltrosListarRecursos): Promise<number> {
   let query = db.selectFrom("recurso").where("recurso.eliminado_en", "is", null);
 
-  if (filtros.delegacionId) {
-    query = query.where("recurso.delegacion_id", "=", filtros.delegacionId);
+  if (filtros.cuadranteId) {
+    query = query.where("recurso.cuadrante_id", "=", filtros.cuadranteId);
   }
 
   if (filtros.estado) {

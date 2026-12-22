@@ -23,8 +23,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn("ubicacion", sql`geometry(Point, 4326)`)
     .addColumn("descripcion", "text")
     .addColumn("detalles", "jsonb", (col) => col.notNull().defaultTo(sql`'{}'::jsonb`))
-    .addColumn("delegacion_id", "uuid", (col) =>
-      col.references("delegacion.id").onDelete("set null")
+    .addColumn("cuadrante_id", "uuid", (col) =>
+      col.references("cuadrante.id").onDelete("set null")
     )
     .addColumn("creado_por_id", "uuid", (col) =>
       col.notNull().references("usuario.id")
@@ -38,10 +38,10 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .execute();
 
   await db.schema
-    .createIndex("idx_recurso_delegacion")
+    .createIndex("idx_recurso_cuadrante")
     .ifNotExists()
     .on("recurso")
-    .column("delegacion_id")
+    .column("cuadrante_id")
     .execute();
 
   await db.schema
@@ -67,6 +67,6 @@ export async function down(db: Kysely<unknown>): Promise<void> {
   await db.schema.dropIndex("idx_recurso_ubicacion").ifExists().execute();
   await db.schema.dropIndex("idx_recurso_creado_en").ifExists().execute();
   await db.schema.dropIndex("idx_recurso_estado").ifExists().execute();
-  await db.schema.dropIndex("idx_recurso_delegacion").ifExists().execute();
+  await db.schema.dropIndex("idx_recurso_cuadrante").ifExists().execute();
   await db.schema.dropTable("recurso").ifExists().execute();
 }

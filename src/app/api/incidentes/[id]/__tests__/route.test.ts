@@ -131,7 +131,7 @@ describe("Route Handler GET /api/incidentes/[id]", () => {
         nombre: "Juan Perez",
         telefono: "+56911223344",
       },
-      delegacion: {
+      cuadrante: {
         id: "30000000-0000-4000-8000-000000000001",
         nombre: "Sur",
         descripcion: null,
@@ -202,7 +202,7 @@ describe("Route Handler GET /api/incidentes/[id]", () => {
         nombre: "Juan Perez",
         telefono: "+56 9 **** 3344",
       },
-      delegacion: null,
+      cuadrante: null,
       creadoPor: null,
       encargado: null,
       misiones: [],

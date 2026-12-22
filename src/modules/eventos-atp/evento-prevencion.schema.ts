@@ -83,8 +83,8 @@ export const CrearEventoPrevencionInputSchema = z.object({
     description: "Nivel de urgencia o prioridad operativa",
     example: "ALTA",
   }),
-  delegacionId: z.string().uuid("El UUID de la delegación es obligatorio y debe ser válido").openapi({
-    description: "Identificador de la delegación territorial correspondiente (Norte, Sur, Costa o Calle Calle)",
+  cuadranteId: z.string().uuid("El UUID de la cuadrante es obligatorio y debe ser válido").openapi({
+    description: "Identificador de la cuadrante territorial correspondiente (Norte, Sur, Costa o Calle Calle)",
     example: "30000000-0000-4000-8000-000000000001",
   }),
   puntoCriticoId: z.string().uuid("El UUID del punto crítico debe ser válido").optional().nullable().openapi({
@@ -190,14 +190,14 @@ export const EventoPrevencionResponseSchema = z.object({
     })
     .nullable()
     .openapi({ description: "Punto crítico territorial asociado (si fue designado)" }),
-  delegacion: z
+  cuadrante: z
     .object({
       id: z.string().uuid(),
       codigo: z.string(),
       nombre: z.string(),
     })
     .nullable()
-    .openapi({ description: "Delegación territorial asignada" }),
+    .openapi({ description: "Cuadrante territorial asignada" }),
   mision: MisionPrevencionResumenSchema.nullable().openapi({ description: "Misión táctica despachada a la patrulla (null si solo se planifica el evento)" }),
   patrulla: PatrullaAsignadaPrevencionResumenSchema.nullable().openapi({ description: "Patrulla asignada en estado EN_PREVENCION (null si aún no hay despacho)" }),
   recursos: z.array(RecursoAsignadoPrevencionResponseSchema).openapi({ description: "Recursos asignados al evento" }),
@@ -228,8 +228,8 @@ export type CrearEventoPrevencionResponse = z.infer<typeof CrearEventoPrevencion
  * Parámetros de consulta para listado paginado de eventos de prevención bajo estándar H34 (H76).
  */
 export const ListarEventosPrevencionQuerySchema = PaginationQuerySchema.extend({
-  delegacionId: z.string().uuid("El UUID de la delegación debe ser válido").optional().openapi({
-    description: "Filtrar por UUID de delegación municipal asignada",
+  cuadranteId: z.string().uuid("El UUID de la cuadrante debe ser válido").optional().openapi({
+    description: "Filtrar por UUID de cuadrante municipal asignada",
     example: "30000000-0000-4000-8000-000000000001",
   }),
   estado: EstadoEventoPrevencionSchema.optional().openapi({
@@ -325,7 +325,7 @@ export const EventoPrevencionListadoItemSchema = z.object({
   puntoCritico: PuntoCriticoDetallePrevencionSchema.nullable().openapi({
     description: "Detalle completo y PostGIS del punto crítico asociado (si existe)",
   }),
-  delegacion: z
+  cuadrante: z
     .object({
       id: z.string().uuid(),
       codigo: z.string(),
@@ -568,7 +568,7 @@ export const EventoPrevencionDetalleResponseDataSchema = z.object({
   puntoCritico: PuntoCriticoDetallePrevencionSchema.nullable().openapi({
     description: "Detalle completo y PostGIS del punto crítico asociado (si existe)",
   }),
-  delegacion: z
+  cuadrante: z
     .object({
       id: z.string().uuid(),
       codigo: z.string(),

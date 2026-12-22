@@ -1,7 +1,7 @@
 import { NotFoundError } from "@/modules/seguridad/errors";
 import {
   obtenerDatosCrudosAlfa37gRepo,
-  obtenerDelegacionPorIdRepo,
+  obtenerCuadrantePorIdRepo,
   obtenerEventoAtpPorIdRepo,
   obtenerPerfilEmisorPorIdRepo,
   obtenerSiguienteCorrelativoAnualRepo,
@@ -36,7 +36,7 @@ export interface UsuarioSolicitanteAlfa37g {
   rol: string;
   rut?: string | null;
   email?: string | null;
-  delegacionNombre?: string | null;
+  cuadranteNombre?: string | null;
 }
 
 export interface ResultadoExportacionAlfa37g {
@@ -60,12 +60,12 @@ export async function obtenerBorradorInformeAlfaService(
     );
   }
 
-  const delegacion = query.delegacionId
-    ? await obtenerDelegacionPorIdRepo(query.delegacionId)
+  const cuadrante = query.cuadranteId
+    ? await obtenerCuadrantePorIdRepo(query.cuadranteId)
     : null;
-  if (query.delegacionId && !delegacion) {
+  if (query.cuadranteId && !cuadrante) {
     throw new NotFoundError(
-      `La delegación municipal '${query.delegacionId}' no existe en el sistema.`
+      `La cuadrante municipal '${query.cuadranteId}' no existe en el sistema.`
     );
   }
 
@@ -77,7 +77,7 @@ export async function obtenerBorradorInformeAlfaService(
       eventoAtpId: eventoAtp.id,
       fechaDesde: query.fechaDesde,
       fechaHasta: query.fechaHasta,
-      delegacionId: query.delegacionId,
+      cuadranteId: query.cuadranteId,
       eventoFechaInicio: eventoAtp.fecha_inicio,
       eventoFechaTermino: eventoAtp.fecha_termino,
     }),
@@ -91,7 +91,7 @@ export async function obtenerBorradorInformeAlfaService(
 
   return construirBorradorInformeAlfa(crudos, {
     eventoAtp,
-    delegacion,
+    cuadrante,
     fechaDesde: query.fechaDesde ?? null,
     fechaHasta: query.fechaHasta ?? null,
     correlativoSugerido,
@@ -116,12 +116,12 @@ export async function emitirInformeAlfaSenapredService(
     );
   }
 
-  const delegacion = body.delegacionId
-    ? await obtenerDelegacionPorIdRepo(body.delegacionId)
+  const cuadrante = body.cuadranteId
+    ? await obtenerCuadrantePorIdRepo(body.cuadranteId)
     : null;
-  if (body.delegacionId && !delegacion) {
+  if (body.cuadranteId && !cuadrante) {
     throw new NotFoundError(
-      `La delegación municipal '${body.delegacionId}' no existe en el sistema.`
+      `La cuadrante municipal '${body.cuadranteId}' no existe en el sistema.`
     );
   }
 
@@ -194,7 +194,7 @@ export async function emitirInformeAlfaSenapredService(
     usuarioId: usuario.id,
     fechaDesde: body.fechaDesde ?? null,
     fechaHasta: body.fechaHasta ?? null,
-    delegacionId: delegacion?.id ?? null,
+    cuadranteId: cuadrante?.id ?? null,
     eventoAtpId: eventoAtp.id,
     numeroInforme: body.numeroInforme.trim(),
     anioInforme,
@@ -203,8 +203,8 @@ export async function emitirInformeAlfaSenapredService(
     filtrosAplicados: {
       eventoAtpId: eventoAtp.id,
       eventoAtpCodigo: eventoAtp.codigo,
-      delegacionId: delegacion?.id ?? null,
-      delegacionNombre: delegacion?.nombre ?? null,
+      cuadranteId: cuadrante?.id ?? null,
+      cuadranteNombre: cuadrante?.nombre ?? null,
       fechaDesde: body.fechaDesde ?? null,
       fechaHasta: body.fechaHasta ?? null,
       formato,
@@ -247,8 +247,8 @@ export async function emitirInformeAlfaSenapredService(
     filtros: {
       fechaDesde: body.fechaDesde ?? null,
       fechaHasta: body.fechaHasta ?? null,
-      delegacionId: delegacion?.id ?? null,
-      delegacionNombre: delegacion?.nombre ?? "Todas las delegaciones comunales",
+      cuadranteId: cuadrante?.id ?? null,
+      cuadranteNombre: cuadrante?.nombre ?? "Todas las cuadrantes comunales",
     },
     resumenMetricas,
   };
@@ -285,7 +285,7 @@ export async function exportarInformeAlfa37gService(
       eventoAtpId: query.eventoAtpId,
       fechaDesde: query.fechaDesde,
       fechaHasta: query.fechaHasta,
-      delegacionId: query.delegacionId,
+      cuadranteId: query.cuadranteId,
     },
     usuario
   );
@@ -296,7 +296,7 @@ export async function exportarInformeAlfa37gService(
       formato: query.formato ?? "pdf",
       fechaDesde: query.fechaDesde,
       fechaHasta: query.fechaHasta,
-      delegacionId: query.delegacionId,
+      cuadranteId: query.cuadranteId,
       numeroInforme: borrador.numeroInformeSugerido,
       contacto: borrador.identificacion.contacto,
       fechaOcurrencia: borrador.ocurrencia.fecha,

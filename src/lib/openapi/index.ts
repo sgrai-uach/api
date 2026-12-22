@@ -39,9 +39,14 @@ import {
 } from "@/modules/seguridad/schema";
 
 import {
+  ActualizarCuadranteInputSchema,
   ActualizarTipoAfectacionInputSchema,
+  CrearCuadranteInputSchema,
   CrearTipoAfectacionInputSchema,
+  CuadranteConfigResponseSchema,
+  EliminarCuadranteResponseSchema,
   EliminarTipoAfectacionResponseSchema,
+  ListarCuadrantesConfigResponseSchema,
   ListarTiposAfectacionConfigResponseSchema,
   SistemaInfoResponseSchema,
   TipoAfectacionConfigResponseSchema,
@@ -241,7 +246,7 @@ import {
   AlertaBajoStockItemSchema,
   IncidenteMensualItemSchema,
   IncidenteTipologiaItemSchema,
-  TiempoDelegacionItemSchema,
+  TiempoCuadranteItemSchema,
   DashboardEstadisticasDataSchema,
   DashboardEstadisticasResponseSchema,
 } from "@/modules/reporteria-y-analitica/dashboard-estadisticas.schema";
@@ -325,7 +330,7 @@ import {
 
 import {
   MapaCapaMetaSchema,
-  DelegacionResumenMapaSchema,
+  CuadranteResumenMapaSchema,
   MisionActivaMapaSchema,
 } from "@/modules/geolocalizacion/mapa.schema";
 
@@ -354,10 +359,10 @@ import {
 } from "@/modules/recursos-y-personal/recurso-mapa.schema";
 
 import {
-  ListarLimitesDelegacionesQuerySchema,
-  DelegacionLimiteItemSchema,
-  ListarLimitesDelegacionesResponseSchema,
-} from "@/modules/geolocalizacion/delegacion.schema";
+  ListarLimitesCuadrantesQuerySchema,
+  CuadranteLimiteItemSchema,
+  ListarLimitesCuadrantesResponseSchema,
+} from "@/modules/geolocalizacion/cuadrante.schema";
 
 extendZodWithOpenApi(z);
 
@@ -485,7 +490,7 @@ registry.register("ListarPosicionesQuery", ListarPosicionesQuerySchema);
 registry.register("PosicionUnidadActiva", PosicionUnidadActivaSchema);
 registry.register("PosicionesActivasResponse", PosicionesActivasResponseSchema);
 registry.register("MapaCapaMeta", MapaCapaMetaSchema);
-registry.register("DelegacionResumenMapa", DelegacionResumenMapaSchema);
+registry.register("CuadranteResumenMapa", CuadranteResumenMapaSchema);
 registry.register("MisionActivaMapa", MisionActivaMapaSchema);
 registry.register("IncidenteMapaItem", IncidenteMapaItemSchema);
 registry.register("ListarIncidentesMapaResponse", ListarIncidentesMapaResponseSchema);
@@ -493,8 +498,8 @@ registry.register("PuntoCriticoMapaItem", PuntoCriticoMapaItemSchema);
 registry.register("ListarPuntosCriticosMapaResponse", ListarPuntosCriticosMapaResponseSchema);
 registry.register("RecursoMapaItem", RecursoMapaItemSchema);
 registry.register("ListarRecursosMapaResponse", ListarRecursosMapaResponseSchema);
-registry.register("DelegacionLimiteItem", DelegacionLimiteItemSchema);
-registry.register("ListarLimitesDelegacionesResponse", ListarLimitesDelegacionesResponseSchema);
+registry.register("CuadranteLimiteItem", CuadranteLimiteItemSchema);
+registry.register("ListarLimitesCuadrantesResponse", ListarLimitesCuadrantesResponseSchema);
 
 // ==========================================
 // RUTAS SISTEMA / SALUD
@@ -568,7 +573,7 @@ registry.registerPath({
   path: "/api/recursos",
   summary: "Listar recursos logísticos y verificar disponibilidad",
   description:
-    "Retorna una lista paginada de los recursos registrados en el inventario, incluyendo estado de disponibilidad operativa, cantidades y delegación territorial asociada. Accesible por perfiles con permiso recursos:leer (Administrador, Encargado, Supervisor - HU-50).",
+    "Retorna una lista paginada de los recursos registrados en el inventario, incluyendo estado de disponibilidad operativa, cantidades y cuadrante territorial asociada. Accesible por perfiles con permiso recursos:leer (Administrador, Encargado, Supervisor - HU-50).",
   tags: ["Recursos y Personal"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -1185,6 +1190,128 @@ registry.registerPath({
   },
 });
 
+registry.registerPath({
+  method: "get",
+  path: "/api/sistema/cuadrantes",
+  summary: "Listar cuadrantes de configuración",
+  description:
+    "Lista todos los cuadrantes (activos e inactivos) con coordenadas exactas, color, textura y referencias. Requiere permiso 'sistema:configuracion:leer' o 'sistema:configuracion:editar'.",
+  tags: ["Sistema / Configuración"],
+  security: [{ BearerAuth: [] }],
+  responses: {
+    200: {
+      description: "Listado de cuadrantes del sistema",
+      content: {
+        "application/json": {
+          schema: ListarCuadrantesConfigResponseSchema,
+        },
+      },
+    },
+    401: { description: "No autenticado" },
+    403: { description: "Sin permiso 'sistema:configuracion:leer'" },
+  },
+});
+
+registry.registerPath({
+  method: "post",
+  path: "/api/sistema/cuadrantes",
+  summary: "Crear cuadrante",
+  description:
+    "Crea un nuevo cuadrante validando >= 4 coordenadas (sin límite máximo), color hexadecimal, textura y validez geométrica en PostGIS. Requiere permiso 'sistema:configuracion:editar'.",
+  tags: ["Sistema / Configuración"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    body: {
+      content: {
+        "application/json": {
+          schema: CrearCuadranteInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    201: {
+      description: "Cuadrante creado exitosamente",
+      content: {
+        "application/json": {
+          schema: CuadranteConfigResponseSchema,
+        },
+      },
+    },
+    400: { description: "Datos o geometría inválidos" },
+    401: { description: "No autenticado" },
+    403: { description: "Sin permiso 'sistema:configuracion:editar'" },
+    409: { description: "Código o nombre duplicado" },
+  },
+});
+
+registry.registerPath({
+  method: "patch",
+  path: "/api/sistema/cuadrantes/{id}",
+  summary: "Actualizar cuadrante",
+  description:
+    "Actualiza metadatos, color, textura, estado activo o coordenadas (>= 4) de un cuadrante. Requiere permiso 'sistema:configuracion:editar'.",
+  tags: ["Sistema / Configuración"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: z.string().uuid().describe("UUID del cuadrante"),
+    }),
+    body: {
+      content: {
+        "application/json": {
+          schema: ActualizarCuadranteInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Cuadrante actualizado",
+      content: {
+        "application/json": {
+          schema: CuadranteConfigResponseSchema,
+        },
+      },
+    },
+    400: { description: "Datos, UUID o geometría inválidos" },
+    401: { description: "No autenticado" },
+    403: { description: "Sin permiso 'sistema:configuracion:editar'" },
+    404: { description: "Cuadrante no encontrado" },
+    409: { description: "Código o nombre duplicado" },
+  },
+});
+
+registry.registerPath({
+  method: "delete",
+  path: "/api/sistema/cuadrantes/{id}",
+  summary: "Eliminar cuadrante",
+  description:
+    "Elimina un cuadrante si no está referenciado por otros registros del sistema. Requiere permiso 'sistema:configuracion:editar'.",
+  tags: ["Sistema / Configuración"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: z.string().uuid().describe("UUID del cuadrante"),
+    }),
+  },
+  responses: {
+    200: {
+      description: "Cuadrante eliminado",
+      content: {
+        "application/json": {
+          schema: EliminarCuadranteResponseSchema,
+        },
+      },
+    },
+    400: { description: "UUID inválido" },
+    401: { description: "No autenticado" },
+    403: { description: "Sin permiso 'sistema:configuracion:editar'" },
+    404: { description: "Cuadrante no encontrado" },
+    409: { description: "El cuadrante tiene registros asociados en el sistema" },
+  },
+});
+
 // 6. PUT /api/seguridad/roles/{id}/permisos (HU-5)
 registry.registerPath({
   method: "put",
@@ -1260,7 +1387,7 @@ registry.registerPath({
   path: "/api/incidentes/avisos",
   summary: "Listar avisos para Call Center con filtros multicriterio",
   description:
-    "Retorna una lista paginada de avisos ordenados por mayor tiempo de espera calculando minutosEnEspera. Admite filtros combinados por delegación territorial, estado operativo, canal de origen y búsqueda textual libre. Requiere permiso incidentes:avisos:leer.",
+    "Retorna una lista paginada de avisos ordenados por mayor tiempo de espera calculando minutosEnEspera. Admite filtros combinados por cuadrante territorial, estado operativo, canal de origen y búsqueda textual libre. Requiere permiso incidentes:avisos:leer.",
   tags: ["Incidentes / Avisos"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -1581,7 +1708,7 @@ registry.registerPath({
   method: "get",
   path: "/api/incidentes",
   description:
-    "Retorna el listado paginado de incidentes registrados en el SGRAI con filtros opcionales homogéneos de supervisión H51 (delegacionId, estado, fechaDesde, fechaHasta, eventoAtpId, busqueda; estándar H34). Admite vista=kanban (por defecto, tablero del Encargado) o vista=supervision (H47, prioriza estados activos EN_ATENCION → VERIFICANDO → REPORTADO sobre cerrados, ordena por fecha descendente y aplica ventana por defecto de 30 días para cerrados). Requiere permiso incidentes:kanban o incidentes:leer.",
+    "Retorna el listado paginado de incidentes registrados en el SGRAI con filtros opcionales homogéneos de supervisión H51 (cuadranteId, estado, fechaDesde, fechaHasta, eventoAtpId, busqueda; estándar H34). Admite vista=kanban (por defecto, tablero del Encargado) o vista=supervision (H47, prioriza estados activos EN_ATENCION → VERIFICANDO → REPORTADO sobre cerrados, ordena por fecha descendente y aplica ventana por defecto de 30 días para cerrados). Requiere permiso incidentes:kanban o incidentes:leer.",
   summary: "Listar incidentes paginados (Kanban Encargado, Supervisión H47 y Filtros H51)",
   tags: ["Incidentes"],
   security: [{ BearerAuth: [] }],
@@ -1609,7 +1736,7 @@ registry.registerPath({
   method: "get",
   path: "/api/incidentes/{id}",
   description:
-    "Obtiene la información exhaustiva de un incidente específico, incluyendo informante, delegación, misiones operativas, bitácora de hitos, reportes técnicos y recursos asociados. Requiere permiso incidentes:kanban o incidentes:leer. Para perfiles que solo poseen incidentes:leer (ej. SUPERVISOR), el RUT y teléfono del informante se entregan enmascarados y se omiten los metadatos telefónicos de Asterisk.",
+    "Obtiene la información exhaustiva de un incidente específico, incluyendo informante, cuadrante, misiones operativas, bitácora de hitos, reportes técnicos y recursos asociados. Requiere permiso incidentes:kanban o incidentes:leer. Para perfiles que solo poseen incidentes:leer (ej. SUPERVISOR), el RUT y teléfono del informante se entregan enmascarados y se omiten los metadatos telefónicos de Asterisk.",
   summary: "Consultar detalle completo de un incidente",
   tags: ["Incidentes"],
   security: [{ BearerAuth: [] }],
@@ -1739,7 +1866,7 @@ registry.registerPath({
   method: "get",
   path: "/api/personal",
   description:
-    "Lista y busca empleados y personal del SGRAI con filtros territoriales (delegacionId), estado operativo (disponibilidad actual), cargo, especialidad, rol (rolId o rolCodigo, ej. ASISTENTE_SOCIAL) y búsqueda textual, con paginación estándar y cómputo de casos FIBE asignados (H26). La disponibilidad se expone siempre presente (reside en `usuario.estado_operativo`); `disponible_terreno` es `null` cuando el usuario no possui ficha de terreno.",
+    "Lista y busca empleados y personal del SGRAI con filtros territoriales (cuadranteId), estado operativo (disponibilidad actual), cargo, especialidad, rol (rolId o rolCodigo, ej. ASISTENTE_SOCIAL) y búsqueda textual, con paginación estándar y cómputo de casos FIBE asignados (H26). La disponibilidad se expone siempre presente (reside en `usuario.estado_operativo`); `disponible_terreno` es `null` cuando el usuario no possui ficha de terreno.",
   summary: "Listar empleados y personal",
   tags: ["Recursos y Personal"],
   security: [{ BearerAuth: [] }],
@@ -1799,7 +1926,7 @@ registry.registerPath({
         },
       },
     },
-    400: { description: "Rol o delegación inexistente o datos de solicitud inválidos" },
+    400: { description: "Rol o cuadrante inexistente o datos de solicitud inválidos" },
     401: { description: "No autorizado: Token de sesión ausente o expirado" },
     403: { description: "Acceso denegado: Se requiere perfil de Administrador" },
     409: { description: "Conflicto: RUT o correo electrónico ya registrado en el sistema" },
@@ -1839,7 +1966,7 @@ registry.registerPath({
         },
       },
     },
-    400: { description: "Rol o delegación inexistente o datos inválidos" },
+    400: { description: "Rol o cuadrante inexistente o datos inválidos" },
     404: { description: "Empleado no encontrado" },
     409: { description: "Conflicto: Correo electrónico o RUT ya registrado" },
     422: { description: "Error de validación de campos" },
@@ -1914,12 +2041,12 @@ registry.registerPath({
   },
 });
 
-// 18. GET /api/catalogos (Catálogos de roles, delegaciones, cargos y especialidades)
+// 18. GET /api/catalogos (Catálogos de roles, cuadrantes, cargos y especialidades)
 registry.registerPath({
   method: "get",
   path: "/api/catalogos",
   description:
-    "Retorna los catálogos de referencia activos (roles, delegaciones, especialidades y cargos) para alimentar selectores en los frontends.",
+    "Retorna los catálogos de referencia activos (roles, cuadrantes, especialidades y cargos) para alimentar selectores en los frontends.",
   summary: "Obtener catálogos de referencia",
   tags: ["Recursos y Personal"],
   responses: {
@@ -1941,7 +2068,7 @@ registry.registerPath({
   path: "/api/recursos/{id}",
   summary: "Obtener detalle completo de un recurso logístico",
   description:
-    "Retorna la información completa pre-cargada de un recurso (cantidades, disponibilidad operativa, delegación territorial y auditoría) para alimentar el formulario de edición. Accesible por perfil de Administrador.",
+    "Retorna la información completa pre-cargada de un recurso (cantidades, disponibilidad operativa, cuadrante territorial y auditoría) para alimentar el formulario de edición. Accesible por perfil de Administrador.",
   tags: ["Recursos y Personal"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -2029,7 +2156,7 @@ registry.registerPath({
   path: "/api/misiones",
   summary: "Listar misiones operativas con filtros y paginación (H24 / H34 / H48 / H51 / H60)",
   description:
-    "Retorna una lista paginada de misiones operativas del SGRAI para Encargado (H34), Supervisor en modo solo lectura (H48) y el historial de misiones finalizadas H24. Admite filtros homogéneos H51 por estado, tipo táctico, prioridad, delegación territorial efectiva, rango de fechas en zona America/Santiago, Evento ATP (H60) y búsqueda textual sanitizada sobre misión, incidente, evento/prevención, recuperación, Evento ATP y unidad ejecutora. Para el historial H24 (estado=COMPLETADA u ordenarPor=fechaCierre), fechaDesde/fechaHasta filtran sobre mision.fecha_cierre; en listados activos o generales filtran sobre mision.creado_en. Cada ítem incluye el funcionario evaluador del último informe técnico de terreno (mayor version_reporte). Requiere permiso `misiones:leer`. La compatibilidad PWA con permisos de terreno solo permite consultar misiones activas de la propia unidad mediante patrullaId o cuadrillaId, excluyendo COMPLETADA.",
+    "Retorna una lista paginada de misiones operativas del SGRAI para Encargado (H34), Supervisor en modo solo lectura (H48) y el historial de misiones finalizadas H24. Admite filtros homogéneos H51 por estado, tipo táctico, prioridad, cuadrante territorial efectiva, rango de fechas en zona America/Santiago, Evento ATP (H60) y búsqueda textual sanitizada sobre misión, incidente, evento/prevención, recuperación, Evento ATP y unidad ejecutora. Para el historial H24 (estado=COMPLETADA u ordenarPor=fechaCierre), fechaDesde/fechaHasta filtran sobre mision.fecha_cierre; en listados activos o generales filtran sobre mision.creado_en. Cada ítem incluye el funcionario evaluador del último informe técnico de terreno (mayor version_reporte). Requiere permiso `misiones:leer`. La compatibilidad PWA con permisos de terreno solo permite consultar misiones activas de la propia unidad mediante patrullaId o cuadrillaId, excluyendo COMPLETADA.",
   tags: ["Misiones"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -2391,7 +2518,7 @@ registry.registerPath({
   path: "/api/incidentes/kpis",
   summary: "Obtener contadores y KPIs de incidentes del día",
   description:
-    "Retorna los contadores numéricos consolidados de incidentes agrupados por los 5 estados canónicos (REPORTADO, VERIFICANDO, EN_ATENCION, NO_ABORDABLE, RESUELTO) para el día indicado o la fecha actual en Valdivia/Chile (America/Santiago). Admite filtrado opcional por delegación territorial.",
+    "Retorna los contadores numéricos consolidados de incidentes agrupados por los 5 estados canónicos (REPORTADO, VERIFICANDO, EN_ATENCION, NO_ABORDABLE, RESUELTO) para el día indicado o la fecha actual en Valdivia/Chile (America/Santiago). Admite filtrado opcional por cuadrante territorial.",
   tags: ["Incidentes"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -2435,7 +2562,7 @@ registry.registerPath({
   path: "/api/puntos-criticos",
   summary: "Listar puntos críticos y sectores vulnerables",
   description:
-    "Retorna la colección paginada de puntos críticos y sectores vulnerables monitoreados en Valdivia. Admite filtros por delegación, prioridad, estado activo y búsqueda textual. Requiere rol Administrador.",
+    "Retorna la colección paginada de puntos críticos y sectores vulnerables monitoreados en Valdivia. Admite filtros por cuadrante, prioridad, estado activo y búsqueda textual. Requiere rol Administrador.",
   tags: ["Eventos ATP"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -2494,7 +2621,7 @@ registry.registerPath({
       },
     },
     400: {
-      description: "Datos de creación inválidos o delegación no encontrada",
+      description: "Datos de creación inválidos o cuadrante no encontrada",
     },
     401: {
       description: "No autenticado. Se requiere cabecera de autenticación válida",
@@ -2517,7 +2644,7 @@ registry.registerPath({
   path: "/api/puntos-criticos/{id}",
   summary: "Obtener detalle de punto crítico para edición",
   description:
-    "Retorna el detalle completo de un punto crítico específico con su delegación territorial y auditoría para precargar el formulario de edición. Requiere rol Administrador.",
+    "Retorna el detalle completo de un punto crítico específico con su cuadrante territorial y auditoría para precargar el formulario de edición. Requiere rol Administrador.",
   tags: ["Eventos ATP"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -3008,7 +3135,7 @@ registry.registerPath({
     400: { description: "Datos de entrada inválidos o campos obligatorios faltantes" },
     401: { description: "No autenticado" },
     403: { description: "Acceso denegado. Se requiere permiso 'asistencia_social:crear'" },
-    404: { description: "Asistente social, delegación, incidente o Evento ATP especificado no encontrado" },
+    404: { description: "Asistente social, cuadrante, incidente o Evento ATP especificado no encontrado" },
     409: {
       description:
         "El usuario seleccionado no posee rol ASISTENTE_SOCIAL disponible, el Evento ATP no está ACTIVO, o el incidente ya tiene un evento de asistencia social activo",
@@ -3196,7 +3323,7 @@ registry.registerPath({
   path: "/api/eventos-atp/prevencion",
   summary: "Crear evento de prevención territorial y despachar misión (HU-30)",
   description:
-    "Registra un nuevo evento preventivo georreferenciado sobre un punto crítico o coordenadas libres en una delegación de Valdivia, asigna recursos opcionales del inventario, despacha una misión operativa a una patrulla verificadora disponible (actualizando su estado a EN_PREVENCION) y emite notificaciones WebSocket en tiempo real.",
+    "Registra un nuevo evento preventivo georreferenciado sobre un punto crítico o coordenadas libres en una cuadrante de Valdivia, asigna recursos opcionales del inventario, despacha una misión operativa a una patrulla verificadora disponible (actualizando su estado a EN_PREVENCION) y emite notificaciones WebSocket en tiempo real.",
   tags: ["Eventos ATP"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -3227,7 +3354,7 @@ registry.registerPath({
       description: "Acceso denegado. Se requiere permiso 'prevencion:eventos:crear'",
     },
     404: {
-      description: "Patrulla, delegación, punto crítico, recurso o Evento ATP no encontrado",
+      description: "Patrulla, cuadrante, punto crítico, recurso o Evento ATP no encontrado",
     },
     409: {
       description:
@@ -3248,7 +3375,7 @@ registry.registerPath({
   path: "/api/eventos-atp/prevencion",
   summary: "Listar eventos y misiones de prevención con paginación y filtros (H76 / H34)",
   description:
-    "Retorna el listado paginado de eventos de prevención desplegados en puntos críticos comunales bajo el estándar H34, incluyendo delegación, estado, eventoAtpId, misión, patrulla o cuadrilla a cargo, recursos asignados y detalle georreferenciado PostGIS del punto crítico. Permite filtrar por eventoAtpId (H60).",
+    "Retorna el listado paginado de eventos de prevención desplegados en puntos críticos comunales bajo el estándar H34, incluyendo cuadrante, estado, eventoAtpId, misión, patrulla o cuadrilla a cargo, recursos asignados y detalle georreferenciado PostGIS del punto crítico. Permite filtrar por eventoAtpId (H60).",
   tags: ["Eventos ATP"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -3264,7 +3391,7 @@ registry.registerPath({
       },
     },
     400: {
-      description: "Parámetros de consulta inválidos (delegacionId, estado, eventoAtpId o paginación)",
+      description: "Parámetros de consulta inválidos (cuadranteId, estado, eventoAtpId o paginación)",
     },
     401: {
       description: "No autenticado o token de sesión inválido",
@@ -3338,7 +3465,7 @@ registry.registerPath({
   path: "/api/eventos-atp/prevencion/{id}",
   summary: "Obtener detalle completo de un evento de prevención comunal (HU-33)",
   description:
-    "Consulta el detalle integral de un evento de prevención activo, incluyendo punto crítico PostGIS asociado, delegación municipal, historial de misiones preventivas desplegadas y recursos logísticos asignados.",
+    "Consulta el detalle integral de un evento de prevención activo, incluyendo punto crítico PostGIS asociado, cuadrante municipal, historial de misiones preventivas desplegadas y recursos logísticos asignados.",
   tags: ["Eventos ATP"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -3500,7 +3627,7 @@ registry.registerPath({
   path: "/api/patrullas",
   summary: "Dar de alta una nueva patrulla verificadora (HU-83)",
   description:
-    "Registra una nueva patrulla verificadora en estado inicial canónico DISPONIBLE, validando la unicidad del código identificador, la existencia de la delegación base, la disponibilidad del vehículo institucional individual asignado y la adscripción de dotación de personal con rol PATRULLA_VERIFICADORA. Emite el evento en tiempo real 'patrulla:creada' para el Centro de Mando.",
+    "Registra una nueva patrulla verificadora en estado inicial canónico DISPONIBLE, validando la unicidad del código identificador, la existencia de la cuadrante base, la disponibilidad del vehículo institucional individual asignado y la adscripción de dotación de personal con rol PATRULLA_VERIFICADORA. Emite el evento en tiempo real 'patrulla:creada' para el Centro de Mando.",
   tags: ["Recursos y Personal"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -3531,7 +3658,7 @@ registry.registerPath({
       description: "Acceso denegado. Se requiere perfil Administrador o permiso 'recursos:crear'",
     },
     404: {
-      description: "Delegación base o vehículo institucional no encontrado",
+      description: "Cuadrante base o vehículo institucional no encontrado",
     },
     409: {
       description: "Conflicto por código identificador ya registrado o vehículo institucional no disponible",
@@ -3547,7 +3674,7 @@ registry.registerPath({
   path: "/api/patrullas",
   summary: "Listar patrullas verificadoras con paginación y filtros operativos (HU-16)",
   description:
-    "Retorna la dotación de patrullas verificadoras de terreno con su estado operativo en tiempo real, funcionario líder, funcionarios de terreno (integrantes), delegación adscrita y misión/incidente activo si se encuentra en terreno. Admite filtros por delegacionId, estado y búsqueda textual.",
+    "Retorna la dotación de patrullas verificadoras de terreno con su estado operativo en tiempo real, funcionario líder, funcionarios de terreno (integrantes), cuadrante adscrita y misión/incidente activo si se encuentra en terreno. Admite filtros por cuadranteId, estado y búsqueda textual.",
   tags: ["Recursos y Personal"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -3716,7 +3843,7 @@ registry.registerPath({
   path: "/api/patrullas/{id}",
   summary: "Modificar patrulla verificadora registrada (HU-84)",
   description:
-    "Modifica la delegación municipal base, vehículo institucional asignado y dotación de personal operativo adscrito a una patrulla verificadora. Bloquea con HTTP 409 Conflict si la patrulla se encuentra en estado EN_VERIFICACION o cuenta con una misión táctica activa en terreno.",
+    "Modifica la cuadrante municipal base, vehículo institucional asignado y dotación de personal operativo adscrito a una patrulla verificadora. Bloquea con HTTP 409 Conflict si la patrulla se encuentra en estado EN_VERIFICACION o cuenta con una misión táctica activa en terreno.",
   tags: ["Recursos y Personal"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -3750,7 +3877,7 @@ registry.registerPath({
       description: "Acceso denegado. Se requiere permiso 'recursos:editar'",
     },
     404: {
-      description: "Patrulla, delegación o vehículo no encontrado",
+      description: "Patrulla, cuadrante o vehículo no encontrado",
     },
     409: {
       description:
@@ -3811,7 +3938,7 @@ registry.registerPath({
   path: "/api/cuadrillas",
   summary: "Listar cuadrillas operativas con paginación y filtros (H80 / H34)",
   description:
-    "Retorna el listado paginado de cuadrillas operativas con soporte para filtros de texto (busqueda/q), delegación municipal (delegacionId), estado operativo y vigencia bajo el estándar H34.",
+    "Retorna el listado paginado de cuadrillas operativas con soporte para filtros de texto (busqueda/q), cuadrante municipal (cuadranteId), estado operativo y vigencia bajo el estándar H34.",
   tags: ["Cuadrillas", "Recursos y Personal"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -3847,7 +3974,7 @@ registry.registerPath({
   path: "/api/cuadrillas",
   summary: "Dar de alta una nueva cuadrilla operativa (H79)",
   description:
-    "Crea una nueva cuadrilla operativa municipal asignando nombre, delegación y líder delegado.",
+    "Crea una nueva cuadrilla operativa municipal asignando nombre, cuadrante y líder delegado.",
   tags: ["Cuadrillas", "Recursos y Personal"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -3879,7 +4006,7 @@ registry.registerPath({
       description: "Acceso denegado. Se requiere permiso 'recursos:crear' o rol Administrador",
     },
     404: {
-      description: "Delegación o usuario delegado no encontrado",
+      description: "Cuadrante o usuario delegado no encontrado",
     },
     409: {
       description: "Conflicto: nombre de cuadrilla ya existe",
@@ -3896,7 +4023,7 @@ registry.registerPath({
   path: "/api/cuadrillas/{id}",
   summary: "Obtener detalle unitario de una cuadrilla operativa (H81 / H79 / H22)",
   description:
-    "Retorna la información detallada de una cuadrilla consolidando su delegación, delegado, nómina completa de integrantes (con RUT, cargo, especialidad y teléfono de contacto), recursos y herramientas con especificaciones técnicas, y detalle de la misión en ejecución con tiempo transcurrido e incidente asociado si se encuentra EN_MISION.",
+    "Retorna la información detallada de una cuadrilla consolidando su cuadrante, delegado, nómina completa de integrantes (con RUT, cargo, especialidad y teléfono de contacto), recursos y herramientas con especificaciones técnicas, y detalle de la misión en ejecución con tiempo transcurrido e incidente asociado si se encuentra EN_MISION.",
   tags: ["Cuadrillas", "Recursos y Personal"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -3938,7 +4065,7 @@ registry.registerPath({
   path: "/api/cuadrillas/{id}",
   summary: "Modificar datos de una cuadrilla, reasignar delegado y ajustar dotación (H81)",
   description:
-    "Permite modificar el nombre, delegación municipal, delegado responsable y ajustar los trabajadores y recursos asignados a la cuadrilla. Bloquea con 409 Conflict si la cuadrilla está EN_MISION.",
+    "Permite modificar el nombre, cuadrante municipal, delegado responsable y ajustar los trabajadores y recursos asignados a la cuadrilla. Bloquea con 409 Conflict si la cuadrilla está EN_MISION.",
   tags: ["Cuadrillas", "Recursos y Personal"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -3971,7 +4098,7 @@ registry.registerPath({
       description: "Acceso denegado. Se requiere permiso 'recursos:editar' o rol Administrador",
     },
     404: {
-      description: "Cuadrilla, delegación, delegado, personal o recurso no encontrado",
+      description: "Cuadrilla, cuadrante, delegado, personal o recurso no encontrado",
     },
     409: {
       description: "Conflicto: cuadrilla en misión activa o nombre duplicado",
@@ -4280,7 +4407,7 @@ registry.registerPath({
   path: "/api/eventos-atp",
   summary: "Crear Evento de Alerta Temprana Preventiva (ATP)",
   description:
-    "Registra el marco oficial de un Evento ATP, persiste su alcance territorial en evento_atp_delegacion dentro de una sola transacción PostgreSQL y emite el evento WebSocket evento_atp:creado a las salas administrativas, operativas y del mapa. Requiere rol Administrador o el permiso eventos_atp:crear.",
+    "Registra el marco oficial de un Evento ATP, persiste su alcance territorial en evento_atp_cuadrante dentro de una sola transacción PostgreSQL y emite el evento WebSocket evento_atp:creado a las salas administrativas, operativas y del mapa. Requiere rol Administrador o el permiso eventos_atp:crear.",
   tags: ["Eventos ATP"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -4305,7 +4432,7 @@ registry.registerPath({
     },
     400: {
       description:
-        "Datos inválidos, fechas inconsistentes o delegaciones inexistentes",
+        "Datos inválidos, fechas inconsistentes o cuadrantes inexistentes",
     },
     401: {
       description: "No autenticado. Se requiere cabecera Authorization válida",
@@ -4356,7 +4483,7 @@ registry.registerPath({
   path: "/api/eventos-atp",
   summary: "Listar Eventos ATP",
   description:
-    "Lista los Eventos ATP con paginación, filtros por estado, tipo de amenaza, rango de vigencia, delegación y búsqueda textual. El filtro de fechas se aplica por superposición de vigencia. Devuelve 200 con data vacío y total 0 cuando no hay coincidencias. Requiere el permiso eventos_atp:leer, el permiso eventos_atp:vincular o el rol Administrador.",
+    "Lista los Eventos ATP con paginación, filtros por estado, tipo de amenaza, rango de vigencia, cuadrante y búsqueda textual. El filtro de fechas se aplica por superposición de vigencia. Devuelve 200 con data vacío y total 0 cuando no hay coincidencias. Requiere el permiso eventos_atp:leer, el permiso eventos_atp:vincular o el rol Administrador.",
   tags: ["Eventos ATP"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -4418,7 +4545,7 @@ registry.registerPath({
   path: "/api/eventos-atp/{id}",
   summary: "Editar Evento ATP y decretar su cierre oficial",
   description:
-    "Actualiza parcial o totalmente los datos descriptivos, tipo de amenaza, nivel de alerta, fechas estimadas y delegaciones de un Evento ATP ACTIVO. Permite la transición explícita ACTIVO -> FINALIZADO; al finalizar exige la fecha real de término y valida que sea igual o posterior a la fecha de inicio. Los eventos FINALIZADO o CANCELADO quedan en solo lectura. Registra auditoría (actualizado_en, actualizado_por_id), sincroniza evento_atp_delegacion y emite evento_atp:actualizado a las salas admin, encargado, supervisor y mapa. Requiere el permiso eventos_atp:editar o rol Administrador.",
+    "Actualiza parcial o totalmente los datos descriptivos, tipo de amenaza, nivel de alerta, fechas estimadas y cuadrantes de un Evento ATP ACTIVO. Permite la transición explícita ACTIVO -> FINALIZADO; al finalizar exige la fecha real de término y valida que sea igual o posterior a la fecha de inicio. Los eventos FINALIZADO o CANCELADO quedan en solo lectura. Registra auditoría (actualizado_en, actualizado_por_id), sincroniza evento_atp_cuadrante y emite evento_atp:actualizado a las salas admin, encargado, supervisor y mapa. Requiere el permiso eventos_atp:editar o rol Administrador.",
   tags: ["Eventos ATP"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -4445,7 +4572,7 @@ registry.registerPath({
     },
     400: {
       description:
-        "Identificador o cuerpo inválido, fechas inconsistentes, delegaciones inexistentes o cierre sin fecha real",
+        "Identificador o cuerpo inválido, fechas inconsistentes, cuadrantes inexistentes o cierre sin fecha real",
     },
     401: { description: "No autenticado" },
     403: {
@@ -4819,7 +4946,7 @@ registry.registerPath({
     },
     400: {
       description:
-        "Parámetros de consulta inválidos (tipoUnidad, unidadId, incluirUltimaPersistida, bbox o delegacionId)",
+        "Parámetros de consulta inválidos (tipoUnidad, unidadId, incluirUltimaPersistida, bbox o cuadranteId)",
     },
     401: {
       description: "No autenticado, token inválido/expirado o usuario inactivo",
@@ -4892,7 +5019,7 @@ registry.registerPath({
   path: "/api/incidentes/mapa",
   summary: "Obtener capa cartográfica de incidentes activos (HU-49 / H19)",
   description:
-    "Retorna los incidentes activos georreferenciados (REPORTADO, VERIFICANDO, EN_ATENCION) en solo lectura y sin datos personales del informante. Soporta filtros por bbox (GIST), delegacionId, prioridad, estado, requiereAsistenciaSocial (FIBE), fechaDesde, fechaHasta, eventoAtpId y busqueda (6 criterios homogéneos H51; tope 2000), además de formato ('estandar' por defecto o 'geojson'). Requiere permiso 'geolocalizacion:mapa:leer' o 'incidentes:kanban'.",
+    "Retorna los incidentes activos georreferenciados (REPORTADO, VERIFICANDO, EN_ATENCION) en solo lectura y sin datos personales del informante. Soporta filtros por bbox (GIST), cuadranteId, prioridad, estado, requiereAsistenciaSocial (FIBE), fechaDesde, fechaHasta, eventoAtpId y busqueda (6 criterios homogéneos H51; tope 2000), además de formato ('estandar' por defecto o 'geojson'). Requiere permiso 'geolocalizacion:mapa:leer' o 'incidentes:kanban'.",
   tags: ["Incidentes", "Geolocalizacion"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -4910,7 +5037,7 @@ registry.registerPath({
         },
       },
     },
-    400: { description: "Parámetros de consulta inválidos (bbox, delegacionId, estado, prioridad, rango de fechas o eventoAtpId)" },
+    400: { description: "Parámetros de consulta inválidos (bbox, cuadranteId, estado, prioridad, rango de fechas o eventoAtpId)" },
     401: { description: "No autenticado o token inválido" },
     403: { description: "Acceso denegado. Requiere permiso 'geolocalizacion:mapa:leer' o 'incidentes:kanban'." },
     500: { description: "Error interno del servidor" },
@@ -4923,7 +5050,7 @@ registry.registerPath({
   path: "/api/recursos/terreno/mapa",
   summary: "Obtener unidades en terreno georreferenciadas en formato GeoJSON (H19)",
   description:
-    "Retorna un FeatureCollection GeoJSON (EPSG:4326) con patrullas verificadoras, cuadrillas operativas y asistentes sociales en terreno fusionando personal.ultima_ubicacion, tablas de unidad y telemetría activa en Redis. Soporta filtros por tipoUnidad, delegacionId, estado, soloUbicacionReciente y bbox. Requiere permiso 'geolocalizacion:mapa:leer' o 'incidentes:kanban'.",
+    "Retorna un FeatureCollection GeoJSON (EPSG:4326) con patrullas verificadoras, cuadrillas operativas y asistentes sociales en terreno fusionando personal.ultima_ubicacion, tablas de unidad y telemetría activa en Redis. Soporta filtros por tipoUnidad, cuadranteId, estado, soloUbicacionReciente y bbox. Requiere permiso 'geolocalizacion:mapa:leer' o 'incidentes:kanban'.",
   tags: ["Recursos y Personal", "Geolocalizacion"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -4988,7 +5115,7 @@ registry.registerPath({
   path: "/api/puntos-criticos/mapa",
   summary: "Obtener capa cartográfica de puntos críticos activos (HU-49)",
   description:
-    "Retorna los puntos críticos comunales catastrados y activos (prevencion.activo = true) con nivel de prioridad de riesgo y conteo de misiones preventivas activas. Soporta filtros por bbox, delegacionId y prioridad (tope 2000). Requiere permiso 'geolocalizacion:mapa:leer' o 'puntos_criticos:leer'.",
+    "Retorna los puntos críticos comunales catastrados y activos (prevencion.activo = true) con nivel de prioridad de riesgo y conteo de misiones preventivas activas. Soporta filtros por bbox, cuadranteId y prioridad (tope 2000). Requiere permiso 'geolocalizacion:mapa:leer' o 'puntos_criticos:leer'.",
   tags: ["Eventos ATP", "Geolocalizacion"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -5003,7 +5130,7 @@ registry.registerPath({
         },
       },
     },
-    400: { description: "Parámetros de consulta inválidos (bbox, delegacionId o prioridad)" },
+    400: { description: "Parámetros de consulta inválidos (bbox, cuadranteId o prioridad)" },
     401: { description: "No autenticado o token inválido" },
     403: { description: "Acceso denegado. Requiere permiso 'geolocalizacion:mapa:leer' o 'puntos_criticos:leer'." },
     500: { description: "Error interno del servidor" },
@@ -5031,37 +5158,34 @@ registry.registerPath({
         },
       },
     },
-    400: { description: "Parámetros de consulta inválidos (bbox, delegacionId o estado)" },
+    400: { description: "Parámetros de consulta inválidos (bbox, cuadranteId o estado)" },
     401: { description: "No autenticado o token inválido" },
     403: { description: "Acceso denegado. Requiere permiso 'geolocalizacion:mapa:leer' o 'recursos:leer'." },
     500: { description: "Error interno del servidor" },
   },
 });
 
-// GET /api/delegaciones/limites (HU-49: Límites territoriales de las cuatro Delegaciones Municipales)
+// GET /api/cuadrantes/limites (Límites territoriales de los Cuadrantes activos)
 registry.registerPath({
   method: "get",
-  path: "/api/delegaciones/limites",
-  summary: "Obtener límites geográficos de delegaciones municipales (HU-49)",
+  path: "/api/cuadrantes/limites",
+  summary: "Obtener límites geográficos de cuadrantes",
   description:
-    "Retorna las cuatro Delegaciones Municipales activas con su polígono GeoJSON en EPSG:4326 (o geometry: null cuando aún no se ha cargado cartografía oficial). Requiere permiso 'geolocalizacion:mapa:leer'.",
+    "Retorna los cuadrantes activos con su geometría GeoJSON en EPSG:4326, color y textura accesible. El conteo de incidentes activos solo se incluye si incluirConteoIncidentes=true y el usuario está autenticado con permiso operativo.",
   tags: ["Geolocalizacion"],
-  security: [{ BearerAuth: [] }],
   request: {
-    query: ListarLimitesDelegacionesQuerySchema,
+    query: ListarLimitesCuadrantesQuerySchema,
   },
   responses: {
     200: {
-      description: "Límites de delegaciones municipales obtenidos exitosamente",
+      description: "Límites de cuadrantes obtenidos exitosamente",
       content: {
         "application/json": {
-          schema: ListarLimitesDelegacionesResponseSchema,
+          schema: ListarLimitesCuadrantesResponseSchema,
         },
       },
     },
-    400: { description: "Parámetro delegacionId inválido" },
-    401: { description: "No autenticado o token inválido" },
-    403: { description: "Acceso denegado. Requiere permiso 'geolocalizacion:mapa:leer'." },
+    400: { description: "Parámetro cuadranteId inválido" },
     500: { description: "Error interno del servidor" },
   },
 });
@@ -5075,7 +5199,7 @@ registry.register("ResumenInventarioDashboard", ResumenInventarioDashboardSchema
 registry.register("AlertaBajoStockItem", AlertaBajoStockItemSchema);
 registry.register("IncidenteMensualItem", IncidenteMensualItemSchema);
 registry.register("IncidenteTipologiaItem", IncidenteTipologiaItemSchema);
-registry.register("TiempoDelegacionItem", TiempoDelegacionItemSchema);
+registry.register("TiempoCuadranteItem", TiempoCuadranteItemSchema);
 registry.register("DashboardEstadisticasData", DashboardEstadisticasDataSchema);
 registry.register("DashboardEstadisticasResponse", DashboardEstadisticasResponseSchema);
 
@@ -5084,7 +5208,7 @@ registry.registerPath({
   path: "/api/dashboard/estadisticas",
   summary: "Obtener estadísticas agregadas del dashboard gerencial (H45)",
   description:
-    "Retorna KPIs consolidados, nivel de consumo de inventario y alertas BAJO_STOCK, incidentes mensuales por estado y tipología, y tiempos promedio de respuesta y resolución por delegación municipal. Requiere permiso 'dashboard:estadisticas:leer'.",
+    "Retorna KPIs consolidados, nivel de consumo de inventario y alertas BAJO_STOCK, incidentes mensuales por estado y tipología, y tiempos promedio de respuesta y resolución por cuadrante municipal. Requiere permiso 'dashboard:estadisticas:leer'.",
   tags: ["Reportería y Analítica"],
   security: [{ BearerAuth: [] }],
   request: {
@@ -5161,7 +5285,7 @@ registry.registerPath({
       description: "Acceso denegado. Se requiere el permiso 'reportes:senapred:exportar'.",
     },
     404: {
-      description: "Evento ATP o delegación municipal no encontrada",
+      description: "Evento ATP o cuadrante municipal no encontrada",
     },
     500: {
       description: "Error interno del servidor al consolidar el borrador del Informe ALFA",
@@ -5218,7 +5342,7 @@ registry.registerPath({
       description: "Acceso denegado. Se requiere el permiso 'reportes:senapred:exportar'.",
     },
     404: {
-      description: "Evento ATP o delegación municipal no encontrada",
+      description: "Evento ATP o cuadrante municipal no encontrada",
     },
     500: {
       description: "Error interno del servidor al generar el Informe ALFA oficial",
@@ -5281,7 +5405,7 @@ registry.registerPath({
       description: "Acceso denegado. Se requiere el permiso 'reportes:senapred:exportar'.",
     },
     404: {
-      description: "Evento ATP o delegación municipal no encontrada",
+      description: "Evento ATP o cuadrante municipal no encontrada",
     },
     500: {
       description: "Error interno del servidor al emitir el Informe ALFA oficial",

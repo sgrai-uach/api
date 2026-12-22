@@ -27,10 +27,10 @@ describe("Route Handlers /api/puntos-criticos/[id] (HU-55 / HU-56)", () => {
     estadoTexto: "Activo",
     latitud: -39.8456,
     longitud: -73.2389,
-    delegacion: {
+    cuadrante: {
       id: "30000000-0000-4000-8000-000000000001",
       codigo: "DEL-SUR",
-      nombre: "Delegación Municipal Sur",
+      nombre: "Cuadrante Sur",
     },
     creadoEn: "2026-06-15T12:00:00.000Z",
     actualizadoEn: "2026-10-04T19:00:00.000Z",
@@ -107,7 +107,7 @@ describe("Route Handlers /api/puntos-criticos/[id] (HU-55 / HU-56)", () => {
       const body = await res.json();
       expect(body.id).toBe(puntoIdValido);
       expect(body.codigo).toBe("PC-ANG-01");
-      expect(body.delegacion.nombre).toBe("Delegación Municipal Sur");
+      expect(body.cuadrante.nombre).toBe("Cuadrante Sur");
     });
   });
 
@@ -117,7 +117,7 @@ describe("Route Handlers /api/puntos-criticos/[id] (HU-55 / HU-56)", () => {
       descripcion: "Monitoreo reforzado de caudal invernal",
       tipoRiesgo: "Anegamiento fluvial",
       prioridad: "CRITICA" as const,
-      delegacionId: "30000000-0000-4000-8000-000000000001",
+      cuadranteId: "30000000-0000-4000-8000-000000000001",
       latitud: -39.8456,
       longitud: -73.2389,
     };

@@ -126,20 +126,20 @@ export function verificarEntornoSeedPermitido(
   }
 }
 
-/** Resuelve una delegación por su código institucional (ej. DEL_SUR). */
-export async function resolverDelegacion(codigo: string): Promise<{ id: string; nombre: string }> {
-  const delegacion = await db
-    .selectFrom("delegacion")
+/** Resuelve una cuadrante por su código institucional (ej. CUA_SUR). */
+export async function resolverCuadrante(codigo: string): Promise<{ id: string; nombre: string }> {
+  const cuadrante = await db
+    .selectFrom("cuadrante")
     .select(["id", "nombre"])
     .where("codigo", "=", codigo)
     .executeTakeFirst();
 
-  if (!delegacion) {
+  if (!cuadrante) {
     throw new Error(
-      `No se encontró la delegación '${codigo}'. Ejecute 'npm run db:migrate' para cargar los catálogos base.`
+      `No se encontró la cuadrante '${codigo}'. Ejecute 'npm run db:migrate' para cargar los catálogos base.`
     );
   }
-  return delegacion;
+  return cuadrante;
 }
 
 /** Resuelve un rol por su código (ej. PATRULLA_VERIFICADORA). */
@@ -182,7 +182,7 @@ export interface UsuarioSeed {
   apellidos: string;
   email: string;
   rolId: string;
-  delegacionId: string | null;
+  cuadranteId: string | null;
   passwordHash?: string | null;
   telefono?: string | null;
   activo?: boolean;
@@ -226,7 +226,7 @@ export async function upsertUsuarioSeed(usuario: UsuarioSeed): Promise<string> {
         apellidos = ${usuario.apellidos},
         email = ${usuario.email},
         rol_id = ${usuario.rolId},
-        delegacion_id = ${usuario.delegacionId},
+        cuadrante_id = ${usuario.cuadranteId},
         password_hash = COALESCE(${usuario.passwordHash ?? null}, password_hash),
         telefono = COALESCE(${usuario.telefono ?? null}, telefono),
         activo = ${usuario.activo ?? true},
@@ -246,7 +246,7 @@ export async function upsertUsuarioSeed(usuario: UsuarioSeed): Promise<string> {
 
   await sql`
     INSERT INTO usuario (
-      id, rut, nombres, apellidos, email, rol_id, delegacion_id,
+      id, rut, nombres, apellidos, email, rol_id, cuadrante_id,
       password_hash, telefono, activo, estado_operativo
     )
     VALUES (
@@ -256,7 +256,7 @@ export async function upsertUsuarioSeed(usuario: UsuarioSeed): Promise<string> {
       ${usuario.apellidos},
       ${usuario.email},
       ${usuario.rolId}::uuid,
-      ${usuario.delegacionId}::uuid,
+      ${usuario.cuadranteId}::uuid,
       ${usuario.passwordHash ?? HASH_VALDIVIA_2026},
       ${usuario.telefono ?? null},
       ${usuario.activo ?? true},
@@ -268,7 +268,7 @@ export async function upsertUsuarioSeed(usuario: UsuarioSeed): Promise<string> {
       apellidos = EXCLUDED.apellidos,
       email = EXCLUDED.email,
       rol_id = EXCLUDED.rol_id,
-      delegacion_id = EXCLUDED.delegacion_id,
+      cuadrante_id = EXCLUDED.cuadrante_id,
       password_hash = COALESCE(EXCLUDED.password_hash, usuario.password_hash),
       telefono = COALESCE(EXCLUDED.telefono, usuario.telefono),
       activo = EXCLUDED.activo,
@@ -344,7 +344,7 @@ export async function preflightSchema(): Promise<void> {
     ["evento_asistencia_social", "fecha_cierre"],
     ["evento_asistencia_social", "observaciones_cierre"],
     // Migraciones 081–088
-    ["usuario", "delegacion_id"],
+    ["usuario", "cuadrante_id"],
     ["usuario", "token_version"],
     ["usuario", "debe_cambiar_contrasena"],
     ["incidente", "derivado_cuadrante_en"],
@@ -400,7 +400,7 @@ export async function preflightSchema(): Promise<void> {
 export interface PersonalSeedInput {
   id: string;
   usuarioId: string;
-  delegacionId: string;
+  cuadranteId: string;
   cargo?: string | null;
   especialidad?: string | null;
   disponibleTerreno?: boolean;
@@ -420,7 +420,7 @@ export async function upsertPersonalSeed(input: PersonalSeedInput): Promise<stri
     await db
       .updateTable("personal")
       .set({
-        delegacion_id: input.delegacionId,
+        cuadrante_id: input.cuadranteId,
         cargo: input.cargo ?? null,
         especialidad: input.especialidad ?? null,
         disponible_terreno: input.disponibleTerreno ?? true,
@@ -435,7 +435,7 @@ export async function upsertPersonalSeed(input: PersonalSeedInput): Promise<stri
     .values({
       id: input.id,
       usuario_id: input.usuarioId,
-      delegacion_id: input.delegacionId,
+      cuadrante_id: input.cuadranteId,
       cargo: input.cargo ?? null,
       especialidad: input.especialidad ?? null,
       disponible_terreno: input.disponibleTerreno ?? true,
@@ -443,7 +443,7 @@ export async function upsertPersonalSeed(input: PersonalSeedInput): Promise<stri
     .onConflict((oc) =>
       oc.column("id").doUpdateSet({
         usuario_id: input.usuarioId,
-        delegacion_id: input.delegacionId,
+        cuadrante_id: input.cuadranteId,
         cargo: input.cargo ?? null,
         especialidad: input.especialidad ?? null,
         disponible_terreno: input.disponibleTerreno ?? true,

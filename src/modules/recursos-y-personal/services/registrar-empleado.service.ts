@@ -5,7 +5,7 @@ import {
   RutDuplicadoError,
   EmailDuplicadoError,
   RolNotFoundError,
-  DelegacionNotFoundError,
+  CuadranteNotFoundError,
 } from "./actualizar-empleado.service";
 import { esRolTerreno, resolverEstadoOperativo } from "../estado-operativo";
 
@@ -13,7 +13,7 @@ export {
   RutDuplicadoError,
   EmailDuplicadoError,
   RolNotFoundError,
-  DelegacionNotFoundError,
+  CuadranteNotFoundError,
 };
 
 /**
@@ -22,7 +22,7 @@ export {
  * Realiza las siguientes operaciones dentro de una transacción atómica Kysely:
  * 1. Normaliza RUT y Email.
  * 2. Verifica unicidad anti-colisión en la tabla 'usuario'.
- * 3. Valida existencia de Rol y Delegación en sus respectivos catálogos.
+ * 3. Valida existencia de Rol y Cuadrante en sus respectivos catálogos.
  * 4. Cifra la contraseña provista con bcrypt (factor de costo 10).
  * 5. Inserta el registro en 'usuario' incluyendo siempre su estado operativo.
  * 6. Si el rol es de terreno o se enviaron atributos operativos, inserta en 'personal'.
@@ -59,7 +59,7 @@ export async function registrarEmpleado(
       throw new EmailDuplicadoError("El correo electrónico ya está en uso");
     }
 
-    // 3. Verificación de rol y delegación
+    // 3. Verificación de rol y cuadrante
     const rol = await trx
       .selectFrom("rol")
       .select(["id", "codigo", "nombre"])
@@ -70,14 +70,14 @@ export async function registrarEmpleado(
       throw new RolNotFoundError("El rol especificado no existe");
     }
 
-    const delegacion = await trx
-      .selectFrom("delegacion")
+    const cuadrante = await trx
+      .selectFrom("cuadrante")
       .select(["id", "codigo", "nombre"])
-      .where("id", "=", dto.delegacion_id)
+      .where("id", "=", dto.cuadrante_id)
       .executeTakeFirst();
 
-    if (!delegacion) {
-      throw new DelegacionNotFoundError("La delegación especificada no existe");
+    if (!cuadrante) {
+      throw new CuadranteNotFoundError("La cuadrante especificada no existe");
     }
 
     // 4. Hasheo criptográfico de la contraseña (costo 12 en producción)
@@ -108,7 +108,7 @@ export async function registrarEmpleado(
         telefono: dto.telefono.trim(),
         password_hash: passwordHash,
         rol_id: dto.rol_id,
-        delegacion_id: dto.delegacion_id,
+        cuadrante_id: dto.cuadrante_id,
         activo,
         estado_operativo: estadoOperativo,
         fecha_ingreso: fechaIngreso,
@@ -131,7 +131,7 @@ export async function registrarEmpleado(
         .insertInto("personal")
         .values({
           usuario_id: nuevoUsuarioId,
-          delegacion_id: dto.delegacion_id,
+          cuadrante_id: dto.cuadrante_id,
           cargo: dto.cargo ?? null,
           especialidad: dto.especialidad ?? null,
           disponible_terreno: dto.disponible_terreno ?? true,
@@ -156,7 +156,7 @@ export async function registrarEmpleado(
             rut: rutNormalizado,
             email: emailNormalizado,
             rol_id: dto.rol_id,
-            delegacion_id: dto.delegacion_id,
+            cuadrante_id: dto.cuadrante_id,
             es_terreno: esRolTerrenoUsuario || Boolean(personalId),
             estado_operativo: estadoOperativo,
           },
@@ -168,7 +168,7 @@ export async function registrarEmpleado(
     const empleadoCreado = await trx
       .selectFrom("usuario")
       .leftJoin("rol", "rol.id", "usuario.rol_id")
-      .leftJoin("delegacion", "delegacion.id", "usuario.delegacion_id")
+      .leftJoin("cuadrante", "cuadrante.id", "usuario.cuadrante_id")
       .leftJoin("personal", "personal.usuario_id", "usuario.id")
       .select([
         "usuario.id as usuario_id",
@@ -184,9 +184,9 @@ export async function registrarEmpleado(
         "rol.id as rol_id",
         "rol.codigo as rol_codigo",
         "rol.nombre as rol_nombre",
-        "delegacion.id as delegacion_id",
-        "delegacion.codigo as delegacion_codigo",
-        "delegacion.nombre as delegacion_nombre",
+        "cuadrante.id as cuadrante_id",
+        "cuadrante.codigo as cuadrante_codigo",
+        "cuadrante.nombre as cuadrante_nombre",
         "personal.id as personal_id",
         "personal.especialidad",
         "personal.cargo",

@@ -14,12 +14,12 @@ import {
 import * as incidenteMapaRepo from "@/modules/incidentes/incidente-mapa.repository";
 import * as puntoCriticoMapaRepo from "@/modules/eventos-atp/punto-critico-mapa.repository";
 import * as recursoMapaRepo from "@/modules/recursos-y-personal/recurso-mapa.repository";
-import * as delegacionRepo from "@/modules/geolocalizacion/delegacion.repository";
+import * as cuadranteRepo from "@/modules/geolocalizacion/cuadrante.repository";
 import * as telemetriaRepo from "@/modules/geolocalizacion/telemetria.repository";
 import { GET as getIncidentesMapa } from "@/app/api/incidentes/mapa/route";
 import { GET as getPuntosCriticosMapa } from "@/app/api/puntos-criticos/mapa/route";
 import { GET as getRecursosMapa } from "@/app/api/recursos/mapa/route";
-import { GET as getDelegacionesLimites } from "@/app/api/delegaciones/limites/route";
+import { GET as getCuadrantesLimites } from "@/app/api/cuadrantes/limites/route";
 import { GET as getPosicionesMapa } from "@/app/api/geolocalizacion/posiciones/route";
 import { POST as postMisiones } from "@/app/api/misiones/route";
 import { POST as postAceptarMision } from "@/app/api/misiones/[id]/aceptar/route";
@@ -60,7 +60,7 @@ describe("HU-49: Garantía Backend de Solo Lectura y RBAC para SUPERVISOR", () =
         rolId: supervisorRolId,
         rolCodigo: "SUPERVISOR",
         rolNombre: "Supervisor Estratégico",
-        delegacionId: "30000000-0000-4000-8000-000000000001",
+        cuadranteId: "30000000-0000-4000-8000-000000000001",
       })
     ).token;
 
@@ -137,7 +137,7 @@ describe("HU-49: Garantía Backend de Solo Lectura y RBAC para SUPERVISOR", () =
       filas: [],
       total: 0,
     });
-    vi.spyOn(delegacionRepo, "listarLimitesDelegacionesRepo").mockResolvedValueOnce([]);
+    vi.spyOn(cuadranteRepo, "listarLimitesCuadrantesRepo").mockResolvedValueOnce([]);
     vi.spyOn(telemetriaRepo, "listarUnidadesEnTerrenoMapaRepo").mockResolvedValueOnce([]);
 
     const r1 = await getIncidentesMapa(crearReq("http://localhost:3001/api/incidentes/mapa"));
@@ -145,8 +145,8 @@ describe("HU-49: Garantía Backend de Solo Lectura y RBAC para SUPERVISOR", () =
       crearReq("http://localhost:3001/api/puntos-criticos/mapa")
     );
     const r3 = await getRecursosMapa(crearReq("http://localhost:3001/api/recursos/mapa"));
-    const r4 = await getDelegacionesLimites(
-      crearReq("http://localhost:3001/api/delegaciones/limites")
+    const r4 = await getCuadrantesLimites(
+      crearReq("http://localhost:3001/api/cuadrantes/limites")
     );
     const r5 = await getPosicionesMapa(
       crearReq("http://localhost:3001/api/geolocalizacion/posiciones?incluirUltimaPersistida=true")

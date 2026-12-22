@@ -44,7 +44,7 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
       contactoTelefono: "+56999887766",
       latitud: -39.8142,
       longitud: -73.2459,
-      delegacionId: "30000000-0000-4000-8000-000000000001",
+      cuadranteId: "30000000-0000-4000-8000-000000000001",
       patrullaId: "50000000-0000-4000-8000-000000000001",
       familiasAfectadas: 5,
       recursos: [
@@ -125,7 +125,7 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
       contactoTelefono: "+56999887766",
       latitud: -39.8142,
       longitud: -73.2459,
-      delegacionId: "30000000-0000-4000-8000-000000000001",
+      cuadranteId: "30000000-0000-4000-8000-000000000001",
       patrullaId: "50000000-0000-4000-8000-000000000001",
       familiasAfectadas: 3,
       recursos: [
@@ -146,7 +146,7 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
         id: "50000000-0000-4000-8000-000000000001",
         nombre: "Patrulla Verificadora Alfa",
         estado: "DISPONIBLE",
-        delegacion_id: "30000000-0000-4000-8000-000000000001",
+        cuadrante_id: "30000000-0000-4000-8000-000000000001",
         usuario_lider_id: "00000000-0000-4000-8000-000000000004",
       });
 
@@ -180,7 +180,7 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
         ubicacion: null,
         estado: "PLANIFICADA",
         familias_afectadas: inputValido.familiasAfectadas,
-        delegacion_id: inputValido.delegacionId ?? null,
+        cuadrante_id: inputValido.cuadranteId ?? null,
         fecha_estimada_fin: null,
         evento_atp_id: null,
         creado_por_id: usuarioId,
@@ -234,16 +234,16 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
         id: "50000000-0000-4000-8000-000000000001",
         nombre: "Patrulla Norte",
         estado: "EN_RECUPERACION",
-        delegacion_id: null,
+        cuadrante_id: null,
         usuario_lider_id: null,
       });
       const spyActualizarLider = vi.spyOn(repo, "actualizarEstadoPersonalLider").mockResolvedValueOnce();
-      const spyBuscarDelegacion = vi.spyOn(repo, "buscarDelegacionPorId").mockResolvedValueOnce({
+      const spyBuscarCuadrante = vi.spyOn(repo, "buscarCuadrantePorId").mockResolvedValueOnce({
         id: "30000000-0000-4000-8000-000000000001",
         codigo: "DEL-SUR",
-        codigo_delegacion: "DEL-SUR",
-        nombre: "Delegación Sur",
-        nombre_delegacion: "Delegación Sur",
+        codigo_cuadrante: "DEL-SUR",
+        nombre: "Cuadrante Sur",
+        nombre_cuadrante: "Cuadrante Sur",
       });
       const spyEmitirSocket = vi.spyOn(socketModule, "emitirRecuperacionCreada").mockImplementation(() => { });
 
@@ -254,7 +254,7 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
       expect(resultado.patrulla?.estado).toBe("EN_RECUPERACION");
       expect(resultado.recursos).toHaveLength(1);
       expect(resultado.recursos[0].cantidadAsignada).toBe(15);
-      expect(resultado.delegacion?.codigo).toBe("DEL-SUR");
+      expect(resultado.cuadrante?.codigo).toBe("DEL-SUR");
 
       expect(spyInsertarRecursos).toHaveBeenCalledWith(mockTrx, [
         {
@@ -266,7 +266,7 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
       expect(spyDescontarStock).toHaveBeenCalledWith(mockTrx, "80000000-0000-4000-8000-000000000001", 15);
       expect(spyActualizarPatrulla).toHaveBeenCalledWith(mockTrx, inputValido.patrullaId, "EN_RECUPERACION");
       expect(spyActualizarLider).toHaveBeenCalledWith(mockTrx, "00000000-0000-4000-8000-000000000004", "en_mision");
-      expect(spyBuscarDelegacion).toHaveBeenCalledWith(mockTrx, "30000000-0000-4000-8000-000000000001");
+      expect(spyBuscarCuadrante).toHaveBeenCalledWith(mockTrx, "30000000-0000-4000-8000-000000000001");
       expect(spyEmitirSocket).toHaveBeenCalledWith(resultado);
     });
 
@@ -289,7 +289,7 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
         id: "50000000-0000-4000-8000-000000000001",
         nombre: "Patrulla Verificadora Alfa",
         estado: "EN_VERIFICACION",
-        delegacion_id: null,
+        cuadrante_id: null,
         usuario_lider_id: null,
       });
 
@@ -307,7 +307,7 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
         id: "50000000-0000-4000-8000-000000000001",
         nombre: "Patrulla Verificadora Alfa",
         estado: "DISPONIBLE",
-        delegacion_id: null,
+        cuadrante_id: null,
         usuario_lider_id: null,
       });
 
@@ -325,7 +325,7 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
         id: "50000000-0000-4000-8000-000000000001",
         nombre: "Patrulla Verificadora Alfa",
         estado: "DISPONIBLE",
-        delegacion_id: null,
+        cuadrante_id: null,
         usuario_lider_id: null,
       });
 
@@ -356,7 +356,7 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
         id: "50000000-0000-4000-8000-000000000001",
         nombre: "Patrulla Verificadora Alfa",
         estado: "DISPONIBLE",
-        delegacion_id: null,
+        cuadrante_id: null,
         usuario_lider_id: null,
       });
 
@@ -407,7 +407,7 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
       ubicacion: null,
       estado: "EN_EJECUCION" as const,
       familias_afectadas: 4,
-      delegacion_id: null,
+      cuadrante_id: null,
       fecha_estimada_fin: null,
       evento_atp_id: null,
       fecha_cierre: null,
@@ -598,7 +598,7 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
         id: "50000000-0000-4000-8000-000000000001",
         nombre: "Patrulla Alfa",
         estado: "EN_RECUPERACION",
-        delegacion_id: null,
+        cuadrante_id: null,
         usuario_lider_id: null,
       });
 
@@ -777,14 +777,14 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
           id: patrullaNuevaId,
           nombre: "Patrulla Beta",
           estado: "DISPONIBLE",
-          delegacion_id: null,
+          cuadrante_id: null,
           usuario_lider_id: liderNuevoId,
         })
         .mockResolvedValueOnce({
           id: patrullaNuevaId,
           nombre: "Patrulla Beta",
           estado: "EN_RECUPERACION",
-          delegacion_id: null,
+          cuadrante_id: null,
           usuario_lider_id: liderNuevoId,
         });
 
@@ -797,7 +797,7 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
           id: patrullaNuevaId,
           nombre: "Patrulla Beta",
           estado: "EN_RECUPERACION",
-          delegacion_id: null,
+          cuadrante_id: null,
           usuario_lider_id: liderNuevoId,
         });
       const spyLiberarPatrulla = vi
@@ -806,7 +806,7 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
           id: patrullaAnteriorId,
           nombre: "Patrulla Alfa",
           estado: "DISPONIBLE",
-          delegacion_id: null,
+          cuadrante_id: null,
           usuario_lider_id: liderAnteriorId,
         });
       const spyEstadoLider = vi
@@ -898,21 +898,21 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
           id: patrullaNuevaId,
           nombre: "Patrulla Beta",
           estado: "DISPONIBLE",
-          delegacion_id: null,
+          cuadrante_id: null,
           usuario_lider_id: null,
         })
         .mockResolvedValueOnce({
           id: patrullaNuevaId,
           nombre: "Patrulla Beta",
           estado: "EN_RECUPERACION",
-          delegacion_id: null,
+          cuadrante_id: null,
           usuario_lider_id: null,
         });
       vi.spyOn(repo, "actualizarEstadoPatrulla").mockResolvedValueOnce({
         id: patrullaNuevaId,
         nombre: "Patrulla Beta",
         estado: "EN_RECUPERACION",
-        delegacion_id: null,
+        cuadrante_id: null,
         usuario_lider_id: null,
       });
       vi.spyOn(repo, "generarSiguienteCodigoMision").mockResolvedValueOnce("MIS-2026-0099");
@@ -959,7 +959,7 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
         id: patrullaOcupadaId,
         nombre: "Patrulla Ocupada",
         estado: "EN_VERIFICACION",
-        delegacion_id: null,
+        cuadrante_id: null,
         usuario_lider_id: null,
       });
       vi.spyOn(repo, "buscarMisionPorRecuperacionId").mockResolvedValueOnce({
@@ -1028,7 +1028,7 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
         id: "50000000-0000-4000-8000-000000000001",
         nombre: "Patrulla Alfa",
         estado: "EN_RECUPERACION",
-        delegacion_id: null,
+        cuadrante_id: null,
         usuario_lider_id: null,
       });
 
@@ -1091,7 +1091,7 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
         id: "50000000-0000-4000-8000-000000000001",
         nombre: "Patrulla Alfa",
         estado: "EN_RECUPERACION",
-        delegacion_id: null,
+        cuadrante_id: null,
         usuario_lider_id: null,
       });
       vi.spyOn(socketModule, "emitirRecuperacionActualizada").mockImplementation(() => {});
@@ -1132,11 +1132,11 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
       }
     });
 
-    it("debe validar filtros multicriterio (delegación, estado, prioridad y búsqueda)", () => {
+    it("debe validar filtros multicriterio (cuadrante, estado, prioridad y búsqueda)", () => {
       const query = {
         page: "2",
         limit: "15",
-        delegacionId: "30000000-0000-4000-8000-000000000001",
+        cuadranteId: "30000000-0000-4000-8000-000000000001",
         estado: "EN_EJECUCION",
         prioridad: "CRITICA",
         busqueda: "Collico",
@@ -1146,7 +1146,7 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
       if (parsed.success) {
         expect(parsed.data.page).toBe(2);
         expect(parsed.data.limit).toBe(15);
-        expect(parsed.data.delegacionId).toBe("30000000-0000-4000-8000-000000000001");
+        expect(parsed.data.cuadranteId).toBe("30000000-0000-4000-8000-000000000001");
         expect(parsed.data.estado).toBe("EN_EJECUCION");
         expect(parsed.data.prioridad).toBe("CRITICA");
         expect(parsed.data.busqueda).toBe("Collico");
@@ -1156,7 +1156,7 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
     it("debe rechazar límites fuera de rango o UUIDs inválidos", () => {
       expect(ListarRecuperacionesQuerySchema.safeParse({ limit: 150 }).success).toBe(false);
       expect(ListarRecuperacionesQuerySchema.safeParse({ page: 0 }).success).toBe(false);
-      expect(ListarRecuperacionesQuerySchema.safeParse({ delegacionId: "no-uuid" }).success).toBe(false);
+      expect(ListarRecuperacionesQuerySchema.safeParse({ cuadranteId: "no-uuid" }).success).toBe(false);
     });
 
     it("debe listar operativos bajo estándar H34 e incluir desglose de insumos", async () => {
@@ -1177,10 +1177,10 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
           prioridad: "ALTA",
           estado: "PLANIFICADA",
           familiasAfectadas: 4,
-          delegacion: {
+          cuadrante: {
             id: "30000000-0000-4000-8000-000000000001",
             codigo: "DEL-SUR",
-            nombre: "Delegación Municipal Sur",
+            nombre: "Cuadrante Sur",
           },
           cantidadInsumosAsignados: 15,
           totalTiposInsumos: 2,
@@ -1312,10 +1312,10 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
         longitud: -73.2459,
         estado: "PLANIFICADA",
         familiasAfectadas: 4,
-        delegacion: {
+        cuadrante: {
           id: "30000000-0000-4000-8000-000000000001",
           codigo: "DEL-SUR",
-          nombre: "Delegación Municipal Sur",
+          nombre: "Cuadrante Sur",
         },
         creadoPor: {
           id: usuarioId,
@@ -1428,7 +1428,7 @@ describe("Módulo Eventos ATP - Creación de Eventos de Recuperación (HU-29)", 
         longitud: -73.2459,
         estado: "PLANIFICADA",
         familias_afectadas: 0,
-        delegacion_id: null,
+        cuadrante_id: null,
         ubicacion: null,
         evento_atp_id: null,
         fecha_estimada_fin: null,

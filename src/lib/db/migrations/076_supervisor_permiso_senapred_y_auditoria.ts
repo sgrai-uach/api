@@ -48,7 +48,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
       usuario_id UUID NOT NULL REFERENCES usuario(id) ON DELETE RESTRICT,
       fecha_desde DATE NOT NULL,
       fecha_hasta DATE NOT NULL,
-      delegacion_id UUID NULL REFERENCES delegacion(id) ON DELETE SET NULL,
+      cuadrante_id UUID NULL REFERENCES cuadrante(id) ON DELETE SET NULL,
       evento_atp_id UUID NULL REFERENCES evento_atp(id) ON DELETE SET NULL,
       filtros_aplicados JSONB NOT NULL DEFAULT '{}'::jsonb,
       resumen_metricas JSONB NOT NULL DEFAULT '{}'::jsonb,

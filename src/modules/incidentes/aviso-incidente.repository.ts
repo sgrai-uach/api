@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { detectarCuadrantePorCoordenadas } from "@/modules/geolocalizacion/cuadrante-spatial";
 import { sql } from "kysely";
 import type {
   OrigenReporte,
@@ -27,7 +28,7 @@ export interface DatosInsertarIncidente {
   estado?: EstadoIncidente | string;
   es_duplicado?: boolean;
   aviso_original_id?: string | null;
-  delegacion_id?: string | null;
+  cuadrante_id?: string | null;
 }
 
 export type DatosInsertarAvisoIncidente = DatosInsertarIncidente;
@@ -179,18 +180,9 @@ export async function insertarIncidenteDesdeChatbot(datos: DatosInsertarIncident
       }
     }
 
-    let delegacionId: string | null = datos.delegacion_id ?? null;
-    if (!delegacionId && datos.direccion_texto) {
-      const dir = datos.direccion_texto.toLowerCase();
-      if (dir.includes("niebla") || dir.includes("molinos") || dir.includes("torobayo")) {
-        delegacionId = "30000000-0000-4000-8000-000000000003"; // Costa
-      } else if (dir.includes("alemania") || dir.includes("ánimas") || dir.includes("animas") || dir.includes("cabo blanco")) {
-        delegacionId = "30000000-0000-4000-8000-000000000001"; // Norte
-      } else if (dir.includes("francia") || dir.includes("simpson") || dir.includes("picarte") || dir.includes("angachilla") || dir.includes("guacamayo") || dir.includes("toribio")) {
-        delegacionId = "30000000-0000-4000-8000-000000000002"; // Sur
-      } else if (dir.includes("collico") || dir.includes("corvi") || dir.includes("balmaceda")) {
-        delegacionId = "30000000-0000-4000-8000-000000000004"; // Calle Calle
-      }
+    let cuadranteId: string | null = datos.cuadrante_id ?? null;
+    if (!cuadranteId && Number.isFinite(datos.latitud) && Number.isFinite(datos.longitud)) {
+      cuadranteId = await detectarCuadrantePorCoordenadas(trx, datos.latitud, datos.longitud);
     }
 
     const aviso = await trx
@@ -211,7 +203,7 @@ export async function insertarIncidenteDesdeChatbot(datos: DatosInsertarIncident
         estado: "PENDIENTE_VERIFICACION",
         es_duplicado: datos.es_duplicado ?? false,
         aviso_original_id: avisoOriginalIdValido,
-        delegacion_id: delegacionId,
+        cuadrante_id: cuadranteId,
       })
       .returningAll()
       .executeTakeFirstOrThrow();
@@ -251,7 +243,7 @@ export async function buscarIncidenteDuplicadoCercano({
   const dirNormalizada = direccion ? direccion.trim().toLowerCase() : null;
 
   // 1. Buscar en aviso_incidente activos (no descartados, recientes) por proximidad espacial, RUT o dirección
-  let queryAviso = db
+  const queryAviso = db
     .selectFrom("aviso_incidente")
     .select([
       "id",
@@ -627,6 +619,12 @@ export async function insertarIncidenteManualTransaccional(datos: ParametrosInse
       datos.informanteTelefono ?? null
     );
 
+    const cuadranteIdDetectado = await detectarCuadrantePorCoordenadas(
+      trx,
+      datos.latitud,
+      datos.longitud
+    );
+
     // 2. Insertar directamente en incidente
     const nuevoIncidente = await trx
       .insertInto("incidente")
@@ -634,6 +632,7 @@ export async function insertarIncidenteManualTransaccional(datos: ParametrosInse
         codigo: codigoIncidente,
         codigo_seguimiento: nuevoCodigoSeguimiento,
         informante_id: informanteId,
+        cuadrante_id: cuadranteIdDetectado,
         tipo_afectacion: datos.tipoAfectacion,
         descripcion: datos.descripcion,
         direccion_texto: datos.direccion,

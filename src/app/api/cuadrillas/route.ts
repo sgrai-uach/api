@@ -19,7 +19,7 @@ import {
 /**
  * GET /api/cuadrillas
  * Retorna el listado paginado de cuadrillas operativas con soporte para filtros
- * territoriales (delegación), estado operativo y búsqueda parcial (H81 / H79).
+ * territoriales (cuadrante), estado operativo y búsqueda parcial (H81 / H79).
  * 
  * Requiere permiso RBAC 'recursos:leer', 'recursos:gestionar' o rol Administrador.
  */
@@ -75,7 +75,7 @@ export async function GET(req: NextRequest) {
 /**
  * POST /api/cuadrillas
  * Da de alta una nueva cuadrilla operativa en el sistema asignando su nombre,
- * delegación municipal base y delegado responsable (H79).
+ * cuadrante municipal base y delegado responsable (H79).
  * 
  * Requiere permiso RBAC 'recursos:crear' o rol Administrador.
  */

@@ -196,7 +196,7 @@ describe("Módulo Eventos ATP - Cierre de Operativo de Recuperación (HU-75)", (
       ubicacion: null,
       estado: "EN_EJECUCION" as const,
       familias_afectadas: 6,
-      delegacion_id: null,
+      cuadrante_id: null,
       fecha_estimada_fin: null,
       fecha_cierre: null,
       observaciones_cierre: null,
@@ -345,14 +345,14 @@ describe("Módulo Eventos ATP - Cierre de Operativo de Recuperación (HU-75)", (
         id: patrullaId,
         nombre: "Patrulla Alfa",
         estado: "EN_RECUPERACION",
-        delegacion_id: null,
+        cuadrante_id: null,
         usuario_lider_id: liderId,
       });
       const spyPatrullaEstado = vi.spyOn(repo, "actualizarEstadoPatrulla").mockResolvedValue({
         id: patrullaId,
         nombre: "Patrulla Alfa",
         estado: "DISPONIBLE",
-        delegacion_id: null,
+        cuadrante_id: null,
         usuario_lider_id: liderId,
       });
       vi.spyOn(repo, "listarIntegrantesPatrullaIds").mockResolvedValueOnce([]);
@@ -628,14 +628,14 @@ describe("Módulo Eventos ATP - Cierre de Operativo de Recuperación (HU-75)", (
           id: patrullaId,
           nombre: "Patrulla 1",
           estado: "EN_RECUPERACION",
-          delegacion_id: null,
+          cuadrante_id: null,
           usuario_lider_id: liderId,
         })
         .mockResolvedValueOnce({
           id: patrulla2Id,
           nombre: "Patrulla 2",
           estado: "NO_DISPONIBLE",
-          delegacion_id: null,
+          cuadrante_id: null,
           usuario_lider_id: null,
         })
         .mockResolvedValue(undefined);
@@ -643,7 +643,7 @@ describe("Módulo Eventos ATP - Cierre de Operativo de Recuperación (HU-75)", (
         id: patrullaId,
         nombre: "Patrulla 1",
         estado: "DISPONIBLE",
-        delegacion_id: null,
+        cuadrante_id: null,
         usuario_lider_id: liderId,
       });
       vi.spyOn(repo, "listarIntegrantesPatrullaIds").mockResolvedValueOnce([]);

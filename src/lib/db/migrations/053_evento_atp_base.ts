@@ -4,7 +4,7 @@ import { sql, type Kysely } from "kysely";
  * Migración base del módulo de Alerta Temprana Preventiva (ATP) - H61.
  *
  * Crea las entidades principales del fenómeno (evento_atp) y su relación
- * territorial (evento_atp_delegacion). Además deja preparadas las columnas
+ * territorial (evento_atp_cuadrante). Además deja preparadas las columnas
  * nullable evento_atp_id en las entidades que se vincularán en H60.
  */
 export async function up(db: Kysely<unknown>): Promise<void> {
@@ -58,9 +58,9 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     CREATE INDEX IF NOT EXISTS idx_evento_atp_fechas ON evento_atp (fecha_inicio, fecha_termino);
   `.execute(db);
 
-  // 2. Tabla puente evento_atp_delegacion (alcance territorial del fenómeno)
+  // 2. Tabla puente evento_atp_cuadrante (alcance territorial del fenómeno)
   await db.schema
-    .createTable("evento_atp_delegacion")
+    .createTable("evento_atp_cuadrante")
     .ifNotExists()
     .addColumn("id", "uuid", (col) =>
       col.primaryKey().defaultTo(sql`gen_random_uuid()`)
@@ -68,25 +68,25 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn("evento_atp_id", "uuid", (col) =>
       col.notNull().references("evento_atp.id").onDelete("cascade")
     )
-    .addColumn("delegacion_id", "uuid", (col) =>
-      col.notNull().references("delegacion.id").onDelete("cascade")
+    .addColumn("cuadrante_id", "uuid", (col) =>
+      col.notNull().references("cuadrante.id").onDelete("cascade")
     )
     .addColumn("creado_en", "timestamptz", (col) =>
       col.notNull().defaultTo(sql`CURRENT_TIMESTAMP`)
     )
-    .addUniqueConstraint("evento_atp_delegacion_unica", [
+    .addUniqueConstraint("evento_atp_cuadrante_unica", [
       "evento_atp_id",
-      "delegacion_id",
+      "cuadrante_id",
     ])
     .execute();
 
   await sql`
-    CREATE INDEX IF NOT EXISTS idx_evento_atp_delegacion_evento
-    ON evento_atp_delegacion (evento_atp_id);
+    CREATE INDEX IF NOT EXISTS idx_evento_atp_cuadrante_evento
+    ON evento_atp_cuadrante (evento_atp_id);
   `.execute(db);
   await sql`
-    CREATE INDEX IF NOT EXISTS idx_evento_atp_delegacion_delegacion
-    ON evento_atp_delegacion (delegacion_id);
+    CREATE INDEX IF NOT EXISTS idx_evento_atp_cuadrante_cuadrante
+    ON evento_atp_cuadrante (cuadrante_id);
   `.execute(db);
 
   // 3. Columnas nullable para la futura vinculación de entidades (H60)
@@ -154,7 +154,7 @@ export async function down(db: Kysely<unknown>): Promise<void> {
   }
 
   // 2. Eliminar tabla puente y entidad principal
-  await db.schema.dropTable("evento_atp_delegacion").ifExists().execute();
+  await db.schema.dropTable("evento_atp_cuadrante").ifExists().execute();
   await db.schema.dropTable("evento_atp").ifExists().execute();
 
   // 3. Restaurar descripción original del permiso

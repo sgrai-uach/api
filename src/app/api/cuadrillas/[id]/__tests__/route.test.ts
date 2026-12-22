@@ -17,7 +17,7 @@ describe("Endpoint /api/cuadrillas/[id] (GET / PUT)", () => {
 
   const payloadValido = {
     nombre: "Cuadrilla Vías y Despeje Urbano",
-    delegacionId: "30000000-0000-4000-8000-000000000001",
+    cuadranteId: "30000000-0000-4000-8000-000000000001",
     usuarioDelegadoId: "00000000-0000-4000-8000-000000000005",
     recursos: [
       {
@@ -36,10 +36,10 @@ describe("Endpoint /api/cuadrillas/[id] (GET / PUT)", () => {
     id: cuadrillaIdValido,
     nombre: "Cuadrilla Vías y Despeje Urbano",
     estado: "DISPONIBLE" as const,
-    delegacion: {
+    cuadrante: {
       id: "30000000-0000-4000-8000-000000000001",
-      nombre: "Delegación Municipal Norte",
-      codigo: "DEL_NORTE",
+      nombre: "Cuadrante Norte",
+      codigo: "CUA_NORTE",
     },
     delegado: {
       id: "00000000-0000-4000-8000-000000000005",

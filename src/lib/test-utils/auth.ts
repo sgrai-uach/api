@@ -17,7 +17,7 @@ export async function generarTokenPrueba(
     rolId: string;
     rolCodigo: string;
     rolNombre: string;
-    delegacionId: string | null;
+    cuadranteId: string | null;
   }> = {}
 ): Promise<string> {
   return await new SignJWT({
@@ -27,7 +27,7 @@ export async function generarTokenPrueba(
     rolId: claims.rolId || "20000000-0000-4000-8000-000000000001",
     rolCodigo: claims.rolCodigo || "ADMIN",
     rolNombre: claims.rolNombre || "Administrador",
-    delegacionId: claims.delegacionId ?? null,
+    cuadranteId: claims.cuadranteId ?? null,
   })
     .setProtectedHeader({ alg: "HS256" })
     .setIssuer(JWT_ISSUER)

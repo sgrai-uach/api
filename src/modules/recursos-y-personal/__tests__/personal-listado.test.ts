@@ -24,11 +24,11 @@ describe("Módulo Recursos y Personal - Listado de Personal (H34)", () => {
       }
     });
 
-    it("debe validar filtros canónicos: delegacionId, estadoOperativo, cargo, especialidad", () => {
+    it("debe validar filtros canónicos: cuadranteId, estadoOperativo, cargo, especialidad", () => {
       const input = {
         page: "2",
         limit: "15",
-        delegacionId: "30000000-0000-4000-8000-000000000001",
+        cuadranteId: "30000000-0000-4000-8000-000000000001",
         estadoOperativo: "disponible",
         cargo: "Conductor",
         especialidad: "Motosierrista",
@@ -39,7 +39,7 @@ describe("Módulo Recursos y Personal - Listado de Personal (H34)", () => {
       if (res.success) {
         expect(res.data.page).toBe(2);
         expect(res.data.limit).toBe(15);
-        expect(res.data.delegacionId).toBe("30000000-0000-4000-8000-000000000001");
+        expect(res.data.cuadranteId).toBe("30000000-0000-4000-8000-000000000001");
         expect(res.data.estadoOperativo).toBe("disponible");
         expect(res.data.cargo).toBe("Conductor");
         expect(res.data.especialidad).toBe("Motosierrista");
@@ -49,7 +49,7 @@ describe("Módulo Recursos y Personal - Listado de Personal (H34)", () => {
 
     it("debe aceptar aliases en snake_case para retrocompatibilidad", () => {
       const input = {
-        delegacion_id: "30000000-0000-4000-8000-000000000001",
+        cuadrante_id: "30000000-0000-4000-8000-000000000001",
         rol_id: "10000000-0000-4000-8000-000000000001",
         estado_operativo: "en_mision",
         solo_personal: "true",
@@ -59,7 +59,7 @@ describe("Módulo Recursos y Personal - Listado de Personal (H34)", () => {
       const res = ListarPersonalQuerySchema.safeParse(input);
       expect(res.success).toBe(true);
       if (res.success) {
-        expect(res.data.delegacion_id).toBe("30000000-0000-4000-8000-000000000001");
+        expect(res.data.cuadrante_id).toBe("30000000-0000-4000-8000-000000000001");
         expect(res.data.rol_id).toBe("10000000-0000-4000-8000-000000000001");
         expect(res.data.estado_operativo).toBe("en_mision");
         expect(res.data.solo_personal).toBe(true);
@@ -75,9 +75,9 @@ describe("Módulo Recursos y Personal - Listado de Personal (H34)", () => {
       expect(res.success).toBe(false);
     });
 
-    it("debe rechazar delegacionId que no sea UUID", () => {
+    it("debe rechazar cuadranteId que no sea UUID", () => {
       const res = ListarPersonalQuerySchema.safeParse({
-        delegacionId: "invalido",
+        cuadranteId: "invalido",
       });
       expect(res.success).toBe(false);
     });
@@ -120,9 +120,9 @@ describe("Módulo Recursos y Personal - Listado de Personal (H34)", () => {
             rol_id: "10000000-0000-4000-8000-000000000001",
             rol_codigo: "OPERARIO",
             rol_nombre: "Operario",
-            delegacion_id: "30000000-0000-4000-8000-000000000001",
-            delegacion_codigo: "NORTE",
-            delegacion_nombre: "Norte",
+            cuadrante_id: "30000000-0000-4000-8000-000000000001",
+            cuadrante_codigo: "NORTE",
+            cuadrante_nombre: "Norte",
             personal_id: "40000000-0000-4000-8000-000000000001",
             especialidad: "Motosierrista",
             cargo: "Operario de Terreno",
@@ -167,7 +167,7 @@ describe("Módulo Recursos y Personal - Listado de Personal (H34)", () => {
         page: 1,
         limit: 10,
         rolCodigo: "ASISTENTE_SOCIAL",
-        delegacionId: "30000000-0000-4000-8000-000000000001",
+        cuadranteId: "30000000-0000-4000-8000-000000000001",
         estadoOperativo: "disponible" as const,
         cargo: "Conductor",
         especialidad: "Motosierrista",
@@ -197,9 +197,9 @@ describe("Módulo Recursos y Personal - Listado de Personal (H34)", () => {
             rol_id: "10000000-0000-4000-8000-000000000001",
             rol_codigo: "CALL_CENTER",
             rol_nombre: "Call Center",
-            delegacion_id: "30000000-0000-4000-8000-000000000001",
-            delegacion_codigo: "NORTE",
-            delegacion_nombre: "Norte",
+            cuadrante_id: "30000000-0000-4000-8000-000000000001",
+            cuadrante_codigo: "NORTE",
+            cuadrante_nombre: "Norte",
             personal_id: null,
             especialidad: null,
             cargo: null,
@@ -240,9 +240,9 @@ describe("Módulo Recursos y Personal - Listado de Personal (H34)", () => {
             rol_id: "10000000-0000-4000-8000-000000000001",
             rol_codigo: "ADMIN",
             rol_nombre: "Administrador",
-            delegacion_id: "30000000-0000-4000-8000-000000000001",
-            delegacion_codigo: "NORTE",
-            delegacion_nombre: "Norte",
+            cuadrante_id: "30000000-0000-4000-8000-000000000001",
+            cuadrante_codigo: "NORTE",
+            cuadrante_nombre: "Norte",
             personal_id: null,
             especialidad: null,
             cargo: null,

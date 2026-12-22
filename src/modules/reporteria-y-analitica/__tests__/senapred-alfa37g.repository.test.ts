@@ -44,7 +44,7 @@ const { capturedQueries, mockMisionesRows, mockReportesMisionRows, crearFakeDb }
             rut: "12345678-9",
             email: "supervisor@valdivia.cl",
             rol_nombre: "Supervisor Estratégico",
-            delegacion_nombre: "Delegación Norte",
+            cuadrante_nombre: "Cuadrante Norte",
           },
         ],
       };
@@ -133,7 +133,7 @@ describe("senapred-alfa37g.repository — Regresión SQL Kysely (H46)", () => {
         estado: "COMPLETADA",
         cuadrilla_id: "22222222-2222-4222-8222-222222222222",
         cuadrilla_nombre: "Cuadrilla Alfa",
-        cuadrilla_delegacion_nombre: "Delegación Norte",
+        cuadrilla_cuadrante_nombre: "Cuadrante Norte",
         patrulla_id: null,
       },
       {
@@ -142,7 +142,7 @@ describe("senapred-alfa37g.repository — Regresión SQL Kysely (H46)", () => {
         estado: "RECHAZADA",
         cuadrilla_id: "44444444-4444-4444-8444-444444444444",
         cuadrilla_nombre: "Cuadrilla Rechazada",
-        cuadrilla_delegacion_nombre: "Delegación Sur",
+        cuadrilla_cuadrante_nombre: "Cuadrante Sur",
         patrulla_id: null,
       }
     );
@@ -163,7 +163,7 @@ describe("senapred-alfa37g.repository — Regresión SQL Kysely (H46)", () => {
     const resultado = await obtenerDatosCrudosAlfa37gRepo({
       fechaDesde: "2026-10-01",
       fechaHasta: "2026-10-31",
-      delegacionId: "30000000-0000-4000-8000-000000000001",
+      cuadranteId: "30000000-0000-4000-8000-000000000001",
       eventoAtpId: "50000000-0000-4000-8000-000000000001",
     });
 
@@ -245,7 +245,7 @@ describe("senapred-alfa37g.repository — Regresión SQL Kysely (H46)", () => {
       usuarioId: "00000000-0000-4000-8000-000000000010",
       fechaDesde: null,
       fechaHasta: null,
-      delegacionId: null,
+      cuadranteId: null,
       eventoAtpId: "50000000-0000-4000-8000-000000000001",
       numeroInforme: "36 A/2026",
       anioInforme: 2026,
@@ -283,10 +283,10 @@ describe("senapred-alfa37g.repository — Regresión SQL Kysely (H46)", () => {
       email: "supervisor@valdivia.cl",
       telefono: null,
       rol_nombre: "Supervisor Estratégico",
-      delegacion_nombre: "Delegación Norte",
+      cuadrante_nombre: "Cuadrante Norte",
     });
     expect(capturedQueries[0]?.sql).toContain('from "usuario"');
     expect(capturedQueries[0]?.sql).toContain('left join "rol"');
-    expect(capturedQueries[0]?.sql).toContain('left join "delegacion"');
+    expect(capturedQueries[0]?.sql).toContain('left join "cuadrante"');
   });
 });

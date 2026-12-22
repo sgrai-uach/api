@@ -23,7 +23,7 @@ import { sql } from "kysely";
 import { db } from "../src/lib/db";
 import {
   HASH_VALDIVIA_2026,
-  resolverDelegacion,
+  resolverCuadrante,
   resolverRol,
   resolverUsuario,
   upsertUsuarioSeed,
@@ -57,9 +57,9 @@ export async function sembrarFixtureH71(
 
   await limpiarEventosFixture();
 
-  // 1. Resolver delegación y usuarios RBAC sin colisionar con cuentas base
-  const delegacionDefault = await resolverDelegacion("DEL_SUR");
-  const delegacionDefaultId = delegacionDefault.id;
+  // 1. Resolver cuadrante y usuarios RBAC sin colisionar con cuentas base
+  const cuadranteDefault = await resolverCuadrante("CUA_SUR");
+  const cuadranteDefaultId = cuadranteDefault.id;
   const rolAsistenteSocial = await resolverRol("ASISTENTE_SOCIAL");
 
   const admin = await resolverUsuario("admin@valdivia.cl");
@@ -72,7 +72,7 @@ export async function sembrarFixtureH71(
     apellidos: "Rojas Vidal",
     email: "asistente.social@valdivia.cl",
     rolId: rolAsistenteSocial.id,
-    delegacionId: delegacionDefaultId,
+    cuadranteId: cuadranteDefaultId,
     passwordHash: HASH_VALDIVIA_2026,
     activo: true,
     estadoOperativo: "disponible",
@@ -116,7 +116,7 @@ export async function sembrarFixtureH71(
       id, codigo, descripcion, tipo_afectacion, personas_afectadas, familias_afectadas,
       direccion_texto, latitud, longitud, ubicacion,
       contacto_nombre, contacto_telefono, contacto_rut,
-      prioridad, estado, delegacion_id, asistente_social_id,
+      prioridad, estado, cuadrante_id, asistente_social_id,
       detalles_evaluacion, folio_fibe, nivel_dano_vivienda, observaciones_fibe,
       fibe_registrada_en, fibe_registrada_por_id, creado_por_id, actualizado_por_id
     )
@@ -137,7 +137,7 @@ export async function sembrarFixtureH71(
         '12.345.678-9',
         'ALTA',
         'ASIGNADO',
-        ${delegacionDefaultId},
+        ${cuadranteDefaultId},
         ${asistenteSocialId},
         ${detallesCaso1}::jsonb,
         NULL,
@@ -164,7 +164,7 @@ export async function sembrarFixtureH71(
         '14.222.333-4',
         'MEDIA',
         'ASIGNADO',
-        ${delegacionDefaultId},
+        ${cuadranteDefaultId},
         ${asistenteSocialId},
         NULL,
         NULL,
@@ -191,7 +191,7 @@ export async function sembrarFixtureH71(
         '15.444.555-2',
         'CRITICA',
         'EN_EVALUACION_FIBE',
-        ${delegacionDefaultId},
+        ${cuadranteDefaultId},
         ${asistenteSocialId},
         NULL,
         'FIBE-2026-0001',
@@ -218,7 +218,7 @@ export async function sembrarFixtureH71(
         '16.777.888-1',
         'MEDIA',
         'PENDIENTE',
-        ${delegacionDefaultId},
+        ${cuadranteDefaultId},
         NULL,
         NULL,
         NULL,
@@ -245,7 +245,7 @@ export async function sembrarFixtureH71(
         '18.111.222-K',
         'BAJA',
         'FINALIZADO',
-        ${delegacionDefaultId},
+        ${cuadranteDefaultId},
         ${asistenteSocialId},
         NULL,
         'FIBE-2026-0002',

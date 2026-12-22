@@ -34,7 +34,7 @@ vi.mock("@/modules/seguridad/service", () => ({
 
 vi.mock("../evento-atp.repository", () => ({
   actualizarEventoAtpRepo: vi.fn(),
-  insertarEventoAtpConDelegaciones: vi.fn(),
+  insertarEventoAtpConCuadrantes: vi.fn(),
   listarEventosAtpPaginadosRepo: vi.fn(),
   obtenerEventoAtpPorId: vi.fn(),
   obtenerVinculosEventoAtp: vi.fn(),
@@ -67,7 +67,7 @@ const inputValido = {
   nivelAlerta: "AMARILLA" as const,
   fechaInicio: "2026-05-01T10:00",
   fechaTermino: "2026-05-03T18:00",
-  delegacionIds: ["30000000-0000-4000-8000-000000000001"],
+  cuadranteIds: ["30000000-0000-4000-8000-000000000001"],
 };
 
 const eventoGuardado: repository.FilaEventoAtp = {
@@ -85,10 +85,10 @@ const eventoGuardado: repository.FilaEventoAtp = {
   actualizado_en: new Date("2026-05-01T09:55:00.000Z"),
 };
 
-const delegacionGuardada: repository.FilaDelegacionEventoAtp = {
+const cuadranteGuardada: repository.FilaCuadranteEventoAtp = {
   id: "30000000-0000-4000-8000-000000000001",
-  codigo: "DEL_NORTE",
-  nombre: "Delegación Municipal Norte",
+  codigo: "CUA_NORTE",
+  nombre: "Cuadrante Norte",
 };
 
 describe("evento-atp.service - Creación y RBAC (H61)", () => {
@@ -96,9 +96,9 @@ describe("evento-atp.service - Creación y RBAC (H61)", () => {
     vi.clearAllMocks();
 
     vi.mocked(seguridadService.validarAccesoRoles).mockResolvedValue(admin);
-    vi.mocked(repository.insertarEventoAtpConDelegaciones).mockResolvedValue({
+    vi.mocked(repository.insertarEventoAtpConCuadrantes).mockResolvedValue({
       evento: eventoGuardado,
-      delegaciones: [delegacionGuardada],
+      cuadrantes: [cuadranteGuardada],
     });
   });
 
@@ -132,13 +132,13 @@ describe("evento-atp.service - Creación y RBAC (H61)", () => {
       tipoAmenaza: "METEOROLOGICA",
       nivelAlerta: "AMARILLA",
     });
-    expect(resultado.delegaciones).toEqual([delegacionGuardada]);
+    expect(resultado.cuadrantes).toEqual([cuadranteGuardada]);
     expect(
-      repository.insertarEventoAtpConDelegaciones
+      repository.insertarEventoAtpConCuadrantes
     ).toHaveBeenCalledWith(
       expect.objectContaining({
         codigo: undefined,
-        delegacionIds: inputValido.delegacionIds,
+        cuadranteIds: inputValido.cuadranteIds,
         creadoPorId: admin.id,
       })
     );
@@ -152,14 +152,14 @@ describe("evento-atp.service - Creación y RBAC (H61)", () => {
     );
 
     expect(
-      repository.insertarEventoAtpConDelegaciones
+      repository.insertarEventoAtpConCuadrantes
     ).toHaveBeenCalledWith(
       expect.objectContaining({ codigo: "ATP-2026-0099" })
     );
   });
 
   it("debe propagar el ConflictError cuando el repositorio detecta un código duplicado", async () => {
-    vi.mocked(repository.insertarEventoAtpConDelegaciones).mockRejectedValueOnce(
+    vi.mocked(repository.insertarEventoAtpConCuadrantes).mockRejectedValueOnce(
       new ConflictError(
         "Ya existe un Evento ATP registrado con el código 'ATP-2026-0001'."
       )
@@ -175,10 +175,10 @@ describe("evento-atp.service - Creación y RBAC (H61)", () => {
     expect(socket.emitirEventoAtpCreado).not.toHaveBeenCalled();
   });
 
-  it("debe propagar el BadRequestError cuando existen delegaciones inexistentes o inactivas", async () => {
-    vi.mocked(repository.insertarEventoAtpConDelegaciones).mockRejectedValueOnce(
+  it("debe propagar el BadRequestError cuando existen cuadrantes inexistentes o inactivas", async () => {
+    vi.mocked(repository.insertarEventoAtpConCuadrantes).mockRejectedValueOnce(
       new BadRequestError(
-        "Las siguientes delegaciones no existen en el sistema: 30000000-0000-4000-8000-000000000099."
+        "Las siguientes cuadrantes no existen en el sistema: 30000000-0000-4000-8000-000000000099."
       )
     );
 
@@ -189,20 +189,20 @@ describe("evento-atp.service - Creación y RBAC (H61)", () => {
     expect(socket.emitirEventoAtpCreado).not.toHaveBeenCalled();
   });
 
-  it("debe permitir alcance comunal sin delegaciones", async () => {
-    vi.mocked(repository.insertarEventoAtpConDelegaciones).mockResolvedValueOnce(
-      { evento: eventoGuardado, delegaciones: [] }
+  it("debe permitir alcance comunal sin cuadrantes", async () => {
+    vi.mocked(repository.insertarEventoAtpConCuadrantes).mockResolvedValueOnce(
+      { evento: eventoGuardado, cuadrantes: [] }
     );
 
     const resultado = await crearEventoAtpService(
-      { ...inputValido, delegacionIds: [] },
+      { ...inputValido, cuadranteIds: [] },
       admin.id
     );
 
-    expect(resultado.delegaciones).toEqual([]);
+    expect(resultado.cuadrantes).toEqual([]);
     expect(
-      repository.insertarEventoAtpConDelegaciones
-    ).toHaveBeenCalledWith(expect.objectContaining({ delegacionIds: [] }));
+      repository.insertarEventoAtpConCuadrantes
+    ).toHaveBeenCalledWith(expect.objectContaining({ cuadranteIds: [] }));
   });
 });
 
@@ -215,8 +215,8 @@ describe("evento-atp.service - Listado y detalle (H60)", () => {
   it("lista Eventos ATP usando un conteo agrupado y sin N+1", async () => {
     vi.mocked(repository.listarEventosAtpPaginadosRepo).mockResolvedValueOnce({
       eventos: [eventoGuardado],
-      delegaciones: new Map([
-        [eventoGuardado.id, [delegacionGuardada]],
+      cuadrantes: new Map([
+        [eventoGuardado.id, [cuadranteGuardada]],
       ]),
       total: 1,
     });
@@ -234,7 +234,7 @@ describe("evento-atp.service - Listado y detalle (H60)", () => {
     ]);
     expect(resultado.data).toHaveLength(1);
     expect(resultado.data[0].totalVinculados).toBe(3);
-    expect(resultado.data[0].delegaciones).toEqual([delegacionGuardada]);
+    expect(resultado.data[0].cuadrantes).toEqual([cuadranteGuardada]);
     expect(resultado.total).toBe(1);
     expect(resultado.totalPages).toBe(1);
     expect(resultado.meta.total).toBe(1);
@@ -243,7 +243,7 @@ describe("evento-atp.service - Listado y detalle (H60)", () => {
   it("devuelve un listado vacío con total 0 sin lanzar 404", async () => {
     vi.mocked(repository.listarEventosAtpPaginadosRepo).mockResolvedValueOnce({
       eventos: [],
-      delegaciones: new Map(),
+      cuadrantes: new Map(),
       total: 0,
     });
     vi.mocked(repository.contarVinculosPorEventoAtp).mockResolvedValueOnce(
@@ -279,7 +279,7 @@ describe("evento-atp.service - Listado y detalle (H60)", () => {
   it("obtiene el detalle con sus vínculos y el total consolidado", async () => {
     vi.mocked(repository.obtenerEventoAtpPorId).mockResolvedValueOnce({
       evento: eventoGuardado,
-      delegaciones: [delegacionGuardada],
+      cuadrantes: [cuadranteGuardada],
     });
     vi.mocked(repository.obtenerVinculosEventoAtp).mockResolvedValueOnce({
       incidentes: [
@@ -321,7 +321,7 @@ describe("evento-atp.service - Listado y detalle (H60)", () => {
   it("obtiene el resumen con contadores desglosados por tipo", async () => {
     vi.mocked(repository.obtenerEventoAtpPorId).mockResolvedValueOnce({
       evento: eventoGuardado,
-      delegaciones: [delegacionGuardada],
+      cuadrantes: [cuadranteGuardada],
     });
     vi.mocked(repository.contarEntidadesEventoAtp).mockResolvedValueOnce({
       incidentes: 8,
@@ -380,7 +380,7 @@ describe("evento-atp.service - Edición y cierre (H64)", () => {
     vi.mocked(seguridadService.validarAccesoRoles).mockResolvedValue(admin);
     vi.mocked(repository.actualizarEventoAtpRepo).mockResolvedValue({
       evento: eventoActualizado,
-      delegaciones: [delegacionGuardada],
+      cuadrantes: [cuadranteGuardada],
     });
   });
 

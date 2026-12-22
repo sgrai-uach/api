@@ -41,7 +41,7 @@ describe("HU-44: mision.repository - asignarCuadrillaIncidenteRepo", () => {
   const usuarioId = "10000000-0000-4000-8000-000000000002";
   const incidenteId = "30000000-0000-4000-8000-000000000001";
   const cuadrillaId = "50000000-0000-4000-8000-000000000002";
-  const delegacionId = "30000000-0000-4000-8000-000000000010";
+  const cuadranteId = "30000000-0000-4000-8000-000000000010";
   const patrullaId = "f1000000-0000-4000-8000-000000000001";
   const recursoCamionetaId = "b0000000-0000-4000-8000-000000000001";
   const recursoSacosId = "b0000000-0000-4000-8000-000000000002";
@@ -111,7 +111,7 @@ describe("HU-44: mision.repository - asignarCuadrillaIncidenteRepo", () => {
         codigo: "INC-2026-0001",
         estado: "EN_ATENCION",
         prioridad: "ALTA",
-        delegacion_id: delegacionId,
+        cuadrante_id: cuadranteId,
         tipo_afectacion: "Anegamiento",
       })
       // 2. cuadrilla
@@ -119,7 +119,7 @@ describe("HU-44: mision.repository - asignarCuadrillaIncidenteRepo", () => {
         id: cuadrillaId,
         nombre: "Cuadrilla Refuerzo Sur",
         estado: "DISPONIBLE",
-        delegacion_id: delegacionId,
+        cuadrante_id: cuadranteId,
         usuario_delegado_id: "d0000000-0000-4000-8000-000000000002",
       })
       // 3. misionVerificacionActiva (ya COMPLETADA y patrulla DISPONIBLE)
@@ -308,14 +308,14 @@ describe("HU-44: mision.repository - asignarCuadrillaIncidenteRepo", () => {
         codigo: "INC-2026-0001",
         estado: "EN_ATENCION",
         prioridad: "ALTA",
-        delegacion_id: delegacionId,
+        cuadrante_id: cuadranteId,
         tipo_afectacion: "Anegamiento",
       })
       .mockResolvedValueOnce({
         id: cuadrillaId,
         nombre: "Cuadrilla Refuerzo Sur",
         estado: "DISPONIBLE",
-        delegacion_id: delegacionId,
+        cuadrante_id: cuadranteId,
         usuario_delegado_id: null,
       })
       .mockResolvedValueOnce(undefined)
@@ -361,14 +361,14 @@ describe("HU-44: mision.repository - asignarCuadrillaIncidenteRepo", () => {
         codigo: "INC-2026-0001",
         estado: "EN_ATENCION",
         prioridad: "ALTA",
-        delegacion_id: delegacionId,
+        cuadrante_id: cuadranteId,
         tipo_afectacion: "Anegamiento",
       })
       .mockResolvedValueOnce({
         id: cuadrillaId,
         nombre: "Cuadrilla Refuerzo Sur",
         estado: "DISPONIBLE",
-        delegacion_id: delegacionId,
+        cuadrante_id: cuadranteId,
         usuario_delegado_id: null,
       })
       .mockResolvedValueOnce(undefined)
@@ -419,14 +419,14 @@ describe("HU-44: mision.repository - asignarCuadrillaIncidenteRepo", () => {
         codigo: "INC-2026-0001",
         estado: "EN_ATENCION",
         prioridad: "ALTA",
-        delegacion_id: delegacionId,
+        cuadrante_id: cuadranteId,
         tipo_afectacion: "Anegamiento",
       })
       .mockResolvedValueOnce({
         id: cuadrillaId,
         nombre: "Cuadrilla Refuerzo Sur",
         estado: "DISPONIBLE",
-        delegacion_id: delegacionId,
+        cuadrante_id: cuadranteId,
         usuario_delegado_id: null,
       })
       .mockResolvedValueOnce(undefined)
@@ -478,14 +478,14 @@ describe("HU-44: mision.repository - asignarCuadrillaIncidenteRepo", () => {
         codigo: "INC-2026-0001",
         estado: "EN_ATENCION",
         prioridad: "ALTA",
-        delegacion_id: delegacionId,
+        cuadrante_id: cuadranteId,
         tipo_afectacion: "Anegamiento",
       })
       .mockResolvedValueOnce({
         id: cuadrillaId,
         nombre: "Cuadrilla Refuerzo Sur",
         estado: "DISPONIBLE",
-        delegacion_id: delegacionId,
+        cuadrante_id: cuadranteId,
         usuario_delegado_id: null,
       })
       .mockResolvedValueOnce(undefined)
@@ -540,14 +540,14 @@ describe("HU-44: mision.repository - asignarCuadrillaIncidenteRepo", () => {
         codigo: "INC-2026-0001",
         estado: "EN_ATENCION",
         prioridad: "ALTA",
-        delegacion_id: delegacionId,
+        cuadrante_id: cuadranteId,
         tipo_afectacion: "Anegamiento",
       })
       .mockResolvedValueOnce({
         id: cuadrillaId,
         nombre: "Cuadrilla Refuerzo Sur",
         estado: "DISPONIBLE",
-        delegacion_id: delegacionId,
+        cuadrante_id: cuadranteId,
         usuario_delegado_id: null,
       })
       .mockResolvedValueOnce(undefined)

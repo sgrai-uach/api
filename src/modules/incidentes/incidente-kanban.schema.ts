@@ -18,6 +18,7 @@ extendZodWithOpenApi(z);
 
 export const EstadoIncidenteEnum = z.enum([
   "REPORTADO",
+  "DERIVADO_CUADRANTE",
   "VERIFICANDO",
   "EN_ATENCION",
   "NO_ABORDABLE",
@@ -60,7 +61,7 @@ export const ListarIncidentesQuerySchema = PaginationQuerySchema.extend({
     description: "Búsqueda textual sobre código, folio, tipo de afectación, dirección o descripción del incidente",
     example: "Picarte",
   }),
-  delegacionId: FiltrosSupervisorBaseFields.delegacionId,
+  cuadranteId: FiltrosSupervisorBaseFields.cuadranteId,
   fuenteOrigen: FuenteOrigenIncidenteEnum.optional().openapi({
     description: "Filtrar por canal de origen del reporte",
     example: "LLAMADA_TELEFONICA",
@@ -153,7 +154,7 @@ export const IncidenteResumenSchema = z.object({
     }),
   fuenteOrigen: z.string().openapi({ description: "Fuente de origen del reporte (CHATBOT, LLAMADA, TERRENO, SENAPRED)" }),
   informanteNombre: z.string().nullable().openapi({ description: "Nombre de pila del ciudadano informante o null si anónimo" }),
-  delegacionNombre: z.string().nullable().openapi({ description: "Nombre de la delegación territorial correspondiente" }),
+  cuadranteNombre: z.string().nullable().openapi({ description: "Nombre del cuadrante territorial correspondiente" }),
   totalMisiones: z.number().openapi({ description: "Cantidad de misiones tácticas despachadas o generadas para este incidente" }),
   eventoAtpId: z.string().uuid().nullable().openapi({ description: "UUID del Evento ATP vinculado, o null si no está agrupado" }),
   tieneMisionDespachada: z.boolean().optional().openapi({ description: "Indica si el incidente posee una misión en estado PLANIFICADA o DESPACHADA pendiente de confirmación en terreno" }),
@@ -314,14 +315,14 @@ export const IncidenteDetalleSchema = z.object({
     })
     .nullable()
     .openapi({ description: "Información de contacto del informante ciudadano" }),
-  delegacion: z
+  cuadrante: z
     .object({
       id: z.string().uuid(),
       nombre: z.string(),
       descripcion: z.string().nullable(),
     })
     .nullable()
-    .openapi({ description: "Delegación territorial asignada" }),
+    .openapi({ description: "Cuadrante territorial asignada" }),
   creadoPor: z
     .object({
       id: z.string().uuid(),

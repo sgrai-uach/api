@@ -53,21 +53,21 @@ describe("mision-listado.repository (H24 / H48 / H51)", () => {
     compiledQueries.length = 0;
   });
 
-  it("filtra delegacionId sobre delegacion.id efectivo sin OR de 6 columnas", async () => {
-    const delegacionId = "30000000-0000-4000-8000-000000000001";
+  it("filtra cuadranteId sobre cuadrante.id efectivo sin OR de 6 columnas", async () => {
+    const cuadranteId = "30000000-0000-4000-8000-000000000001";
     await listarMisionesPaginadoRepo({
       page: 1,
       limit: 20,
-      delegacionId,
+      cuadranteId,
       ordenarPor: "creadoEn",
       orden: "desc",
     });
 
     expect(compiledQueries.length).toBeGreaterThanOrEqual(2);
     const selectQuery = compiledQueries[1];
-    expect(selectQuery.sql).toContain('"delegacion"."id" = $1');
-    expect(selectQuery.sql).not.toContain('"incidente"."delegacion_id" =');
-    expect(selectQuery.parameters).toContain(delegacionId);
+    expect(selectQuery.sql).toContain('"cuadrante"."id" = $1');
+    expect(selectQuery.sql).not.toContain('"incidente"."cuadrante_id" =');
+    expect(selectQuery.parameters).toContain(cuadranteId);
   });
 
   it("ordenarPor=prioridad aplica jerarquía operativa CRITICA > ALTA > MEDIA > BAJA", async () => {

@@ -1,7 +1,7 @@
 import {
   aIsoString,
   construirMapaCapaMeta,
-  mapearDelegacionMapa,
+  mapearCuadranteMapa,
 } from "@/modules/geolocalizacion/mapa.utils";
 import { listarIncidentesMapaRepo } from "./incidente-mapa.repository";
 import type {
@@ -26,6 +26,7 @@ export function normalizarEstadoIncidenteActivo(
     .toUpperCase()
     .replace(/\s+/g, "_");
 
+  if (normalizado === "DERIVADO_CUADRANTE") return "DERIVADO_CUADRANTE";
   if (normalizado === "VERIFICANDO") return "VERIFICANDO";
   if (normalizado === "EN_ATENCION") return "EN_ATENCION";
   return "REPORTADO";
@@ -68,8 +69,8 @@ export async function listarIncidentesMapaService(
             estado: normalizarEstadoIncidenteActivo(fila.estado),
             direccionTexto: fila.direccion_texto,
             requiereAsistenciaSocial: Boolean(fila.requiere_asistencia_social),
-            delegacionId: fila.delegacion_id ?? null,
-            delegacionNombre: fila.delegacion_nombre ?? null,
+            cuadranteId: fila.cuadrante_id ?? null,
+            cuadranteNombre: fila.cuadrante_nombre ?? null,
             misionActivaId: fila.mision_id ?? null,
             creadoEn: aIsoString(fila.creado_en),
           },
@@ -100,10 +101,10 @@ export async function listarIncidentesMapaService(
     estado: normalizarEstadoIncidenteActivo(fila.estado),
     prioridad: fila.prioridad as IncidenteMapaItem["prioridad"],
     requiereAsistenciaSocial: Boolean(fila.requiere_asistencia_social),
-    delegacion: mapearDelegacionMapa(
-      fila.delegacion_id,
-      fila.delegacion_codigo,
-      fila.delegacion_nombre
+    cuadrante: mapearCuadranteMapa(
+      fila.cuadrante_id,
+      fila.cuadrante_codigo,
+      fila.cuadrante_nombre
     ),
     misionActiva: fila.mision_id
       ? {

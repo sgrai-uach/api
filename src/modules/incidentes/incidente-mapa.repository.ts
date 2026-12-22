@@ -21,9 +21,9 @@ export interface FilaIncidenteMapa {
   estado: string;
   prioridad: string;
   requiere_asistencia_social: boolean;
-  delegacion_id: string | null;
-  delegacion_codigo: string | null;
-  delegacion_nombre: string | null;
+  cuadrante_id: string | null;
+  cuadrante_codigo: string | null;
+  cuadrante_nombre: string | null;
   mision_id: string | null;
   mision_codigo: string | null;
   mision_tipo: string | null;
@@ -34,12 +34,15 @@ export interface FilaIncidenteMapa {
 
 const ESTADOS_SQL_POR_FILTRO: Record<string, string[]> = {
   REPORTADO: ["REPORTADO"],
+  DERIVADO_CUADRANTE: ["DERIVADO_CUADRANTE", "DERIVADO A CUADRANTE"],
   VERIFICANDO: ["VERIFICANDO"],
   EN_ATENCION: ["EN_ATENCION", "EN ATENCIÓN", "EN ATENCION"],
 };
 
 const TODOS_ESTADOS_ACTIVOS_SQL = [
   "REPORTADO",
+  "DERIVADO_CUADRANTE",
+  "DERIVADO A CUADRANTE",
   "VERIFICANDO",
   "EN_ATENCION",
   "EN ATENCIÓN",
@@ -71,8 +74,8 @@ export async function listarIncidentesMapaRepo(
         )}]::text[]`})`
       );
 
-    if (filtros.delegacionId) {
-      query = query.where("incidente.delegacion_id", "=", filtros.delegacionId);
+    if (filtros.cuadranteId) {
+      query = query.where("incidente.cuadrante_id", "=", filtros.cuadranteId);
     }
     if (filtros.prioridad) {
       query = query.where("incidente.prioridad", "=", filtros.prioridad);
@@ -122,7 +125,7 @@ export async function listarIncidentesMapaRepo(
 
   const baseConteo = aplicarFiltros(executor.selectFrom("incidente"));
   const baseFilas = aplicarFiltros(executor.selectFrom("incidente"))
-    .leftJoin("delegacion", "delegacion.id", "incidente.delegacion_id")
+    .leftJoin("cuadrante", "cuadrante.id", "incidente.cuadrante_id")
     .leftJoin("tipo_incidente", "tipo_incidente.id", "incidente.tipo_incidente_id")
     .leftJoinLateral(
       (eb) =>
@@ -157,9 +160,9 @@ export async function listarIncidentesMapaRepo(
       "incidente.estado",
       "incidente.prioridad",
       "incidente.requiere_asistencia_social",
-      "delegacion.id as delegacion_id",
-      "delegacion.codigo as delegacion_codigo",
-      "delegacion.nombre as delegacion_nombre",
+      "cuadrante.id as cuadrante_id",
+      "cuadrante.codigo as cuadrante_codigo",
+      "cuadrante.nombre as cuadrante_nombre",
       "mision_activa.mision_id",
       "mision_activa.mision_codigo",
       "mision_activa.mision_tipo",

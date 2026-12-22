@@ -37,19 +37,19 @@ const COORDS_CUADRILLAS: Record<string, { lat: number; lng: number }> = {
 // Usuarios canónicos ASISTENTE_SOCIAL definidos en scripts/seed/h25.ts
 const COORDS_ASISTENTES: Array<{
   usuarioId: string;
-  delegacionId: string;
+  cuadranteId: string;
   lat: number;
   lng: number;
 }> = [
   {
     usuarioId: "00000000-0000-4000-8000-000000000019", // Claudia Rojas Vidal (h25)
-    delegacionId: "30000000-0000-4000-8000-000000000001",
+    cuadranteId: "30000000-0000-4000-8000-000000000001",
     lat: -39.8025,
     lng: -73.2355,
   },
   {
     usuarioId: "00000000-0000-4000-8000-000000000020", // Marcos Valdés Muñoz (h25)
-    delegacionId: "30000000-0000-4000-8000-000000000002",
+    cuadranteId: "30000000-0000-4000-8000-000000000002",
     lat: -39.8415,
     lng: -73.2315,
   },
@@ -57,7 +57,7 @@ const COORDS_ASISTENTES: Array<{
 
 async function upsertUbicacionPersonal(
   usuarioId: string,
-  delegacionId: string,
+  cuadranteId: string,
   lat: number,
   lng: number,
   cargo: string,
@@ -95,7 +95,7 @@ async function upsertUbicacionPersonal(
     .insertInto("personal")
     .values({
       usuario_id: usuarioId,
-      delegacion_id: delegacionId,
+      cuadrante_id: cuadranteId,
       cargo,
       especialidad: "Operaciones en terreno",
       disponible_terreno: true,
@@ -112,7 +112,7 @@ export async function sembrarUbicacionesMapaH19(): Promise<void> {
   // 1. Patrullas verificadoras
   const patrullas = await db
     .selectFrom("patrulla_verificadora")
-    .select(["id", "delegacion_id", "usuario_lider_id"])
+    .select(["id", "cuadrante_id", "usuario_lider_id"])
     .where("activo", "=", true)
     .where("eliminado_en", "is", null)
     .execute();
@@ -137,7 +137,7 @@ export async function sembrarUbicacionesMapaH19(): Promise<void> {
     if (pv.usuario_lider_id) {
       await upsertUbicacionPersonal(
         pv.usuario_lider_id,
-        pv.delegacion_id ?? "30000000-0000-4000-8000-000000000001",
+        pv.cuadrante_id ?? "30000000-0000-4000-8000-000000000001",
         coord.lat,
         coord.lng,
         "Líder de Patrulla Verificadora",
@@ -149,7 +149,7 @@ export async function sembrarUbicacionesMapaH19(): Promise<void> {
   // 2. Cuadrillas operativas
   const cuadrillas = await db
     .selectFrom("cuadrilla")
-    .select(["id", "delegacion_id", "usuario_delegado_id"])
+    .select(["id", "cuadrante_id", "usuario_delegado_id"])
     .where("activo", "=", true)
     .where("eliminado_en", "is", null)
     .execute();
@@ -173,7 +173,7 @@ export async function sembrarUbicacionesMapaH19(): Promise<void> {
     if (c.usuario_delegado_id) {
       await upsertUbicacionPersonal(
         c.usuario_delegado_id,
-        c.delegacion_id ?? "30000000-0000-4000-8000-000000000001",
+        c.cuadrante_id ?? "30000000-0000-4000-8000-000000000001",
         coord.lat,
         coord.lng,
         "Delegado de Cuadrilla",
@@ -192,7 +192,7 @@ export async function sembrarUbicacionesMapaH19(): Promise<void> {
     if (usuario) {
       await upsertUbicacionPersonal(
         asis.usuarioId,
-        asis.delegacionId,
+        asis.cuadranteId,
         asis.lat,
         asis.lng,
         "Asistente Social en Terreno",

@@ -36,14 +36,14 @@ describe("Mapa Schema y Utils (HU-49)", () => {
     }
   });
 
-  it("debe validar delegacionId UUID en MapaFiltroBaseQuerySchema", () => {
+  it("debe validar cuadranteId UUID en MapaFiltroBaseQuerySchema", () => {
     expect(
       MapaFiltroBaseQuerySchema.safeParse({
-        delegacionId: "30000000-0000-4000-8000-000000000001",
+        cuadranteId: "30000000-0000-4000-8000-000000000001",
       }).success
     ).toBe(true);
     expect(
-      MapaFiltroBaseQuerySchema.safeParse({ delegacionId: "no-es-uuid" }).success
+      MapaFiltroBaseQuerySchema.safeParse({ cuadranteId: "no-es-uuid" }).success
     ).toBe(false);
   });
 

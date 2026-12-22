@@ -84,7 +84,7 @@ describe("Telemetria Repository - persistirUltimaPosicionUnidadRepo (HU-49)", ()
     const { db, queries } = crearDbCaptura();
 
     await listarUnidadesEnTerrenoMapaRepo(
-      { delegacionId: "30000000-0000-4000-8000-000000000001" },
+      { cuadranteId: "30000000-0000-4000-8000-000000000001" },
       db as unknown as Kysely<Database>
     );
 

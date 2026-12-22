@@ -108,7 +108,7 @@ describe("Módulo Eventos ATP - Asignación de Recursos a Recuperación (HU-32)"
       longitud: -73.24,
       estado: "PLANIFICADA" as const,
       familias_afectadas: 4,
-      delegacion_id: "30000000-0000-4000-8000-000000000001",
+      cuadrante_id: "30000000-0000-4000-8000-000000000001",
       ubicacion: null,
       evento_atp_id: null,
       fecha_estimada_fin: null,
@@ -125,7 +125,7 @@ describe("Módulo Eventos ATP - Asignación de Recursos a Recuperación (HU-32)"
       id: "50000000-0000-4000-8000-000000000001",
       nombre: "Patrulla Verificadora Alfa",
       estado: "DISPONIBLE" as const,
-      delegacion_id: "30000000-0000-4000-8000-000000000001",
+      cuadrante_id: "30000000-0000-4000-8000-000000000001",
       usuario_lider_id: "00000000-0000-4000-8000-000000000004",
     };
 
@@ -229,7 +229,7 @@ describe("Módulo Eventos ATP - Asignación de Recursos a Recuperación (HU-32)"
           id: "50000000-0000-4000-8000-000000000001",
           nombre: "Patrulla Norte",
           estado: "EN_RECUPERACION",
-          delegacion_id: null,
+          cuadrante_id: null,
           usuario_lider_id: "00000000-0000-4000-8000-000000000002",
         });
       const spyActualizarLider = vi
@@ -455,7 +455,7 @@ describe("Módulo Eventos ATP - Asignación de Recursos a Recuperación (HU-32)"
         longitud: -73.2459,
         estado: "PLANIFICADA",
         familias_afectadas: 5,
-        delegacion_id: "30000000-0000-4000-8000-000000000001",
+        cuadrante_id: "30000000-0000-4000-8000-000000000001",
         ubicacion: null,
         evento_atp_id: null,
         fecha_estimada_fin: null,
@@ -468,12 +468,12 @@ describe("Módulo Eventos ATP - Asignación de Recursos a Recuperación (HU-32)"
         actualizado_en: new Date("2026-10-04T12:00:00Z"),
       });
 
-      vi.spyOn(repo, "buscarDelegacionPorId").mockResolvedValueOnce({
+      vi.spyOn(repo, "buscarCuadrantePorId").mockResolvedValueOnce({
         id: "30000000-0000-4000-8000-000000000001",
         codigo: "DEL-SUR",
-        codigo_delegacion: "DEL-SUR",
-        nombre: "Delegación Sur",
-        nombre_delegacion: "Delegación Sur",
+        codigo_cuadrante: "DEL-SUR",
+        nombre: "Cuadrante Sur",
+        nombre_cuadrante: "Cuadrante Sur",
       });
 
       vi.spyOn(repo, "buscarMisionesPorRecuperacionId").mockResolvedValueOnce([
@@ -508,7 +508,7 @@ describe("Módulo Eventos ATP - Asignación de Recursos a Recuperación (HU-32)"
 
       const resultado = await obtenerDetalleRecuperacionService("70000000-0000-4000-8000-000000000001");
       expect(resultado.codigo).toBe("REC-2026-0001");
-      expect(resultado.delegacion?.codigo).toBe("DEL-SUR");
+      expect(resultado.cuadrante?.codigo).toBe("DEL-SUR");
       expect(resultado.misiones).toHaveLength(1);
       expect(resultado.recursosAsignados).toHaveLength(1);
       expect(resultado.recursosAsignados[0].misionId).toBe("60000000-0000-4000-8000-000000000001");

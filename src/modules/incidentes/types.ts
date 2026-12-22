@@ -42,7 +42,7 @@ export interface AvisoItemDTO {
   motivoDescarte: string | null;
   operadorId: string | null;
   incidenteId: string | null;
-  delegacionNombre: string | null;
+  cuadranteNombre: string | null;
   minutosEnEspera: number;
   creadoEn: string;
   actualizadoEn: string;

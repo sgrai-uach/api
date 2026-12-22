@@ -53,11 +53,11 @@ describe("dashboard-estadisticas.repository (paridad H51)", () => {
     compiledQueries.length = 0;
   });
 
-  it("usa ::timestamp AT TIME ZONE 'America/Santiago', COALESCE para delegacionId en misiones, folio en ILIKE y estado directo", async () => {
+  it("usa ::timestamp AT TIME ZONE 'America/Santiago', COALESCE para cuadranteId en misiones, folio en ILIKE y estado directo", async () => {
     await obtenerDatosDashboardEstadisticasRepo({
       fechaDesde: "2026-10-01",
       fechaHasta: "2026-10-31",
-      delegacionId: "30000000-0000-4000-8000-000000000001",
+      cuadranteId: "30000000-0000-4000-8000-000000000001",
       estado: "EN_ATENCION",
       busqueda: "FOL-100",
     });
@@ -75,7 +75,7 @@ describe("dashboard-estadisticas.repository (paridad H51)", () => {
     expect(queryMision).toContain("::timestamp AT TIME ZONE 'America/Santiago'");
     expect(queryMision).not.toContain("::date AT TIME ZONE 'America/Santiago'");
     expect(queryMision).toContain(
-      "COALESCE(incidente.delegacion_id, evento_prevencion.delegacion_id, prevencion.delegacion_id, recuperacion.delegacion_id, cuadrilla.delegacion_id, patrulla_verificadora.delegacion_id) ="
+      "COALESCE(incidente.cuadrante_id, evento_prevencion.cuadrante_id, prevencion.cuadrante_id, recuperacion.cuadrante_id, cuadrilla.cuadrante_id, patrulla_verificadora.cuadrante_id) ="
     );
     expect(queryMision).toContain('"incidente"."estado" = $');
     expect(queryMision).toContain('"incidente"."folio" ilike');

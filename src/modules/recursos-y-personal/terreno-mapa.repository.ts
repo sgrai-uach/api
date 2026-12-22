@@ -10,8 +10,8 @@ export interface FilaUnidadTerrenoMapa {
   nombre: string;
   codigo: string | null;
   estado: string;
-  delegacion_id: string | null;
-  delegacion_nombre: string | null;
+  cuadrante_id: string | null;
+  cuadrante_nombre: string | null;
   mision_activa_id: string | null;
   lng: number | string | null;
   lat: number | string | null;
@@ -29,7 +29,7 @@ export async function listarPatrullasTerrenoMapaRepo(
   let query = db
     .selectFrom("patrulla_verificadora as pv")
     .leftJoin("personal as p", "p.usuario_id", "pv.usuario_lider_id")
-    .leftJoin("delegacion as d", "d.id", "pv.delegacion_id")
+    .leftJoin("cuadrante as d", "d.id", "pv.cuadrante_id")
     .select([
       "pv.id",
       "p.id as personal_id",
@@ -38,8 +38,8 @@ export async function listarPatrullasTerrenoMapaRepo(
       "pv.nombre",
       "pv.codigo",
       "pv.estado",
-      "pv.delegacion_id",
-      "d.nombre as delegacion_nombre",
+      "pv.cuadrante_id",
+      "d.nombre as cuadrante_nombre",
       sql<string | null>`(
         SELECT m.id
         FROM mision m
@@ -80,8 +80,8 @@ export async function listarPatrullasTerrenoMapaRepo(
     .where("pv.activo", "=", true)
     .where("pv.eliminado_en", "is", null);
 
-  if (filtros.delegacionId) {
-    query = query.where("pv.delegacion_id", "=", filtros.delegacionId);
+  if (filtros.cuadranteId) {
+    query = query.where("pv.cuadrante_id", "=", filtros.cuadranteId);
   }
   if (filtros.estado) {
     query = query.where("pv.estado", "=", filtros.estado.toUpperCase() as never);
@@ -100,7 +100,7 @@ export async function listarCuadrillasTerrenoMapaRepo(
   let query = db
     .selectFrom("cuadrilla as c")
     .leftJoin("personal as p", "p.usuario_id", "c.usuario_delegado_id")
-    .leftJoin("delegacion as d", "d.id", "c.delegacion_id")
+    .leftJoin("cuadrante as d", "d.id", "c.cuadrante_id")
     .select([
       "c.id",
       "p.id as personal_id",
@@ -109,8 +109,8 @@ export async function listarCuadrillasTerrenoMapaRepo(
       "c.nombre",
       sql<string | null>`NULL`.as("codigo"),
       "c.estado",
-      "c.delegacion_id",
-      "d.nombre as delegacion_nombre",
+      "c.cuadrante_id",
+      "d.nombre as cuadrante_nombre",
       sql<string | null>`(
         SELECT m.id
         FROM mision m
@@ -151,8 +151,8 @@ export async function listarCuadrillasTerrenoMapaRepo(
     .where("c.activo", "=", true)
     .where("c.eliminado_en", "is", null);
 
-  if (filtros.delegacionId) {
-    query = query.where("c.delegacion_id", "=", filtros.delegacionId);
+  if (filtros.cuadranteId) {
+    query = query.where("c.cuadrante_id", "=", filtros.cuadranteId);
   }
   if (filtros.estado) {
     query = query.where("c.estado", "=", filtros.estado.toUpperCase() as never);
@@ -172,7 +172,7 @@ export async function listarAsistentesSocialesTerrenoMapaRepo(
     .selectFrom("personal as p")
     .innerJoin("usuario as u", "u.id", "p.usuario_id")
     .innerJoin("rol as r", "r.id", "u.rol_id")
-    .leftJoin("delegacion as d", "d.id", "p.delegacion_id")
+    .leftJoin("cuadrante as d", "d.id", "p.cuadrante_id")
     .select([
       "p.id",
       "p.id as personal_id",
@@ -181,8 +181,8 @@ export async function listarAsistentesSocialesTerrenoMapaRepo(
       "u.nombre",
       sql<string | null>`NULL`.as("codigo"),
       "u.estado_operativo as estado",
-      "p.delegacion_id",
-      "d.nombre as delegacion_nombre",
+      "p.cuadrante_id",
+      "d.nombre as cuadrante_nombre",
       sql<string | null>`(
         SELECT eas.id
         FROM evento_asistencia_social eas
@@ -200,8 +200,8 @@ export async function listarAsistentesSocialesTerrenoMapaRepo(
     .where("u.activo", "=", true)
     .where("p.disponible_terreno", "=", true);
 
-  if (filtros.delegacionId) {
-    query = query.where("p.delegacion_id", "=", filtros.delegacionId);
+  if (filtros.cuadranteId) {
+    query = query.where("p.cuadrante_id", "=", filtros.cuadranteId);
   }
   if (filtros.estado) {
     query = query.where(sql`upper(u.estado_operativo::text)`, "=", filtros.estado.toUpperCase());

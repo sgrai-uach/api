@@ -20,7 +20,7 @@ export interface RecursoTable {
   ubicacion: ColumnType<unknown, unknown, unknown>;
   descripcion: string | null;
   detalles: ColumnType<Record<string, unknown>, Record<string, unknown> | undefined, Record<string, unknown>>;
-  delegacion_id?: string | null;
+  cuadrante_id?: string | null;
   clase?: string | null;
   tipo_recurso?: string | null;
   creado_por_id: string;
@@ -50,14 +50,16 @@ export type EstadoOperativo =
  */
 export type EstadoOperativoPersonal = EstadoOperativo;
 
-export interface DelegacionTable {
+export interface CuadranteTable {
   id: Generated<string>;
   codigo?: string;
-  codigo_delegacion?: string;
+  codigo_cuadrante?: string;
   nombre: string;
-  nombre_delegacion?: string;
+  nombre_cuadrante?: string;
   direccion?: string | null;
   descripcion?: string | null;
+  color: ColumnType<string, string | undefined, string>;
+  textura: ColumnType<string, string | undefined, string>;
   limite?: ColumnType<unknown, unknown, unknown> | null;
   activo?: ColumnType<boolean, boolean | undefined, boolean>;
   creado_en?: Generated<Date>;
@@ -107,7 +109,7 @@ export interface UsuarioTable {
   telefono?: string | null;
   password_hash?: string;
   rol_id: string;
-  delegacion_id?: string | null;
+  cuadrante_id?: string | null;
   activo: ColumnType<boolean, boolean | undefined, boolean>;
   estado_operativo: ColumnType<
     EstadoOperativo,
@@ -130,7 +132,7 @@ export interface UsuarioTable {
 export interface PersonalTable {
   id: Generated<string>;
   usuario_id: string;
-  delegacion_id: string;
+  cuadrante_id: string;
   especialidad: string | null;
   cargo: string | null;
   /**
@@ -223,7 +225,7 @@ export interface PrevencionTable {
   latitud: number;
   longitud: number;
   ubicacion: ColumnType<unknown, unknown, unknown>;
-  delegacion_id: string | null;
+  cuadrante_id: string | null;
   activo: ColumnType<boolean, boolean | undefined, boolean>;
   creado_en: Generated<Date>;
   creado_por_id?: string | null;
@@ -270,7 +272,7 @@ export interface RecuperacionTable {
     EstadoRecuperacion
   >;
   familias_afectadas: ColumnType<number, number | undefined, number>;
-  delegacion_id: string | null;
+  cuadrante_id: string | null;
   evento_atp_id: string | null;
   fecha_estimada_fin: Date | null;
   fecha_cierre: Date | null;
@@ -332,7 +334,7 @@ export interface EventoAsistenciaSocialTable {
     EstadoEventoAsistenciaSocial
   >;
   incidente_id: string | null;
-  delegacion_id: string | null;
+  cuadrante_id: string | null;
   asistente_social_id: string | null;
   evento_atp_id: string | null;
   fecha_cierre: Date | null;
@@ -389,10 +391,10 @@ export interface EventoAtpTable {
   actualizado_en: Generated<Date>;
 }
 
-export interface EventoAtpDelegacionTable {
+export interface EventoAtpCuadranteTable {
   id: Generated<string>;
   evento_atp_id: string;
-  delegacion_id: string;
+  cuadrante_id: string;
   creado_en: Generated<Date>;
 }
 
@@ -401,7 +403,7 @@ export interface PatrullaVerificadoraTable {
   codigo: string;
   nombre: string;
   estado: ColumnType<EstadoPatrulla, EstadoPatrulla | undefined, EstadoPatrulla>;
-  delegacion_id: string | null;
+  cuadrante_id: string | null;
   vehiculo_id: string | null;
   usuario_lider_id: string | null;
   latitud: ColumnType<number | null, number | string | null | undefined, number | string | null>;
@@ -429,7 +431,7 @@ export interface CuadrillaTable {
   id: Generated<string>;
   nombre: string;
   estado: ColumnType<EstadoCuadrilla, EstadoCuadrilla | undefined, EstadoCuadrilla>;
-  delegacion_id: string | null;
+  cuadrante_id: string | null;
   usuario_delegado_id: string | null;
   latitud?: ColumnType<number | null, number | string | null | undefined, number | string | null>;
   longitud?: ColumnType<number | null, number | string | null | undefined, number | string | null>;
@@ -534,7 +536,7 @@ export interface IncidenteTable {
   folio: ColumnType<string, string | undefined, string>;
   informante_id: string | null;
   tipo_incidente_id?: string | null;
-  delegacion_id?: string | null;
+  cuadrante_id?: string | null;
   fuente_incidente_id?: string | null;
   tipo_afectacion: ColumnType<string, string | undefined, string>;
   descripcion: string | null;
@@ -614,8 +616,8 @@ export interface AvisoIncidenteTable {
   motivo_descarte: string | null;
   operador_id: string | null;
   incidente_id: string | null;
-  delegacion_id?: string | null;
-  delegacion_manual?: string | null;
+  cuadrante_id?: string | null;
+  cuadrante_manual?: string | null;
   creado_en: Generated<Date>;
   actualizado_en: Generated<Date>;
 }
@@ -724,7 +726,7 @@ export interface EventoPrevencionTable {
   sector: string | null;
   direccion_texto: string | null;
   punto_critico_id: string | null;
-  delegacion_id: string;
+  cuadrante_id: string;
   latitud: ColumnType<number, number | string, number | string>;
   longitud: ColumnType<number, number | string, number | string>;
   ubicacion: unknown;
@@ -783,7 +785,7 @@ export interface AuditoriaExportacionReporteTable {
   usuario_id: string;
   fecha_desde: ColumnType<Date | string | null, string | Date | null | undefined, string | Date | null>;
   fecha_hasta: ColumnType<Date | string | null, string | Date | null | undefined, string | Date | null>;
-  delegacion_id: string | null;
+  cuadrante_id: string | null;
   evento_atp_id: string | null;
   numero_informe?: string | null;
   anio_informe?: number | null;
@@ -852,7 +854,7 @@ export interface Database {
   informante: InformanteTable;
   incidente: IncidenteTable;
   incidente_relacion: IncidenteRelacionTable;
-  delegacion: DelegacionTable;
+  cuadrante: CuadranteTable;
   tipo_incidente: TipoIncidenteTable;
   fuente_incidente: FuenteIncidenteTable;
   prevencion: PrevencionTable;
@@ -876,7 +878,7 @@ export interface Database {
   evento_prevencion: EventoPrevencionTable;
   evento_prevencion_recurso: EventoPrevencionRecursoTable;
   evento_atp: EventoAtpTable;
-  evento_atp_delegacion: EventoAtpDelegacionTable;
+  evento_atp_cuadrante: EventoAtpCuadranteTable;
   token_recuperacion_contrasena: TokenRecuperacionContrasenaTable;
   cuadrilla_integrante: CuadrillaIntegranteTable;
   patrulla_integrante: PatrullaIntegranteTable;
@@ -893,7 +895,7 @@ export interface Database {
   usuarios: UsuarioTable;
   informantes: InformanteTable;
   incidentes: IncidenteTable;
-  delegaciones: DelegacionTable;
+  cuadrantes: CuadranteTable;
   tipos_incidentes: TipoIncidenteTable;
   misiones: MisionTable;
   misiones_hitos: MisionHitoTable;
@@ -906,6 +908,6 @@ export interface Database {
   eventos_prevencion: EventoPrevencionTable;
   eventos_prevencion_recursos: EventoPrevencionRecursoTable;
   eventos_atp: EventoAtpTable;
-  eventos_atp_delegaciones: EventoAtpDelegacionTable;
+  eventos_atp_cuadrantes: EventoAtpCuadranteTable;
   tokens_recuperacion_contrasena: TokenRecuperacionContrasenaTable;
 }

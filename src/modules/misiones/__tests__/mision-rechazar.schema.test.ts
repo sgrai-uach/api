@@ -207,7 +207,7 @@ describe("HU-41 / HU-69: Esquemas Zod para Rechazo de Misión en Terreno", () =>
             id: "50000000-0000-4000-8000-000000000001",
             nombre: "Cuadrilla Vías y Canales 1",
             estado: "DISPONIBLE",
-            delegacionId: "30000000-0000-4000-8000-000000000001",
+            cuadranteId: "30000000-0000-4000-8000-000000000001",
             usuarioDelegadoId: "d0000000-0000-4000-8000-000000000001",
           },
           incidente: {

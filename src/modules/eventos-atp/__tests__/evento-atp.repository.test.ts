@@ -6,7 +6,7 @@ import {
   contarVinculosPorEventoAtp,
   esViolacionCodigoEventoAtpUnico,
   generarSiguienteCodigoEventoAtp,
-  insertarEventoAtpConDelegaciones,
+  insertarEventoAtpConCuadrantes,
   listarEventosAtpPaginadosRepo,
 } from "../evento-atp.repository";
 import { BadRequestError, ConflictError } from "@/modules/seguridad/errors";
@@ -52,18 +52,18 @@ vi.mock("@/lib/db", () => ({
   },
 }));
 
-interface DelegacionFake {
+interface CuadranteFake {
   id: string;
   activo: boolean;
 }
 
 interface OpcionesTransaccion {
-  delegaciones?: DelegacionFake[];
+  cuadrantes?: CuadranteFake[];
   codigosExistentes?: string[];
   maximoSecuencia?: number;
   fallarEnPuente?: boolean;
   errorEnInsert?: unknown;
-  delegacionesRespuesta?: any[];
+  cuadrantesRespuesta?: any[];
 }
 
 function crearTransaccionFalsa(opciones: OpcionesTransaccion = {}) {
@@ -87,11 +87,11 @@ function crearTransaccionFalsa(opciones: OpcionesTransaccion = {}) {
         execute: async () => {
           consultas.push(estado);
 
-          if (tabla === "delegacion") {
+          if (tabla === "cuadrante") {
             const filtroId = estado.filtros.find((f) => f[0] === "id");
             const filtroActivo = estado.filtros.find((f) => f[0] === "activo");
 
-            let resultado = opciones.delegaciones ?? [];
+            let resultado = opciones.cuadrantes ?? [];
 
             if (filtroId) {
               resultado = resultado.filter((d) =>
@@ -114,7 +114,7 @@ function crearTransaccionFalsa(opciones: OpcionesTransaccion = {}) {
             return [];
           }
 
-          return opciones.delegacionesRespuesta ?? [];
+          return opciones.cuadrantesRespuesta ?? [];
         },
         executeTakeFirst: async () => {
           const filas = await builder.execute();
@@ -148,7 +148,7 @@ function crearTransaccionFalsa(opciones: OpcionesTransaccion = {}) {
         return {
           execute: async () => {
             if (opciones.fallarEnPuente) {
-              throw new Error("Fallo simulado en evento_atp_delegacion");
+              throw new Error("Fallo simulado en evento_atp_cuadrante");
             }
             inserciones.push({ tabla, valores });
           },
@@ -166,10 +166,10 @@ function configurarTransaccion(trx: any) {
   } as any);
 }
 
-const delegacion = {
+const cuadrante = {
   id: "30000000-0000-4000-8000-000000000001",
-  codigo: "DEL_NORTE",
-  nombre: "Delegación Municipal Norte",
+  codigo: "CUA_NORTE",
+  nombre: "Cuadrante Norte",
 };
 
 const datosBase = {
@@ -181,7 +181,7 @@ const datosBase = {
   nivelAlerta: "AMARILLA" as const,
   fechaInicio: new Date("2026-05-01T10:00:00.000Z"),
   fechaTermino: new Date("2026-05-03T18:00:00.000Z"),
-  delegacionIds: ["30000000-0000-4000-8000-000000000001"],
+  cuadranteIds: ["30000000-0000-4000-8000-000000000001"],
   creadoPorId: "00000000-0000-4000-8000-000000000001",
 };
 
@@ -192,80 +192,80 @@ describe("evento-atp.repository - Transacción atómica (H61)", () => {
     maximoSecuenciaActual = 0;
   });
 
-  it("debe insertar evento_atp y evento_atp_delegacion dentro de la misma transacción", async () => {
+  it("debe insertar evento_atp y evento_atp_cuadrante dentro de la misma transacción", async () => {
     const { trx, inserciones } = crearTransaccionFalsa({
-      delegaciones: [{ id: delegacion.id, activo: true }],
-      delegacionesRespuesta: [delegacion],
+      cuadrantes: [{ id: cuadrante.id, activo: true }],
+      cuadrantesRespuesta: [cuadrante],
     });
     configurarTransaccion(trx);
 
-    const resultado = await insertarEventoAtpConDelegaciones(datosBase);
+    const resultado = await insertarEventoAtpConCuadrantes(datosBase);
 
     expect(db.transaction).toHaveBeenCalledTimes(1);
     expect(inserciones.map((i) => i.tabla)).toEqual([
       "evento_atp",
-      "evento_atp_delegacion",
+      "evento_atp_cuadrante",
     ]);
     expect(inserciones[1].valores).toEqual([
       {
         evento_atp_id: "50000000-0000-4000-8000-000000000001",
-        delegacion_id: "30000000-0000-4000-8000-000000000001",
+        cuadrante_id: "30000000-0000-4000-8000-000000000001",
       },
     ]);
     expect(resultado.evento.codigo).toBe("ATP-2026-0001");
-    expect(resultado.delegaciones).toEqual([delegacion]);
+    expect(resultado.cuadrantes).toEqual([cuadrante]);
   });
 
   it("no debe insertar en la tabla puente cuando el alcance es comunal", async () => {
-    const { trx, inserciones } = crearTransaccionFalsa({ delegaciones: [] });
+    const { trx, inserciones } = crearTransaccionFalsa({ cuadrantes: [] });
     configurarTransaccion(trx);
 
-    const resultado = await insertarEventoAtpConDelegaciones({
+    const resultado = await insertarEventoAtpConCuadrantes({
       ...datosBase,
-      delegacionIds: [],
+      cuadranteIds: [],
     });
 
     expect(inserciones.map((i) => i.tabla)).toEqual(["evento_atp"]);
-    expect(resultado.delegaciones).toEqual([]);
+    expect(resultado.cuadrantes).toEqual([]);
   });
 
   it("debe propagar el error y revertir la transacción si falla la tabla puente", async () => {
     const { trx } = crearTransaccionFalsa({
       fallarEnPuente: true,
-      delegaciones: [{ id: delegacion.id, activo: true }],
+      cuadrantes: [{ id: cuadrante.id, activo: true }],
     });
     configurarTransaccion(trx);
 
     await expect(
-      insertarEventoAtpConDelegaciones(datosBase)
-    ).rejects.toThrow("Fallo simulado en evento_atp_delegacion");
+      insertarEventoAtpConCuadrantes(datosBase)
+    ).rejects.toThrow("Fallo simulado en evento_atp_cuadrante");
   });
 
   it("debe insertar el estado ACTIVO por defecto", async () => {
     const { trx, inserciones } = crearTransaccionFalsa({
-      delegaciones: [{ id: delegacion.id, activo: true }],
+      cuadrantes: [{ id: cuadrante.id, activo: true }],
     });
     configurarTransaccion(trx);
 
-    await insertarEventoAtpConDelegaciones(datosBase);
+    await insertarEventoAtpConCuadrantes(datosBase);
 
     expect(inserciones[0].valores).toEqual(
       expect.objectContaining({ estado: "ACTIVO" })
     );
   });
 
-  it("debe validar las delegaciones dentro de la transacción filtrando las inactivas", async () => {
+  it("debe validar las cuadrantes dentro de la transacción filtrando las inactivas", async () => {
     const { trx, inserciones, consultas } = crearTransaccionFalsa({
-      delegaciones: [{ id: delegacion.id, activo: false }],
+      cuadrantes: [{ id: cuadrante.id, activo: false }],
     });
     configurarTransaccion(trx);
 
     await expect(
-      insertarEventoAtpConDelegaciones(datosBase)
+      insertarEventoAtpConCuadrantes(datosBase)
     ).rejects.toThrow(BadRequestError);
 
-    const consultaDelegacion = consultas.find((c) => c.tabla === "delegacion");
-    expect(consultaDelegacion?.filtros).toContainEqual([
+    const consultaCuadrante = consultas.find((c) => c.tabla === "cuadrante");
+    expect(consultaCuadrante?.filtros).toContainEqual([
       "activo",
       "=",
       true,
@@ -276,12 +276,12 @@ describe("evento-atp.repository - Transacción atómica (H61)", () => {
   it("debe rechazar con ConflictError un código manual ya existente", async () => {
     const { trx, inserciones } = crearTransaccionFalsa({
       codigosExistentes: ["ATP-2026-0001"],
-      delegaciones: [{ id: delegacion.id, activo: true }],
+      cuadrantes: [{ id: cuadrante.id, activo: true }],
     });
     configurarTransaccion(trx);
 
     await expect(
-      insertarEventoAtpConDelegaciones(datosBase)
+      insertarEventoAtpConCuadrantes(datosBase)
     ).rejects.toThrow(ConflictError);
 
     expect(inserciones).toHaveLength(0);
@@ -292,11 +292,11 @@ describe("evento-atp.repository - Transacción atómica (H61)", () => {
 
   it("no toma el lock anual para códigos manuales alfanuméricos no correlativos", async () => {
     const { trx } = crearTransaccionFalsa({
-      delegaciones: [{ id: delegacion.id, activo: true }],
+      cuadrantes: [{ id: cuadrante.id, activo: true }],
     });
     configurarTransaccion(trx);
 
-    await insertarEventoAtpConDelegaciones({
+    await insertarEventoAtpConCuadrantes({
       ...datosBase,
       codigo: "ATP-2026-MAYO",
     });
@@ -312,24 +312,24 @@ describe("evento-atp.repository - Transacción atómica (H61)", () => {
         code: "23505",
         constraint: "evento_atp_codigo_key",
       },
-      delegaciones: [{ id: delegacion.id, activo: true }],
+      cuadrantes: [{ id: cuadrante.id, activo: true }],
     });
     configurarTransaccion(trx);
 
     await expect(
-      insertarEventoAtpConDelegaciones(datosBase)
+      insertarEventoAtpConCuadrantes(datosBase)
     ).rejects.toThrow(ConflictError);
   });
 
   it("debe propagar los errores que no son violaciones de unicidad del código", async () => {
     const { trx } = crearTransaccionFalsa({
       errorEnInsert: { code: "23503", constraint: "evento_atp_creado_por_id_fkey" },
-      delegaciones: [{ id: delegacion.id, activo: true }],
+      cuadrantes: [{ id: cuadrante.id, activo: true }],
     });
     configurarTransaccion(trx);
 
     await expect(
-      insertarEventoAtpConDelegaciones(datosBase)
+      insertarEventoAtpConCuadrantes(datosBase)
     ).rejects.toThrow();
   });
 

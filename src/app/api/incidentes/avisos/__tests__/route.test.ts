@@ -110,7 +110,7 @@ const TEST_AVISO_IDS = [
   "f3333333-3333-4333-8333-333333333333",
 ];
 
-let idDelegacionNorte: string | null = null;
+let idCuadranteNorte: string | null = null;
 
 describe("Endpoint GET /api/incidentes/avisos (HU-54 - Filtrado multicriterio)", () => {
   beforeAll(async () => {
@@ -126,20 +126,20 @@ describe("Endpoint GET /api/incidentes/avisos (HU-54 - Filtrado multicriterio)",
       // 1. Limpieza defensiva previa
       await sql`DELETE FROM aviso_incidente WHERE id IN (${sql.join(TEST_AVISO_IDS.map((id) => sql`${id}`))});`.execute(db);
 
-      // 2. Resolver delegaciones existentes para asignación
+      // 2. Resolver cuadrantes existentes para asignación
       const delNorte = await db
-        .selectFrom("delegacion")
+        .selectFrom("cuadrante")
         .select("id")
         .where("nombre", "ilike", "%norte%")
         .executeTakeFirst();
-      idDelegacionNorte = delNorte?.id ?? null;
+      idCuadranteNorte = delNorte?.id ?? null;
       const delSur = await db
-        .selectFrom("delegacion")
+        .selectFrom("cuadrante")
         .select("id")
         .where("nombre", "ilike", "%sur%")
         .executeTakeFirst();
       const delCalle = await db
-        .selectFrom("delegacion")
+        .selectFrom("cuadrante")
         .select("id")
         .where("nombre", "ilike", "%calle%calle%")
         .executeTakeFirst();
@@ -148,7 +148,7 @@ describe("Endpoint GET /api/incidentes/avisos (HU-54 - Filtrado multicriterio)",
       await sql`
         INSERT INTO aviso_incidente (
           id, codigo_seguimiento, tipo_afectacion, direccion_texto, latitud, longitud, ubicacion,
-          informante_nombre, informante_rut, origen_reporte, estado, delegacion_id, creado_en, actualizado_en
+          informante_nombre, informante_rut, origen_reporte, estado, cuadrante_id, creado_en, actualizado_en
         ) VALUES (
           ${TEST_AVISO_IDS[0]}, '71111111', 'Anegamiento', 'Av. Alemania 640', -39.8189, -73.2384,
           ST_SetSRID(ST_MakePoint(-73.2384, -39.8189), 4326),
@@ -163,7 +163,7 @@ describe("Endpoint GET /api/incidentes/avisos (HU-54 - Filtrado multicriterio)",
       await sql`
         INSERT INTO aviso_incidente (
           id, codigo_seguimiento, tipo_afectacion, direccion_texto, latitud, longitud, ubicacion,
-          informante_nombre, informante_rut, origen_reporte, estado, delegacion_id, creado_en, actualizado_en
+          informante_nombre, informante_rut, origen_reporte, estado, cuadrante_id, creado_en, actualizado_en
         ) VALUES (
           ${TEST_AVISO_IDS[1]}, '72222222', 'Caída de árbol', 'Av. Francia 1200', -39.8362, -73.2351,
           ST_SetSRID(ST_MakePoint(-73.2351, -39.8362), 4326),
@@ -178,7 +178,7 @@ describe("Endpoint GET /api/incidentes/avisos (HU-54 - Filtrado multicriterio)",
       await sql`
         INSERT INTO aviso_incidente (
           id, codigo_seguimiento, tipo_afectacion, direccion_texto, latitud, longitud, ubicacion,
-          informante_nombre, informante_rut, origen_reporte, estado, delegacion_id, creado_en, actualizado_en
+          informante_nombre, informante_rut, origen_reporte, estado, cuadrante_id, creado_en, actualizado_en
         ) VALUES (
           ${TEST_AVISO_IDS[2]}, '73333333', 'Inundación', 'Av. Balmaceda 180, Collico', -39.8174, -73.2145,
           ST_SetSRID(ST_MakePoint(-73.2145, -39.8174), 4326),
@@ -210,7 +210,7 @@ describe("Endpoint GET /api/incidentes/avisos (HU-54 - Filtrado multicriterio)",
   });
 
   it("debe retornar 403 Forbidden si el usuario no tiene el permiso incidentes:avisos:leer", async () => {
-    if (!idDelegacionNorte) return;
+    if (!idCuadranteNorte) return;
     const tokenSinPermiso = await generarTokenPrueba("00000000-0000-4000-8000-000000000003", {
       email: "encargado@valdivia.cl",
       rolCodigo: "ENCARGADO",
@@ -225,10 +225,10 @@ describe("Endpoint GET /api/incidentes/avisos (HU-54 - Filtrado multicriterio)",
     expect(body.message).toContain("incidentes:avisos:leer");
   });
 
-  it("CA-1: debe filtrar los avisos por la delegación territorial solicitada (Norte)", async () => {
-    if (!idDelegacionNorte) return;
+  it("CA-1: debe filtrar los avisos por la cuadrante territorial solicitada (Norte)", async () => {
+    if (!idCuadranteNorte) return;
     const req = new NextRequest(
-      "http://localhost:3000/api/incidentes/avisos?delegacion=Norte",
+      "http://localhost:3000/api/incidentes/avisos?cuadrante=Norte",
       { headers: AUTH_HEADER }
     );
     const res = await GET(req);
@@ -236,13 +236,13 @@ describe("Endpoint GET /api/incidentes/avisos (HU-54 - Filtrado multicriterio)",
     const body = await res.json();
     expect(body.message).toBe("Avisos obtenidos exitosamente");
     expect(Array.isArray(body.data)).toBe(true);
-    body.data.forEach((aviso: { delegacionNombre: string | null; estado: string }) => {
-      expect(aviso.delegacionNombre).toBe("Norte");
+    body.data.forEach((aviso: { cuadranteNombre: string | null; estado: string }) => {
+      expect(aviso.cuadranteNombre).toBe("Norte");
     });
   });
 
   it("CA-2: debe filtrar por estado NO_VERIFICADO (retornando pendientes y no verificados)", async () => {
-    if (!idDelegacionNorte) return;
+    if (!idCuadranteNorte) return;
     const req = new NextRequest(
       "http://localhost:3000/api/incidentes/avisos?estado=NO_VERIFICADO",
       { headers: AUTH_HEADER }
@@ -251,29 +251,29 @@ describe("Endpoint GET /api/incidentes/avisos (HU-54 - Filtrado multicriterio)",
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(Array.isArray(body.data)).toBe(true);
-    body.data.forEach((aviso: { delegacionNombre: string | null; estado: string }) => {
+    body.data.forEach((aviso: { cuadranteNombre: string | null; estado: string }) => {
       expect(["NO_VERIFICADO", "PENDIENTE_VERIFICACION"]).toContain(aviso.estado);
     });
   });
 
-  it("CA-3: debe combinar filtros de delegación y estado simultáneamente (AND)", async () => {
-    if (!idDelegacionNorte) return;
+  it("CA-3: debe combinar filtros de cuadrante y estado simultáneamente (AND)", async () => {
+    if (!idCuadranteNorte) return;
     const req = new NextRequest(
-      "http://localhost:3000/api/incidentes/avisos?delegacion=Norte&estado=NO_VERIFICADO",
+      "http://localhost:3000/api/incidentes/avisos?cuadrante=Norte&estado=NO_VERIFICADO",
       { headers: AUTH_HEADER }
     );
     const res = await GET(req);
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(Array.isArray(body.data)).toBe(true);
-    body.data.forEach((aviso: { delegacionNombre: string | null; estado: string }) => {
-      expect(aviso.delegacionNombre).toBe("Norte");
+    body.data.forEach((aviso: { cuadranteNombre: string | null; estado: string }) => {
+      expect(aviso.cuadranteNombre).toBe("Norte");
       expect(["NO_VERIFICADO", "PENDIENTE_VERIFICACION"]).toContain(aviso.estado);
     });
   });
 
   it("CA-4: el objeto de paginación debe reflejar el total real de registros filtrados", async () => {
-    if (!idDelegacionNorte) return;
+    if (!idCuadranteNorte) return;
     const req = new NextRequest(
       "http://localhost:3000/api/incidentes/avisos?page=1&limit=5&estado=TODOS",
       { headers: AUTH_HEADER }
@@ -290,10 +290,10 @@ describe("Endpoint GET /api/incidentes/avisos (HU-54 - Filtrado multicriterio)",
     expect(typeof body.pagination.hasPrev).toBe("boolean");
   });
 
-  it("CA-5: debe responder con 200 OK, data: [] y total: 0 si la delegación no existe o no tiene coincidencias", async () => {
-    if (!idDelegacionNorte) return;
+  it("CA-5: debe responder con 200 OK, data: [] y total: 0 si la cuadrante no existe o no tiene coincidencias", async () => {
+    if (!idCuadranteNorte) return;
     const req = new NextRequest(
-      "http://localhost:3000/api/incidentes/avisos?delegacion=Inexistente",
+      "http://localhost:3000/api/incidentes/avisos?cuadrante=Inexistente",
       { headers: AUTH_HEADER }
     );
     const res = await GET(req);
@@ -306,7 +306,7 @@ describe("Endpoint GET /api/incidentes/avisos (HU-54 - Filtrado multicriterio)",
   });
 
   it("CA-6: debe responder 400 Bad Request cuando los parámetros son inválidos", async () => {
-    if (!idDelegacionNorte) return;
+    if (!idCuadranteNorte) return;
     // page inválido
     const reqPageInvalido = new NextRequest(
       "http://localhost:3000/api/incidentes/avisos?page=0",
@@ -332,8 +332,8 @@ describe("Endpoint GET /api/incidentes/avisos (HU-54 - Filtrado multicriterio)",
     expect(res3.status).toBe(400);
   });
 
-  it("CA-7: debe retornar los items con minutosEnEspera calculado y delegacionNombre mapeado", async () => {
-    if (!idDelegacionNorte) return;
+  it("CA-7: debe retornar los items con minutosEnEspera calculado y cuadranteNombre mapeado", async () => {
+    if (!idCuadranteNorte) return;
     const req = new NextRequest(
       "http://localhost:3000/api/incidentes/avisos?estado=TODOS&limit=10",
       { headers: AUTH_HEADER }
@@ -345,13 +345,13 @@ describe("Endpoint GET /api/incidentes/avisos (HU-54 - Filtrado multicriterio)",
     const primerAviso = body.data[0];
     expect(typeof primerAviso.minutosEnEspera).toBe("number");
     expect(primerAviso.minutosEnEspera).toBeGreaterThanOrEqual(0);
-    expect("delegacionNombre" in primerAviso).toBe(true);
+    expect("cuadranteNombre" in primerAviso).toBe(true);
   });
 
-  it("debe normalizar el parámetro delegación 'Calle-Calle' a 'Calle Calle'", async () => {
-    if (!idDelegacionNorte) return;
+  it("debe normalizar el parámetro cuadrante 'Calle-Calle' a 'Calle Calle'", async () => {
+    if (!idCuadranteNorte) return;
     const req = new NextRequest(
-      "http://localhost:3000/api/incidentes/avisos?delegacion=Calle-Calle",
+      "http://localhost:3000/api/incidentes/avisos?cuadrante=Calle-Calle",
       { headers: AUTH_HEADER }
     );
     const res = await GET(req);
@@ -362,7 +362,7 @@ describe("Endpoint GET /api/incidentes/avisos (HU-54 - Filtrado multicriterio)",
   });
 
   it("debe admitir búsqueda textual libre con 'busqueda' o 'q'", async () => {
-    if (!idDelegacionNorte) return;
+    if (!idCuadranteNorte) return;
     const req1 = new NextRequest(
       "http://localhost:3000/api/incidentes/avisos?busqueda=España&estado=TODOS",
       { headers: AUTH_HEADER }
@@ -383,7 +383,7 @@ describe("Endpoint GET /api/incidentes/avisos (HU-54 - Filtrado multicriterio)",
   });
 
   it("debe escapar comodines SQL en la búsqueda evitando retorno masivo con '%'", async () => {
-    if (!idDelegacionNorte) return;
+    if (!idCuadranteNorte) return;
     const req = new NextRequest(
       "http://localhost:3000/api/incidentes/avisos?busqueda=%25",
       { headers: AUTH_HEADER }
@@ -395,10 +395,10 @@ describe("Endpoint GET /api/incidentes/avisos (HU-54 - Filtrado multicriterio)",
     expect(body.pagination.total).toBe(0);
   });
 
-  it("debe filtrar avisos por delegacionId (UUID)", async () => {
-    if (!idDelegacionNorte) return;
+  it("debe filtrar avisos por cuadranteId (UUID)", async () => {
+    if (!idCuadranteNorte) return;
     const req = new NextRequest(
-      `http://localhost:3000/api/incidentes/avisos?delegacionId=${idDelegacionNorte}&estado=TODOS`,
+      `http://localhost:3000/api/incidentes/avisos?cuadranteId=${idCuadranteNorte}&estado=TODOS`,
       { headers: AUTH_HEADER }
     );
     const res = await GET(req);
@@ -406,8 +406,8 @@ describe("Endpoint GET /api/incidentes/avisos (HU-54 - Filtrado multicriterio)",
     const body = await res.json();
     expect(Array.isArray(body.data)).toBe(true);
     expect(body.data.length).toBeGreaterThan(0);
-    body.data.forEach((aviso: { delegacionNombre: string | null }) => {
-      expect(aviso.delegacionNombre).toBe("Norte");
+    body.data.forEach((aviso: { cuadranteNombre: string | null }) => {
+      expect(aviso.cuadranteNombre).toBe("Norte");
     });
   });
 });

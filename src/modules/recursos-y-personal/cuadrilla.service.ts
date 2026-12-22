@@ -26,7 +26,7 @@ import {
   insertarCuadrillaConDelegado,
   verificarMisionesActivasCuadrilla,
   buscarCuadrillaPorNombreExcluyendoId,
-  obtenerDelegacionPorId,
+  obtenerCuadrantePorId,
   obtenerUsuarioPorId,
   obtenerRolPorCodigo,
   obtenerPersonalParaAsignacion,
@@ -49,7 +49,7 @@ import type {
 const PERMISOS_LECTURA = [PERMISO_LEER_RECURSO, PERMISO_LEER_CUADRILLA, "recursos:gestionar"];
 
 /**
- * Roles institucionales aptos para la delegación de una cuadrilla operativa.
+ * Roles institucionales aptos para la cuadrante de una cuadrilla operativa.
  * - BRIGADISTA: se promueve automáticamente a DELEGADO_CUADRILLA al crear la cuadrilla.
  * - DELEGADO_CUADRILLA: conserva su rol y asume el liderazgo de la nueva unidad.
  */
@@ -83,7 +83,7 @@ export async function listarCuadrillas(
   const pagina = query.pagina ?? query.page ?? 1;
   const limite = query.limite ?? query.limit ?? 10;
   const busqueda = query.busqueda ?? query.q;
-  const delegacionId = query.delegacionId;
+  const cuadranteId = query.cuadranteId;
   const estado = query.estado;
 
   // 3. Ejecutar consulta en repositorio
@@ -91,7 +91,7 @@ export async function listarCuadrillas(
     pagina,
     limite,
     busqueda,
-    delegacionId,
+    cuadranteId,
     estado,
     activo: query.activo,
     incluirInactivas: query.incluir_inactivas ?? query.incluirInactivas,
@@ -105,17 +105,17 @@ export async function listarCuadrillas(
     id: c.id,
     nombre: c.nombre,
     estado: c.estado,
-    delegacion: c.delegacion_id
+    cuadrante: c.cuadrante_id
       ? {
-          id: c.delegacion_id,
-          nombre: c.delegacion_nombre ?? "Delegación General",
-          codigo: c.delegacion_codigo ?? null,
+          id: c.cuadrante_id,
+          nombre: c.cuadrante_nombre ?? "Cuadrante General",
+          codigo: c.cuadrante_codigo ?? null,
         }
-      : c.delegacion_nombre
+      : c.cuadrante_nombre
       ? {
           id: null,
-          nombre: c.delegacion_nombre,
-          codigo: c.delegacion_codigo ?? null,
+          nombre: c.cuadrante_nombre,
+          codigo: c.cuadrante_codigo ?? null,
         }
       : null,
     delegado: c.delegado_id
@@ -215,17 +215,17 @@ export async function obtenerCuadrillaPorId(
     nombre: cuadrilla.nombre,
     estado: cuadrilla.estado,
     activo: cuadrilla.activo !== undefined ? cuadrilla.activo : cuadrilla.eliminado_en == null,
-    delegacion: cuadrilla.delegacion_id
+    cuadrante: cuadrilla.cuadrante_id
       ? {
-          id: cuadrilla.delegacion_id,
-          nombre: cuadrilla.delegacion_nombre ?? "Delegación General",
-          codigo: cuadrilla.delegacion_codigo ?? null,
+          id: cuadrilla.cuadrante_id,
+          nombre: cuadrilla.cuadrante_nombre ?? "Cuadrante General",
+          codigo: cuadrilla.cuadrante_codigo ?? null,
         }
-      : cuadrilla.delegacion_nombre
+      : cuadrilla.cuadrante_nombre
       ? {
           id: null,
-          nombre: cuadrilla.delegacion_nombre,
-          codigo: cuadrilla.delegacion_codigo ?? null,
+          nombre: cuadrilla.cuadrante_nombre,
+          codigo: cuadrilla.cuadrante_codigo ?? null,
         }
       : null,
     delegado: cuadrilla.delegado_id
@@ -345,13 +345,13 @@ export async function crearCuadrilla(
     throw new ConflictError("Ya existe una cuadrilla operativa con el nombre ingresado.");
   }
 
-  // 3. Validar existencia y vigencia de la delegación base
-  const delegacion = await obtenerDelegacionPorId(input.delegacionId);
-  if (!delegacion) {
-    throw new NotFoundError("La delegación municipal especificada no existe.");
+  // 3. Validar existencia y vigencia de la cuadrante base
+  const cuadrante = await obtenerCuadrantePorId(input.cuadranteId);
+  if (!cuadrante) {
+    throw new NotFoundError("La cuadrante municipal especificada no existe.");
   }
-  if (delegacion.activo === false) {
-    throw new BadRequestError("La delegación municipal seleccionada se encuentra inactiva.");
+  if (cuadrante.activo === false) {
+    throw new BadRequestError("La cuadrante municipal seleccionada se encuentra inactiva.");
   }
 
   // 4. Validar existencia y vigencia del usuario delegado
@@ -385,7 +385,7 @@ export async function crearCuadrilla(
   const resultado = await insertarCuadrillaConDelegado(
     {
       nombre: input.nombre,
-      delegacionId: input.delegacionId,
+      cuadranteId: input.cuadranteId,
       usuarioDelegadoId: input.usuarioDelegadoId,
       creadoPorId: usuarioAutenticado.id,
     },
@@ -398,11 +398,13 @@ export async function crearCuadrilla(
     id: resultado.id,
     nombre: resultado.nombre,
     estado: resultado.estado,
-    delegacion: {
-      id: resultado.delegacion_id || "30000000-0000-4000-8000-000000000001",
-      nombre: resultado.delegacion_nombre || "Delegación General",
-      codigo: resultado.delegacion_codigo ?? null,
-    },
+    cuadrante: resultado.cuadrante_id
+      ? {
+          id: resultado.cuadrante_id,
+          nombre: resultado.cuadrante_nombre || "Cuadrante",
+          codigo: resultado.cuadrante_codigo ?? null,
+        }
+      : null,
     delegado: {
       id: resultado.delegado_id || "00000000-0000-4000-8000-000000000005",
       nombre: resultado.delegado_nombre || "Delegado Operativo",
@@ -482,13 +484,13 @@ export async function editarCuadrilla(
     }
   }
 
-  // 5. Validar existencia y vigencia de la delegación base
-  const delegacion = await obtenerDelegacionPorId(input.delegacionId);
-  if (!delegacion) {
-    throw new NotFoundError("La delegación municipal especificada no existe.");
+  // 5. Validar existencia y vigencia de la cuadrante base
+  const cuadrante = await obtenerCuadrantePorId(input.cuadranteId);
+  if (!cuadrante) {
+    throw new NotFoundError("La cuadrante municipal especificada no existe.");
   }
-  if (delegacion.activo === false) {
-    throw new BadRequestError("La delegación municipal seleccionada se encuentra inactiva.");
+  if (cuadrante.activo === false) {
+    throw new BadRequestError("La cuadrante municipal seleccionada se encuentra inactiva.");
   }
 
   // 6. Validar existencia y vigencia del usuario delegado
@@ -629,7 +631,7 @@ export async function editarCuadrilla(
     {
       id,
       nombre: nombreLimpio,
-      delegacionId: input.delegacionId,
+      cuadranteId: input.cuadranteId,
       usuarioDelegadoId: input.usuarioDelegadoId,
       delegadoAnteriorId: cuadrillaActual.usuario_delegado_id,
       actualizadoPorId: usuarioAutenticado.id,
@@ -650,11 +652,13 @@ export async function editarCuadrilla(
     id: resultado.id,
     nombre: resultado.nombre,
     estado: resultado.estado,
-    delegacion: {
-      id: resultado.delegacion_id || "30000000-0000-4000-8000-000000000001",
-      nombre: resultado.delegacion_nombre || "Delegación General",
-      codigo: resultado.delegacion_codigo ?? null,
-    },
+    cuadrante: resultado.cuadrante_id
+      ? {
+          id: resultado.cuadrante_id,
+          nombre: resultado.cuadrante_nombre || "Cuadrante",
+          codigo: resultado.cuadrante_codigo ?? null,
+        }
+      : null,
     delegado: {
       id: resultado.delegado_id || "00000000-0000-4000-8000-000000000005",
       nombre: resultado.delegado_nombre || "Delegado Operativo",

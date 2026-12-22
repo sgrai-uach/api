@@ -33,25 +33,25 @@ Dos clientes de presentación consumen esta API por HTTPS/REST y Socket.IO, sin 
 - `src/modules/` (**11 módulos de dominio**):
   | Módulo | Responsabilidad |
   |---|---|
-  | `incidentes` | Avisos, registro manual/ciudadano, clasificación tipológica, prioridad base por grupo familiar, derivación a polígono/cuadrante y ciclo ICS |
+  | `incidentes` | Avisos, registro manual/ciudadano, clasificación tipológica, prioridad base por grupo familiar, derivación a cuadrante y ciclo ICS |
   | `misiones` | Despacho, aceptación/rechazo motivado, hitos, llegadas GPS, reportes de terreno y cierre de misiones |
-  | `recursos-y-personal` | Inventario logístico (incl. clase/tipo COGRID), personal, delegaciones, patrullas verificadoras y cuadrillas |
+  | `recursos-y-personal` | Inventario logístico (incl. clase/tipo COGRID), personal, cuadrantes, patrullas verificadoras y cuadrillas |
   | `eventos-atp` | Eventos de Alerta Temprana Preventiva, prevención (puntos críticos), recuperación y asistencia social (FIBE) |
   | `evidencia` | Carga, validación y resguardo de adjuntos multimedia |
-  | `geolocalizacion` | Límites de delegaciones/polígonos, mapas operativos y telemetría |
+  | `geolocalizacion` | Límites de cuadrantes, mapas operativos y telemetría |
   | `notificaciones` | Alertas internas y notificaciones de terreno |
   | `seguridad` | Autenticación, recuperación de contraseña, RBAC, CRUD de roles y asignación atómica de permisos |
   | `sistema` | Información operativa del sistema/servicios (`/api/sistema/info`) y CRUD de tipos de afectación (`tipo_incidente`) |
   | `reporteria-y-analitica` | Estadísticas de dashboard y generación de informes oficiales SENAPRED (Informe Alfa 37G PDF/CSV) |
   | `shared` | Utilidades y tipos compartidos de dominio |
-- `src/app/api/` (**18 grupos de rutas**): `catalogos`, `cuadrillas`, `dashboard`, `delegaciones`, `eventos-atp`, `evidencia`, `geolocalizacion`, `health`, `incidentes`, `misiones`, `patrullas`, `personal`, `puntos-criticos`, `recursos`, `reportes`, `seguridad`, `sistema`, `terreno`.
+- `src/app/api/` (**18 grupos de rutas**): `catalogos`, `cuadrantes`, `cuadrillas`, `dashboard`, `eventos-atp`, `evidencia`, `geolocalizacion`, `health`, `incidentes`, `misiones`, `patrullas`, `personal`, `puntos-criticos`, `recursos`, `reportes`, `seguridad`, `sistema`, `terreno`.
 
 ---
 
-## 3. Modelo de Datos y Migraciones Kysely (`001`–`088`)
+## 3. Modelo de Datos y Migraciones Kysely (`001`–`089`)
 
 - **Esquema tipado:** `src/lib/db/types.ts` y migrador en `src/lib/db/migrator.ts` (incluye reconciliación automática de migraciones renumeradas).
-- **88 migraciones** en `src/lib/db/migrations/`: desde `001_seguridad_y_organizacion_base.ts` hasta `088_permisos_roles_crud_y_configuracion_sistema.ts` (incluyendo `084_prioridad_base_grupo_familiar`, `085_roles_flujo_cuadrante_y_cuadrillas`, `086_permisos_encargado_comunal_asistencia_social`, `087_recursos_clase_tipo_cogrid_y_poligonos` y `088_permisos_roles_crud_y_configuracion_sistema`).
+- **89 migraciones** en `src/lib/db/migrations/`: desde `001_seguridad_y_organizacion_base.ts` hasta `089_estandarizacion_integral_cuadrantes.ts` (incluyendo `084_prioridad_base_grupo_familiar`, `085_roles_flujo_cuadrante_y_cuadrillas`, `086_permisos_encargado_comunal_asistencia_social`, `087_recursos_clase_tipo_cogrid_y_cuadrantes`, `088_permisos_roles_crud_y_configuracion_sistema` y `089_estandarizacion_integral_cuadrantes`).
 - **Reglas de persistencia:**
   - Usa `.forUpdate()` en transacciones con riesgo de concurrencia.
   - Nunca absorbas errores SQL dentro de `db.transaction()` (evita estado abortado `25P02`).
@@ -87,7 +87,7 @@ Todo endpoint nuevo o modificado debe validar con **Zod** y registrarse en `src/
 - **Comandos clave (ejecutar dentro de `api/`):**
   ```bash
   docker compose up -d postgres redis   # Levantar BD y Redis locales
-  npm run db:migrate                    # Aplicar migraciones Kysely (001–088)
+  npm run db:migrate                    # Aplicar migraciones Kysely (001–089)
   npm run db:seed                       # Semillas base
   npm run dev                           # Servidor dev (tsx watch src/server.ts)
   npm test                              # Suite Vitest

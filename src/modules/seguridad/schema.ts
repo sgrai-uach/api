@@ -348,13 +348,13 @@ export const UsuarioActivoItemSchema = z
       description: "Indica si la cuenta del usuario está habilitada",
       example: true,
     }),
-    delegacionId: z.string().uuid().nullable().optional().openapi({
-      description: "UUID de la delegación territorial a la que pertenece (si aplica)",
+    cuadranteId: z.string().uuid().nullable().optional().openapi({
+      description: "UUID de la cuadrante territorial a la que pertenece (si aplica)",
       example: "30000000-0000-4000-8000-000000000001",
     }),
-    delegacionNombre: z.string().nullable().optional().openapi({
-      description: "Nombre de la delegación territorial adscrita",
-      example: "Delegación Municipal Norte",
+    cuadranteNombre: z.string().nullable().optional().openapi({
+      description: "Nombre de la cuadrante territorial adscrita",
+      example: "Cuadrante Norte",
     }),
     rol: UsuarioActivoRolSchema.openapi({
       description: "Información del rol institucional asignado",
@@ -451,13 +451,13 @@ export const UsuarioPerfilSesionSchema = z
       description: "Código canónico del rol",
       example: "ADMIN",
     }),
-    delegacionId: z.string().uuid().nullable().openapi({
-      description: "UUID de la delegación territorial asignada (si aplica)",
+    cuadranteId: z.string().uuid().nullable().openapi({
+      description: "UUID de la cuadrante territorial asignada (si aplica)",
       example: "30000000-0000-4000-8000-000000000001",
     }),
-    delegacionNombre: z.string().nullable().optional().openapi({
-      description: "Nombre de la delegación territorial asignada (si aplica)",
-      example: "Delegación Municipal Calle Calle",
+    cuadranteNombre: z.string().nullable().optional().openapi({
+      description: "Nombre de la cuadrante territorial asignada (si aplica)",
+      example: "Cuadrante Calle Calle",
     }),
     permisos: z.array(z.string()).openapi({
       description: "Lista de códigos de permisos activos del usuario",

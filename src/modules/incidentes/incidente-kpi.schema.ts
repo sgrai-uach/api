@@ -13,12 +13,12 @@ export const IncidentesKpisQuerySchema = z.object({
       description: "Fecha de consulta en formato YYYY-MM-DD (por defecto, fecha actual en Valdivia/Chile)",
       example: "2026-10-03",
     }),
-  delegacionId: z
+  cuadranteId: z
     .string()
-    .uuid("El identificador de delegación debe ser un UUID válido")
+    .uuid("El identificador de cuadrante debe ser un UUID válido")
     .optional()
     .openapi({
-      description: "UUID opcional de la delegación territorial para filtrar contadores específicos",
+      description: "UUID opcional de la cuadrante territorial para filtrar contadores específicos",
       example: "11111111-1111-4111-8111-111111111111",
     }),
 });
@@ -30,6 +30,10 @@ export const ContadoresEstadoSchema = z.object({
   reportado: z.number().int().min(0).openapi({
     description: "Cantidad de incidentes en estado REPORTADO (ingresados pendientes de verificación)",
     example: 8,
+  }),
+  derivadoCuadrante: z.number().int().min(0).optional().default(0).openapi({
+    description: "Cantidad de incidentes en estado DERIVADO_CUADRANTE (derivados al cuadrante territorial)",
+    example: 2,
   }),
   verificando: z.number().int().min(0).openapi({
     description: "Cantidad de incidentes en estado VERIFICANDO (con patrulla verificadora en evaluación)",
@@ -61,8 +65,8 @@ export const IncidentesKpisDataSchema = z.object({
     description: "Zona horaria oficial empleada para el corte diario",
     example: "America/Santiago",
   }),
-  delegacionId: z.string().uuid().nullable().openapi({
-    description: "UUID de delegación aplicada como filtro, o null si corresponde al total comunal",
+  cuadranteId: z.string().uuid().nullable().openapi({
+    description: "UUID de cuadrante aplicada como filtro, o null si corresponde al total comunal",
     example: null,
   }),
   total: z.number().int().min(0).openapi({

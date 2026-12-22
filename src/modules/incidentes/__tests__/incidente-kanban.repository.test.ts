@@ -154,7 +154,7 @@ describe("Repositorio listarIncidentesPaginadosRepo (H47 y regresión Kanban)", 
     });
   });
 
-  it("debe aplicar filtros combinados (delegacionId, estado, prioridad, tipoAfectacion, busqueda saneada) y paginación", async () => {
+  it("debe aplicar filtros combinados (cuadranteId, estado, prioridad, tipoAfectacion, busqueda saneada) y paginación", async () => {
     const { db, queries } = crearDbDePruebas();
 
     const resultado = await listarIncidentesPaginadosRepo(
@@ -162,7 +162,7 @@ describe("Repositorio listarIncidentesPaginadosRepo (H47 y regresión Kanban)", 
         page: 2,
         limit: 15,
         vista: "supervision",
-        delegacionId: "30000000-0000-4000-8000-000000000001",
+        cuadranteId: "30000000-0000-4000-8000-000000000001",
         estado: "EN_ATENCION",
         prioridad: "ALTA",
         tipoAfectacion: "Inundación",
@@ -175,7 +175,7 @@ describe("Repositorio listarIncidentesPaginadosRepo (H47 y regresión Kanban)", 
     expect(queries).toHaveLength(2); // count + filas
 
     const consultaFilas = queries[1];
-    expect(consultaFilas.sql).toContain('"incidente"."delegacion_id"');
+    expect(consultaFilas.sql).toContain('"incidente"."cuadrante_id"');
     expect(consultaFilas.sql).toContain('"incidente"."prioridad"');
     expect(consultaFilas.sql).toContain('"incidente"."tipo_afectacion"');
     expect(consultaFilas.sql).toContain('"incidente"."folio" ilike');

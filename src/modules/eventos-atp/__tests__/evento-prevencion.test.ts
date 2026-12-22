@@ -33,7 +33,7 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
       sector: "Humedal Angachilla",
       direccionTexto: "Av. Simpson con Los Robles",
       prioridad: "ALTA",
-      delegacionId: "30000000-0000-4000-8000-000000000001",
+      cuadranteId: "30000000-0000-4000-8000-000000000001",
       puntoCriticoId: "40000000-0000-4000-8000-000000000001",
       latitud: -39.8456,
       longitud: -73.2389,
@@ -78,8 +78,8 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
       expect(parsed.success).toBe(false);
     });
 
-    it("debe rechazar si delegacionId no es un UUID válido", () => {
-      const payloadInvalido = { ...payloadValido, delegacionId: "123-invalido" };
+    it("debe rechazar si cuadranteId no es un UUID válido", () => {
+      const payloadInvalido = { ...payloadValido, cuadranteId: "123-invalido" };
       const parsed = CrearEventoPrevencionInputSchema.safeParse(payloadInvalido);
       expect(parsed.success).toBe(false);
     });
@@ -121,10 +121,10 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
           codigo: "PC-COL-01",
           nombre: "Estero Collico",
         },
-        delegacion: {
+        cuadrante: {
           id: "30000000-0000-4000-8000-000000000001",
           codigo: "DEL-SUR",
-          nombre: "Delegación Sur",
+          nombre: "Cuadrante Sur",
         },
         mision: {
           id: "60000000-0000-4000-8000-000000000001",
@@ -163,7 +163,7 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
       sector: "Sector Isla Teja",
       direccionTexto: "Los Robles 450",
       prioridad: "MEDIA" as const,
-      delegacionId: "30000000-0000-4000-8000-000000000001",
+      cuadranteId: "30000000-0000-4000-8000-000000000001",
       puntoCriticoId: "40000000-0000-4000-8000-000000000001",
       latitud: -39.81,
       longitud: -73.25,
@@ -204,7 +204,7 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
         id: inputValido.patrullaId,
         nombre: "Patrulla Alfa",
         estado: "EN_VERIFICACION" as any,
-        delegacion_id: inputValido.delegacionId,
+        cuadrante_id: inputValido.cuadranteId,
         usuario_lider_id: null,
       });
 
@@ -213,7 +213,7 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
       ).rejects.toThrow(PatrullaNoDisponibleError);
     });
 
-    it("debe lanzar NotFoundError si la delegación indicada no existe", async () => {
+    it("debe lanzar NotFoundError si la cuadrante indicada no existe", async () => {
       vi.spyOn(db, "transaction").mockReturnValue({
         execute: vi.fn().mockImplementation(async (callback) => {
           return await callback({} as any);
@@ -224,11 +224,11 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
         id: inputValido.patrullaId,
         nombre: "Patrulla Alfa",
         estado: "DISPONIBLE" as any,
-        delegacion_id: inputValido.delegacionId,
+        cuadrante_id: inputValido.cuadranteId,
         usuario_lider_id: null,
       });
 
-      vi.spyOn(repo, "buscarDelegacionPorId").mockResolvedValue(undefined);
+      vi.spyOn(repo, "buscarCuadrantePorId").mockResolvedValue(undefined);
 
       await expect(
         crearEventoPrevencionService(inputValido, usuarioId)
@@ -246,14 +246,14 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
         id: inputValido.patrullaId,
         nombre: "Patrulla Alfa",
         estado: "DISPONIBLE" as any,
-        delegacion_id: inputValido.delegacionId,
+        cuadrante_id: inputValido.cuadranteId,
         usuario_lider_id: null,
       });
 
-      vi.spyOn(repo, "buscarDelegacionPorId").mockResolvedValue({
-        id: inputValido.delegacionId,
-        codigo_delegacion: "DEL-SUR",
-        nombre_delegacion: "Delegación Sur",
+      vi.spyOn(repo, "buscarCuadrantePorId").mockResolvedValue({
+        id: inputValido.cuadranteId,
+        codigo_cuadrante: "DEL-SUR",
+        nombre_cuadrante: "Cuadrante Sur",
       } as any);
 
       vi.spyOn(repo, "buscarPuntoCriticoPorId").mockResolvedValue(undefined);
@@ -274,14 +274,14 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
         id: inputValido.patrullaId,
         nombre: "Patrulla Alfa",
         estado: "DISPONIBLE" as any,
-        delegacion_id: inputValido.delegacionId,
+        cuadrante_id: inputValido.cuadranteId,
         usuario_lider_id: null,
       });
 
-      vi.spyOn(repo, "buscarDelegacionPorId").mockResolvedValue({
-        id: inputValido.delegacionId,
-        codigo_delegacion: "DEL-SUR",
-        nombre_delegacion: "Delegación Sur",
+      vi.spyOn(repo, "buscarCuadrantePorId").mockResolvedValue({
+        id: inputValido.cuadranteId,
+        codigo_cuadrante: "DEL-SUR",
+        nombre_cuadrante: "Cuadrante Sur",
       } as any);
 
       vi.spyOn(repo, "buscarPuntoCriticoPorId").mockResolvedValue({
@@ -317,14 +317,14 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
         id: inputValido.patrullaId,
         nombre: "Patrulla Alfa",
         estado: "DISPONIBLE" as any,
-        delegacion_id: inputValido.delegacionId,
+        cuadrante_id: inputValido.cuadranteId,
         usuario_lider_id: "user-lider-uuid",
       });
 
-      vi.spyOn(repo, "buscarDelegacionPorId").mockResolvedValue({
-        id: inputValido.delegacionId,
-        codigo_delegacion: "DEL-SUR",
-        nombre_delegacion: "Delegación Sur",
+      vi.spyOn(repo, "buscarCuadrantePorId").mockResolvedValue({
+        id: inputValido.cuadranteId,
+        codigo_cuadrante: "DEL-SUR",
+        nombre_cuadrante: "Cuadrante Sur",
       } as any);
 
       vi.spyOn(repo, "buscarPuntoCriticoPorId").mockResolvedValue({
@@ -357,7 +357,7 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
         sector: inputValido.sector,
         direccion_texto: inputValido.direccionTexto,
         punto_critico_id: inputValido.puntoCriticoId!,
-        delegacion_id: inputValido.delegacionId,
+        cuadrante_id: inputValido.cuadranteId,
         latitud: inputValido.latitud,
         longitud: inputValido.longitud,
         evento_atp_id: null,
@@ -462,14 +462,14 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
         id: inputValido.patrullaId,
         nombre: "Patrulla Alfa",
         estado: "DISPONIBLE" as any,
-        delegacion_id: inputValido.delegacionId,
+        cuadrante_id: inputValido.cuadranteId,
         usuario_lider_id: null,
       });
 
-      vi.spyOn(repo, "buscarDelegacionPorId").mockResolvedValue({
-        id: inputValido.delegacionId,
-        codigo_delegacion: "DEL-SUR",
-        nombre_delegacion: "Delegación Sur",
+      vi.spyOn(repo, "buscarCuadrantePorId").mockResolvedValue({
+        id: inputValido.cuadranteId,
+        codigo_cuadrante: "DEL-SUR",
+        nombre_cuadrante: "Cuadrante Sur",
       } as any);
 
       vi.spyOn(repo, "buscarPuntoCriticoPorId").mockResolvedValue({
@@ -509,10 +509,10 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
         }),
       } as any);
 
-      vi.spyOn(repo, "buscarDelegacionPorId").mockResolvedValue({
-        id: inputValido.delegacionId,
-        codigo_delegacion: "DEL-SUR",
-        nombre_delegacion: "Delegación Sur",
+      vi.spyOn(repo, "buscarCuadrantePorId").mockResolvedValue({
+        id: inputValido.cuadranteId,
+        codigo_cuadrante: "DEL-SUR",
+        nombre_cuadrante: "Cuadrante Sur",
       } as any);
       vi.spyOn(repo, "buscarPuntoCriticoPorId").mockResolvedValue({
         id: inputValido.puntoCriticoId!,
@@ -531,7 +531,7 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
         sector: inputValido.sector,
         direccion_texto: inputValido.direccionTexto,
         punto_critico_id: inputValido.puntoCriticoId!,
-        delegacion_id: inputValido.delegacionId,
+        cuadrante_id: inputValido.cuadranteId,
         latitud: inputValido.latitud,
         longitud: inputValido.longitud,
         evento_atp_id: null,
@@ -604,7 +604,7 @@ describe("Módulo Eventos ATP / Prevención (HU-30) - Pruebas Unitarias", () => 
             ep_actualizado_en: fecha,
             del_id: "30000000-0000-4000-8000-000000000003",
             del_codigo: "COSTA",
-            del_nombre: "Delegación Municipal Costa",
+            del_nombre: "Cuadrante Costa",
             pc_id: "40000000-0000-4000-8000-000000000005",
             pc_codigo: "PC-COS-002",
             pc_nombre: "Ladera Boscosa Niebla",

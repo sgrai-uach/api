@@ -32,7 +32,7 @@ describe("HU-25: asistencia-social.repository - derivarIncidenteAAsistenciaSocia
   const incidenteId = "a1000000-0000-4000-8000-000000000006";
   const asistenteId = "00000000-0000-4000-8000-000000000019";
   const usuarioId = "00000000-0000-4000-8000-000000000003";
-  const delegacionId = "30000000-0000-4000-8000-000000000002";
+  const cuadranteId = "30000000-0000-4000-8000-000000000002";
   const misionId = "d1000000-0000-4000-8000-000000000004";
   const eventoId = "70000000-0000-4000-8000-000000000050";
 
@@ -47,7 +47,7 @@ describe("HU-25: asistencia-social.repository - derivarIncidenteAAsistenciaSocia
     latitud: -39.831,
     longitud: -73.238,
     requiere_asistencia_social: true,
-    delegacion_id: delegacionId,
+    cuadrante_id: cuadranteId,
     aviso_id: null,
     evento_atp_id: null,
     asterisk_caller_phone: "+56988887777",
@@ -71,8 +71,8 @@ describe("HU-25: asistencia-social.repository - derivarIncidenteAAsistenciaSocia
     contacto_nombre: "Ana Veas",
     contacto_telefono: "+56912345678",
     contacto_rut: "11.111.111-1",
-    delegacion_id: delegacionId,
-    delegacion_nombre: "Delegación Municipal Sur",
+    cuadrante_id: cuadranteId,
+    cuadrante_nombre: "Cuadrante Sur",
     incidente_id: incidenteId,
     incidente_codigo: "INC-2026-0006",
     asistente_social_id: asistenteId,
@@ -385,7 +385,7 @@ describe("HU-25: asistencia-social.repository - derivarIncidenteAAsistenciaSocia
         contacto_nombre: "Juan Pérez González",
         contacto_telefono: "+56991112233",
         contacto_rut: "12.345.678-5",
-        delegacion_id: delegacionId,
+        cuadrante_id: cuadranteId,
         evento_atp_id: null,
         detalles_evaluacion: null,
       }) // evento existente ASIGNADO del mismo asistente
@@ -452,7 +452,7 @@ describe("HU-25: asistencia-social.repository - derivarIncidenteAAsistenciaSocia
         contacto_nombre: "Juan Pérez González",
         contacto_telefono: "+56991112233",
         contacto_rut: "12.345.678-5",
-        delegacion_id: delegacionId,
+        cuadrante_id: cuadranteId,
         evento_atp_id: null,
         detalles_evaluacion: null,
       }) // evento previo PENDIENTE

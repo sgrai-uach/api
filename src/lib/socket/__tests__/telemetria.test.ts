@@ -304,7 +304,7 @@ describe("Socket.io Telemetría — Unitarias Broker Redis e Integración Real (
           rolId: "20000000-0000-4000-8000-000000000003",
           rolCodigo: "ENCARGADO",
           rolNombre: "Encargado",
-          delegacionId: null,
+          cuadranteId: null,
         })
       ).token;
 
@@ -316,7 +316,7 @@ describe("Socket.io Telemetría — Unitarias Broker Redis e Integración Real (
           rolId: "20000000-0000-4000-8000-000000000004",
           rolCodigo: "PATRULLA_VERIFICADORA",
           rolNombre: "Patrulla Verificadora",
-          delegacionId: null,
+          cuadranteId: null,
         })
       ).token;
     });

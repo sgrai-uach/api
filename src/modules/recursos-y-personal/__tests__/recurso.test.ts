@@ -82,7 +82,7 @@ describe("Módulo Recursos y Personal - Pruebas Unitarias", () => {
   });
 
   describe("2. Validación de Esquemas Zod", () => {
-    it("debe aceptar un recurso a granel válido con delegacionId", () => {
+    it("debe aceptar un recurso a granel válido con cuadranteId", () => {
       const payload = {
         nombre: "Sacos de Arena",
         esIndividual: false,
@@ -91,7 +91,7 @@ describe("Módulo Recursos y Personal - Pruebas Unitarias", () => {
         latitud: -39.8142,
         longitud: -73.2459,
         descripcion: "Sacos de contención para crecida de ríos",
-        delegacionId: "30000000-0000-4000-8000-000000000001",
+        cuadranteId: "30000000-0000-4000-8000-000000000001",
       };
 
       const resultado = CrearRecursoInputSchema.safeParse(payload);
@@ -99,7 +99,7 @@ describe("Módulo Recursos y Personal - Pruebas Unitarias", () => {
       if (resultado.success) {
         expect(resultado.data.nombre).toBe("Sacos de Arena");
         expect(resultado.data.esIndividual).toBe(false);
-        expect(resultado.data.delegacionId).toBe("30000000-0000-4000-8000-000000000001");
+        expect(resultado.data.cuadranteId).toBe("30000000-0000-4000-8000-000000000001");
       }
     });
 
@@ -221,7 +221,7 @@ describe("Módulo Recursos y Personal - Pruebas Unitarias", () => {
       });
     });
 
-    it("debe retornar registros mapeados con delegación y disponibilidad calculada", async () => {
+    it("debe retornar registros mapeados con cuadrante y disponibilidad calculada", async () => {
       vi.spyOn(seguridadService, "validarAccesoAdministrador").mockResolvedValueOnce({
         id: adminId,
         rut: "11111111-1",
@@ -245,9 +245,9 @@ describe("Módulo Recursos y Personal - Pruebas Unitarias", () => {
           longitud: -73.2459,
           descripcion: "Unidad ligera",
           detalles: { patente: "ABCD-12" },
-          delegacion_id: "30000000-0000-4000-8000-000000000001",
-          delegacion_codigo: "DEL_NORTE",
-          delegacion_nombre: "Delegación Municipal Norte",
+          cuadrante_id: "30000000-0000-4000-8000-000000000001",
+          cuadrante_codigo: "CUA_NORTE",
+          cuadrante_nombre: "Cuadrante Norte",
           creado_por_id: adminId,
           creado_en: new Date("2026-09-17T10:00:00Z"),
           actualizado_en: new Date("2026-09-17T10:00:00Z"),
@@ -267,10 +267,10 @@ describe("Módulo Recursos y Personal - Pruebas Unitarias", () => {
       expect(item.tipo).toBe("Vehículo o Maquinaria");
       expect(item.estado).toBe("DISPONIBLE");
       expect(item.cantidadDisponible).toBe(1);
-      expect(item.delegacion).toEqual({
+      expect(item.cuadrante).toEqual({
         id: "30000000-0000-4000-8000-000000000001",
-        codigo: "DEL_NORTE",
-        nombre: "Delegación Municipal Norte",
+        codigo: "CUA_NORTE",
+        nombre: "Cuadrante Norte",
       });
       expect(respuesta.meta.total).toBe(1);
       expect(respuesta.meta.totalPaginas).toBe(1);
@@ -335,7 +335,7 @@ describe("Módulo Recursos y Personal - Pruebas Unitarias", () => {
         longitud: -73.2459,
         descripcion: "En taller por mantención correctiva",
         detalles: { patente: "ABCD-12", kilometraje: 48000 },
-        delegacionId: "30000000-0000-4000-8000-000000000001",
+        cuadranteId: "30000000-0000-4000-8000-000000000001",
       };
 
       const res = ActualizarRecursoInputSchema.safeParse(payload);
@@ -417,9 +417,9 @@ describe("Módulo Recursos y Personal - Pruebas Unitarias", () => {
         longitud: -73.2459,
         descripcion: "Unidad operativa",
         detalles: { patente: "ABCD-12" },
-        delegacion_id: "30000000-0000-4000-8000-000000000001",
-        delegacion_codigo: "DEL_NORTE",
-        delegacion_nombre: "Delegación Municipal Norte",
+        cuadrante_id: "30000000-0000-4000-8000-000000000001",
+        cuadrante_codigo: "CUA_NORTE",
+        cuadrante_nombre: "Cuadrante Norte",
         creado_por_id: adminId,
         actualizado_por_id: null,
         creado_en: new Date("2026-09-17T10:00:00Z"),
@@ -432,7 +432,7 @@ describe("Módulo Recursos y Personal - Pruebas Unitarias", () => {
       expect(detalle.tipo).toBe("Vehículo o Maquinaria");
       expect(detalle.estado).toBe("DISPONIBLE");
       expect(detalle.cantidadDisponible).toBe(1);
-      expect(detalle.delegacion?.codigo).toBe("DEL_NORTE");
+      expect(detalle.cuadrante?.codigo).toBe("CUA_NORTE");
     });
   });
 
@@ -503,7 +503,7 @@ describe("Módulo Recursos y Personal - Pruebas Unitarias", () => {
         longitud: -73.2459,
         descripcion: null,
         detalles: {},
-        delegacion_id: null,
+        cuadrante_id: null,
         creado_por_id: adminId,
         actualizado_por_id: null,
         creado_en: new Date(),
@@ -549,7 +549,7 @@ describe("Módulo Recursos y Personal - Pruebas Unitarias", () => {
           longitud: -73.2459,
           descripcion: null,
           detalles: { patente: "ABCD-12" },
-          delegacion_id: null,
+          cuadrante_id: null,
           creado_por_id: adminId,
           actualizado_por_id: null,
           creado_en: new Date(),
@@ -567,7 +567,7 @@ describe("Módulo Recursos y Personal - Pruebas Unitarias", () => {
           longitud: -73.2459,
           descripcion: null,
           detalles: { patente: "ABCD-12" },
-          delegacion_id: null,
+          cuadrante_id: null,
           creado_por_id: adminId,
           actualizado_por_id: adminId,
           creado_en: new Date(),
@@ -624,7 +624,7 @@ describe("Módulo Recursos y Personal - Pruebas Unitarias", () => {
         longitud: -73.2459,
         descripcion: null,
         detalles: {},
-        delegacion_id: null,
+        cuadrante_id: null,
         creado_por_id: adminId,
         actualizado_por_id: null,
         creado_en: new Date(),
@@ -670,7 +670,7 @@ describe("Módulo Recursos y Personal - Pruebas Unitarias", () => {
           longitud: -73.2459,
           descripcion: null,
           detalles: {},
-          delegacion_id: null,
+          cuadrante_id: null,
           creado_por_id: adminId,
           actualizado_por_id: null,
           creado_en: new Date(),
@@ -688,7 +688,7 @@ describe("Módulo Recursos y Personal - Pruebas Unitarias", () => {
           longitud: -73.2459,
           descripcion: null,
           detalles: {},
-          delegacion_id: null,
+          cuadrante_id: null,
           creado_por_id: adminId,
           actualizado_por_id: adminId,
           creado_en: new Date(),
@@ -795,7 +795,7 @@ describe("Módulo Recursos y Personal - Pruebas Unitarias", () => {
         longitud: -73.2459,
         descripcion: null,
         detalles: {},
-        delegacion_id: null,
+        cuadrante_id: null,
         creado_por_id: adminId,
         actualizado_por_id: null,
         eliminado_por_id: null,
@@ -835,7 +835,7 @@ describe("Módulo Recursos y Personal - Pruebas Unitarias", () => {
         longitud: -73.2459,
         descripcion: null,
         detalles: {},
-        delegacion_id: null,
+        cuadrante_id: null,
         creado_por_id: adminId,
         actualizado_por_id: null,
         eliminado_por_id: null,
@@ -877,7 +877,7 @@ describe("Módulo Recursos y Personal - Pruebas Unitarias", () => {
         longitud: -73.2459,
         descripcion: null,
         detalles: {},
-        delegacion_id: null,
+        cuadrante_id: null,
         creado_por_id: adminId,
         actualizado_por_id: null,
         eliminado_por_id: null,
@@ -939,7 +939,7 @@ describe("Módulo Recursos y Personal - Pruebas Unitarias", () => {
         longitud: -73.2459,
         descripcion: null,
         detalles: {},
-        delegacion_id: null,
+        cuadrante_id: null,
         creado_por_id: adminId,
         actualizado_por_id: null,
         eliminado_por_id: null,

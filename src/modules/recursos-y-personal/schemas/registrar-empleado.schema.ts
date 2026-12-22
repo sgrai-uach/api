@@ -100,11 +100,11 @@ export const RegistrarEmpleadoSchema = z
         description: "UUID del rol asignado al funcionario",
         example: "20000000-0000-4000-8000-000000000004",
       }),
-    delegacion_id: z
+    cuadrante_id: z
       .string()
-      .uuid("delegacion_id debe ser un UUID válido")
+      .uuid("cuadrante_id debe ser un UUID válido")
       .openapi({
-        description: "UUID de la delegación territorial a la que pertenece el funcionario",
+        description: "UUID de la cuadrante territorial a la que pertenece el funcionario",
         example: "30000000-0000-4000-8000-000000000001",
       }),
     activo: z

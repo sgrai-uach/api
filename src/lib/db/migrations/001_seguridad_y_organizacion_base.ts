@@ -5,14 +5,14 @@ export async function up(db: Kysely<unknown>): Promise<void> {
   await sql`CREATE EXTENSION IF NOT EXISTS "uuid-ossp"`.execute(db);
   await sql`CREATE EXTENSION IF NOT EXISTS "postgis"`.execute(db);
 
-  // 2. Tabla delegacion (Dependencias territoriales municipales)
+  // 2. Tabla cuadrante (Cuadrantes territoriales municipales)
   await sql`
-    CREATE TABLE IF NOT EXISTS delegacion (
+    CREATE TABLE IF NOT EXISTS cuadrante (
       id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
       codigo VARCHAR(50) UNIQUE NOT NULL,
       nombre VARCHAR(150) UNIQUE NOT NULL,
-      codigo_delegacion VARCHAR(50) GENERATED ALWAYS AS (codigo) STORED,
-      nombre_delegacion VARCHAR(150) GENERATED ALWAYS AS (nombre) STORED,
+      codigo_cuadrante VARCHAR(50) GENERATED ALWAYS AS (codigo) STORED,
+      nombre_cuadrante VARCHAR(150) GENERATED ALWAYS AS (nombre) STORED,
       direccion VARCHAR(255),
       descripcion TEXT,
       activo BOOLEAN NOT NULL DEFAULT TRUE,
@@ -21,8 +21,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     );
   `.execute(db);
 
-  await sql`CREATE INDEX IF NOT EXISTS idx_delegacion_codigo ON delegacion(codigo);`.execute(db);
-  await sql`CREATE INDEX IF NOT EXISTS idx_delegacion_activo ON delegacion(activo);`.execute(db);
+  await sql`CREATE INDEX IF NOT EXISTS idx_cuadrante_codigo ON cuadrante(codigo);`.execute(db);
+  await sql`CREATE INDEX IF NOT EXISTS idx_cuadrante_activo ON cuadrante(activo);`.execute(db);
 
   // 3. Tabla rol (Perfiles y roles institucionales SGRAI)
   await db.schema
@@ -69,7 +69,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
       telefono VARCHAR(50),
       password_hash VARCHAR(255) NOT NULL DEFAULT '$2b$10$w8T9HfgdOa8m8y2hQZgE6e1GzD3M9K5wU6Zz0gV7P8H6tY7bQZgE6',
       rol_id UUID NOT NULL REFERENCES rol(id) ON DELETE RESTRICT,
-      delegacion_id UUID REFERENCES delegacion(id) ON DELETE SET NULL,
+      cuadrante_id UUID REFERENCES cuadrante(id) ON DELETE SET NULL,
       activo BOOLEAN NOT NULL DEFAULT TRUE,
       ultimo_acceso TIMESTAMPTZ,
       fecha_ingreso DATE,
@@ -82,7 +82,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
   await sql`CREATE INDEX IF NOT EXISTS idx_usuario_rut ON usuario(rut);`.execute(db);
   await sql`CREATE INDEX IF NOT EXISTS idx_usuario_email ON usuario(email);`.execute(db);
   await sql`CREATE INDEX IF NOT EXISTS idx_usuario_rol_id ON usuario(rol_id);`.execute(db);
-  await sql`CREATE INDEX IF NOT EXISTS idx_usuario_delegacion_id ON usuario(delegacion_id);`.execute(db);
+  await sql`CREATE INDEX IF NOT EXISTS idx_usuario_cuadrante_id ON usuario(cuadrante_id);`.execute(db);
   await sql`CREATE INDEX IF NOT EXISTS idx_usuario_activo ON usuario(activo);`.execute(db);
   await sql`CREATE INDEX IF NOT EXISTS idx_usuario_fecha_ingreso ON usuario(fecha_ingreso);`.execute(db);
 
@@ -100,14 +100,14 @@ export async function up(db: Kysely<unknown>): Promise<void> {
   await sql`CREATE INDEX IF NOT EXISTS idx_rol_permiso_rol ON rol_permiso(rol_id);`.execute(db);
   await sql`CREATE INDEX IF NOT EXISTS idx_rol_permiso_permiso ON rol_permiso(permiso_id);`.execute(db);
 
-  // 7. Semillas: Delegaciones de Valdivia
+  // 7. Semillas: Cuadrantes de Valdivia
   await sql`
-    INSERT INTO delegacion (id, codigo, nombre, direccion, descripcion, activo)
+    INSERT INTO cuadrante (id, codigo, nombre, direccion, descripcion, activo)
     VALUES
-      ('30000000-0000-4000-8000-000000000001', 'DEL_NORTE', 'Delegación Municipal Norte', 'Las Ánimas, Valdivia', 'Jurisdicción y cobertura territorial norte de Valdivia (Las Ánimas, Cabo Blanco)', true),
-      ('30000000-0000-4000-8000-000000000002', 'DEL_SUR', 'Delegación Municipal Sur', 'Angachilla, Valdivia', 'Jurisdicción y cobertura territorial sur de Valdivia (Angachilla, Guacamayo)', true),
-      ('30000000-0000-4000-8000-000000000003', 'DEL_COSTA', 'Delegación Municipal Costa', 'Niebla, Valdivia', 'Jurisdicción y cobertura territorial zona costera (Niebla, Los Molinos, Corral)', true),
-      ('30000000-0000-4000-8000-000000000004', 'DEL_CALLE_CALLE', 'Delegación Municipal Calle Calle', 'Collico, Valdivia', 'Jurisdicción y cobertura territorial eje fluvial e interior (Collico, Corvi)', true)
+      ('30000000-0000-4000-8000-000000000001', 'CUA_NORTE', 'Cuadrante Norte', 'Las Ánimas, Valdivia', 'Jurisdicción y cobertura territorial norte de Valdivia (Las Ánimas, Cabo Blanco)', true),
+      ('30000000-0000-4000-8000-000000000002', 'CUA_SUR', 'Cuadrante Sur', 'Angachilla, Valdivia', 'Jurisdicción y cobertura territorial sur de Valdivia (Angachilla, Guacamayo)', true),
+      ('30000000-0000-4000-8000-000000000003', 'CUA_COSTA', 'Cuadrante Costa', 'Niebla, Valdivia', 'Jurisdicción y cobertura territorial zona costera (Niebla, Los Molinos, Corral)', true),
+      ('30000000-0000-4000-8000-000000000004', 'CUA_CALLE_CALLE', 'Cuadrante Calle Calle', 'Collico, Valdivia', 'Jurisdicción y cobertura territorial eje fluvial e interior (Collico, Corvi)', true)
     ON CONFLICT (codigo) DO UPDATE SET
       nombre = EXCLUDED.nombre,
       descripcion = EXCLUDED.descripcion,
@@ -157,7 +157,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
 
   // 10. Semillas: Usuarios iniciales
   await sql`
-    INSERT INTO usuario (id, rut, nombres, apellidos, email, rol_id, delegacion_id, activo)
+    INSERT INTO usuario (id, rut, nombres, apellidos, email, rol_id, cuadrante_id, activo)
     VALUES
       ('00000000-0000-4000-8000-000000000001', '11111111-1', 'Administrador', 'General', 'admin@valdivia.cl', '20000000-0000-4000-8000-000000000001', '30000000-0000-4000-8000-000000000001', true),
       ('00000000-0000-4000-8000-000000000002', '22222222-2', 'Operador', 'Call Center', 'callcenter@valdivia.cl', '20000000-0000-4000-8000-000000000002', '30000000-0000-4000-8000-000000000001', true),
@@ -169,7 +169,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
       nombres = EXCLUDED.nombres,
       apellidos = EXCLUDED.apellidos,
       rol_id = EXCLUDED.rol_id,
-      delegacion_id = EXCLUDED.delegacion_id;
+      cuadrante_id = EXCLUDED.cuadrante_id;
   `.execute(db);
 
   // 11. Asignaciones de permisos (rol_permiso)
@@ -205,5 +205,5 @@ export async function down(db: Kysely<unknown>): Promise<void> {
   await db.schema.dropTable("usuario").ifExists().execute();
   await db.schema.dropTable("permiso").ifExists().execute();
   await db.schema.dropTable("rol").ifExists().execute();
-  await db.schema.dropTable("delegacion").ifExists().execute();
+  await db.schema.dropTable("cuadrante").ifExists().execute();
 }

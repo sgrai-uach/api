@@ -158,7 +158,7 @@ describe("Endpoint GET /api/geolocalizacion/posiciones (HU-70)", () => {
     });
   });
 
-  it("BUG-H51-WEB-08: ignora query params vacíos como delegacionId= cuando incluirUltimaPersistida=true y retorna 200 OK", async () => {
+  it("BUG-H51-WEB-08: ignora query params vacíos como cuadranteId= cuando incluirUltimaPersistida=true y retorna 200 OK", async () => {
     vi.spyOn(authGuard, "extraerUsuarioId").mockResolvedValueOnce(dummyEncargadoId);
     const spyListarMapa = vi
       .spyOn(telemetriaService, "listarPosicionesMapaService")
@@ -168,7 +168,7 @@ describe("Endpoint GET /api/geolocalizacion/posiciones (HU-70)", () => {
       });
 
     const req = new NextRequest(
-      "http://localhost:3001/api/geolocalizacion/posiciones?incluirUltimaPersistida=true&delegacionId=&tipoUnidad=%20%20"
+      "http://localhost:3001/api/geolocalizacion/posiciones?incluirUltimaPersistida=true&cuadranteId=&tipoUnidad=%20%20"
     );
     const res = await GET(req);
 

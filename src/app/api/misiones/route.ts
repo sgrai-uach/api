@@ -35,7 +35,7 @@ import {
  * - estado: PLANIFICADA | DESPACHADA | EN_CURSO | COMPLETADA | CANCELADA | RECHAZADA
  * - tipoMision: VERIFICACION | ATENCION_CUADRILLA | PREVENCION | RECUPERACION | ASISTENCIA_SOCIAL
  * - prioridad: BAJA | MEDIA | ALTA | CRITICA
- * - delegacionId: UUID de delegación territorial
+ * - cuadranteId: UUID de cuadrante territorial
  * - incidenteId: UUID de incidente asociado
  * - cuadrillaId: UUID de cuadrilla asignada
  * - patrullaId: UUID de patrulla verificadora asignada

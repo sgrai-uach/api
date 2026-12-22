@@ -8,7 +8,7 @@ import {
   listarEventosAsistenciaSocialService,
   AsistenteSocialNotFoundError,
   AsistenteSocialNoDisponibleError,
-  DelegacionNotFoundError,
+  CuadranteNotFoundError,
   IncidenteNotFoundError,
   EventoAsistenciaSocialIncidenteDuplicadoError,
   EventoAtpVinculacionError,
@@ -137,7 +137,7 @@ export async function POST(req: NextRequest) {
 
     if (
       error instanceof AsistenteSocialNotFoundError ||
-      error instanceof DelegacionNotFoundError ||
+      error instanceof CuadranteNotFoundError ||
       error instanceof IncidenteNotFoundError
     ) {
       return NextResponse.json({ message: error.message }, { status: 404 });

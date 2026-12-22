@@ -156,7 +156,7 @@ export async function PATCH(req: NextRequest, props: RouteContext) {
 /**
  * PUT /api/patrullas/[id]
  *
- * Modifica la delegación base, vehículo o personal asignado a una patrulla verificadora registrada (HU-84).
+ * Modifica la cuadrante base, vehículo o personal asignado a una patrulla verificadora registrada (HU-84).
  * Bloquea la modificación con código 409 Conflict si la patrulla se encuentra en estado EN_VERIFICACION o en misión activa.
  * Requiere autorización RBAC: permiso 'recursos:editar' o perfil Administrador.
  */

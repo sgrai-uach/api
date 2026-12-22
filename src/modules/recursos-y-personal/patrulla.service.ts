@@ -34,7 +34,7 @@ import {
   buscarPatrullaPorCodigoRepo,
   obtenerVehiculoPorIdRepo,
   obtenerPersonalParaPatrullaRepo,
-  obtenerDelegacionPorIdRepo,
+  obtenerCuadrantePorIdRepo,
   crearPatrullaTransaccionalRepo,
   modificarPatrullaTransaccionalRepo,
   verificarMisionesActivasPatrullaRepo,
@@ -77,11 +77,11 @@ function mapearFilaAPatrullaDTO(
       }
     : null;
 
-  const delegacion = fila.delegacion_id
+  const cuadrante = fila.cuadrante_id
     ? {
-        id: fila.delegacion_id,
-        nombre: fila.delegacion_nombre ?? "Delegación Municipal",
-        codigo: fila.delegacion_codigo ?? null,
+        id: fila.cuadrante_id,
+        nombre: fila.cuadrante_nombre ?? "Cuadrante",
+        codigo: fila.cuadrante_codigo ?? null,
       }
     : null;
 
@@ -131,7 +131,7 @@ function mapearFilaAPatrullaDTO(
     latitud: fila.patrulla_latitud !== null ? Number(fila.patrulla_latitud) : null,
     longitud: fila.patrulla_longitud !== null ? Number(fila.patrulla_longitud) : null,
     ultimaActualizacionUbicacion: formatearIso(fila.patrulla_ultima_actualizacion_ubicacion),
-    delegacion,
+    cuadrante,
     vehiculo,
     lider,
     integrantes,
@@ -146,7 +146,7 @@ function mapearFilaAPatrullaDTO(
 
 /**
  * Servicio para registrar una nueva patrulla verificadora.
- * Valida unicidad de código, existencia de delegación, disponibilidad del vehículo,
+ * Valida unicidad de código, existencia de cuadrante, disponibilidad del vehículo,
  * pertenencia al rol PATRULLA_VERIFICADORA y permiso RBAC 'recursos:crear'.
  */
 export async function crearPatrullaService(
@@ -164,11 +164,11 @@ export async function crearPatrullaService(
     );
   }
 
-  // 3. Validar existencia de la delegación base
-  const delegacion = await obtenerDelegacionPorIdRepo(input.delegacionId);
-  if (!delegacion) {
+  // 3. Validar existencia de la cuadrante base
+  const cuadrante = await obtenerCuadrantePorIdRepo(input.cuadranteId);
+  if (!cuadrante) {
     throw new NotFoundError(
-      `La delegación municipal con ID '${input.delegacionId}' no existe o no se encuentra disponible.`
+      `La cuadrante municipal con ID '${input.cuadranteId}' no existe o no se encuentra disponible.`
     );
   }
 
@@ -255,7 +255,7 @@ export async function crearPatrullaService(
   const patrullaId = await crearPatrullaTransaccionalRepo({
     codigo: input.codigo,
     nombre: nombreFinal,
-    delegacionId: input.delegacionId,
+    cuadranteId: input.cuadranteId,
     vehiculoId: input.vehiculoId ?? null,
     usuarioLiderId,
     latitud,
@@ -284,7 +284,7 @@ export async function crearPatrullaService(
     codigo: data.codigo,
     nombre: data.nombre,
     estado: data.estado,
-    delegacionId: data.delegacion?.id ?? null,
+    cuadranteId: data.cuadrante?.id ?? null,
     vehiculoId: data.vehiculo?.id ?? null,
     usuarioLiderId: data.lider?.id ?? null,
     creadoEn: data.creadoEn,
@@ -405,7 +405,7 @@ export async function actualizarEstadoPatrullaService(
     patrullaId: data.id,
     nombre: data.nombre,
     estado: data.estado,
-    delegacionId: data.delegacion?.id ?? null,
+    cuadranteId: data.cuadrante?.id ?? null,
     usuarioLiderId: data.lider?.id ?? null,
     misionActivaId: data.misionActiva?.id ?? null,
     incidenteId: data.misionActiva?.incidenteId ?? null,
@@ -426,7 +426,7 @@ export async function actualizarEstadoPatrullaService(
 
 /**
  * Servicio para modificar una patrulla verificadora registrada (HU-84).
- * Permite reasignar delegación base, vehículo institucional y dotación de funcionarios.
+ * Permite reasignar cuadrante base, vehículo institucional y dotación de funcionarios.
  * Bloquea modificaciones si la patrulla se encuentra en estado EN_VERIFICACION o con misión táctica activa (409 Conflict).
  * Requiere autorización RBAC: permiso 'recursos:editar' o perfil Administrador.
  */
@@ -460,11 +460,11 @@ export async function modificarPatrullaService(
     );
   }
 
-  // 4. Validar existencia de la delegación base
-  const delegacion = await obtenerDelegacionPorIdRepo(input.delegacionId);
-  if (!delegacion) {
+  // 4. Validar existencia de la cuadrante base
+  const cuadrante = await obtenerCuadrantePorIdRepo(input.cuadranteId);
+  if (!cuadrante) {
     throw new NotFoundError(
-      `La delegación municipal con ID '${input.delegacionId}' no existe o no se encuentra disponible.`
+      `La cuadrante municipal con ID '${input.cuadranteId}' no existe o no se encuentra disponible.`
     );
   }
 
@@ -572,7 +572,7 @@ export async function modificarPatrullaService(
   await modificarPatrullaTransaccionalRepo({
     id,
     nombre: input.nombre,
-    delegacionId: input.delegacionId,
+    cuadranteId: input.cuadranteId,
     vehiculoId: vehiculoFinalId,
     usuarioLiderId,
     personalLiderId,
@@ -597,7 +597,7 @@ export async function modificarPatrullaService(
     patrullaId: data.id,
     nombre: data.nombre,
     estado: data.estado,
-    delegacionId: data.delegacion?.id ?? null,
+    cuadranteId: data.cuadrante?.id ?? null,
     usuarioLiderId: data.lider?.id ?? null,
     misionActivaId: data.misionActiva?.id ?? null,
     incidenteId: data.misionActiva?.incidenteId ?? null,
@@ -695,7 +695,7 @@ export async function desactivarPatrullaService(
     patrullaId: resultado.id,
     nombre: resultado.nombre,
     estado: resultado.estado,
-    delegacionId: null,
+    cuadranteId: null,
     usuarioLiderId: null,
     misionActivaId: null,
     incidenteId: null,

@@ -28,7 +28,7 @@ describe("CRUD de Roles (POST /api/seguridad/roles y DELETE /api/seguridad/roles
       rolId: "20000000-0000-4000-8000-000000000001",
       rolCodigo: "ADMIN",
       rolNombre: "Administrador",
-      delegacionId: null,
+      cuadranteId: null,
     });
     operadorToken = await generarTokenPrueba(operadorId, {
       rut: "22222222-2",
@@ -36,7 +36,7 @@ describe("CRUD de Roles (POST /api/seguridad/roles y DELETE /api/seguridad/roles
       rolId: rolOperadorId,
       rolCodigo: "OPERADOR",
       rolNombre: "Operador",
-      delegacionId: null,
+      cuadranteId: null,
     });
   });
 

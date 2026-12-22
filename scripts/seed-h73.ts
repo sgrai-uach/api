@@ -6,7 +6,7 @@
  *   para permitir probar y tomar capturas de pantalla reales en `sgrai-web`:
  *   - Tabla en `/gestion/centro-incidentes` (pestaña Recuperación).
  *   - Todos los estados posibles: PLANIFICADA, EN_EJECUCION, COMPLETADA, CANCELADA.
- *   - Distribución territorial en las 4 delegaciones (Costa, Norte, Sur, Calle-Calle).
+ *   - Distribución territorial en las 4 cuadrantes (Costa, Norte, Sur, Calle-Calle).
  *   - Distintas prioridades (BAJA, MEDIA, ALTA, CRITICA).
  *   - Asignación de insumos/recursos con cantidades y desglose.
  *   - Misiones tácticas asociadas e hitos cronológicos para el drawer de detalle.
@@ -25,7 +25,7 @@ import { limpiarReferenciasRecursoSeed } from "./seed/core";
 
 const IDS = {
   usuarioEncargado: "00000000-0000-4000-8000-000000000003", // encargado@valdivia.cl
-  delegaciones: {
+  cuadrantes: {
     norte: "30000000-0000-4000-8000-000000000001",
     sur: "30000000-0000-4000-8000-000000000002",
     costa: "30000000-0000-4000-8000-000000000003",
@@ -135,7 +135,7 @@ export async function sembrarFixtureH73() {
     await sql`
       INSERT INTO recurso (
         id, nombre, clase, tipo_recurso, es_individual, estado, cantidad_inventario, cantidad_en_uso, cantidad_minima,
-        latitud, longitud, ubicacion, descripcion, delegacion_id, creado_por_id
+        latitud, longitud, ubicacion, descripcion, cuadrante_id, creado_por_id
       ) VALUES
       (
         ${IDS.recursos.planchasZinc},
@@ -144,7 +144,7 @@ export async function sembrarFixtureH73() {
         false, 'DISPONIBLE', 500, 110, 50,
         -39.8142, -73.2459, ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326),
         'Planchas de zinc galvanizado para reparación de techumbres post-temporal',
-        ${IDS.delegaciones.costa}, ${IDS.usuarioEncargado}
+        ${IDS.cuadrantes.costa}, ${IDS.usuarioEncargado}
       ),
       (
         ${IDS.recursos.cajasAlimentos},
@@ -153,7 +153,7 @@ export async function sembrarFixtureH73() {
         false, 'DISPONIBLE', 300, 45, 30,
         -39.8310, -73.2289, ST_SetSRID(ST_MakePoint(-73.2289, -39.8310), 4326),
         'Canasta familiar de contingencia con víveres no perecibles para 4 personas',
-        ${IDS.delegaciones.sur}, ${IDS.usuarioEncargado}
+        ${IDS.cuadrantes.sur}, ${IDS.usuarioEncargado}
       ),
       (
         ${IDS.recursos.frazadas},
@@ -162,7 +162,7 @@ export async function sembrarFixtureH73() {
         false, 'DISPONIBLE', 400, 80, 40,
         -39.8142, -73.2459, ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326),
         'Frazadas de alta densidad para abrigo inmediato en viviendas anegadas',
-        ${IDS.delegaciones.costa}, ${IDS.usuarioEncargado}
+        ${IDS.cuadrantes.costa}, ${IDS.usuarioEncargado}
       ),
       (
         ${IDS.recursos.sacosFluviales},
@@ -171,7 +171,7 @@ export async function sembrarFixtureH73() {
         false, 'DISPONIBLE', 1000, 250, 100,
         -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326),
         'Sacos de geotextil rellenos con arena gruesa para barreras perimetrales',
-        ${IDS.delegaciones.calleCalle}, ${IDS.usuarioEncargado}
+        ${IDS.cuadrantes.calleCalle}, ${IDS.usuarioEncargado}
       ),
       (
         ${IDS.recursos.motosierras},
@@ -180,7 +180,7 @@ export async function sembrarFixtureH73() {
         true, 'DISPONIBLE', 8, 4, 2,
         -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326),
         'Equipos a combustión para corte de ramas y trozado de árboles caídos',
-        ${IDS.delegaciones.norte}, ${IDS.usuarioEncargado}
+        ${IDS.cuadrantes.norte}, ${IDS.usuarioEncargado}
       ),
       (
         ${IDS.recursos.kitHerramientas},
@@ -189,7 +189,7 @@ export async function sembrarFixtureH73() {
         false, 'DISPONIBLE', 50, 18, 10,
         -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326),
         'Juegos de herramientas manuales para remoción comunal de lodo y escombros',
-        ${IDS.delegaciones.norte}, ${IDS.usuarioEncargado}
+        ${IDS.cuadrantes.norte}, ${IDS.usuarioEncargado}
       );
     `.execute(trx);
 
@@ -198,7 +198,7 @@ export async function sembrarFixtureH73() {
       INSERT INTO recuperacion (
         id, codigo, nombre, descripcion, sector, direccion_texto, prioridad,
         contacto_nombre, contacto_telefono, latitud, longitud, ubicacion,
-        estado, familias_afectadas, delegacion_id, creado_por_id,
+        estado, familias_afectadas, cuadrante_id, creado_por_id,
         creado_en, actualizado_en, fecha_cierre, observaciones_cierre
       ) VALUES
       (
@@ -214,7 +214,7 @@ export async function sembrarFixtureH73() {
         -39.8682, -73.3965, ST_SetSRID(ST_MakePoint(-73.3965, -39.8682), 4326),
         'EN_EJECUCION',
         18,
-        ${IDS.delegaciones.costa},
+        ${IDS.cuadrantes.costa},
         ${IDS.usuarioEncargado},
         NOW() - INTERVAL '3 hours',
         NOW() - INTERVAL '30 minutes',
@@ -233,7 +233,7 @@ export async function sembrarFixtureH73() {
         -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326),
         'COMPLETADA',
         35,
-        ${IDS.delegaciones.norte},
+        ${IDS.cuadrantes.norte},
         ${IDS.usuarioEncargado},
         NOW() - INTERVAL '2 days',
         NOW() - INTERVAL '4 hours',
@@ -253,7 +253,7 @@ export async function sembrarFixtureH73() {
         -39.8310, -73.2289, ST_SetSRID(ST_MakePoint(-73.2289, -39.8310), 4326),
         'PLANIFICADA',
         42,
-        ${IDS.delegaciones.sur},
+        ${IDS.cuadrantes.sur},
         ${IDS.usuarioEncargado},
         NOW() - INTERVAL '1 hour',
         NOW() - INTERVAL '1 hour',
@@ -272,7 +272,7 @@ export async function sembrarFixtureH73() {
         -39.8150, -73.2100, ST_SetSRID(ST_MakePoint(-73.2100, -39.8150), 4326),
         'EN_EJECUCION',
         12,
-        ${IDS.delegaciones.calleCalle},
+        ${IDS.cuadrantes.calleCalle},
         ${IDS.usuarioEncargado},
         NOW() - INTERVAL '5 hours',
         NOW() - INTERVAL '1 hour',
@@ -291,7 +291,7 @@ export async function sembrarFixtureH73() {
         -39.8550, -73.3850, ST_SetSRID(ST_MakePoint(-73.3850, -39.8550), 4326),
         'CANCELADA',
         5,
-        ${IDS.delegaciones.costa},
+        ${IDS.cuadrantes.costa},
         ${IDS.usuarioEncargado},
         NOW() - INTERVAL '1 day',
         NOW() - INTERVAL '12 hours',
@@ -311,7 +311,7 @@ export async function sembrarFixtureH73() {
         -39.8220, -73.2350, ST_SetSRID(ST_MakePoint(-73.2350, -39.8220), 4326),
         'COMPLETADA',
         8,
-        ${IDS.delegaciones.calleCalle},
+        ${IDS.cuadrantes.calleCalle},
         ${IDS.usuarioEncargado},
         NOW() - INTERVAL '3 days',
         NOW() - INTERVAL '1 day',

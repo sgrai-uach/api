@@ -88,7 +88,7 @@ describe("Repositorio EventoPrevencion - cierre de evento preventivo (H78)", () 
         id: "pat-1",
         nombre: "Patrulla Alfa",
         estado: "EN_PREVENCION",
-        delegacion_id: null,
+        cuadrante_id: null,
         usuario_lider_id: null,
       },
     ]);

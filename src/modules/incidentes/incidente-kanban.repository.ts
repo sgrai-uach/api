@@ -26,7 +26,7 @@ export interface FilaIncidenteResumen {
   fuente_origen: string;
   evento_atp_id: string | null;
   informante_nombre: string | null;
-  delegacion_nombre: string | null;
+  cuadrante_nombre: string | null;
   total_misiones: number | string;
   tiene_mision_despachada?: boolean;
   tiene_mision_en_curso?: boolean;
@@ -73,9 +73,9 @@ export async function listarIncidentesPaginadosRepo(
   let consultaBase = dbInstancia
     .selectFrom("incidente")
     .leftJoin("informante", "informante.id", "incidente.informante_id")
-    .leftJoin("delegacion", "delegacion.id", "incidente.delegacion_id");
+    .leftJoin("cuadrante", "cuadrante.id", "incidente.cuadrante_id");
 
-  // Filtro por Estado (en mayúsculas canónicas conforme a GEMINI.md §6 para aprovechar idx_incidente_delegacion_estado_creado_en)
+  // Filtro por Estado (en mayúsculas canónicas conforme a GEMINI.md §6 para aprovechar idx_incidente_cuadrante_estado_creado_en)
   if (filtros.estado) {
     consultaBase = consultaBase.where("incidente.estado", "=", filtros.estado);
   }
@@ -109,9 +109,9 @@ export async function listarIncidentesPaginadosRepo(
     );
   }
 
-  // Filtro por Delegación Territorial
-  if (filtros.delegacionId) {
-    consultaBase = consultaBase.where("incidente.delegacion_id", "=", filtros.delegacionId);
+  // Filtro por Cuadrante Territorial
+  if (filtros.cuadranteId) {
+    consultaBase = consultaBase.where("incidente.cuadrante_id", "=", filtros.cuadranteId);
   }
 
   // Filtro por Fuente de Origen
@@ -211,7 +211,7 @@ export async function listarIncidentesPaginadosRepo(
         "incidente.fuente_origen",
         "incidente.evento_atp_id",
         "informante.nombre as informante_nombre",
-        "delegacion.nombre as delegacion_nombre",
+        "cuadrante.nombre as cuadrante_nombre",
         "incidente.creado_en",
         "incidente.actualizado_en",
         (eb) =>
@@ -313,7 +313,7 @@ export async function listarIncidentesPaginadosRepo(
         "incidente.fuente_origen",
         "incidente.evento_atp_id",
         "informante.nombre as informante_nombre",
-        "delegacion.nombre as delegacion_nombre",
+        "cuadrante.nombre as cuadrante_nombre",
         "incidente.creado_en",
         "incidente.actualizado_en",
         (eb) =>
@@ -662,7 +662,7 @@ export async function obtenerIncidenteDetallePorIdRepo(id: string) {
     db
       .selectFrom("incidente")
       .leftJoin("informante", "informante.id", "incidente.informante_id")
-      .leftJoin("delegacion", "delegacion.id", "incidente.delegacion_id")
+      .leftJoin("cuadrante", "cuadrante.id", "incidente.cuadrante_id")
       .leftJoin("usuario as creador", "creador.id", "incidente.creado_por_id")
       .leftJoin("usuario as encargado", "encargado.id", "incidente.encargado_id")
       .select([
@@ -691,9 +691,9 @@ export async function obtenerIncidenteDetallePorIdRepo(id: string) {
         "informante.rut as informante_rut",
         "informante.nombre as informante_nombre",
         "informante.telefono as informante_telefono",
-        "delegacion.id as delegacion_id",
-        "delegacion.nombre as delegacion_nombre",
-        "delegacion.descripcion as delegacion_descripcion",
+        "cuadrante.id as cuadrante_id",
+        "cuadrante.nombre as cuadrante_nombre",
+        "cuadrante.descripcion as cuadrante_descripcion",
         "creador.id as creador_id",
         "creador.nombre as creador_nombre",
         "creador.email as creador_email",

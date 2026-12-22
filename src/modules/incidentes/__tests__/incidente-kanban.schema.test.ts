@@ -56,21 +56,21 @@ describe("Esquemas de Tablero Kanban e Incidentes", () => {
       expect(resultado.success).toBe(false);
     });
 
-    it("debe aceptar delegacionId UUID válido y fuenteOrigen enum válido", () => {
+    it("debe aceptar cuadranteId UUID válido y fuenteOrigen enum válido", () => {
       const resultado = ListarIncidentesQuerySchema.safeParse({
-        delegacionId: "30000000-0000-4000-8000-000000000001",
+        cuadranteId: "30000000-0000-4000-8000-000000000001",
         fuenteOrigen: "LLAMADA_TELEFONICA",
       });
       expect(resultado.success).toBe(true);
       if (resultado.success) {
-        expect(resultado.data.delegacionId).toBe("30000000-0000-4000-8000-000000000001");
+        expect(resultado.data.cuadranteId).toBe("30000000-0000-4000-8000-000000000001");
         expect(resultado.data.fuenteOrigen).toBe("LLAMADA_TELEFONICA");
       }
     });
 
-    it("debe rechazar delegacionId que no sea un UUID válido", () => {
+    it("debe rechazar cuadranteId que no sea un UUID válido", () => {
       const resultado = ListarIncidentesQuerySchema.safeParse({
-        delegacionId: "no-es-uuid",
+        cuadranteId: "no-es-uuid",
       });
       expect(resultado.success).toBe(false);
     });
@@ -82,17 +82,17 @@ describe("Esquemas de Tablero Kanban e Incidentes", () => {
       expect(resultado.success).toBe(false);
     });
 
-    it("debe validar filtros temporales (fecha y soloHoy) y delegacionId", () => {
+    it("debe validar filtros temporales (fecha y soloHoy) y cuadranteId", () => {
       const resultado = ListarIncidentesQuerySchema.safeParse({
         fecha: "2026-10-03",
         soloHoy: "true",
-        delegacionId: "11111111-1111-4111-8111-111111111111",
+        cuadranteId: "11111111-1111-4111-8111-111111111111",
       });
       expect(resultado.success).toBe(true);
       if (resultado.success) {
         expect(resultado.data.fecha).toBe("2026-10-03");
         expect(resultado.data.soloHoy).toBe(true);
-        expect(resultado.data.delegacionId).toBe("11111111-1111-4111-8111-111111111111");
+        expect(resultado.data.cuadranteId).toBe("11111111-1111-4111-8111-111111111111");
       }
     });
 
@@ -115,12 +115,12 @@ describe("Esquemas de Tablero Kanban e Incidentes", () => {
       expect(resultado.success).toBe(false);
     });
 
-    it("debe rechazar formato de fecha o UUID de delegacionId inválidos", () => {
+    it("debe rechazar formato de fecha o UUID de cuadranteId inválidos", () => {
       const fechaInvalida = ListarIncidentesQuerySchema.safeParse({ fecha: "03/10/2026" });
       expect(fechaInvalida.success).toBe(false);
 
-      const delegacionInvalida = ListarIncidentesQuerySchema.safeParse({ delegacionId: "abc" });
-      expect(delegacionInvalida.success).toBe(false);
+      const cuadranteInvalida = ListarIncidentesQuerySchema.safeParse({ cuadranteId: "abc" });
+      expect(cuadranteInvalida.success).toBe(false);
     });
 
     it("debe aceptar vista=supervision y vista=kanban, y rechazar valores no permitidos (H47)", () => {
@@ -183,7 +183,7 @@ describe("Esquemas de Tablero Kanban e Incidentes", () => {
         requiereAsistenciaSocial: false,
         fuenteOrigen: "CHATBOT",
         informanteNombre: "Juan Pérez",
-        delegacionNombre: "Sur",
+        cuadranteNombre: "Sur",
         totalMisiones: 2,
         eventoAtpId: null,
         creadoEn: "2026-09-22T12:00:00.000Z",
@@ -229,7 +229,7 @@ describe("Esquemas de Tablero Kanban e Incidentes", () => {
           nombre: "María González",
           telefono: "+56911223344",
         },
-        delegacion: {
+        cuadrante: {
           id: "30000000-0000-4000-8000-000000000001",
           nombre: "Norte",
           descripcion: "Sector Norte",

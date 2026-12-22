@@ -1,5 +1,6 @@
 import { sql } from "kysely";
 import { db } from "../../lib/db";
+import { detectarCuadrantePorCoordenadas } from "@/modules/geolocalizacion/cuadrante-spatial";
 import { calcularPrioridadBaseGrupoFamiliar } from "./prioridad-base.utils";
 import type {
   CrearAvisoInput,
@@ -19,19 +20,10 @@ export class IncidentesRepository {
     const informanteRut = input.informanteRut || input.datosInformante?.rut || "11111111-1";
     const informanteTelefono = input.informanteTelefono || input.datosInformante?.telefono || null;
 
-    let delegacionId = input.delegacionId ?? null;
-    const delegacionManual = input.delegacion ?? null;
-    if (!delegacionId && direccionTexto) {
-      const dir = direccionTexto.toLowerCase();
-      if (dir.includes("niebla") || dir.includes("molinos") || dir.includes("torobayo")) {
-        delegacionId = "30000000-0000-4000-8000-000000000003"; // Costa
-      } else if (dir.includes("alemania") || dir.includes("ánimas") || dir.includes("animas") || dir.includes("cabo blanco")) {
-        delegacionId = "30000000-0000-4000-8000-000000000001"; // Norte
-      } else if (dir.includes("francia") || dir.includes("simpson") || dir.includes("picarte") || dir.includes("angachilla") || dir.includes("guacamayo") || dir.includes("toribio")) {
-        delegacionId = "30000000-0000-4000-8000-000000000002"; // Sur
-      } else if (dir.includes("collico") || dir.includes("corvi") || dir.includes("balmaceda")) {
-        delegacionId = "30000000-0000-4000-8000-000000000004"; // Calle Calle
-      }
+    let cuadranteId = input.cuadranteId ?? null;
+    const cuadranteManual = input.cuadrante ?? null;
+    if (!cuadranteId && Number.isFinite(input.latitud) && Number.isFinite(input.longitud)) {
+      cuadranteId = await detectarCuadrantePorCoordenadas(db, input.latitud, input.longitud);
     }
 
     const res = await db
@@ -51,8 +43,8 @@ export class IncidentesRepository {
         estado: "PENDIENTE_VERIFICACION",
         es_duplicado: false,
         aviso_original_id: null,
-        delegacion_id: delegacionId,
-        delegacion_manual: delegacionManual,
+        cuadrante_id: cuadranteId,
+        cuadrante_manual: cuadranteManual,
       })
       .returningAll()
       .executeTakeFirstOrThrow();
@@ -62,7 +54,7 @@ export class IncidentesRepository {
 
   /**
    * Obtiene la lista paginada de avisos ordenados por mayor tiempo de espera
-   * aplicando filtros multicriterio (delegación, estado, búsqueda y canal de origen).
+   * aplicando filtros multicriterio (cuadrante, estado, búsqueda y canal de origen).
    */
   async obtenerAvisosPaginados(
     filtrosOrPage: ListarAvisosQuery | number,
@@ -75,7 +67,7 @@ export class IncidentesRepository {
             page: filtrosOrPage,
             limit: limitParam || 20,
             estado: (estadoParam as ListarAvisosQuery["estado"]) || "NO_VERIFICADO",
-            delegacion: undefined,
+            cuadrante: undefined,
           }
         : filtrosOrPage;
 
@@ -83,13 +75,13 @@ export class IncidentesRepository {
     const limit = filtros.limit || 20;
     const offset = (page - 1) * limit;
     const estado = filtros.estado;
-    const delegacion = filtros.delegacion;
+    const cuadrante = filtros.cuadrante;
     const terminoBusqueda = filtros.busqueda || filtros.q;
     const origen = filtros.origen;
 
     let baseQuery = db
       .selectFrom("aviso_incidente as a")
-      .leftJoin("delegacion as d", "a.delegacion_id", "d.id");
+      .leftJoin("cuadrante as d", "a.cuadrante_id", "d.id");
 
     // 1. Filtro condicional por Estado
     if (estado && estado !== "TODOS") {
@@ -105,17 +97,17 @@ export class IncidentesRepository {
       }
     }
 
-    // 2. Filtro condicional por Delegación Territorial
-    if (filtros.delegacionId) {
-      baseQuery = baseQuery.where("a.delegacion_id", "=", filtros.delegacionId);
-    } else if (delegacion && delegacion !== "TODAS") {
-      const normDelegacion = delegacion.toLowerCase();
+    // 2. Filtro condicional por Cuadrante Territorial
+    if (filtros.cuadranteId) {
+      baseQuery = baseQuery.where("a.cuadrante_id", "=", filtros.cuadranteId);
+    } else if (cuadrante && cuadrante !== "TODAS") {
+      const normCuadrante = cuadrante.toLowerCase();
       baseQuery = baseQuery.where((eb) =>
         eb.or([
-          eb("d.nombre", "=", delegacion),
-          eb(sql`LOWER(d.nombre)`, "like", `%${normDelegacion}%`),
-          eb("a.delegacion_manual", "=", delegacion),
-          eb(sql`LOWER(a.delegacion_manual)`, "like", `%${normDelegacion}%`),
+          eb("d.nombre", "=", cuadrante),
+          eb(sql`LOWER(d.nombre)`, "like", `%${normCuadrante}%`),
+          eb("a.cuadrante_manual", "=", cuadrante),
+          eb(sql`LOWER(a.cuadrante_manual)`, "like", `%${normCuadrante}%`),
         ])
       );
     }
@@ -169,16 +161,8 @@ export class IncidentesRepository {
         "a.incidente_id as incidenteId",
         "a.creado_en as creadoEn",
         "a.actualizado_en as actualizadoEn",
-        // Delegación canónica resuelta
-        sql<string | null>`
-          CASE
-            WHEN COALESCE(d.nombre, a.delegacion_manual) ILIKE '%norte%' THEN 'Norte'
-            WHEN COALESCE(d.nombre, a.delegacion_manual) ILIKE '%sur%' THEN 'Sur'
-            WHEN COALESCE(d.nombre, a.delegacion_manual) ILIKE '%costa%' THEN 'Costa'
-            WHEN COALESCE(d.nombre, a.delegacion_manual) ILIKE '%calle%calle%' THEN 'Calle Calle'
-            ELSE COALESCE(d.nombre, a.delegacion_manual)
-          END
-        `.as("delegacionNombre"),
+        // Cuadrante canónica resuelta
+        sql<string | null>`COALESCE(d.nombre, a.cuadrante_manual)`.as("cuadranteNombre"),
       ])
       .orderBy("a.creado_en", "asc")
       .limit(limit)
@@ -194,7 +178,7 @@ export class IncidentesRepository {
   async obtenerAvisoPorId(id: string) {
     const aviso = await db
       .selectFrom("aviso_incidente")
-      .leftJoin("delegacion as d", "aviso_incidente.delegacion_id", "d.id")
+      .leftJoin("cuadrante as d", "aviso_incidente.cuadrante_id", "d.id")
       .where("aviso_incidente.id", "=", id)
       .select([
         "aviso_incidente.id",
@@ -217,15 +201,7 @@ export class IncidentesRepository {
         "aviso_incidente.incidente_id as incidenteId",
         "aviso_incidente.creado_en as creadoEn",
         "aviso_incidente.actualizado_en as actualizadoEn",
-        sql<string | null>`
-          CASE
-            WHEN COALESCE(d.nombre, aviso_incidente.delegacion_manual) ILIKE '%norte%' THEN 'Norte'
-            WHEN COALESCE(d.nombre, aviso_incidente.delegacion_manual) ILIKE '%sur%' THEN 'Sur'
-            WHEN COALESCE(d.nombre, aviso_incidente.delegacion_manual) ILIKE '%costa%' THEN 'Costa'
-            WHEN COALESCE(d.nombre, aviso_incidente.delegacion_manual) ILIKE '%calle%calle%' THEN 'Calle Calle'
-            ELSE COALESCE(d.nombre, aviso_incidente.delegacion_manual)
-          END
-        `.as("delegacionNombre"),
+        sql<string | null>`COALESCE(d.nombre, aviso_incidente.cuadrante_manual)`.as("cuadranteNombre"),
       ])
       .executeTakeFirst();
 
@@ -355,6 +331,14 @@ export class IncidentesRepository {
         : null;
       const prioridadFinal = calculoBase ? calculoBase.prioridadBase : "MEDIA";
 
+      const cuadranteDetectadoId =
+        aviso.cuadrante_id ??
+        (await detectarCuadrantePorCoordenadas(
+          trx,
+          Number(aviso.latitud),
+          Number(aviso.longitud)
+        ));
+
       const nuevoIncidente = await trx
         .insertInto("incidente")
         .values({
@@ -362,6 +346,7 @@ export class IncidentesRepository {
           codigo,
           codigo_seguimiento: aviso.codigo_seguimiento,
           tipo_incidente_id: tipoIncidenteValidoId,
+          cuadrante_id: cuadranteDetectadoId,
           tipo_afectacion: aviso.tipo_afectacion,
           direccion_texto: aviso.direccion_texto,
           referencia_ubicacion: input.referenciaUbicacion ?? aviso.referencia_ubicacion ?? null,

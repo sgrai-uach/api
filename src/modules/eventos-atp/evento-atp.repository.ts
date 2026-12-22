@@ -30,7 +30,7 @@ export interface DatosCrearEventoAtpRepo {
   nivelAlerta: NivelAlertaEventoAtp;
   fechaInicio: Date;
   fechaTermino: Date;
-  delegacionIds: string[];
+  cuadranteIds: string[];
   creadoPorId: string;
 }
 
@@ -53,7 +53,7 @@ export interface FilaEventoAtp {
   actualizado_en: Date;
 }
 
-export interface FilaDelegacionEventoAtp {
+export interface FilaCuadranteEventoAtp {
   id: string;
   codigo: string;
   nombre: string;
@@ -61,34 +61,34 @@ export interface FilaDelegacionEventoAtp {
 
 export interface ResultadoInsercionEventoAtp {
   evento: FilaEventoAtp;
-  delegaciones: FilaDelegacionEventoAtp[];
+  cuadrantes: FilaCuadranteEventoAtp[];
 }
 
 /**
- * Verifica cuáles delegaciones existen y están activas en el catálogo municipal.
+ * Verifica cuáles cuadrantes existen y están activas en el catálogo municipal.
  * Permite entregar un error de negocio claro antes de violar la FK.
  *
  * Puede ejecutarse dentro de una transacción (`trx`) para evitar que una
- * delegación sea desactivada entre la validación y el INSERT.
+ * cuadrante sea desactivada entre la validación y el INSERT.
  */
-export async function verificarDelegacionesExisten(
-  delegacionIds: string[],
+export async function verificarCuadrantesExisten(
+  cuadranteIds: string[],
   trx?: Transaction<Database>
 ): Promise<{ existentes: string[]; faltantes: string[] }> {
-  if (delegacionIds.length === 0) {
+  if (cuadranteIds.length === 0) {
     return { existentes: [], faltantes: [] };
   }
 
   const filas = await (trx ?? db)
-    .selectFrom("delegacion")
+    .selectFrom("cuadrante")
     .select("id")
-    .where("id", "in", delegacionIds)
+    .where("id", "in", cuadranteIds)
     .where("activo", "=", true)
     .execute();
 
   const existentes = filas.map((fila) => fila.id);
   const setExistentes = new Set(existentes);
-  const faltantes = delegacionIds.filter((id) => !setExistentes.has(id));
+  const faltantes = cuadranteIds.filter((id) => !setExistentes.has(id));
 
   return { existentes, faltantes };
 }
@@ -193,30 +193,30 @@ export async function generarSiguienteCodigoEventoAtp(
 }
 
 /**
- * Inserta un Evento ATP y sus delegaciones afectadas en una sola transacción
+ * Inserta un Evento ATP y sus cuadrantes afectadas en una sola transacción
  * PostgreSQL. Si falla cualquier inserción, se revierte todo el conjunto.
  *
  * Dentro de la misma transacción se:
- * - validan las delegaciones activas existentes;
+ * - validan las cuadrantes activas existentes;
  * - verifica la unicidad del código manual (con advisory lock por código);
  * - genera el correlativo automático (con advisory lock por año);
  * - captura `SQLSTATE 23505` para responder `409 Conflict` en vez de `500`.
  */
-export async function insertarEventoAtpConDelegaciones(
+export async function insertarEventoAtpConCuadrantes(
   datos: DatosCrearEventoAtpRepo
 ): Promise<ResultadoInsercionEventoAtp> {
   return await db.transaction().execute(async (trx) => {
     const codigoManual = datos.codigo?.trim().toUpperCase() || undefined;
 
-    // 1. Validar que las delegaciones seleccionadas existan y estén activas
-    const { faltantes } = await verificarDelegacionesExisten(
-      datos.delegacionIds,
+    // 1. Validar que las cuadrantes seleccionadas existan y estén activas
+    const { faltantes } = await verificarCuadrantesExisten(
+      datos.cuadranteIds,
       trx
     );
 
     if (faltantes.length > 0) {
       throw new BadRequestError(
-        `Las siguientes delegaciones no existen en el sistema: ${faltantes.join(", ")}.`
+        `Las siguientes cuadrantes no existen en el sistema: ${faltantes.join(", ")}.`
       );
     }
 
@@ -283,21 +283,21 @@ export async function insertarEventoAtpConDelegaciones(
       throw error;
     }
 
-    if (datos.delegacionIds.length > 0) {
+    if (datos.cuadranteIds.length > 0) {
       await trx
-        .insertInto("evento_atp_delegacion")
+        .insertInto("evento_atp_cuadrante")
         .values(
-          datos.delegacionIds.map((delegacionId) => ({
+          datos.cuadranteIds.map((cuadranteId) => ({
             evento_atp_id: evento.id,
-            delegacion_id: delegacionId,
+            cuadrante_id: cuadranteId,
           }))
         )
         .execute();
     }
 
-    const delegaciones = await trx
-      .selectFrom("evento_atp_delegacion as ed")
-      .innerJoin("delegacion as d", "d.id", "ed.delegacion_id")
+    const cuadrantes = await trx
+      .selectFrom("evento_atp_cuadrante as ed")
+      .innerJoin("cuadrante as d", "d.id", "ed.cuadrante_id")
       .select([
         "d.id as id",
         "d.codigo as codigo",
@@ -309,13 +309,13 @@ export async function insertarEventoAtpConDelegaciones(
 
     return {
       evento,
-      delegaciones: delegaciones as unknown as FilaDelegacionEventoAtp[],
+      cuadrantes: cuadrantes as unknown as FilaCuadranteEventoAtp[],
     };
   });
 }
 
 /**
- * Obtiene un Evento ATP con sus delegaciones. Útil para H60 y para pruebas.
+ * Obtiene un Evento ATP con sus cuadrantes. Útil para H60 y para pruebas.
  */
 export async function obtenerEventoAtpPorId(
   id: string
@@ -332,9 +332,9 @@ export async function obtenerEventoAtpPorId(
     return null;
   }
 
-  const delegaciones = await db
-    .selectFrom("evento_atp_delegacion as ed")
-    .innerJoin("delegacion as d", "d.id", "ed.delegacion_id")
+  const cuadrantes = await db
+    .selectFrom("evento_atp_cuadrante as ed")
+    .innerJoin("cuadrante as d", "d.id", "ed.cuadrante_id")
     .select(["d.id as id", "d.codigo as codigo", "d.nombre as nombre"])
     .where("ed.evento_atp_id", "=", id)
     .orderBy("d.nombre", "asc")
@@ -342,7 +342,7 @@ export async function obtenerEventoAtpPorId(
 
   return {
     evento: evento as unknown as FilaEventoAtp,
-    delegaciones: delegaciones as unknown as FilaDelegacionEventoAtp[],
+    cuadrantes: cuadrantes as unknown as FilaCuadranteEventoAtp[],
   };
 }
 
@@ -355,7 +355,7 @@ export interface FiltrosListarEventosAtp {
   tipoAmenaza?: TipoAmenazaEventoAtp;
   fechaDesde?: string;
   fechaHasta?: string;
-  delegacionId?: string;
+  cuadranteId?: string;
   busqueda?: string;
 }
 
@@ -372,17 +372,17 @@ export interface OpcionesPaginacionAtp {
 }
 
 /**
- * Obtiene las delegaciones de un conjunto de Eventos ATP agrupadas por evento.
+ * Obtiene las cuadrantes de un conjunto de Eventos ATP agrupadas por evento.
  */
-async function obtenerDelegacionesPorEvento(
+async function obtenerCuadrantesPorEvento(
   eventoIds: string[]
-): Promise<Map<string, FilaDelegacionEventoAtp[]>> {
-  const mapa = new Map<string, FilaDelegacionEventoAtp[]>();
+): Promise<Map<string, FilaCuadranteEventoAtp[]>> {
+  const mapa = new Map<string, FilaCuadranteEventoAtp[]>();
   if (eventoIds.length === 0) return mapa;
 
   const filas = await db
-    .selectFrom("evento_atp_delegacion as ed")
-    .innerJoin("delegacion as d", "d.id", "ed.delegacion_id")
+    .selectFrom("evento_atp_cuadrante as ed")
+    .innerJoin("cuadrante as d", "d.id", "ed.cuadrante_id")
     .select([
       "ed.evento_atp_id as evento_atp_id",
       "d.id as id",
@@ -446,14 +446,14 @@ export async function listarEventosAtpPaginadosRepo(
       );
     }
 
-    if (filtros.delegacionId) {
+    if (filtros.cuadranteId) {
       query = query.where((eb) =>
         eb.exists(
           eb
-            .selectFrom("evento_atp_delegacion as ed")
+            .selectFrom("evento_atp_cuadrante as ed")
             .select("ed.id")
             .whereRef("ed.evento_atp_id", "=", "evento_atp.id")
-            .where("ed.delegacion_id", "=", filtros.delegacionId!)
+            .where("ed.cuadrante_id", "=", filtros.cuadranteId!)
         )
       );
     }
@@ -486,11 +486,11 @@ export async function listarEventosAtpPaginadosRepo(
     .execute();
 
   const ids = eventos.map((evento) => evento.id);
-  const delegaciones = await obtenerDelegacionesPorEvento(ids);
+  const cuadrantes = await obtenerCuadrantesPorEvento(ids);
 
   return {
     eventos: eventos as unknown as FilaEventoAtp[],
-    delegaciones,
+    cuadrantes,
     total,
   };
 }
@@ -738,7 +738,7 @@ export interface DatosActualizarEventoAtpRepo {
   nivelAlerta?: NivelAlertaEventoAtp;
   fechaInicio?: Date;
   fechaTermino?: Date;
-  delegacionIds?: string[];
+  cuadranteIds?: string[];
   estado?: "ACTIVO" | "FINALIZADO";
 }
 
@@ -751,7 +751,7 @@ export interface DatosActualizarEventoAtpRepo {
  * - La transición permitida es ACTIVO -> FINALIZADO.
  * - Al finalizar se exige explícitamente la fecha real de término, que debe ser
  *   igual o posterior a la fecha de inicio resultante.
- * - Si se envían delegaciones, se sincroniza la tabla puente por diferencia.
+ * - Si se envían cuadrantes, se sincroniza la tabla puente por diferencia.
  * - Cada edición registra `actualizado_en` y `actualizado_por_id`.
  */
 export async function actualizarEventoAtpRepo(
@@ -793,40 +793,40 @@ export async function actualizarEventoAtpRepo(
       );
     }
 
-    if (datos.delegacionIds !== undefined) {
-      const { faltantes } = await verificarDelegacionesExisten(
-        datos.delegacionIds,
+    if (datos.cuadranteIds !== undefined) {
+      const { faltantes } = await verificarCuadrantesExisten(
+        datos.cuadranteIds,
         trx
       );
 
       if (faltantes.length > 0) {
         throw new BadRequestError(
-          `Las siguientes delegaciones no existen en el sistema: ${faltantes.join(", ")}.`
+          `Las siguientes cuadrantes no existen en el sistema: ${faltantes.join(", ")}.`
         );
       }
 
       const actuales = await trx
-        .selectFrom("evento_atp_delegacion")
-        .select("delegacion_id")
+        .selectFrom("evento_atp_cuadrante")
+        .select("cuadrante_id")
         .where("evento_atp_id", "=", id)
         .execute();
 
-      const actualesIds = new Set(actuales.map((fila) => fila.delegacion_id));
-      const nuevosIds = new Set(datos.delegacionIds);
-      const agregar = datos.delegacionIds.filter(
-        (delegacionId) => !actualesIds.has(delegacionId)
+      const actualesIds = new Set(actuales.map((fila) => fila.cuadrante_id));
+      const nuevosIds = new Set(datos.cuadranteIds);
+      const agregar = datos.cuadranteIds.filter(
+        (cuadranteId) => !actualesIds.has(cuadranteId)
       );
       const quitar = Array.from(actualesIds).filter(
-        (delegacionId) => !nuevosIds.has(delegacionId)
+        (cuadranteId) => !nuevosIds.has(cuadranteId)
       );
 
       if (agregar.length > 0) {
         await trx
-          .insertInto("evento_atp_delegacion")
+          .insertInto("evento_atp_cuadrante")
           .values(
-            agregar.map((delegacionId) => ({
+            agregar.map((cuadranteId) => ({
               evento_atp_id: id,
-              delegacion_id: delegacionId,
+              cuadrante_id: cuadranteId,
             }))
           )
           .execute();
@@ -834,9 +834,9 @@ export async function actualizarEventoAtpRepo(
 
       if (quitar.length > 0) {
         await trx
-          .deleteFrom("evento_atp_delegacion")
+          .deleteFrom("evento_atp_cuadrante")
           .where("evento_atp_id", "=", id)
-          .where("delegacion_id", "in", quitar)
+          .where("cuadrante_id", "in", quitar)
           .execute();
       }
     }
@@ -858,9 +858,9 @@ export async function actualizarEventoAtpRepo(
       .returningAll()
       .executeTakeFirstOrThrow();
 
-    const delegaciones = await trx
-      .selectFrom("evento_atp_delegacion as ed")
-      .innerJoin("delegacion as d", "d.id", "ed.delegacion_id")
+    const cuadrantes = await trx
+      .selectFrom("evento_atp_cuadrante as ed")
+      .innerJoin("cuadrante as d", "d.id", "ed.cuadrante_id")
       .select(["d.id as id", "d.codigo as codigo", "d.nombre as nombre"])
       .where("ed.evento_atp_id", "=", id)
       .orderBy("d.nombre", "asc")
@@ -868,7 +868,7 @@ export async function actualizarEventoAtpRepo(
 
     return {
       evento: fila as unknown as FilaEventoAtp,
-      delegaciones: delegaciones as unknown as FilaDelegacionEventoAtp[],
+      cuadrantes: cuadrantes as unknown as FilaCuadranteEventoAtp[],
     };
   });
 }

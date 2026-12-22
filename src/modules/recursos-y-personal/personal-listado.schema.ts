@@ -26,11 +26,11 @@ export const EstadoOperativoEnum = EstadoOperativoPersonalEnum;
  * Esquema de consulta para listar personal/empleados con paginación y filtros.
  */
 export const ListarPersonalQuerySchema = PaginationQuerySchema.extend({
-  delegacionId: z.string().uuid().optional().openapi({
-    description: "Filtrar por UUID de delegación territorial",
+  cuadranteId: z.string().uuid().optional().openapi({
+    description: "Filtrar por UUID de cuadrante territorial",
     example: "30000000-0000-4000-8000-000000000001",
   }),
-  delegacion_id: z.string().uuid().optional(),
+  cuadrante_id: z.string().uuid().optional(),
   rolId: z.string().uuid().optional().openapi({
     description: "Filtrar por UUID de rol",
   }),
@@ -135,9 +135,9 @@ export const PersonalItemSchema = z.object({
   rol_id: z.string().uuid().nullable(),
   rol_codigo: z.string().nullable(),
   rol_nombre: z.string().nullable(),
-  delegacion_id: z.string().uuid().nullable(),
-  delegacion_codigo: z.string().nullable(),
-  delegacion_nombre: z.string().nullable(),
+  cuadrante_id: z.string().uuid().nullable(),
+  cuadrante_codigo: z.string().nullable(),
+  cuadrante_nombre: z.string().nullable(),
   personal_id: z.string().uuid().nullable(),
   especialidad: z.string().nullable(),
   cargo: z.string().nullable(),

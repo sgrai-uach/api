@@ -15,27 +15,27 @@ const inputValido = {
   nivelAlerta: "AMARILLA" as const,
   fechaInicio: "2026-05-01T10:00",
   fechaTermino: "2026-05-03T18:00",
-  delegacionIds: ["30000000-0000-4000-8000-000000000001"],
+  cuadranteIds: ["30000000-0000-4000-8000-000000000001"],
 };
 
 describe("Evento ATP - Esquema Zod (H61)", () => {
-  it("debe aceptar un evento válido y aplicar delegaciones vacías por defecto", () => {
+  it("debe aceptar un evento válido y aplicar cuadrantes vacías por defecto", () => {
     const resultado = CrearEventoAtpInputSchema.safeParse(inputValido);
 
     expect(resultado.success).toBe(true);
     if (resultado.success) {
       expect(resultado.data.nombre).toBe(inputValido.nombre);
-      expect(resultado.data.delegacionIds).toHaveLength(1);
+      expect(resultado.data.cuadranteIds).toHaveLength(1);
     }
   });
 
-  it("debe aceptar alcance comunal cuando no se envían delegaciones", () => {
-    const sinDelegaciones = { ...inputValido, delegacionIds: undefined };
-    const resultado = CrearEventoAtpInputSchema.safeParse(sinDelegaciones);
+  it("debe aceptar alcance comunal cuando no se envían cuadrantes", () => {
+    const sinCuadrantes = { ...inputValido, cuadranteIds: undefined };
+    const resultado = CrearEventoAtpInputSchema.safeParse(sinCuadrantes);
 
     expect(resultado.success).toBe(true);
     if (resultado.success) {
-      expect(resultado.data.delegacionIds).toEqual([]);
+      expect(resultado.data.cuadranteIds).toEqual([]);
     }
   });
 
@@ -99,17 +99,17 @@ describe("Evento ATP - Esquema Zod (H61)", () => {
     expect(resultado.success).toBe(true);
   });
 
-  it("debe rechazar delegaciones duplicadas", () => {
-    const delegacionId = "30000000-0000-4000-8000-000000000001";
+  it("debe rechazar cuadrantes duplicadas", () => {
+    const cuadranteId = "30000000-0000-4000-8000-000000000001";
     const resultado = CrearEventoAtpInputSchema.safeParse({
       ...inputValido,
-      delegacionIds: [delegacionId, delegacionId],
+      cuadranteIds: [cuadranteId, cuadranteId],
     });
 
     expect(resultado.success).toBe(false);
     if (!resultado.success) {
       expect(
-        resultado.error.issues.some((i) => i.path.includes("delegacionIds"))
+        resultado.error.issues.some((i) => i.path.includes("cuadranteIds"))
       ).toBe(true);
     }
   });
@@ -271,18 +271,18 @@ describe("Evento ATP - Filtros de listado (H62)", () => {
     }
   });
 
-  it("trata estado, tipoAmenaza y delegacionId vacíos como filtros omitidos", () => {
+  it("trata estado, tipoAmenaza y cuadranteId vacíos como filtros omitidos", () => {
     const resultado = ListarEventosAtpQuerySchema.safeParse({
       estado: "",
       tipoAmenaza: "   ",
-      delegacionId: "",
+      cuadranteId: "",
     });
 
     expect(resultado.success).toBe(true);
     if (resultado.success) {
       expect(resultado.data.estado).toBeUndefined();
       expect(resultado.data.tipoAmenaza).toBeUndefined();
-      expect(resultado.data.delegacionId).toBeUndefined();
+      expect(resultado.data.cuadranteId).toBeUndefined();
     }
   });
 });
@@ -343,10 +343,10 @@ describe("Evento ATP - Esquema de edición Zod (H64)", () => {
     expect(resultado.success).toBe(false);
   });
 
-  it("rechaza delegaciones duplicadas", () => {
+  it("rechaza cuadrantes duplicadas", () => {
     const id = "30000000-0000-4000-8000-000000000001";
     const resultado = ActualizarEventoAtpInputSchema.safeParse({
-      delegacionIds: [id, id],
+      cuadranteIds: [id, id],
     });
 
     expect(resultado.success).toBe(false);

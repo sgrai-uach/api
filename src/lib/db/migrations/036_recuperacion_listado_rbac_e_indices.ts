@@ -12,7 +12,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
 
   // 2. Índices de optimización para listado, ordenamiento y filtros (H73)
   await sql`CREATE INDEX IF NOT EXISTS idx_recuperacion_creado_en ON recuperacion (creado_en DESC);`.execute(db);
-  await sql`CREATE INDEX IF NOT EXISTS idx_recuperacion_delegacion_estado ON recuperacion (delegacion_id, estado);`.execute(db);
+  await sql`CREATE INDEX IF NOT EXISTS idx_recuperacion_cuadrante_estado ON recuperacion (cuadrante_id, estado);`.execute(db);
   await sql`CREATE INDEX IF NOT EXISTS idx_recuperacion_eliminado_en ON recuperacion (eliminado_en);`.execute(db);
 
   // 3. Registrar permiso RBAC 'recuperacion:leer' y asignarlo a ADMIN, ENCARGADO y SUPERVISOR
@@ -91,7 +91,7 @@ export async function down(db: Kysely<unknown>): Promise<void> {
 
   // 2. Eliminar índices
   await sql`DROP INDEX IF EXISTS idx_recuperacion_eliminado_en;`.execute(db);
-  await sql`DROP INDEX IF EXISTS idx_recuperacion_delegacion_estado;`.execute(db);
+  await sql`DROP INDEX IF EXISTS idx_recuperacion_cuadrante_estado;`.execute(db);
   await sql`DROP INDEX IF EXISTS idx_recuperacion_creado_en;`.execute(db);
 
   // 3. Eliminar columnas añadidas

@@ -6,7 +6,7 @@ import { UnauthorizedError } from "@/modules/seguridad/errors";
 /**
  * GET /api/catalogos
  *
- * Entrega los catálogos de referencia (roles, delegaciones, especialidades y cargos).
+ * Entrega los catálogos de referencia (roles, cuadrantes, especialidades y cargos).
  * Requiere autenticación JWT válida.
  */
 export async function GET(request: NextRequest) {
@@ -20,9 +20,9 @@ export async function GET(request: NextRequest) {
       .orderBy("nombre", "asc")
       .execute();
 
-    const delegaciones = await db
-      .selectFrom("delegaciones")
-      .select(["id", "codigo", "nombre"])
+    const cuadrantes = await db
+      .selectFrom("cuadrantes")
+      .select(["id", "codigo", "nombre", "color", "textura"])
       .where("activo", "=", true)
       .orderBy("nombre", "asc")
       .execute();
@@ -48,7 +48,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       data: {
         roles,
-        delegaciones,
+        cuadrantes,
         especialidades: especialidades.map((e) => e.especialidad!),
         cargos: cargos.map((c) => c.cargo!),
       },

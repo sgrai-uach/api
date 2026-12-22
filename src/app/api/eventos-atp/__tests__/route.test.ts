@@ -24,7 +24,7 @@ describe("Route Handler POST /api/eventos-atp (H61)", () => {
     nivelAlerta: "AMARILLA",
     fechaInicio: "2026-05-01T10:00",
     fechaTermino: "2026-05-03T18:00",
-    delegacionIds: ["30000000-0000-4000-8000-000000000001"],
+    cuadranteIds: ["30000000-0000-4000-8000-000000000001"],
   };
 
   const respuestaEvento: EventoAtpResponse = {
@@ -37,11 +37,11 @@ describe("Route Handler POST /api/eventos-atp (H61)", () => {
     fechaInicio: "2026-05-01T10:00:00.000Z",
     fechaTermino: "2026-05-03T18:00:00.000Z",
     estado: "ACTIVO",
-    delegaciones: [
+    cuadrantes: [
       {
         id: "30000000-0000-4000-8000-000000000001",
-        codigo: "DEL_NORTE",
-        nombre: "Delegación Municipal Norte",
+        codigo: "CUA_NORTE",
+        nombre: "Cuadrante Norte",
       },
     ],
     creadoPorId: adminId,
@@ -156,11 +156,11 @@ describe("Route Handler POST /api/eventos-atp (H61)", () => {
     expect(json.message).toContain("Ya existe un Evento ATP");
   });
 
-  it("debe responder 400 cuando las delegaciones no existen o están inactivas", async () => {
+  it("debe responder 400 cuando las cuadrantes no existen o están inactivas", async () => {
     vi.spyOn(authGuard, "extraerUsuarioId").mockResolvedValueOnce(adminId);
     vi.spyOn(eventoAtpService, "crearEventoAtpService").mockRejectedValueOnce(
       new BadRequestError(
-        "Las siguientes delegaciones no existen en el sistema: 30000000-0000-4000-8000-999999999999."
+        "Las siguientes cuadrantes no existen en el sistema: 30000000-0000-4000-8000-999999999999."
       )
     );
 
@@ -228,7 +228,7 @@ describe("Route Handler GET /api/eventos-atp (H60)", () => {
         fechaInicio: "2026-05-01T10:00:00.000Z",
         fechaTermino: "2026-05-03T18:00:00.000Z",
         estado: "ACTIVO",
-        delegaciones: [],
+        cuadrantes: [],
         creadoPorId: encargadoId,
         creadoEn: "2026-05-01T09:55:00.000Z",
         actualizadoEn: "2026-05-01T09:55:00.000Z",
@@ -314,7 +314,7 @@ describe("Route Handler GET /api/eventos-atp (H60)", () => {
     expect(res.status).toBe(403);
   });
 
-  it("debe tratar estado, tipoAmenaza y delegacionId vacíos como filtros omitidos", async () => {
+  it("debe tratar estado, tipoAmenaza y cuadranteId vacíos como filtros omitidos", async () => {
     vi.spyOn(authGuard, "extraerUsuarioId").mockResolvedValueOnce(encargadoId);
     vi.spyOn(eventoAtpService, "listarEventosAtpService").mockResolvedValueOnce({
       message: "Listado de Eventos ATP obtenido exitosamente.",
@@ -332,7 +332,7 @@ describe("Route Handler GET /api/eventos-atp (H60)", () => {
     });
 
     const req = new NextRequest(
-      "http://localhost:3000/api/eventos-atp?estado=&tipoAmenaza=&delegacionId=",
+      "http://localhost:3000/api/eventos-atp?estado=&tipoAmenaza=&cuadranteId=",
       { method: "GET" }
     );
 
@@ -343,7 +343,7 @@ describe("Route Handler GET /api/eventos-atp (H60)", () => {
       expect.objectContaining({
         estado: undefined,
         tipoAmenaza: undefined,
-        delegacionId: undefined,
+        cuadranteId: undefined,
       }),
       encargadoId
     );

@@ -185,7 +185,7 @@ describe("Route Handler POST /api/eventos-atp/recuperacion (HU-29)", () => {
       estado: "PLANIFICADA" as const,
       eventoAtpId: null,
       familiasAfectadas: payloadValido.familiasAfectadas,
-      delegacion: null,
+      cuadrante: null,
       mision: {
         id: "60000000-0000-4000-8000-000000000001",
         codigo: "MIS-2026-0001",
@@ -310,10 +310,10 @@ describe("Route Handler GET /api/eventos-atp/recuperacion (HU-73 / HU-32)", () =
           prioridad: "ALTA",
           estado: "PLANIFICADA",
           familiasAfectadas: 4,
-          delegacion: {
+          cuadrante: {
             id: "30000000-0000-4000-8000-000000000001",
             codigo: "DEL-SUR",
-            nombre: "Delegación Municipal Sur",
+            nombre: "Cuadrante Sur",
           },
           cantidadInsumosAsignados: 15,
           totalTiposInsumos: 2,
@@ -342,7 +342,7 @@ describe("Route Handler GET /api/eventos-atp/recuperacion (HU-73 / HU-32)", () =
     vi.spyOn(recuperacionService, "listarRecuperacionesService").mockResolvedValueOnce(respuestaMock);
 
     const req = new NextRequest(
-      "http://localhost:3000/api/eventos-atp/recuperacion?delegacionId=30000000-0000-4000-8000-000000000001&estado=PLANIFICADA",
+      "http://localhost:3000/api/eventos-atp/recuperacion?cuadranteId=30000000-0000-4000-8000-000000000001&estado=PLANIFICADA",
       {
         headers: { authorization: "Bearer token-valido" },
       }

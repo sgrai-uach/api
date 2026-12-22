@@ -492,9 +492,9 @@ export interface FilaUnidadEnTerrenoMapa {
   longitud: number | string | null;
   ultima_actualizacion_ubicacion: Date | string | null;
   actualizado_en: Date | string;
-  delegacion_id: string | null;
-  delegacion_codigo: string | null;
-  delegacion_nombre: string | null;
+  cuadrante_id: string | null;
+  cuadrante_codigo: string | null;
+  cuadrante_nombre: string | null;
   mision_id: string | null;
   mision_codigo: string | null;
   mision_tipo: string | null;
@@ -507,9 +507,9 @@ async function consultarUnidadesTabla(params: {
   executor: Kysely<Database>;
   tipoUnidad: TipoUnidadTelemetria;
   unidadId?: string;
-  delegacionId?: string;
+  cuadranteId?: string;
 }): Promise<FilaUnidadEnTerrenoMapa[]> {
-  const { executor, tipoUnidad, unidadId, delegacionId } = params;
+  const { executor, tipoUnidad, unidadId, cuadranteId } = params;
   const esPatrulla = tipoUnidad === "PATRULLA";
   const tabla = sql.table(esPatrulla ? "patrulla_verificadora" : "cuadrilla");
   const fkMision = sql.ref(esPatrulla ? "m.patrulla_id" : "m.cuadrilla_id");
@@ -524,7 +524,7 @@ async function consultarUnidadesTabla(params: {
     sql`u.estado NOT IN (${sql.join(ESTADOS_NO_EN_TERRENO.map((e) => sql`${e}`))})`,
   ];
   if (unidadId) condiciones.push(sql`u.id = ${unidadId}::uuid`);
-  if (delegacionId) condiciones.push(sql`u.delegacion_id = ${delegacionId}::uuid`);
+  if (cuadranteId) condiciones.push(sql`u.cuadrante_id = ${cuadranteId}::uuid`);
 
   const resultado = await sql<FilaUnidadEnTerrenoMapa>`
     SELECT
@@ -537,15 +537,15 @@ async function consultarUnidadesTabla(params: {
       u.longitud,
       u.ultima_actualizacion_ubicacion,
       ${actualizadoCol} AS actualizado_en,
-      d.id AS delegacion_id,
-      d.codigo AS delegacion_codigo,
-      d.nombre AS delegacion_nombre,
+      d.id AS cuadrante_id,
+      d.codigo AS cuadrante_codigo,
+      d.nombre AS cuadrante_nombre,
       mision_activa.mision_id,
       mision_activa.mision_codigo,
       mision_activa.mision_tipo,
       mision_activa.mision_estado
     FROM ${tabla} u
-    LEFT JOIN delegacion d ON d.id = u.delegacion_id
+    LEFT JOIN cuadrante d ON d.id = u.cuadrante_id
     LEFT JOIN LATERAL (
       SELECT
         m.id AS mision_id,
@@ -569,13 +569,13 @@ async function consultarUnidadesTabla(params: {
 /**
  * Lista las patrullas y cuadrillas activas desplegadas en terreno (excluyendo
  * DISPONIBLE y NO_DISPONIBLE), incluyendo su última posición persistida,
- * delegación y misión activa en curso/despachada.
+ * cuadrante y misión activa en curso/despachada.
  */
 export async function listarUnidadesEnTerrenoMapaRepo(
   filtros: {
     tipoUnidad?: TipoUnidadTelemetria;
     unidadId?: string;
-    delegacionId?: string;
+    cuadranteId?: string;
   },
   executor: Kysely<Database> = db
 ): Promise<FilaUnidadEnTerrenoMapa[]> {
@@ -591,7 +591,7 @@ export async function listarUnidadesEnTerrenoMapaRepo(
         executor,
         tipoUnidad,
         unidadId: filtros.unidadId,
-        delegacionId: filtros.delegacionId,
+        cuadranteId: filtros.cuadranteId,
       })
     )
   );

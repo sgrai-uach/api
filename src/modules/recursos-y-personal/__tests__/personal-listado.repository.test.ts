@@ -39,7 +39,7 @@ describe("Repositorio de listado de personal (H11)", () => {
     mockBuilder.executeTakeFirst.mockResolvedValue({ total: 0 });
   });
 
-  it("debe consultar las tablas canónicas (usuario, rol, delegacion) y no las vistas plurales", async () => {
+  it("debe consultar las tablas canónicas (usuario, rol, cuadrante) y no las vistas plurales", async () => {
     await listarPersonalPaginadoRepo({
       page: 1,
       limit: 20,
@@ -49,7 +49,7 @@ describe("Repositorio de listado de personal (H11)", () => {
 
     expect(mockBuilder.selectFrom).toHaveBeenCalledWith("usuario");
     const joins = mockBuilder.leftJoin.mock.calls.map((c) => c[0]);
-    expect(joins).toEqual(["rol", "delegacion", "personal"]);
+    expect(joins).toEqual(["rol", "cuadrante", "personal"]);
   });
 
   it("debe proyectar usuario.estado_operativo y personal.disponible_terreno", async () => {

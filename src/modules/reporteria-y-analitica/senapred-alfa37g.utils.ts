@@ -5,7 +5,7 @@ import {
 import { ZONA_HORARIA_CHILE } from "./dashboard-estadisticas.utils";
 import type {
   DatosCrudosAlfa37g,
-  DelegacionFiltroRepo,
+  CuadranteFiltroRepo,
   EventoAtpFiltroRepo,
 } from "./senapred-alfa37g.repository";
 import {
@@ -487,7 +487,7 @@ function formatearNivelAlertaLegible(nivel: string): string {
 
 export interface ContextoBorradorInformeAlfa {
   eventoAtp: EventoAtpFiltroRepo;
-  delegacion: DelegacionFiltroRepo | null;
+  cuadrante: CuadranteFiltroRepo | null;
   fechaDesde: string | null;
   fechaHasta: string | null;
   correlativoSugerido: number;
@@ -755,9 +755,9 @@ export function construirBorradorInformeAlfa(
       fechaTermino: contexto.eventoAtp.fecha_termino.toISOString(),
     },
     filtros: {
-      delegacionId: contexto.delegacion?.id ?? null,
-      delegacionNombre:
-        contexto.delegacion?.nombre ?? "Todas las delegaciones comunales",
+      cuadranteId: contexto.cuadrante?.id ?? null,
+      cuadranteNombre:
+        contexto.cuadrante?.nombre ?? "Todas las cuadrantes comunales",
       fechaDesde: contexto.fechaDesde,
       fechaHasta: contexto.fechaHasta,
     },

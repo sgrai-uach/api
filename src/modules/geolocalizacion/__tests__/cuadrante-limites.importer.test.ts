@@ -3,14 +3,14 @@ import { db } from "@/lib/db";
 import { setRedisClientForTesting } from "@/lib/redis";
 import {
   GeoJsonLimitesFeatureCollectionSchema,
-  importarLimitesDelegacionesGeoJson,
-} from "../delegacion-limites.importer";
+  importarLimitesCuadrantesGeoJson,
+} from "../cuadrante-limites.importer";
 import {
-  LIMITES_DELEGACIONES_APROXIMADOS_DEV,
-  sembrarLimitesDelegacionesAproximados,
-} from "@/../scripts/seed/limites-delegaciones-dev";
+  LIMITES_CUADRANTES_APROXIMADOS_DEV,
+  sembrarLimitesCuadrantesAproximados,
+} from "@/../scripts/seed/limites-cuadrantes-dev";
 
-describe("Importador de límites de delegaciones (HU-49)", () => {
+describe("Importador de límites de cuadrantes (HU-49)", () => {
   const polygonValido = {
     type: "Polygon" as const,
     coordinates: [
@@ -29,25 +29,37 @@ describe("Importador de límites de delegaciones (HU-49)", () => {
     setRedisClientForTesting(null);
   });
 
-  it("debe rechazar códigos de delegación desconocidos y geometrías no poligonales", () => {
-    const codigoDesconocido = GeoJsonLimitesFeatureCollectionSchema.safeParse({
+  it("debe rechazar códigos vacíos y geometrías no poligonales, y aceptar códigos dinámicos", () => {
+    const codigoVacio = GeoJsonLimitesFeatureCollectionSchema.safeParse({
       type: "FeatureCollection",
       features: [
         {
           type: "Feature",
-          properties: { codigo: "DEL_INVENTADA" },
+          properties: { codigo: "" },
           geometry: polygonValido,
         },
       ],
     });
-    expect(codigoDesconocido.success).toBe(false);
+    expect(codigoVacio.success).toBe(false);
+
+    const codigoDinamico = GeoJsonLimitesFeatureCollectionSchema.safeParse({
+      type: "FeatureCollection",
+      features: [
+        {
+          type: "Feature",
+          properties: { codigo: "CUA_ISLA_TEJA" },
+          geometry: polygonValido,
+        },
+      ],
+    });
+    expect(codigoDinamico.success).toBe(true);
 
     const geometriaPoint = GeoJsonLimitesFeatureCollectionSchema.safeParse({
       type: "FeatureCollection",
       features: [
         {
           type: "Feature",
-          properties: { codigo: "DEL_NORTE" },
+          properties: { codigo: "CUA_NORTE" },
           geometry: { type: "Point", coordinates: [-73.24, -39.81] },
         },
       ],
@@ -62,7 +74,7 @@ describe("Importador de límites de delegaciones (HU-49)", () => {
       features: [
         {
           type: "Feature",
-          properties: { codigo: "DEL_NORTE" },
+          properties: { codigo: "CUA_NORTE" },
           geometry: polygonValido,
         },
       ],
@@ -72,8 +84,8 @@ describe("Importador de límites de delegaciones (HU-49)", () => {
     const duplicados = GeoJsonLimitesFeatureCollectionSchema.safeParse({
       type: "FeatureCollection",
       features: [
-        { type: "Feature", properties: { codigo: "DEL_NORTE" }, geometry: polygonValido },
-        { type: "Feature", properties: { codigo: "DEL_NORTE" }, geometry: polygonValido },
+        { type: "Feature", properties: { codigo: "CUA_NORTE" }, geometry: polygonValido },
+        { type: "Feature", properties: { codigo: "CUA_NORTE" }, geometry: polygonValido },
       ],
     });
     expect(duplicados.success).toBe(false);
@@ -83,7 +95,7 @@ describe("Importador de límites de delegaciones (HU-49)", () => {
       features: [
         {
           type: "Feature",
-          properties: { codigo: "DEL_NORTE" },
+          properties: { codigo: "CUA_NORTE" },
           geometry: {
             type: "Polygon",
             coordinates: [
@@ -119,12 +131,12 @@ describe("Importador de límites de delegaciones (HU-49)", () => {
     } as never);
 
     await expect(
-      importarLimitesDelegacionesGeoJson({
+      importarLimitesCuadrantesGeoJson({
         type: "FeatureCollection",
         features: [
           {
             type: "Feature",
-            properties: { codigo: "DEL_NORTE" },
+            properties: { codigo: "CUA_NORTE" },
             geometry: polygonValido,
           },
         ],
@@ -132,8 +144,8 @@ describe("Importador de límites de delegaciones (HU-49)", () => {
     ).rejects.toThrow("Self-intersection");
   });
 
-  it("debe actualizar delegaciones válidas dentro de una transacción e invalidar caché Redis", async () => {
-    const keysMock = vi.fn().mockResolvedValue(["mapa:delegaciones:limites:todas"]);
+  it("debe actualizar cuadrantes válidas dentro de una transacción e invalidar caché Redis", async () => {
+    const keysMock = vi.fn().mockResolvedValue(["mapa:cuadrantes:limites:todas"]);
     const delMock = vi.fn().mockResolvedValue(1);
     setRedisClientForTesting({
       status: "ready",
@@ -157,12 +169,12 @@ describe("Importador de límites de delegaciones (HU-49)", () => {
         }),
     } as never);
 
-    const resultado = await importarLimitesDelegacionesGeoJson({
+    const resultado = await importarLimitesCuadrantesGeoJson({
       type: "FeatureCollection",
       features: [
         {
           type: "Feature",
-          properties: { codigo: "DEL_NORTE" },
+          properties: { codigo: "CUA_NORTE" },
           geometry: polygonValido,
         },
       ],
@@ -171,23 +183,23 @@ describe("Importador de límites de delegaciones (HU-49)", () => {
     expect(resultado).toEqual({
       actualizadas: 1,
       omitidas: 0,
-      codigosActualizados: ["DEL_NORTE"],
+      codigosActualizados: ["CUA_NORTE"],
     });
     expect(executeQueryMock).toHaveBeenCalledTimes(2);
-    expect(keysMock).toHaveBeenCalledWith("mapa:delegaciones:limites:*");
-    expect(delMock).toHaveBeenCalledWith("mapa:delegaciones:limites:todas");
+    expect(keysMock).toHaveBeenCalledWith("mapa:cuadrantes:limites:*");
+    expect(delMock).toHaveBeenCalledWith("mapa:cuadrantes:limites:todas");
   });
 
   it("el seed local de límites aproximados debe ser válido y bloquearse en producción", async () => {
     const validacionSeed = GeoJsonLimitesFeatureCollectionSchema.safeParse(
-      LIMITES_DELEGACIONES_APROXIMADOS_DEV
+      LIMITES_CUADRANTES_APROXIMADOS_DEV
     );
     expect(validacionSeed.success).toBe(true);
-    expect(LIMITES_DELEGACIONES_APROXIMADOS_DEV.features).toHaveLength(4);
+    expect(LIMITES_CUADRANTES_APROXIMADOS_DEV.features).toHaveLength(4);
 
     vi.stubEnv("NODE_ENV", "production");
     vi.spyOn(console, "warn").mockImplementation(() => {});
-    const resProd = await sembrarLimitesDelegacionesAproximados();
+    const resProd = await sembrarLimitesCuadrantesAproximados();
     expect(resProd.omitidoPorProduccion).toBe(true);
     expect(resProd.actualizadas).toBe(0);
     vi.unstubAllEnvs();

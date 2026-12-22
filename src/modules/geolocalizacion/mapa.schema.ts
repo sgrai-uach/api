@@ -76,25 +76,25 @@ export const GeoJsonPointSchema = z.object({
 
 export const MapaFiltroBaseQuerySchema = z.object({
   bbox: BboxParamSchema.optional(),
-  delegacionId: z
+  cuadranteId: z
     .string()
-    .uuid("El identificador de delegación debe ser un UUID válido.")
+    .uuid("El identificador de cuadrante debe ser un UUID válido.")
     .optional()
     .openapi({
-      description: "Filtrar elementos georreferenciados por UUID de delegación territorial",
+      description: "Filtrar elementos georreferenciados por UUID de cuadrante territorial",
       example: "30000000-0000-4000-8000-000000000001",
     }),
 });
 
 export type MapaFiltroBaseQuery = z.infer<typeof MapaFiltroBaseQuerySchema>;
 
-export const DelegacionResumenMapaSchema = z.object({
+export const CuadranteResumenMapaSchema = z.object({
   id: z.string().uuid().openapi({ example: "30000000-0000-4000-8000-000000000001" }),
-  codigo: z.string().openapi({ example: "DEL_NORTE" }),
-  nombre: z.string().openapi({ example: "Delegación Municipal Norte" }),
+  codigo: z.string().openapi({ example: "CUA_NORTE" }),
+  nombre: z.string().openapi({ example: "Cuadrante Norte" }),
 });
 
-export type DelegacionResumenMapa = z.infer<typeof DelegacionResumenMapaSchema>;
+export type CuadranteResumenMapa = z.infer<typeof CuadranteResumenMapaSchema>;
 
 export const MisionActivaMapaSchema = z.object({
   id: z.string().uuid().openapi({ example: "70000000-0000-4000-8000-000000000001" }),

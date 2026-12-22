@@ -90,7 +90,7 @@ export async function GET(req: NextRequest, props: RouteContext) {
  * Edita un Evento ATP y permite decretar su cierre oficial (H64).
  *
  * - Requiere el permiso eventos_atp:editar o rol Administrador.
- * - Acepta una actualización parcial de datos, delegaciones y estado.
+ * - Acepta una actualización parcial de datos, cuadrantes y estado.
  * - Solo permite la transición ACTIVO -> FINALIZADO.
  * - Al finalizar exige la fecha real de término.
  */

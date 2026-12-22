@@ -164,7 +164,7 @@ describe("Route Handler GET /api/misiones (Listado Encargado - H34/H48/H51/H24)"
     vi.mocked(misionListadoService.listarMisionesService).mockResolvedValueOnce(respuestaListadoVacio);
 
     const req = new NextRequest(
-      "http://localhost:3000/api/misiones?delegacionId=30000000-0000-4000-8000-000000000001&estado=EN_CURSO&fechaDesde=2026-10-01&fechaHasta=2026-10-31&eventoAtpId=50000000-0000-4000-8000-000000000001&busqueda=Picarte",
+      "http://localhost:3000/api/misiones?cuadranteId=30000000-0000-4000-8000-000000000001&estado=EN_CURSO&fechaDesde=2026-10-01&fechaHasta=2026-10-31&eventoAtpId=50000000-0000-4000-8000-000000000001&busqueda=Picarte",
       { headers: { authorization: "Bearer token" } }
     );
     const res = await GET(req);
@@ -172,7 +172,7 @@ describe("Route Handler GET /api/misiones (Listado Encargado - H34/H48/H51/H24)"
     expect(res.status).toBe(200);
     expect(misionListadoService.listarMisionesService).toHaveBeenCalledWith(
       expect.objectContaining({
-        delegacionId: "30000000-0000-4000-8000-000000000001",
+        cuadranteId: "30000000-0000-4000-8000-000000000001",
         estado: "EN_CURSO",
         fechaDesde: "2026-10-01",
         fechaHasta: "2026-10-31",
@@ -187,7 +187,7 @@ describe("Route Handler GET /api/misiones (Listado Encargado - H34/H48/H51/H24)"
     vi.mocked(misionListadoService.listarMisionesService).mockResolvedValueOnce(respuestaListadoVacio);
 
     const req = new NextRequest(
-      "http://localhost:3000/api/misiones?estado=&tipoMision=&delegacionId=&busqueda=&prioridad=%20%20&eventoAtpId=&fechaDesde=&fechaHasta=",
+      "http://localhost:3000/api/misiones?estado=&tipoMision=&cuadranteId=&busqueda=&prioridad=%20%20&eventoAtpId=&fechaDesde=&fechaHasta=",
       { headers: { authorization: "Bearer token" } }
     );
     const res = await GET(req);

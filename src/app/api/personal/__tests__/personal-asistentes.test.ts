@@ -39,9 +39,9 @@ describe("HU-26: Listado de Asistentes Sociales y Disponibilidad (GET /api/perso
         rol_id: "20000000-0000-4000-8000-000000000006",
         rol_codigo: "ASISTENTE_SOCIAL",
         rol_nombre: "Asistente Social",
-        delegacion_id: "30000000-0000-4000-8000-000000000001",
-        delegacion_codigo: "NORTE",
-        delegacion_nombre: "Delegación Municipal Norte",
+        cuadrante_id: "30000000-0000-4000-8000-000000000001",
+        cuadrante_codigo: "NORTE",
+        cuadrante_nombre: "Cuadrante Norte",
         personal_id: "40000000-0000-4000-8000-000000000010",
         especialidad: "Evaluación FIBE",
         cargo: "Asistente Social Terreno",
@@ -75,7 +75,7 @@ describe("HU-26: Listado de Asistentes Sociales y Disponibilidad (GET /api/perso
     );
 
     const req = new NextRequest(
-      "http://localhost:3000/api/personal?rolCodigo=ASISTENTE_SOCIAL&delegacionId=30000000-0000-4000-8000-000000000001&estadoOperativo=disponible",
+      "http://localhost:3000/api/personal?rolCodigo=ASISTENTE_SOCIAL&cuadranteId=30000000-0000-4000-8000-000000000001&estadoOperativo=disponible",
       {
         method: "GET",
         headers: {
@@ -166,7 +166,7 @@ describe("HU-26: Listado de Asistentes Sociales y Disponibilidad (GET /api/perso
 
   it("debe responder 400 si los query params son inválidos (ej. UUID mal formado)", async () => {
     const req = new NextRequest(
-      "http://localhost:3000/api/personal?delegacionId=uuid-invalido",
+      "http://localhost:3000/api/personal?cuadranteId=uuid-invalido",
       {
         method: "GET",
       }

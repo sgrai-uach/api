@@ -17,7 +17,7 @@ import {
   RutDuplicadoError,
   EmailDuplicadoError,
   RolNotFoundError,
-  DelegacionNotFoundError,
+  CuadranteNotFoundError,
 } from "@/modules/recursos-y-personal/services/registrar-empleado.service";
 
 describe("H11: Listado de personal con RBAC (GET /api/personal)", () => {
@@ -79,9 +79,9 @@ describe("H11: Listado de personal con RBAC (GET /api/personal)", () => {
           rol_id: "20000000-0000-4000-8000-000000000002",
           rol_codigo: "CALL_CENTER",
           rol_nombre: "Call Center",
-          delegacion_id: "30000000-0000-4000-8000-000000000001",
-          delegacion_codigo: "DEL_NORTE",
-          delegacion_nombre: "Norte",
+          cuadrante_id: "30000000-0000-4000-8000-000000000001",
+          cuadrante_codigo: "CUA_NORTE",
+          cuadrante_nombre: "Norte",
           personal_id: null,
           especialidad: null,
           cargo: null,
@@ -165,7 +165,7 @@ describe("HU-10: Registrar Nuevo Funcionario (POST /api/personal)", () => {
       telefono: "+56987654321",
       password: "Password2026!",
       rol_id: "20000000-0000-4000-8000-000000000004",
-      delegacion_id: "30000000-0000-4000-8000-000000000001",
+      cuadrante_id: "30000000-0000-4000-8000-000000000001",
       cargo: "Operador de Maquinaria",
       especialidad: "Conductor Rescate",
       disponible_terreno: true,
@@ -202,13 +202,13 @@ describe("HU-10: Registrar Nuevo Funcionario (POST /api/personal)", () => {
       expect(parsedSoloNumeros.success).toBe(false);
     });
 
-    it("debe rechazar omisión de delegacion_id (obligatorio para todo funcionario)", () => {
-      const sinDelegacion = { ...payloadValido };
-      delete (sinDelegacion as { delegacion_id?: string }).delegacion_id;
-      const parsed = RegistrarEmpleadoSchema.safeParse(sinDelegacion);
+    it("debe rechazar omisión de cuadrante_id (obligatorio para todo funcionario)", () => {
+      const sinCuadrante = { ...payloadValido };
+      delete (sinCuadrante as { cuadrante_id?: string }).cuadrante_id;
+      const parsed = RegistrarEmpleadoSchema.safeParse(sinCuadrante);
       expect(parsed.success).toBe(false);
       if (!parsed.success) {
-        const issue = parsed.error.issues.find((i) => i.path.includes("delegacion_id"));
+        const issue = parsed.error.issues.find((i) => i.path.includes("cuadrante_id"));
         expect(issue).toBeDefined();
       }
     });
@@ -328,7 +328,7 @@ describe("HU-10: Registrar Nuevo Funcionario (POST /api/personal)", () => {
           telefono: "+56911223344",
           password: "Password2026!",
           rol_id: "20000000-0000-4000-8000-000000000002",
-          delegacion_id: "30000000-0000-4000-8000-000000000001",
+          cuadrante_id: "30000000-0000-4000-8000-000000000001",
         }),
       });
 
@@ -354,7 +354,7 @@ describe("HU-10: Registrar Nuevo Funcionario (POST /api/personal)", () => {
           telefono: "+56911223344",
           password: "Password2026!",
           rol_id: "20000000-0000-4000-8000-000000000002",
-          delegacion_id: "30000000-0000-4000-8000-000000000001",
+          cuadrante_id: "30000000-0000-4000-8000-000000000001",
         }),
       });
 
@@ -364,7 +364,7 @@ describe("HU-10: Registrar Nuevo Funcionario (POST /api/personal)", () => {
       expect(data.error).toBe("El correo electrónico ya está en uso");
     });
 
-    it("debe responder 400 Bad Request si el rol o la delegación no existen", async () => {
+    it("debe responder 400 Bad Request si el rol o la cuadrante no existen", async () => {
       vi.spyOn(registrarService, "registrarEmpleado").mockRejectedValueOnce(
         new RolNotFoundError("El rol especificado no existe")
       );
@@ -380,7 +380,7 @@ describe("HU-10: Registrar Nuevo Funcionario (POST /api/personal)", () => {
           telefono: "+56911223344",
           password: "Password2026!",
           rol_id: "20000000-0000-4000-8000-000000000099",
-          delegacion_id: "30000000-0000-4000-8000-000000000001",
+          cuadrante_id: "30000000-0000-4000-8000-000000000001",
         }),
       });
 
@@ -390,9 +390,9 @@ describe("HU-10: Registrar Nuevo Funcionario (POST /api/personal)", () => {
       expect(data.error).toBe("El rol especificado no existe");
     });
 
-    it("debe responder 400 Bad Request si la delegación no existe", async () => {
+    it("debe responder 400 Bad Request si la cuadrante no existe", async () => {
       vi.spyOn(registrarService, "registrarEmpleado").mockRejectedValueOnce(
-        new DelegacionNotFoundError("La delegación especificada no existe")
+        new CuadranteNotFoundError("La cuadrante especificada no existe")
       );
 
       const req = new NextRequest("http://localhost:3000/api/personal", {
@@ -406,14 +406,14 @@ describe("HU-10: Registrar Nuevo Funcionario (POST /api/personal)", () => {
           telefono: "+56911223344",
           password: "Password2026!",
           rol_id: "20000000-0000-4000-8000-000000000002",
-          delegacion_id: "30000000-0000-4000-8000-000000000099",
+          cuadrante_id: "30000000-0000-4000-8000-000000000099",
         }),
       });
 
       const res = await POST(req);
       expect(res.status).toBe(400);
       const data = await res.json();
-      expect(data.error).toBe("La delegación especificada no existe");
+      expect(data.error).toBe("La cuadrante especificada no existe");
     });
   });
 
@@ -444,9 +444,9 @@ describe("HU-10: Registrar Nuevo Funcionario (POST /api/personal)", () => {
         rol_id: "20000000-0000-4000-8000-000000000002",
         rol_codigo: "CALL_CENTER",
         rol_nombre: "Call Center",
-        delegacion_id: "30000000-0000-4000-8000-000000000001",
-        delegacion_codigo: "DEL_NORTE",
-        delegacion_nombre: "Delegación Municipal Norte",
+        cuadrante_id: "30000000-0000-4000-8000-000000000001",
+        cuadrante_codigo: "CUA_NORTE",
+        cuadrante_nombre: "Cuadrante Norte",
         personal_id: null,
         especialidad: null,
         cargo: null,
@@ -470,7 +470,7 @@ describe("HU-10: Registrar Nuevo Funcionario (POST /api/personal)", () => {
           telefono: "+56977889900",
           password: "Valdivia2026!",
           rol_id: "20000000-0000-4000-8000-000000000002",
-          delegacion_id: "30000000-0000-4000-8000-000000000001",
+          cuadrante_id: "30000000-0000-4000-8000-000000000001",
         }),
       });
 
@@ -499,9 +499,9 @@ describe("HU-10: Registrar Nuevo Funcionario (POST /api/personal)", () => {
         rol_id: "20000000-0000-4000-8000-000000000004",
         rol_codigo: "PATRULLA_VERIFICADORA",
         rol_nombre: "Patrulla Verificadora",
-        delegacion_id: "30000000-0000-4000-8000-000000000002",
-        delegacion_codigo: "DEL_SUR",
-        delegacion_nombre: "Delegación Municipal Sur",
+        cuadrante_id: "30000000-0000-4000-8000-000000000002",
+        cuadrante_codigo: "CUA_SUR",
+        cuadrante_nombre: "Cuadrante Sur",
         personal_id: "c3c3c3c3-d4d4-4e5e-8f6f-a7a7a7a7a7a7",
         especialidad: "Evaluador Rápido",
         cargo: "Patrullero Terreno",
@@ -525,7 +525,7 @@ describe("HU-10: Registrar Nuevo Funcionario (POST /api/personal)", () => {
           telefono: "+56944556677",
           password: "Valdivia2026!",
           rol_id: "20000000-0000-4000-8000-000000000004",
-          delegacion_id: "30000000-0000-4000-8000-000000000002",
+          cuadrante_id: "30000000-0000-4000-8000-000000000002",
           cargo: "Patrullero Terreno",
           especialidad: "Evaluador Rápido",
           estado_operativo: "disponible",

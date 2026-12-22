@@ -25,7 +25,7 @@ describe("supervisor-filters.schema (H51)", () => {
 
   it("acepta una combinación completa válida de filtros homogéneos", () => {
     const resultado = FiltrosSupervisorQuerySchema.safeParse({
-      delegacionId: "30000000-0000-4000-8000-000000000001",
+      cuadranteId: "30000000-0000-4000-8000-000000000001",
       estado: "EN_CURSO",
       fechaDesde: "2026-10-01",
       fechaHasta: "2026-10-31",
@@ -65,29 +65,29 @@ describe("supervisor-filters.schema (H51)", () => {
     }
   });
 
-  it("rechaza UUIDs inválidos en delegacionId y eventoAtpId", () => {
+  it("rechaza UUIDs inválidos en cuadranteId y eventoAtpId", () => {
     const resultado = FiltrosSupervisorQuerySchema.safeParse({
-      delegacionId: "no-uuid",
+      cuadranteId: "no-uuid",
       eventoAtpId: "1234",
     });
 
     expect(resultado.success).toBe(false);
     if (!resultado.success) {
       const campos = resultado.error.issues.map((i) => i.path.join("."));
-      expect(campos).toContain("delegacionId");
+      expect(campos).toContain("cuadranteId");
       expect(campos).toContain("eventoAtpId");
     }
   });
 
   it("BUG-H51-API-03: normalizarQueryParams omite vacíos o espacios y recorta valores", () => {
     const sp = new URLSearchParams(
-      "delegacionId=&estado=%20%20&fechaDesde=&fechaHasta=&eventoAtpId=&busqueda=%20Picarte%20&extra=1"
+      "cuadranteId=&estado=%20%20&fechaDesde=&fechaHasta=&eventoAtpId=&busqueda=%20Picarte%20&extra=1"
     );
     expect(normalizarQueryParams(sp)).toEqual({
       busqueda: "Picarte",
       extra: "1",
     });
-    expect(normalizarQueryParams(sp, ["delegacionId", "busqueda"])).toEqual({
+    expect(normalizarQueryParams(sp, ["cuadranteId", "busqueda"])).toEqual({
       busqueda: "Picarte",
     });
   });

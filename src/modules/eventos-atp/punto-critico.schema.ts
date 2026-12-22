@@ -27,8 +27,8 @@ export const ListarPuntosCriticosQuerySchema = z.object({
     description: "Cantidad de elementos por página (máximo 100)",
     example: 10,
   }),
-  delegacionId: z.string().uuid("UUID de delegación territorial inválido").optional().openapi({
-    description: "Filtrar por identificador de la delegación territorial",
+  cuadranteId: z.string().uuid("UUID de cuadrante territorial inválido").optional().openapi({
+    description: "Filtrar por identificador de la cuadrante territorial",
     example: "30000000-0000-4000-8000-000000000001",
   }),
   activo: z
@@ -55,12 +55,12 @@ export type ListarPuntosCriticosQuery = z.infer<typeof ListarPuntosCriticosQuery
 export type ListarPuntosCriticosInput = z.input<typeof ListarPuntosCriticosQuerySchema>;
 
 /**
- * Esquema representativo de la delegación asociada al punto crítico.
+ * Esquema representativo de la cuadrante asociada al punto crítico.
  */
-export const DelegacionPuntoCriticoSchema = z.object({
+export const CuadrantePuntoCriticoSchema = z.object({
   id: z.string().uuid().openapi({ example: "30000000-0000-4000-8000-000000000001" }),
   codigo: z.string().openapi({ example: "DEL-SUR" }),
-  nombre: z.string().openapi({ example: "Delegación Municipal Sur" }),
+  nombre: z.string().openapi({ example: "Cuadrante Sur" }),
 });
 
 /**
@@ -107,8 +107,8 @@ export const PuntoCriticoItemResponseSchema = z.object({
     description: "Coordenada longitud EPSG:4326",
     example: -73.2389,
   }),
-  delegacion: DelegacionPuntoCriticoSchema.nullable().openapi({
-    description: "Delegación municipal territorial de pertenencia",
+  cuadrante: CuadrantePuntoCriticoSchema.nullable().openapi({
+    description: "Cuadrante municipal territorial de pertenencia",
   }),
   creadoEn: z.string().openapi({
     description: "Fecha y hora de registro en formato ISO-8601",
@@ -248,15 +248,15 @@ export const CrearPuntoCriticoBodySchema = z.object({
       description: "Nivel de gravedad o prioridad operativa homologado con incidentes",
       example: "ALTA",
     }),
-  delegacionId: z
+  cuadranteId: z
     .string()
     .nullish()
     .transform((val) => (val === "" || val === "null" ? null : val))
     .refine((val) => val === null || val === undefined || z.string().uuid().safeParse(val).success, {
-      message: "Identificador UUID de delegación territorial inválido.",
+      message: "Identificador UUID de cuadrante territorial inválido.",
     })
     .openapi({
-      description: "UUID de la delegación municipal territorial asignada",
+      description: "UUID de la cuadrante municipal territorial asignada",
       example: "30000000-0000-4000-8000-000000000001",
     }),
   latitud: z.coerce
@@ -318,13 +318,13 @@ export const ActualizarPuntoCriticoBodySchema = z.object({
     description: "Nivel de gravedad o prioridad operativa homologado con incidentes",
     example: "ALTA",
   }),
-  delegacionId: z
+  cuadranteId: z
     .string()
-    .uuid("Identificador UUID de delegación territorial inválido.")
+    .uuid("Identificador UUID de cuadrante territorial inválido.")
     .nullable()
     .optional()
     .openapi({
-      description: "UUID de la delegación municipal territorial asignada",
+      description: "UUID de la cuadrante municipal territorial asignada",
       example: "30000000-0000-4000-8000-000000000001",
     }),
   latitud: z.coerce
@@ -391,8 +391,8 @@ export const PuntoCriticoDetalleResponseSchema = z.object({
     description: "Coordenada longitud EPSG:4326",
     example: -73.2389,
   }),
-  delegacion: DelegacionPuntoCriticoSchema.nullable().openapi({
-    description: "Delegación municipal territorial de pertenencia",
+  cuadrante: CuadrantePuntoCriticoSchema.nullable().openapi({
+    description: "Cuadrante municipal territorial de pertenencia",
   }),
   creadoEn: z.string().openapi({
     description: "Fecha y hora de registro en formato ISO-8601",

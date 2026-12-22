@@ -29,7 +29,7 @@ describe("Route Handlers /api/eventos-atp/prevencion (HU-30)", () => {
     sector: "Humedal Angachilla",
     direccionTexto: "Pasaje Los Robles s/n con Simpson",
     prioridad: "ALTA",
-    delegacionId: "30000000-0000-4000-8000-000000000001",
+    cuadranteId: "30000000-0000-4000-8000-000000000001",
     puntoCriticoId: "40000000-0000-4000-8000-000000000001",
     latitud: -39.8456,
     longitud: -73.2389,
@@ -96,7 +96,7 @@ describe("Route Handlers /api/eventos-atp/prevencion (HU-30)", () => {
     expect(body.message).toContain("JSON válido");
   });
 
-  it("debe retornar 400 si la validación de entrada falla (descripción corta o delegación ausente)", async () => {
+  it("debe retornar 400 si la validación de entrada falla (descripción corta o cuadrante ausente)", async () => {
     vi.spyOn(authGuard, "extraerUsuarioId").mockResolvedValueOnce(
       "00000000-0000-4000-8000-000000000001"
     );
@@ -118,7 +118,7 @@ describe("Route Handlers /api/eventos-atp/prevencion (HU-30)", () => {
     expect(body.errors).toBeDefined();
   });
 
-  it("debe retornar 404 si la patrulla, delegación o punto crítico no existen", async () => {
+  it("debe retornar 404 si la patrulla, cuadrante o punto crítico no existen", async () => {
     vi.spyOn(authGuard, "extraerUsuarioId").mockResolvedValueOnce(
       "00000000-0000-4000-8000-000000000001"
     );
@@ -203,10 +203,10 @@ describe("Route Handlers /api/eventos-atp/prevencion (HU-30)", () => {
         codigo: "PC-ANG-01",
         nombre: "Sector Humedal Angachilla",
       },
-      delegacion: {
-        id: payloadValido.delegacionId,
+      cuadrante: {
+        id: payloadValido.cuadranteId,
         codigo: "DEL-SUR",
-        nombre: "Delegación Municipal Sur",
+        nombre: "Cuadrante Sur",
       },
       mision: {
         id: "60000000-0000-4000-8000-000000000001",
@@ -364,7 +364,7 @@ describe("Route Handler GET /api/eventos-atp/prevencion (H76 - Estándar H34)", 
     );
   });
 
-  it("debe ignorar query params opcionales vacíos (?delegacionId=&estado=) y retornar 200 OK", async () => {
+  it("debe ignorar query params opcionales vacíos (?cuadranteId=&estado=) y retornar 200 OK", async () => {
     vi.spyOn(authGuard, "extraerUsuarioId").mockResolvedValueOnce(
       "00000000-0000-4000-8000-000000000001"
     );
@@ -385,7 +385,7 @@ describe("Route Handler GET /api/eventos-atp/prevencion (H76 - Estándar H34)", 
       });
 
     const req = new NextRequest(
-      "http://localhost:3000/api/eventos-atp/prevencion?delegacionId=&estado=&busqueda=%20%20",
+      "http://localhost:3000/api/eventos-atp/prevencion?cuadranteId=&estado=&busqueda=%20%20",
       { headers: { authorization: "Bearer valid-token" } }
     );
     const res = await GET(req);
@@ -396,14 +396,14 @@ describe("Route Handler GET /api/eventos-atp/prevencion (H76 - Estándar H34)", 
     );
   });
 
-  it("debe retornar 400 si delegacionId o estado son inválidos", async () => {
+  it("debe retornar 400 si cuadranteId o estado son inválidos", async () => {
     vi.spyOn(authGuard, "extraerUsuarioId").mockResolvedValueOnce(
       "00000000-0000-4000-8000-000000000001"
     );
     vi.spyOn(seguridadService, "validarAccesoRoles").mockResolvedValueOnce({} as any);
 
     const req = new NextRequest(
-      "http://localhost:3000/api/eventos-atp/prevencion?delegacionId=invalido&estado=NO_EXISTE",
+      "http://localhost:3000/api/eventos-atp/prevencion?cuadranteId=invalido&estado=NO_EXISTE",
       { headers: { authorization: "Bearer valid-token" } }
     );
     const res = await GET(req);
@@ -451,10 +451,10 @@ describe("Route Handler GET /api/eventos-atp/prevencion (H76 - Estándar H34)", 
               coordinates: [-73.2389, -39.8456] as [number, number],
             },
           },
-          delegacion: {
+          cuadrante: {
             id: "30000000-0000-4000-8000-000000000002",
             codigo: "SUR",
-            nombre: "Delegación Municipal Sur",
+            nombre: "Cuadrante Sur",
           },
           mision: {
             id: "60000000-0000-4000-8000-000000000001",
@@ -492,7 +492,7 @@ describe("Route Handler GET /api/eventos-atp/prevencion (H76 - Estándar H34)", 
       .mockResolvedValueOnce(respuestaMock);
 
     const req = new NextRequest(
-      "http://localhost:3000/api/eventos-atp/prevencion?page=1&limit=10&estado=EN_EJECUCION&delegacionId=30000000-0000-4000-8000-000000000002&busqueda=Angachilla",
+      "http://localhost:3000/api/eventos-atp/prevencion?page=1&limit=10&estado=EN_EJECUCION&cuadranteId=30000000-0000-4000-8000-000000000002&busqueda=Angachilla",
       { headers: { authorization: "Bearer valid-token" } }
     );
 
@@ -510,7 +510,7 @@ describe("Route Handler GET /api/eventos-atp/prevencion (H76 - Estándar H34)", 
         page: 1,
         limit: 10,
         estado: "EN_EJECUCION",
-        delegacionId: "30000000-0000-4000-8000-000000000002",
+        cuadranteId: "30000000-0000-4000-8000-000000000002",
         busqueda: "Angachilla",
       },
       "00000000-0000-4000-8000-000000000001"

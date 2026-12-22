@@ -14,12 +14,12 @@ export const ListarRecursosTerrenoMapaQuerySchema = z.object({
       "Filtrar por tipo de unidad en terreno: PATRULLA, CUADRILLA o ASISTENTE_SOCIAL",
     example: "PATRULLA",
   }),
-  delegacionId: z
+  cuadranteId: z
     .string()
-    .uuid("El identificador de delegación debe ser un UUID válido")
+    .uuid("El identificador de cuadrante debe ser un UUID válido")
     .optional()
     .openapi({
-      description: "Filtrar por UUID de delegación territorial",
+      description: "Filtrar por UUID de cuadrante territorial",
       example: "30000000-0000-4000-8000-000000000001",
     }),
   estado: z.string().trim().min(1).optional().openapi({
@@ -53,8 +53,8 @@ export const RecursoTerrenoMapaPropertiesSchema = z.object({
   nombre: z.string(),
   codigo: z.string().nullable(),
   estado: z.string(),
-  delegacionId: z.string().uuid().nullable(),
-  delegacionNombre: z.string().nullable(),
+  cuadranteId: z.string().uuid().nullable(),
+  cuadranteNombre: z.string().nullable(),
   misionActivaId: z.string().uuid().nullable(),
   ultimaActualizacionUbicacion: z.string().nullable(),
   ubicacionReciente: z.boolean(),

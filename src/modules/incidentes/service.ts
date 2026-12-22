@@ -71,7 +71,7 @@ export class IncidentesService {
       motivoDescarte: row.motivo_descarte ?? null,
       operadorId: row.operador_id ?? null,
       incidenteId: row.incidente_id ?? null,
-      delegacionNombre: row.delegacion_manual || null,
+      cuadranteNombre: row.cuadrante_manual || null,
       minutosEnEspera: 0,
       creadoEn: new Date(row.creado_en).toISOString(),
       actualizadoEn: new Date(row.actualizado_en).toISOString(),
@@ -85,7 +85,7 @@ export class IncidentesService {
 
   /**
    * Consulta paginada de avisos ordenados por mayor tiempo de espera
-   * aplicando filtros multicriterio (delegación, estado, búsqueda y canal de origen).
+   * aplicando filtros multicriterio (cuadrante, estado, búsqueda y canal de origen).
    */
   async listarAvisos(
     query: ListarAvisosQuery
@@ -111,7 +111,7 @@ export class IncidentesService {
       motivoDescarte: row.motivoDescarte ?? null,
       operadorId: row.operadorId ?? null,
       incidenteId: row.incidenteId ?? null,
-      delegacionNombre: row.delegacionNombre ?? null,
+      cuadranteNombre: row.cuadranteNombre ?? null,
       minutosEnEspera: this.calcularMinutosEnEspera(row.creadoEn),
       creadoEn: new Date(row.creadoEn).toISOString(),
       actualizadoEn: new Date(row.actualizadoEn).toISOString(),
@@ -163,7 +163,7 @@ export class IncidentesService {
       motivoDescarte: row.motivoDescarte ?? null,
       operadorId: row.operadorId ?? null,
       incidenteId: row.incidenteId ?? null,
-      delegacionNombre: row.delegacionNombre ?? null,
+      cuadranteNombre: row.cuadranteNombre ?? null,
       minutosEnEspera: this.calcularMinutosEnEspera(row.creadoEn),
       creadoEn: new Date(row.creadoEn).toISOString(),
       actualizadoEn: new Date(row.actualizadoEn).toISOString(),

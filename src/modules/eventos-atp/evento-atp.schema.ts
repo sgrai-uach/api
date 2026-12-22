@@ -232,30 +232,30 @@ const CodigoEventoAtpSchema = z
   });
 
 /**
- * Delegación municipal afectada por el Evento ATP.
+ * Cuadrante municipal afectada por el Evento ATP.
  */
-export const DelegacionEventoAtpSchema = z.object({
+export const CuadranteEventoAtpSchema = z.object({
   id: z.string().uuid().openapi({
-    description: "Identificador único de la delegación municipal",
+    description: "Identificador único de la cuadrante municipal",
     example: "30000000-0000-4000-8000-000000000001",
   }),
   codigo: z.string().openapi({
-    description: "Código institucional de la delegación",
-    example: "DEL_NORTE",
+    description: "Código institucional de la cuadrante",
+    example: "CUA_NORTE",
   }),
   nombre: z.string().openapi({
-    description: "Nombre legible de la delegación",
-    example: "Delegación Municipal Norte",
+    description: "Nombre legible de la cuadrante",
+    example: "Cuadrante Norte",
   }),
 });
 
-export type DelegacionEventoAtp = z.infer<typeof DelegacionEventoAtpSchema>;
+export type CuadranteEventoAtp = z.infer<typeof CuadranteEventoAtpSchema>;
 
 /**
  * Entrada para crear un Evento ATP (H61).
  *
  * - `codigo` es opcional: si se omite, el backend genera ATP-YYYY-####.
- * - `delegacionIds` vacío representa alcance comunal centralizado.
+ * - `cuadranteIds` vacío representa alcance comunal centralizado.
  */
 export const CrearEventoAtpInputSchema = z
   .object({
@@ -295,17 +295,17 @@ export const CrearEventoAtpInputSchema = z
       description: "Fecha y hora estimada de término del evento",
       example: "2026-05-03T18:00",
     }),
-    delegacionIds: z
+    cuadranteIds: z
       .array(
         z
           .string()
-          .uuid("El identificador de delegación debe ser un UUID válido")
+          .uuid("El identificador de cuadrante debe ser un UUID válido")
       )
       .optional()
       .default([])
       .openapi({
         description:
-          "Delegaciones municipales afectadas. Arreglo vacío u omitido representa alcance comunal centralizado",
+          "Cuadrantes municipales afectadas. Arreglo vacío u omitido representa alcance comunal centralizado",
         example: ["30000000-0000-4000-8000-000000000001"],
       }),
   })
@@ -326,12 +326,12 @@ export const CrearEventoAtpInputSchema = z
       });
     }
 
-    const delegacionesUnicas = new Set(datos.delegacionIds ?? []);
-    if (delegacionesUnicas.size !== (datos.delegacionIds ?? []).length) {
+    const cuadrantesUnicas = new Set(datos.cuadranteIds ?? []);
+    if (cuadrantesUnicas.size !== (datos.cuadranteIds ?? []).length) {
       ctx.addIssue({
         code: "custom",
-        path: ["delegacionIds"],
-        message: "No se puede repetir una misma delegación en el evento",
+        path: ["cuadranteIds"],
+        message: "No se puede repetir una misma cuadrante en el evento",
       });
     }
   });
@@ -378,9 +378,9 @@ export const EventoAtpResponseSchema = z.object({
     description: "Estado actual del Evento ATP",
     example: "ACTIVO",
   }),
-  delegaciones: z.array(DelegacionEventoAtpSchema).openapi({
+  cuadrantes: z.array(CuadranteEventoAtpSchema).openapi({
     description:
-      "Delegaciones municipales afectadas. Arreglo vacío indica alcance comunal centralizado",
+      "Cuadrantes municipales afectadas. Arreglo vacío indica alcance comunal centralizado",
   }),
   creadoPorId: z.string().uuid().nullable().openapi({
     description: "Identificador del usuario que registró el evento",
@@ -475,16 +475,16 @@ export const ListarEventosAtpQuerySchema = PaginationQuerySchema.extend({
       "Fin del rango de vigencia (fecha calendario o ISO 8601). Se incluyen eventos cuyo inicio sea igual o anterior",
     example: "2026-05-31",
   }),
-  delegacionId: z
+  cuadranteId: z
     .preprocess(
       vacioAUndefined,
       z
         .string()
-        .uuid("El identificador de delegación debe ser un UUID válido")
+        .uuid("El identificador de cuadrante debe ser un UUID válido")
         .optional()
     )
     .openapi({
-      description: "Filtrar por delegación territorial afectada",
+      description: "Filtrar por cuadrante territorial afectada",
       example: "30000000-0000-4000-8000-000000000001",
     }),
   busqueda: z.string().trim().max(150).optional().openapi({
@@ -745,16 +745,16 @@ export const ActualizarEventoAtpInputSchema = z
         "Nueva fecha y hora de término. Mientras el evento está ACTIVO es estimada; al pasar a FINALIZADO debe enviarse obligatoriamente como fecha real de cierre.",
       example: "2026-05-04T18:00",
     }),
-    delegacionIds: z
+    cuadranteIds: z
       .array(
         z
           .string()
-          .uuid("El identificador de delegación debe ser un UUID válido")
+          .uuid("El identificador de cuadrante debe ser un UUID válido")
       )
       .optional()
       .openapi({
         description:
-          "Conjunto completo de delegaciones afectadas. Un arreglo vacío representa alcance comunal centralizado.",
+          "Conjunto completo de cuadrantes afectadas. Un arreglo vacío representa alcance comunal centralizado.",
         example: ["30000000-0000-4000-8000-000000000001"],
       }),
     estado: EstadoEventoAtpEditableSchema.optional().openapi({
@@ -800,13 +800,13 @@ export const ActualizarEventoAtpInputSchema = z
       });
     }
 
-    if (datos.delegacionIds) {
-      const unicas = new Set(datos.delegacionIds);
-      if (unicas.size !== datos.delegacionIds.length) {
+    if (datos.cuadranteIds) {
+      const unicas = new Set(datos.cuadranteIds);
+      if (unicas.size !== datos.cuadranteIds.length) {
         ctx.addIssue({
           code: "custom",
-          path: ["delegacionIds"],
-          message: "No se puede repetir una misma delegación en el evento",
+          path: ["cuadranteIds"],
+          message: "No se puede repetir una misma cuadrante en el evento",
         });
       }
     }

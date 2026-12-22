@@ -59,8 +59,8 @@ export interface UsuarioActivoDTO {
   nombre: string;
   email: string;
   activo: boolean;
-  delegacionId?: string | null;
-  delegacionNombre?: string | null;
+  cuadranteId?: string | null;
+  cuadranteNombre?: string | null;
   rol: {
     id: string;
     nombre: string;
@@ -82,8 +82,8 @@ export interface UsuarioLoginRaw {
   activo: boolean;
   intentos_fallidos: number;
   bloqueado_hasta: Date | null;
-  delegacion_id: string | null;
-  delegacion_nombre?: string | null;
+  cuadrante_id: string | null;
+  cuadrante_nombre?: string | null;
   rol_id: string;
   rol_nombre: string;
   rol_codigo: string;

@@ -227,7 +227,7 @@ describe("Módulo Eventos ATP - Cierre de Evento de Prevención (H78)", () => {
       sector: "Angachilla",
       direccion_texto: "Pasaje Los Robles s/n",
       punto_critico_id: puntoCriticoId,
-      delegacion_id: "30000000-0000-4000-8000-000000000001",
+      cuadrante_id: "30000000-0000-4000-8000-000000000001",
       latitud: -39.8456,
       longitud: -73.2389,
       ubicacion: null,
@@ -379,14 +379,14 @@ describe("Módulo Eventos ATP - Cierre de Evento de Prevención (H78)", () => {
         id: patrullaId,
         nombre: "Patrulla Alfa",
         estado: "EN_PREVENCION",
-        delegacion_id: null,
+        cuadrante_id: null,
         usuario_lider_id: liderId,
       });
       const spyPatrullaEstado = vi.spyOn(repo, "actualizarEstadoPatrulla").mockResolvedValue({
         id: patrullaId,
         nombre: "Patrulla Alfa",
         estado: "DISPONIBLE",
-        delegacion_id: null,
+        cuadrante_id: null,
         usuario_lider_id: liderId,
       });
       vi.spyOn(repo, "listarIntegrantesPatrullaIds").mockResolvedValueOnce([]);
@@ -401,7 +401,7 @@ describe("Módulo Eventos ATP - Cierre de Evento de Prevención (H78)", () => {
         estado: "EN_MISION",
         activo: true,
         eliminado_en: null,
-        delegacion_id: null,
+        cuadrante_id: null,
         usuario_delegado_id: liderId,
       });
       vi.spyOn(repo, "contarOtrasMisionesActivasCuadrilla").mockResolvedValueOnce(0);
@@ -411,7 +411,7 @@ describe("Módulo Eventos ATP - Cierre de Evento de Prevención (H78)", () => {
           id: cuadrillaId,
           nombre: "Cuadrilla Mitigación Sur",
           estado: "DISPONIBLE",
-          delegacion_id: null,
+          cuadrante_id: null,
         });
       const spyLiberarDotacion = vi
         .spyOn(misionRepo, "liberarDotacionCuadrillaDeMision")
@@ -424,10 +424,10 @@ describe("Módulo Eventos ATP - Cierre de Evento de Prevención (H78)", () => {
         fecha_cierre: new Date(),
         cerrado_por_id: usuarioId,
       } as never);
-      vi.spyOn(repo, "buscarDelegacionPorId").mockResolvedValueOnce({
+      vi.spyOn(repo, "buscarCuadrantePorId").mockResolvedValueOnce({
         id: "30000000-0000-4000-8000-000000000001",
         codigo: "DEL-SUR",
-        nombre: "Delegación Sur",
+        nombre: "Cuadrante Sur",
       } as never);
       vi.spyOn(repo, "buscarPuntoCriticoPorId").mockResolvedValueOnce({
         id: puntoCriticoId,
@@ -439,7 +439,7 @@ describe("Módulo Eventos ATP - Cierre de Evento de Prevención (H78)", () => {
         activo: true,
         latitud: -39.8456,
         longitud: -73.2389,
-        delegacion_id: "30000000-0000-4000-8000-000000000002",
+        cuadrante_id: "30000000-0000-4000-8000-000000000002",
       } as never);
       const spyMisionActiva = vi
         .spyOn(repo, "obtenerMisionYPatrullaDeEventoPrevencion")
@@ -593,7 +593,7 @@ describe("Módulo Eventos ATP - Cierre de Evento de Prevención (H78)", () => {
           activo: true,
           latitud: -39.8456,
           longitud: -73.2389,
-          delegacionId: "30000000-0000-4000-8000-000000000002",
+          cuadranteId: "30000000-0000-4000-8000-000000000002",
         })
       );
       expect(detenerTelemetriaUnidadService).toHaveBeenCalledWith(
@@ -636,7 +636,7 @@ describe("Módulo Eventos ATP - Cierre de Evento de Prevención (H78)", () => {
         estado: "EN_MISION",
         activo: true,
         eliminado_en: null,
-        delegacion_id: null,
+        cuadrante_id: null,
         usuario_delegado_id: null,
       });
       vi.spyOn(repo, "contarOtrasMisionesActivasCuadrilla").mockResolvedValueOnce(1);
@@ -650,7 +650,7 @@ describe("Módulo Eventos ATP - Cierre de Evento de Prevención (H78)", () => {
         fecha_cierre: new Date(),
         cerrado_por_id: usuarioId,
       } as never);
-      vi.spyOn(repo, "buscarDelegacionPorId").mockResolvedValueOnce(undefined);
+      vi.spyOn(repo, "buscarCuadrantePorId").mockResolvedValueOnce(undefined);
       vi.spyOn(repo, "buscarPuntoCriticoPorId").mockResolvedValueOnce(undefined);
       vi.spyOn(
         repo,

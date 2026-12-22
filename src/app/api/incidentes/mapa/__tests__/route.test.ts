@@ -164,19 +164,19 @@ describe("GET /api/incidentes/mapa (HU-49 / H19)", () => {
       });
 
     const reqVacios = new NextRequest(
-      "http://localhost:3001/api/incidentes/mapa?delegacionId=&estado=&fechaDesde=&fechaHasta=&eventoAtpId=&busqueda=%20%20"
+      "http://localhost:3001/api/incidentes/mapa?cuadranteId=&estado=&fechaDesde=&fechaHasta=&eventoAtpId=&busqueda=%20%20"
     );
     const resVacios = await GET(reqVacios);
     expect(resVacios.status).toBe(200);
     expect(spyListar).toHaveBeenNthCalledWith(1, {});
 
     const reqConFiltros = new NextRequest(
-      "http://localhost:3001/api/incidentes/mapa?delegacionId=30000000-0000-4000-8000-000000000001&estado=EN_ATENCION&fechaDesde=2026-10-01&fechaHasta=2026-10-31&eventoAtpId=50000000-0000-4000-8000-000000000001&busqueda=%20Picarte%20"
+      "http://localhost:3001/api/incidentes/mapa?cuadranteId=30000000-0000-4000-8000-000000000001&estado=EN_ATENCION&fechaDesde=2026-10-01&fechaHasta=2026-10-31&eventoAtpId=50000000-0000-4000-8000-000000000001&busqueda=%20Picarte%20"
     );
     const resConFiltros = await GET(reqConFiltros);
     expect(resConFiltros.status).toBe(200);
     expect(spyListar).toHaveBeenNthCalledWith(2, {
-      delegacionId: "30000000-0000-4000-8000-000000000001",
+      cuadranteId: "30000000-0000-4000-8000-000000000001",
       estado: "EN_ATENCION",
       fechaDesde: "2026-10-01",
       fechaHasta: "2026-10-31",

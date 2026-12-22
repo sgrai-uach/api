@@ -8,12 +8,12 @@ export async function up(db: Kysely<unknown>): Promise<void> {
   `.execute(db);
 
   await sql`
-    CREATE INDEX IF NOT EXISTS idx_incidente_delegacion_creado_en_estado 
-    ON incidente (delegacion_id, creado_en, estado);
+    CREATE INDEX IF NOT EXISTS idx_incidente_cuadrante_creado_en_estado 
+    ON incidente (cuadrante_id, creado_en, estado);
   `.execute(db);
 }
 
 export async function down(db: Kysely<unknown>): Promise<void> {
-  await sql`DROP INDEX IF EXISTS idx_incidente_delegacion_creado_en_estado;`.execute(db);
+  await sql`DROP INDEX IF EXISTS idx_incidente_cuadrante_creado_en_estado;`.execute(db);
   await sql`DROP INDEX IF EXISTS idx_incidente_creado_en_estado;`.execute(db);
 }

@@ -44,20 +44,20 @@ async function resolverUsuarioCreador(): Promise<string> {
   return admin?.id ?? encargado?.id ?? "00000000-0000-4000-8000-000000000001";
 }
 
-async function resolverDelegacionId(codigo: string): Promise<string> {
-  const delegacion = await db
-    .selectFrom("delegacion")
+async function resolverCuadranteId(codigo: string): Promise<string> {
+  const cuadrante = await db
+    .selectFrom("cuadrante")
     .select("id")
     .where("codigo", "=", codigo)
     .executeTakeFirst();
 
-  if (!delegacion) {
+  if (!cuadrante) {
     throw new Error(
-      `No se encontró la delegación '${codigo}'. Ejecute 'npm run db:migrate' antes del seed.`
+      `No se encontró la cuadrante '${codigo}'. Ejecute 'npm run db:migrate' antes del seed.`
     );
   }
 
-  return delegacion.id;
+  return cuadrante.id;
 }
 
 async function upsertEventoAtp(params: {
@@ -112,20 +112,20 @@ async function upsertEventoAtp(params: {
   return id;
 }
 
-async function reemplazarDelegaciones(
+async function reemplazarCuadrantes(
   eventoAtpId: string,
-  delegacionIds: string[]
+  cuadranteIds: string[]
 ): Promise<void> {
   await sql`
-    DELETE FROM evento_atp_delegacion
+    DELETE FROM evento_atp_cuadrante
     WHERE evento_atp_id = ${eventoAtpId}::uuid
   `.execute(db);
 
-  for (const delegacionId of delegacionIds) {
+  for (const cuadranteId of cuadranteIds) {
     await sql`
-      INSERT INTO evento_atp_delegacion (evento_atp_id, delegacion_id)
-      VALUES (${eventoAtpId}::uuid, ${delegacionId}::uuid)
-      ON CONFLICT (evento_atp_id, delegacion_id) DO NOTHING
+      INSERT INTO evento_atp_cuadrante (evento_atp_id, cuadrante_id)
+      VALUES (${eventoAtpId}::uuid, ${cuadranteId}::uuid)
+      ON CONFLICT (evento_atp_id, cuadrante_id) DO NOTHING
     `.execute(db);
   }
 }
@@ -134,10 +134,10 @@ export async function sembrarEventosAtp(): Promise<void> {
   console.log("Iniciando inserción de Eventos ATP de prueba (H62)...");
 
   const creadoPorId = await resolverUsuarioCreador();
-  const delNorte = await resolverDelegacionId("DEL_NORTE");
-  const delSur = await resolverDelegacionId("DEL_SUR");
-  const delCosta = await resolverDelegacionId("DEL_COSTA");
-  const delCalleCalle = await resolverDelegacionId("DEL_CALLE_CALLE");
+  const delNorte = await resolverCuadranteId("CUA_NORTE");
+  const delSur = await resolverCuadranteId("CUA_SUR");
+  const delCosta = await resolverCuadranteId("CUA_COSTA");
+  const delCalleCalle = await resolverCuadranteId("CUA_CALLE_CALLE");
 
   const ahora = new Date();
 
@@ -170,10 +170,10 @@ export async function sembrarEventosAtp(): Promise<void> {
   };
 
   const presenteId = await upsertEventoAtp(presente);
-  await reemplazarDelegaciones(presenteId, [delNorte, delSur]);
+  await reemplazarCuadrantes(presenteId, [delNorte, delSur]);
 
   const pasadoId = await upsertEventoAtp(pasado);
-  await reemplazarDelegaciones(pasadoId, [delCosta, delCalleCalle]);
+  await reemplazarCuadrantes(pasadoId, [delCosta, delCalleCalle]);
 
   console.log(`[OK] Evento ATP presente y ACTIVO: ${presente.codigo} (${presente.nombre})`);
   console.log(`[OK] Evento ATP pasado y FINALIZADO: ${pasado.codigo} (${pasado.nombre})`);

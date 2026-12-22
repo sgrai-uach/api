@@ -80,8 +80,8 @@ describe("Migración 095 - Permiso dashboard:estadisticas:leer para Supervisor e
 
     const sqlEjecutado = sql().toLowerCase();
 
-    expect(sqlEjecutado).toContain("idx_recurso_activos_delegacion_estado");
-    expect(sqlEjecutado).toContain("idx_incidente_creado_en_delegacion_estado");
+    expect(sqlEjecutado).toContain("idx_recurso_activos_cuadrante_estado");
+    expect(sqlEjecutado).toContain("idx_incidente_creado_en_cuadrante_estado");
     expect(sqlEjecutado).toContain("idx_mision_incidente_estado_fechas");
   });
 
@@ -93,8 +93,8 @@ describe("Migración 095 - Permiso dashboard:estadisticas:leer para Supervisor e
     const sqlEjecutado = sql().toLowerCase();
 
     expect(sqlEjecutado).toContain("drop index if exists idx_mision_incidente_estado_fechas");
-    expect(sqlEjecutado).toContain("drop index if exists idx_incidente_creado_en_delegacion_estado");
-    expect(sqlEjecutado).toContain("drop index if exists idx_recurso_activos_delegacion_estado");
+    expect(sqlEjecutado).toContain("drop index if exists idx_incidente_creado_en_cuadrante_estado");
+    expect(sqlEjecutado).toContain("drop index if exists idx_recurso_activos_cuadrante_estado");
     expect(sqlEjecutado).not.toContain("delete from permiso");
     expect(sqlEjecutado).not.toContain("delete from rol_permiso");
   });

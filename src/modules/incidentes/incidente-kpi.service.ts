@@ -27,7 +27,7 @@ export async function obtenerIncidentesKpisService(
 
   const contadores = await obtenerContadoresIncidentesDiaRepo(
     fecha,
-    filtros.delegacionId
+    filtros.cuadranteId
   );
 
   return {
@@ -35,10 +35,11 @@ export async function obtenerIncidentesKpisService(
     data: {
       fecha,
       zonaHoraria: "America/Santiago",
-      delegacionId: filtros.delegacionId ?? null,
+      cuadranteId: filtros.cuadranteId ?? null,
       total: contadores.total,
       contadores: {
         reportado: contadores.reportado,
+        derivadoCuadrante: contadores.derivado_cuadrante ?? 0,
         verificando: contadores.verificando,
         enAtencion: contadores.en_atencion,
         noAbordables: contadores.no_abordable,

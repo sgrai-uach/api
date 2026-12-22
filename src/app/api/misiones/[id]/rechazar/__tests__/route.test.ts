@@ -263,7 +263,7 @@ describe("Route Handler POST /api/misiones/[id]/rechazar (HU-41 / HU-69)", () =>
           id: "50000000-0000-4000-8000-000000000001",
           nombre: "Cuadrilla Vías y Canales 1",
           estado: "DISPONIBLE",
-          delegacionId: "30000000-0000-4000-8000-000000000002",
+          cuadranteId: "30000000-0000-4000-8000-000000000002",
           usuarioDelegadoId: delegadoIdValido,
         },
         incidente: {

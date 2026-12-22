@@ -41,9 +41,9 @@ describe("HU-50: Listado de Recursos para Supervisor — Control de Acceso y RBA
           longitud: -73.2459,
           descripcion: "Motobomba diésel de alta succión",
           detalles: {},
-          delegacion_id: "30000000-0000-4000-8000-000000000001",
-          delegacion_codigo: "DEL_NORTE",
-          delegacion_nombre: "Delegación Municipal Norte",
+          cuadrante_id: "30000000-0000-4000-8000-000000000001",
+          cuadrante_codigo: "CUA_NORTE",
+          cuadrante_nombre: "Cuadrante Norte",
           creado_por_id: supervisorId,
           creado_en: new Date("2026-10-01T10:00:00Z"),
           actualizado_en: new Date("2026-10-01T10:00:00Z"),
@@ -66,7 +66,7 @@ describe("HU-50: Listado de Recursos para Supervisor — Control de Acceso y RBA
       expect(body.data).toHaveLength(1);
       expect(body.data[0].nombre).toBe("Motobomba Caudal 4\"");
       expect(body.data[0].estado).toBe("DISPONIBLE");
-      expect(body.data[0].delegacion?.nombre).toBe("Delegación Municipal Norte");
+      expect(body.data[0].cuadrante?.nombre).toBe("Cuadrante Norte");
       expect(body.meta.total).toBe(1);
     });
 
@@ -124,9 +124,9 @@ describe("HU-50: Listado de Recursos para Supervisor — Control de Acceso y RBA
         longitud: -73.2459,
         descripcion: "Motobomba diésel",
         detalles: {},
-        delegacion_id: "30000000-0000-4000-8000-000000000001",
-        delegacion_codigo: "DEL_NORTE",
-        delegacion_nombre: "Delegación Municipal Norte",
+        cuadrante_id: "30000000-0000-4000-8000-000000000001",
+        cuadrante_codigo: "CUA_NORTE",
+        cuadrante_nombre: "Cuadrante Norte",
         creado_por_id: supervisorId,
         actualizado_por_id: null,
         creado_en: new Date("2026-10-01T10:00:00Z"),

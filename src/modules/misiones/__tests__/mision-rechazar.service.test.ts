@@ -40,7 +40,7 @@ describe("HU-41 / HU-69: Servicio de Negocio rechazarMisionService", () => {
     const usuarioId = "d0000000-0000-4000-8000-000000000001";
     const cuadrillaId = "50000000-0000-4000-8000-000000000001";
     const incidenteId = "30000000-0000-4000-8000-000000000001";
-    const delegacionId = "30000000-0000-4000-8000-000000000002";
+    const cuadranteId = "30000000-0000-4000-8000-000000000002";
 
     const repoResultCuadrillaMock: misionRepository.RechazarMisionCuadrillaResult = {
       mision: {
@@ -56,7 +56,7 @@ describe("HU-41 / HU-69: Servicio de Negocio rechazarMisionService", () => {
         id: cuadrillaId,
         nombre: "Cuadrilla Vías y Canales 1",
         estado: "DISPONIBLE",
-        delegacionId,
+        cuadranteId,
         usuarioDelegadoId: usuarioId,
       },
       incidente: {
@@ -134,7 +134,7 @@ describe("HU-41 / HU-69: Servicio de Negocio rechazarMisionService", () => {
           id: cuadrillaId,
           nombre: "Cuadrilla Vías y Canales 1",
           estado: "DISPONIBLE",
-          delegacionId,
+          cuadranteId,
         })
       );
 
@@ -223,7 +223,7 @@ describe("HU-41 / HU-69: Servicio de Negocio rechazarMisionService", () => {
         id: patrullaId,
         nombre: "Patrulla Ánimas Norte 1",
         estado: "DISPONIBLE",
-        delegacionId: "30000000-0000-4000-8000-000000000001",
+        cuadranteId: "30000000-0000-4000-8000-000000000001",
         usuarioLiderId: "00000000-0000-4000-8000-000000000010",
       },
       incidente: {
@@ -296,7 +296,7 @@ describe("HU-41 / HU-69: Servicio de Negocio rechazarMisionService", () => {
         expect.objectContaining({
           patrullaId,
           estado: "DISPONIBLE",
-          delegacionId: "30000000-0000-4000-8000-000000000001",
+          cuadranteId: "30000000-0000-4000-8000-000000000001",
           usuarioLiderId: "00000000-0000-4000-8000-000000000010",
         })
       );

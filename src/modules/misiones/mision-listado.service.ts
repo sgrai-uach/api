@@ -57,8 +57,8 @@ export async function listarMisionesService(
     cuadrillaNombre: fila.cuadrilla_nombre,
     patrullaId: fila.patrulla_id,
     patrullaNombre: fila.patrulla_nombre,
-    delegacionId: fila.delegacion_id,
-    delegacionNombre: fila.delegacion_nombre,
+    cuadranteId: fila.cuadrante_id,
+    cuadranteNombre: fila.cuadrante_nombre,
     fechaInicio: fila.fecha_inicio
       ? new Date(fila.fecha_inicio).toISOString()
       : null,

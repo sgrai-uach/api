@@ -19,7 +19,7 @@ describe("asistencia-social.schema - Validaciones Zod (H28)", () => {
     contactoNombre: "María González",
     contactoTelefono: "+56912345678",
     contactoRut: "12.345.678-9",
-    delegacionId: "30000000-0000-4000-8000-000000000001",
+    cuadranteId: "30000000-0000-4000-8000-000000000001",
   };
 
   it("debe validar exitosamente un payload completo y correcto", () => {
@@ -273,8 +273,8 @@ describe("asistencia-social.schema - Validaciones Zod (H28)", () => {
         contactoNombre: "Juan Pérez",
         contactoTelefono: "+56991112233",
         contactoRut: "12.345.678-5",
-        delegacionId: "30000000-0000-4000-8000-000000000002",
-        delegacionNombre: "Delegación Municipal Sur",
+        cuadranteId: "30000000-0000-4000-8000-000000000002",
+        cuadranteNombre: "Cuadrante Sur",
         incidenteId: "a1000000-0000-4000-8000-000000000006",
         incidenteCodigo: "INC-2026-0006",
         asistenteSocialId: "00000000-0000-4000-8000-000000000019",

@@ -47,9 +47,9 @@ export const DETALLE_ESTADOS_SEGUIMIENTO: Record<
       "Hemos recibido tu reporte de emergencia en nuestra central. Pronto será evaluado por el equipo de operaciones.",
   },
   DERIVADO_CUADRANTE: {
-    etiqueta: "Derivado a Polígono",
+    etiqueta: "Derivado a Cuadrante",
     descripcion:
-      "Tu reporte fue asignado al polígono territorial correspondiente y está siendo revisado para despachar una patrulla de evaluación.",
+      "Tu reporte fue asignado al cuadrante territorial correspondiente y está siendo revisado para despachar una patrulla de evaluación.",
   },
   VERIFICANDO: {
     etiqueta: "En Verificación",

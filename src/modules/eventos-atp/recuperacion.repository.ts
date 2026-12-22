@@ -23,7 +23,7 @@ export interface DatosInsertarRecuperacionRepo {
   latitud: number;
   longitud: number;
   familiasAfectadas: number;
-  delegacionId?: string | null;
+  cuadranteId?: string | null;
   eventoAtpId?: string | null;
   creadoPorId: string;
 }
@@ -90,7 +90,7 @@ export async function generarSiguienteCodigoMision(trx: KyselyTrx): Promise<stri
 export async function buscarPatrullaPorId(trx: KyselyTrx, patrullaId: string, bloquear: boolean = false) {
   let query = trx
     .selectFrom("patrulla_verificadora")
-    .select(["id", "nombre", "estado", "delegacion_id", "usuario_lider_id"])
+    .select(["id", "nombre", "estado", "cuadrante_id", "usuario_lider_id"])
     .where("id", "=", patrullaId)
     .where("eliminado_en", "is", null)
     .where("activo", "=", true);
@@ -140,7 +140,7 @@ export async function insertarRecuperacion(trx: KyselyTrx, datos: DatosInsertarR
       ubicacion: sql`ST_SetSRID(ST_MakePoint(${datos.longitud}, ${datos.latitud}), 4326)`,
       estado: "PLANIFICADA",
       familias_afectadas: datos.familiasAfectadas,
-      delegacion_id: datos.delegacionId ?? null,
+      cuadrante_id: datos.cuadranteId ?? null,
       evento_atp_id: datos.eventoAtpId ?? null,
       creado_por_id: datos.creadoPorId,
     })
@@ -337,7 +337,7 @@ export async function liberarPatrullaOperativo(
     .where("id", "=", patrullaId)
     .where("eliminado_en", "is", null)
     .where("activo", "=", true)
-    .returning(["id", "nombre", "estado", "delegacion_id", "usuario_lider_id"])
+    .returning(["id", "nombre", "estado", "cuadrante_id", "usuario_lider_id"])
     .executeTakeFirst();
 }
 
@@ -363,7 +363,7 @@ export async function actualizarEstadoPatrulla(
   }
 
   return query
-    .returning(["id", "nombre", "estado", "delegacion_id", "usuario_lider_id"])
+    .returning(["id", "nombre", "estado", "cuadrante_id", "usuario_lider_id"])
     .executeTakeFirst();
 }
 
@@ -449,11 +449,11 @@ export async function listarIntegrantesPatrullaIds(
   return filas.map((f) => f.usuario_id).filter((id): id is string => Boolean(id));
 }
 
-export async function buscarDelegacionPorId(trx: KyselyTrx | typeof db, delegacionId: string) {
+export async function buscarCuadrantePorId(trx: KyselyTrx | typeof db, cuadranteId: string) {
   return trx
-    .selectFrom("delegacion")
-    .select(["id", "codigo", "codigo_delegacion", "nombre", "nombre_delegacion"])
-    .where("id", "=", delegacionId)
+    .selectFrom("cuadrante")
+    .select(["id", "codigo", "codigo_cuadrante", "nombre", "nombre_cuadrante"])
+    .where("id", "=", cuadranteId)
     .executeTakeFirst();
 }
 
@@ -992,7 +992,7 @@ export async function buscarRecuperacionPorId(
       "longitud",
       "estado",
       "familias_afectadas",
-      "delegacion_id",
+      "cuadrante_id",
       "ubicacion",
       "evento_atp_id",
       "fecha_estimada_fin",
@@ -1209,7 +1209,7 @@ export async function buscarRecursosAsignadosPorRecuperacionId(recuperacionId: s
 
 export interface FiltrosListarRecuperaciones {
   estado?: string;
-  delegacionId?: string;
+  cuadranteId?: string;
   eventoAtpId?: string;
   pagina?: number;
   limite?: number;
@@ -1221,7 +1221,7 @@ export async function listarRecuperacionesRepo(
 ) {
   let consulta = trx
     .selectFrom("recuperacion")
-    .leftJoin("delegacion", "delegacion.id", "recuperacion.delegacion_id");
+    .leftJoin("cuadrante", "cuadrante.id", "recuperacion.cuadrante_id");
 
   if (filtros.estado) {
     consulta = consulta.where(
@@ -1231,11 +1231,11 @@ export async function listarRecuperacionesRepo(
     );
   }
 
-  if (filtros.delegacionId) {
+  if (filtros.cuadranteId) {
     consulta = consulta.where(
-      "recuperacion.delegacion_id",
+      "recuperacion.cuadrante_id",
       "=",
-      filtros.delegacionId
+      filtros.cuadranteId
     );
   }
 
@@ -1270,13 +1270,13 @@ export async function listarRecuperacionesRepo(
       "recuperacion.longitud",
       "recuperacion.estado",
       "recuperacion.familias_afectadas",
-      "recuperacion.delegacion_id",
+      "recuperacion.cuadrante_id",
       "recuperacion.evento_atp_id",
       "recuperacion.creado_por_id",
       "recuperacion.creado_en",
       "recuperacion.actualizado_en",
-      sql<string | null>`COALESCE(delegacion.codigo, delegacion.codigo_delegacion)`.as("delegacion_codigo"),
-      sql<string | null>`COALESCE(delegacion.nombre, delegacion.nombre_delegacion)`.as("delegacion_nombre"),
+      sql<string | null>`COALESCE(cuadrante.codigo, cuadrante.codigo_cuadrante)`.as("cuadrante_codigo"),
+      sql<string | null>`COALESCE(cuadrante.nombre, cuadrante.nombre_cuadrante)`.as("cuadrante_nombre"),
     ])
     .where("recuperacion.eliminado_en", "is", null)
     .orderBy("recuperacion.creado_en", "desc")
@@ -1329,7 +1329,7 @@ export async function listarRecursosPorRecuperacionIds(recuperacionIds: string[]
 
 /**
  * Consulta paginada y filtrable de operativos de recuperación (H73).
- * Retorna las filas mapeadas con su delegación y el resumen consolidado de recursos asignados.
+ * Retorna las filas mapeadas con su cuadrante y el resumen consolidado de recursos asignados.
  */
 export async function listarRecuperacionesPaginadoRepo(
   filtros: ListarRecuperacionesQuery
@@ -1342,11 +1342,11 @@ export async function listarRecuperacionesPaginadoRepo(
 
   let baseQuery = db
     .selectFrom("recuperacion")
-    .leftJoin("delegacion", "delegacion.id", "recuperacion.delegacion_id")
+    .leftJoin("cuadrante", "cuadrante.id", "recuperacion.cuadrante_id")
     .where("recuperacion.eliminado_en", "is", null);
 
-  if (filtros.delegacionId) {
-    baseQuery = baseQuery.where("recuperacion.delegacion_id", "=", filtros.delegacionId);
+  if (filtros.cuadranteId) {
+    baseQuery = baseQuery.where("recuperacion.cuadrante_id", "=", filtros.cuadranteId);
   }
 
   if (filtros.estado) {
@@ -1426,10 +1426,10 @@ export async function listarRecuperacionesPaginadoRepo(
       "recuperacion.prioridad",
       "recuperacion.estado",
       "recuperacion.familias_afectadas",
-      "recuperacion.delegacion_id",
+      "recuperacion.cuadrante_id",
       "recuperacion.evento_atp_id",
-      sql<string | null>`COALESCE(delegacion.codigo, delegacion.codigo_delegacion)`.as("delegacion_codigo"),
-      sql<string | null>`COALESCE(delegacion.nombre, delegacion.nombre_delegacion)`.as("delegacion_nombre"),
+      sql<string | null>`COALESCE(cuadrante.codigo, cuadrante.codigo_cuadrante)`.as("cuadrante_codigo"),
+      sql<string | null>`COALESCE(cuadrante.nombre, cuadrante.nombre_cuadrante)`.as("cuadrante_nombre"),
       "recuperacion.fecha_cierre",
       "recuperacion.creado_en",
       "recuperacion.actualizado_en",
@@ -1494,11 +1494,11 @@ export async function listarRecuperacionesPaginadoRepo(
       estado: fila.estado as OperativoRecuperacionItem["estado"],
       eventoAtpId: fila.evento_atp_id ?? null,
       familiasAfectadas: Number(fila.familias_afectadas ?? 0),
-      delegacion: fila.delegacion_id
+      cuadrante: fila.cuadrante_id
         ? {
-          id: fila.delegacion_id,
-          codigo: fila.delegacion_codigo || "",
-          nombre: fila.delegacion_nombre || "",
+          id: fila.cuadrante_id,
+          codigo: fila.cuadrante_codigo || "",
+          nombre: fila.cuadrante_nombre || "",
         }
         : null,
       cantidadInsumosAsignados: infoInsumos.totalUnidades,
@@ -1533,7 +1533,7 @@ export async function obtenerRecuperacionDetallePorIdRepo(
 ): Promise<RecuperacionDetalleResponseData | null> {
   const recuperacion = await db
     .selectFrom("recuperacion")
-    .leftJoin("delegacion", "delegacion.id", "recuperacion.delegacion_id")
+    .leftJoin("cuadrante", "cuadrante.id", "recuperacion.cuadrante_id")
     .innerJoin("usuario as creador", "creador.id", "recuperacion.creado_por_id")
     .select([
       "recuperacion.id",
@@ -1549,10 +1549,10 @@ export async function obtenerRecuperacionDetallePorIdRepo(
       "recuperacion.longitud",
       "recuperacion.estado",
       "recuperacion.familias_afectadas",
-      "recuperacion.delegacion_id",
+      "recuperacion.cuadrante_id",
       "recuperacion.evento_atp_id",
-      sql<string | null>`COALESCE(delegacion.codigo, delegacion.codigo_delegacion)`.as("delegacion_codigo"),
-      sql<string | null>`COALESCE(delegacion.nombre, delegacion.nombre_delegacion)`.as("delegacion_nombre"),
+      sql<string | null>`COALESCE(cuadrante.codigo, cuadrante.codigo_cuadrante)`.as("cuadrante_codigo"),
+      sql<string | null>`COALESCE(cuadrante.nombre, cuadrante.nombre_cuadrante)`.as("cuadrante_nombre"),
       "recuperacion.creado_por_id",
       "creador.nombre as creador_nombre",
       "recuperacion.fecha_cierre",
@@ -1844,11 +1844,11 @@ export async function obtenerRecuperacionDetallePorIdRepo(
     estado: recuperacion.estado as RecuperacionDetalleResponseData["estado"],
     eventoAtpId: recuperacion.evento_atp_id ?? null,
     familiasAfectadas: Number(recuperacion.familias_afectadas ?? 0),
-    delegacion: recuperacion.delegacion_id
+    cuadrante: recuperacion.cuadrante_id
       ? {
-        id: recuperacion.delegacion_id,
-        codigo: recuperacion.delegacion_codigo || "",
-        nombre: recuperacion.delegacion_nombre || "",
+        id: recuperacion.cuadrante_id,
+        codigo: recuperacion.cuadrante_codigo || "",
+        nombre: recuperacion.cuadrante_nombre || "",
       }
       : null,
     creador: {

@@ -1,7 +1,7 @@
 import { sql, type Kysely } from "kysely";
 
 /**
- * Migración 085 — Renombramiento de roles, nuevo rol Líder de Cuadrante / Polígono
+ * Migración 085 — Renombramiento de roles, nuevo rol Líder de Cuadrante
  * y trazabilidad de derivación al cuadrante en el flujo operativo.
  */
 export async function up(db: Kysely<unknown>): Promise<void> {
@@ -28,13 +28,13 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     WHERE codigo = 'DELEGADO_CUADRILLA';
   `.execute(db);
 
-  // 2. Insertar rol Líder de Cuadrante / Polígono
+  // 2. Insertar rol Líder de Cuadrante
   await sql`
     INSERT INTO rol (codigo, nombre, descripcion, activo, es_sistema)
     VALUES (
       'LIDER_CUADRANTE',
-      'Líder de Cuadrante / Polígono',
-      'Responsable de recibir incidentes derivados a su polígono, despachar patrullas de preevaluación, asignar cuadrillas y gestionar las cuadrillas del polígono',
+      'Líder de Cuadrante',
+      'Responsable de recibir incidentes derivados a su cuadrante, despachar patrullas de preevaluación, asignar cuadrillas y gestionar las cuadrillas del cuadrante',
       true,
       true
     )
@@ -44,10 +44,10 @@ export async function up(db: Kysely<unknown>): Promise<void> {
         activo = true;
   `.execute(db);
 
-  // 3. Asegurar columna delegacion_id en usuario y trazabilidad de derivación en incidente
+  // 3. Asegurar columna cuadrante_id en usuario y trazabilidad de derivación en incidente
   await sql`
     ALTER TABLE usuario
-    ADD COLUMN IF NOT EXISTS delegacion_id UUID NULL REFERENCES delegacion(id) ON DELETE SET NULL;
+    ADD COLUMN IF NOT EXISTS cuadrante_id UUID NULL REFERENCES cuadrante(id) ON DELETE SET NULL;
   `.execute(db);
 
   await sql`
@@ -60,7 +60,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
   await sql`
     INSERT INTO permiso (codigo, nombre, descripcion, modulo)
     VALUES
-      ('incidentes:derivar_cuadrante', 'Derivar Incidente a Polígono', 'Permite al Encargado de Operaciones derivar incidentes reportados al polígono correspondiente', 'Incidentes'),
+      ('incidentes:derivar_cuadrante', 'Derivar Incidente a Cuadrante', 'Permite al Encargado de Operaciones derivar incidentes reportados al cuadrante correspondiente', 'Incidentes'),
       ('cuadrillas:crear', 'Crear Cuadrillas', 'Permite crear cuadrillas operativas con personal y recursos existentes', 'Recursos y Personal'),
       ('cuadrillas:editar', 'Editar Cuadrillas', 'Permite editar cuadrillas operativas existentes', 'Recursos y Personal'),
       ('cuadrillas:leer', 'Listar Cuadrillas', 'Permite consultar las cuadrillas operativas', 'Recursos y Personal')
@@ -78,7 +78,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     ON CONFLICT DO NOTHING;
   `.execute(db);
 
-  // Asignar permisos operativos al Líder de Cuadrante / Polígono y a ADMIN
+  // Asignar permisos operativos al Líder de Cuadrante y a ADMIN
   await sql`
     INSERT INTO rol_permiso (rol_id, permiso_id)
     SELECT r.id, p.id

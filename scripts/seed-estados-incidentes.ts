@@ -6,12 +6,12 @@ import { resolverRol, resolverUsuario } from "./seed/core";
 export async function sembrarEstadosIncidentes() {
   console.log("Iniciando carga de incidentes y cuadrillas en todos los estados...");
 
-  // 1. Obtener delegaciones
-  const delegaciones = await db.selectFrom("delegacion").selectAll().execute();
-  const delNorte = delegaciones.find((d) => d.codigo === "DEL_NORTE")?.id ?? delegaciones[0]?.id;
-  const delSur = delegaciones.find((d) => d.codigo === "DEL_SUR")?.id ?? delegaciones[0]?.id;
-  const delCosta = delegaciones.find((d) => d.codigo === "DEL_COSTA")?.id ?? delegaciones[0]?.id;
-  const delCalleCalle = delegaciones.find((d) => d.codigo === "DEL_CALLE_CALLE")?.id ?? delegaciones[0]?.id;
+  // 1. Obtener cuadrantes
+  const cuadrantes = await db.selectFrom("cuadrante").selectAll().execute();
+  const delNorte = cuadrantes.find((d) => d.codigo === "CUA_NORTE")?.id ?? cuadrantes[0]?.id;
+  const delSur = cuadrantes.find((d) => d.codigo === "CUA_SUR")?.id ?? cuadrantes[0]?.id;
+  const delCosta = cuadrantes.find((d) => d.codigo === "CUA_COSTA")?.id ?? cuadrantes[0]?.id;
+  const delCalleCalle = cuadrantes.find((d) => d.codigo === "CUA_CALLE_CALLE")?.id ?? cuadrantes[0]?.id;
 
   // 2. Obtener tipos de incidentes
   const tipos = await db.selectFrom("tipo_incidente").selectAll().execute();
@@ -47,7 +47,7 @@ export async function sembrarEstadosIncidentes() {
   const HASH_VALDIVIA_2026 = "$2b$10$dMlhpX4QFpPonWcTHVNo0usyfRLusunVKj6LsxLc9PaZ9JZkN5asm";
   // 5. Asegurar usuarios Delegados de Cuadrilla y dotación de brigadistas
   await sql`
-    INSERT INTO usuario (id, rut, nombres, apellidos, email, password_hash, rol_id, delegacion_id, activo, estado_operativo)
+    INSERT INTO usuario (id, rut, nombres, apellidos, email, password_hash, rol_id, cuadrante_id, activo, estado_operativo)
     VALUES
       (
         '00000000-0000-4000-8000-000000000005',
@@ -153,7 +153,7 @@ export async function sembrarEstadosIncidentes() {
       apellidos = EXCLUDED.apellidos,
       email = EXCLUDED.email,
       rol_id = EXCLUDED.rol_id,
-      delegacion_id = EXCLUDED.delegacion_id,
+      cuadrante_id = EXCLUDED.cuadrante_id,
       activo = true,
       estado_operativo = EXCLUDED.estado_operativo;
   `.execute(db);
@@ -161,7 +161,7 @@ export async function sembrarEstadosIncidentes() {
   // 5.1 Restaurar la cuenta del Supervisor, que versiones previas del seed
   // sobrescribían con el ID 00000000-0000-4000-8000-000000000010.
   await sql`
-    INSERT INTO usuario (id, rut, nombres, apellidos, email, password_hash, rol_id, delegacion_id, activo, estado_operativo)
+    INSERT INTO usuario (id, rut, nombres, apellidos, email, password_hash, rol_id, cuadrante_id, activo, estado_operativo)
     VALUES (
       '00000000-0000-4000-8000-000000000010',
       '44444444-4',
@@ -181,14 +181,14 @@ export async function sembrarEstadosIncidentes() {
       email = EXCLUDED.email,
       password_hash = EXCLUDED.password_hash,
       rol_id = EXCLUDED.rol_id,
-      delegacion_id = EXCLUDED.delegacion_id,
+      cuadrante_id = EXCLUDED.cuadrante_id,
       activo = true,
       estado_operativo = 'disponible';
   `.execute(db);
 
   // 5.2 Fichas de personal de delegados y brigadistas EST.
   await sql`
-    INSERT INTO personal (id, usuario_id, delegacion_id, especialidad, cargo, disponible_terreno)
+    INSERT INTO personal (id, usuario_id, cuadrante_id, especialidad, cargo, disponible_terreno)
     VALUES
       ('c1e10000-0000-4000-8000-000000000005', '00000000-0000-4000-8000-000000000005', ${delSur},        'Mando y coordinación de cuadrilla', 'Delegado de Cuadrilla', true),
       ('c1e10000-0000-4000-8000-000000000006', '00000000-0000-4000-8000-000000000006', ${delNorte},      'Mando y coordinación de cuadrilla', 'Delegado de Cuadrilla', true),
@@ -212,7 +212,7 @@ export async function sembrarEstadosIncidentes() {
       ('c1e10000-0000-4000-8000-000000000701', 'd1e10000-0000-4000-8000-000000000701', ${delCalleCalle}, 'Operación de motobomba y achique', 'Brigadista Operativo', true),
       ('c1e10000-0000-4000-8000-000000000702', 'd1e10000-0000-4000-8000-000000000702', ${delCalleCalle}, 'Control de tránsito y perímetro', 'Brigadista Operativo', true)
     ON CONFLICT (usuario_id) DO UPDATE SET
-      delegacion_id = EXCLUDED.delegacion_id,
+      cuadrante_id = EXCLUDED.cuadrante_id,
       especialidad = EXCLUDED.especialidad,
       cargo = EXCLUDED.cargo,
       disponible_terreno = true;
@@ -275,7 +275,7 @@ export async function sembrarEstadosIncidentes() {
   `.execute(db);
 
   await sql`
-    INSERT INTO cuadrilla (id, nombre, estado, delegacion_id, usuario_delegado_id, creado_por_id, creado_en)
+    INSERT INTO cuadrilla (id, nombre, estado, cuadrante_id, usuario_delegado_id, creado_por_id, creado_en)
     VALUES
       -- Cuadrilla 1: En misión
       (
@@ -349,7 +349,7 @@ export async function sembrarEstadosIncidentes() {
     ON CONFLICT (id) DO UPDATE SET
       estado = EXCLUDED.estado,
       nombre = EXCLUDED.nombre,
-      delegacion_id = EXCLUDED.delegacion_id,
+      cuadrante_id = EXCLUDED.cuadrante_id,
       usuario_delegado_id = EXCLUDED.usuario_delegado_id,
       actualizado_por_id = EXCLUDED.creado_por_id,
       actualizado_en = CURRENT_TIMESTAMP,
@@ -383,7 +383,7 @@ export async function sembrarEstadosIncidentes() {
   await sql`
     INSERT INTO recurso (
       id, nombre, clase, tipo_recurso, es_individual, estado, cantidad_inventario, cantidad_en_uso, cantidad_minima,
-      latitud, longitud, ubicacion, descripcion, delegacion_id, creado_por_id
+      latitud, longitud, ubicacion, descripcion, cuadrante_id, creado_por_id
     )
     VALUES
       ('e1e10000-0000-4000-8000-000000000001', 'Camioneta Cuadrilla EST Norte Alfa (Patente: EST-N1)', 'Vehículo', 'Camioneta 4x4', true, 'DISPONIBLE', 1, 0, 0, -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326), 'Vehículo de traslado de cuadrilla operativa', ${delNorte}, ${adminId}),
@@ -404,7 +404,7 @@ export async function sembrarEstadosIncidentes() {
       cantidad_inventario = EXCLUDED.cantidad_inventario,
       cantidad_en_uso = EXCLUDED.cantidad_en_uso,
       cantidad_minima = EXCLUDED.cantidad_minima,
-      delegacion_id = EXCLUDED.delegacion_id;
+      cuadrante_id = EXCLUDED.cuadrante_id;
   `.execute(db);
 
   await sql`
@@ -443,7 +443,7 @@ export async function sembrarEstadosIncidentes() {
   // 8. Asegurar Patrullas Verificadoras
   await sql`
     INSERT INTO patrulla_verificadora (
-      id, codigo, nombre, estado, delegacion_id, vehiculo_id, activo,
+      id, codigo, nombre, estado, cuadrante_id, vehiculo_id, activo,
       eliminado_en, creado_en, actualizado_en
     )
     VALUES
@@ -511,7 +511,7 @@ export async function sembrarEstadosIncidentes() {
       codigo = COALESCE(patrulla_verificadora.codigo, EXCLUDED.codigo),
       estado = EXCLUDED.estado,
       nombre = EXCLUDED.nombre,
-      delegacion_id = EXCLUDED.delegacion_id,
+      cuadrante_id = EXCLUDED.cuadrante_id,
       activo = true,
       eliminado_en = NULL,
       actualizado_en = CURRENT_TIMESTAMP;
@@ -547,7 +547,7 @@ export async function sembrarEstadosIncidentes() {
   // 10. Sembrar Incidentes en TODOS los estados requeridos
   await sql`
     INSERT INTO incidente (
-      id, codigo, codigo_seguimiento, folio, informante_id, tipo_incidente_id, delegacion_id, fuente_incidente_id,
+      id, codigo, codigo_seguimiento, folio, informante_id, tipo_incidente_id, cuadrante_id, fuente_incidente_id,
       tipo_afectacion, descripcion, direccion_texto, latitud, longitud, ubicacion,
       estado, prioridad, requiere_asistencia_social, fuente_origen, creado_por_id, encargado_id,
       creado_en, actualizado_en
@@ -907,7 +907,7 @@ export async function sembrarEstadosIncidentes() {
     );
   `.execute(db);
 
-  // 8. Incidentes en estado DERIVADO_CUADRANTE (Migración 085 — Líder de Polígono)
+  // 8. Incidentes en estado DERIVADO_CUADRANTE (Migración 085 — Líder de Cuadrante)
   const gfDer1 = { tamanoGrupoFamiliar: 4, adultosMayores: 2, viviendaAfectada: true };
   const pbDer1 = calcularPrioridadBaseGrupoFamiliar(gfDer1);
   const gfDer2 = { tamanoGrupoFamiliar: 3, ninos: 1, personasConDiscapacidad: 1, viviendaAfectada: false };
@@ -915,7 +915,7 @@ export async function sembrarEstadosIncidentes() {
 
   await sql`
     INSERT INTO incidente (
-      id, codigo, codigo_seguimiento, informante_id, tipo_incidente_id, delegacion_id, fuente_incidente_id,
+      id, codigo, codigo_seguimiento, informante_id, tipo_incidente_id, cuadrante_id, fuente_incidente_id,
       tipo_afectacion, descripcion, direccion_texto, referencia_ubicacion, latitud, longitud, ubicacion,
       estado, prioridad, prioridad_base, puntaje_prioridad_base, datos_grupo_familiar,
       requiere_asistencia_social, fuente_origen, creado_por_id, encargado_id,
@@ -931,7 +931,7 @@ export async function sembrarEstadosIncidentes() {
         ${delNorte ?? null},
         ${fuenteLlamada ?? null},
         'Anegamiento de calzada',
-        'Obstrucción de colector pluvial en pasaje Las Ánimas derivado al Líder del Polígono Norte',
+        'Obstrucción de colector pluvial en pasaje Las Ánimas derivado al Líder del Cuadrante Norte',
         'Calle Bombero Hernández 310, Las Ánimas, Valdivia',
         'A 80 m de sede social Las Ánimas',
         -39.8041,
@@ -960,7 +960,7 @@ export async function sembrarEstadosIncidentes() {
         ${delSur ?? null},
         ${fuenteChatbot ?? null},
         'Caída de árbol',
-        'Rama de gran porte sobre acceso vecinal derivado al Líder del Polígono Sur',
+        'Rama de gran porte sobre acceso vecinal derivado al Líder del Cuadrante Sur',
         'Av. Circunvalación Sur 1540, Valdivia',
         'Frente a multicancha Guacamayo',
         -39.8522,
@@ -982,7 +982,7 @@ export async function sembrarEstadosIncidentes() {
       )
     ON CONFLICT (id) DO UPDATE SET
       estado = EXCLUDED.estado,
-      delegacion_id = EXCLUDED.delegacion_id,
+      cuadrante_id = EXCLUDED.cuadrante_id,
       referencia_ubicacion = EXCLUDED.referencia_ubicacion,
       prioridad_base = EXCLUDED.prioridad_base,
       puntaje_prioridad_base = EXCLUDED.puntaje_prioridad_base,

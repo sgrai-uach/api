@@ -1,7 +1,7 @@
 import {
   aIsoString,
   construirMapaCapaMeta,
-  mapearDelegacionMapa,
+  mapearCuadranteMapa,
 } from "@/modules/geolocalizacion/mapa.utils";
 import { calcularDisponibilidadOperativa } from "./recurso.utils";
 import { listarRecursosMapaRepo } from "./recurso-mapa.repository";
@@ -38,10 +38,10 @@ export async function listarRecursosMapaService(
       detalles: (fila.detalles ?? {}) as Record<string, unknown>,
       latitud: Number(fila.latitud),
       longitud: Number(fila.longitud),
-      delegacion: mapearDelegacionMapa(
-        fila.delegacion_id,
-        fila.delegacion_codigo,
-        fila.delegacion_nombre
+      cuadrante: mapearCuadranteMapa(
+        fila.cuadrante_id,
+        fila.cuadrante_codigo,
+        fila.cuadrante_nombre
       ),
       actualizadoEn: aIsoString(fila.actualizado_en),
     });

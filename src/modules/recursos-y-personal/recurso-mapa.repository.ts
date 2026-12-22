@@ -22,9 +22,9 @@ export interface FilaRecursoMapa {
   detalles: Record<string, unknown> | null;
   latitud: number | string;
   longitud: number | string;
-  delegacion_id: string | null;
-  delegacion_codigo: string | null;
-  delegacion_nombre: string | null;
+  cuadrante_id: string | null;
+  cuadrante_codigo: string | null;
+  cuadrante_nombre: string | null;
   actualizado_en: Date | string;
 }
 
@@ -79,8 +79,8 @@ export async function listarRecursosMapaRepo(
     if (filtros.estado) {
       query = query.where("recurso.estado", "=", filtros.estado);
     }
-    if (filtros.delegacionId) {
-      query = query.where("recurso.delegacion_id", "=", filtros.delegacionId);
+    if (filtros.cuadranteId) {
+      query = query.where("recurso.cuadrante_id", "=", filtros.cuadranteId);
     }
     if (bbox) {
       query = query.where(construirExpresionBboxSql("recurso.ubicacion", bbox));
@@ -90,7 +90,7 @@ export async function listarRecursosMapaRepo(
 
   const baseConteo = aplicarFiltros(executor.selectFrom("recurso"));
   const baseFilas = aplicarFiltros(executor.selectFrom("recurso"))
-    .leftJoin("delegacion", "delegacion.id", "recurso.delegacion_id")
+    .leftJoin("cuadrante", "cuadrante.id", "recurso.cuadrante_id")
     .select([
       "recurso.id",
       "recurso.nombre",
@@ -103,9 +103,9 @@ export async function listarRecursosMapaRepo(
       "recurso.detalles",
       "recurso.latitud",
       "recurso.longitud",
-      "delegacion.id as delegacion_id",
-      "delegacion.codigo as delegacion_codigo",
-      "delegacion.nombre as delegacion_nombre",
+      "cuadrante.id as cuadrante_id",
+      "cuadrante.codigo as cuadrante_codigo",
+      "cuadrante.nombre as cuadrante_nombre",
       "recurso.actualizado_en",
     ])
     .orderBy("recurso.actualizado_en", "desc")

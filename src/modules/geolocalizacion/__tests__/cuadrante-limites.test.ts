@@ -11,12 +11,12 @@ import {
 import type Redis from "ioredis";
 import type { Database } from "@/lib/db";
 import { setRedisClientForTesting } from "@/lib/redis";
-import * as repo from "../delegacion.repository";
+import * as repo from "../cuadrante.repository";
 import {
-  listarLimitesDelegacionesService,
+  listarLimitesCuadrantesService,
   TTL_CACHE_LIMITES_SEGUNDOS,
-} from "../delegacion.service";
-import { ListarLimitesDelegacionesQuerySchema } from "../delegacion.schema";
+} from "../cuadrante.service";
+import { ListarLimitesCuadrantesQuerySchema } from "../cuadrante.schema";
 
 function crearDbCaptura() {
   const queries: CompiledQuery[] = [];
@@ -42,7 +42,7 @@ function crearDbCaptura() {
   return { db, queries };
 }
 
-describe("Capa Cartográfica de Límites de Delegaciones (HU-49)", () => {
+describe("Capa Cartográfica de Límites de Cuadrantes (HU-49)", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
     setRedisClientForTesting(null);
@@ -52,35 +52,36 @@ describe("Capa Cartográfica de Límites de Delegaciones (HU-49)", () => {
     setRedisClientForTesting(null);
   });
 
-  it("debe validar delegacionId opcional en ListarLimitesDelegacionesQuerySchema", () => {
-    expect(ListarLimitesDelegacionesQuerySchema.safeParse({}).success).toBe(true);
+  it("debe validar cuadranteId opcional en ListarLimitesCuadrantesQuerySchema", () => {
+    expect(ListarLimitesCuadrantesQuerySchema.safeParse({}).success).toBe(true);
     expect(
-      ListarLimitesDelegacionesQuerySchema.safeParse({
-        delegacionId: "30000000-0000-4000-8000-000000000001",
+      ListarLimitesCuadrantesQuerySchema.safeParse({
+        cuadranteId: "30000000-0000-4000-8000-000000000001",
       }).success
     ).toBe(true);
     expect(
-      ListarLimitesDelegacionesQuerySchema.safeParse({
-        delegacionId: "invalido",
+      ListarLimitesCuadrantesQuerySchema.safeParse({
+        cuadranteId: "invalido",
       }).success
     ).toBe(false);
   });
 
-  it("debe generar SQL con ST_AsGeoJSON(ST_SimplifyPreserveTopology(...)) y delegacion.activo = true", async () => {
+  it("debe generar SQL con ST_AsGeoJSON(ST_SimplifyPreserveTopology(...)) y cuadrante.activo = true", async () => {
     const { db, queries } = crearDbCaptura();
 
-    await repo.listarLimitesDelegacionesRepo(
-      { delegacionId: "30000000-0000-4000-8000-000000000001" },
+    await repo.listarLimitesCuadrantesRepo(
+      { cuadranteId: "30000000-0000-4000-8000-000000000001" },
+      {},
       db
     );
 
     expect(queries).toHaveLength(1);
-    expect(queries[0].sql).toContain("ST_AsGeoJSON(ST_SimplifyPreserveTopology(delegacion.limite");
-    expect(queries[0].sql).toContain('"delegacion"."activo" = $');
-    expect(queries[0].sql).toContain('"delegacion"."id" = $');
+    expect(queries[0].sql).toContain("ST_AsGeoJSON(ST_SimplifyPreserveTopology(cuadrante.limite");
+    expect(queries[0].sql).toContain('"cuadrante"."activo" = $');
+    expect(queries[0].sql).toContain('"cuadrante"."id" = $');
   });
 
-  it("debe retornar geometry: null cuando no hay polígono y cachear respuesta en Redis", async () => {
+  it("debe retornar geometry: null cuando no hay cuadrante y cachear respuesta en Redis", async () => {
     const getMock = vi.fn().mockResolvedValueOnce(null);
     const setMock = vi.fn().mockResolvedValueOnce("OK");
     setRedisClientForTesting({
@@ -90,22 +91,28 @@ describe("Capa Cartográfica de Límites de Delegaciones (HU-49)", () => {
     } as unknown as Redis);
 
     const spyRepo = vi
-      .spyOn(repo, "listarLimitesDelegacionesRepo")
+      .spyOn(repo, "listarLimitesCuadrantesRepo")
       .mockResolvedValueOnce([
         {
           id: "30000000-0000-4000-8000-000000000001",
-          codigo: "DEL_NORTE",
-          nombre: "Delegación Municipal Norte",
+          codigo: "CUA_NORTE",
+          nombre: "Cuadrante Norte",
           direccion: "Las Ánimas",
           descripcion: "Sector Norte",
+          color: "#1B6F7D",
+          textura: "DIAGONAL_DER",
+          incidentes_activos_count: null,
           geometry_geojson: null,
         },
         {
           id: "30000000-0000-4000-8000-000000000002",
-          codigo: "DEL_SUR",
-          nombre: "Delegación Municipal Sur",
+          codigo: "CUA_SUR",
+          nombre: "Cuadrante Sur",
           direccion: "Angachilla",
           descripcion: "Sector Sur",
+          color: "#2E7D32",
+          textura: "CUADRICULA",
+          incidentes_activos_count: null,
           geometry_geojson: JSON.stringify({
             type: "MultiPolygon",
             coordinates: [
@@ -115,12 +122,12 @@ describe("Capa Cartográfica de Límites de Delegaciones (HU-49)", () => {
         },
       ]);
 
-    const res1 = await listarLimitesDelegacionesService({});
+    const res1 = await listarLimitesCuadrantesService({});
     expect(res1.data).toHaveLength(2);
     expect(res1.data[0].geometry).toBeNull();
     expect(res1.data[1].geometry?.type).toBe("MultiPolygon");
     expect(setMock).toHaveBeenCalledWith(
-      "mapa:delegaciones:limites:todas",
+      "mapa:cuadrantes:limites:todos:publico",
       expect.any(String),
       "EX",
       TTL_CACHE_LIMITES_SEGUNDOS
@@ -128,7 +135,7 @@ describe("Capa Cartográfica de Límites de Delegaciones (HU-49)", () => {
 
     // Segunda llamada debe servir desde caché Redis sin consultar repo
     getMock.mockResolvedValueOnce(JSON.stringify(res1));
-    const res2 = await listarLimitesDelegacionesService({});
+    const res2 = await listarLimitesCuadrantesService({});
     expect(res2).toEqual(res1);
     expect(spyRepo).toHaveBeenCalledTimes(1);
   });

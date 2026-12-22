@@ -27,8 +27,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
     .addColumn("incidente_id", "uuid", (col) =>
       col.references("incidente.id").onDelete("set null")
     )
-    .addColumn("delegacion_id", "uuid", (col) =>
-      col.references("delegacion.id").onDelete("set null")
+    .addColumn("cuadrante_id", "uuid", (col) =>
+      col.references("cuadrante.id").onDelete("set null")
     )
     .addColumn("asistente_social_id", "uuid", (col) =>
       col.references("usuario.id").onDelete("set null")
@@ -51,7 +51,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
   // 2. Índices espaciales y de consulta
   await sql`CREATE INDEX IF NOT EXISTS idx_evento_asistencia_social_ubicacion ON evento_asistencia_social USING GIST (ubicacion);`.execute(db);
   await sql`CREATE INDEX IF NOT EXISTS idx_evento_asistencia_social_estado ON evento_asistencia_social (estado);`.execute(db);
-  await sql`CREATE INDEX IF NOT EXISTS idx_evento_asistencia_social_delegacion ON evento_asistencia_social (delegacion_id);`.execute(db);
+  await sql`CREATE INDEX IF NOT EXISTS idx_evento_asistencia_social_cuadrante ON evento_asistencia_social (cuadrante_id);`.execute(db);
   await sql`CREATE INDEX IF NOT EXISTS idx_evento_asistencia_social_incidente ON evento_asistencia_social (incidente_id);`.execute(db);
   await sql`CREATE INDEX IF NOT EXISTS idx_evento_asistencia_social_creado_en ON evento_asistencia_social (creado_en DESC);`.execute(db);
 

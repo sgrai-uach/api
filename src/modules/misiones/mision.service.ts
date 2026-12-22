@@ -367,7 +367,7 @@ export async function obtenerDetalleMisionService(
         requiereAsistenciaSocial: Boolean(mision.incidente_requiere_asistencia_social),
         fechaCierre: formatearFechaIso(mision.incidente_fecha_cierre),
         motivoNoAbordable: mision.incidente_motivo_no_abordable ?? null,
-        delegacionNombre: mision.incidente_delegacion_nombre ?? null,
+        cuadranteNombre: mision.incidente_cuadrante_nombre ?? null,
       }
     : null;
 
@@ -380,7 +380,7 @@ export async function obtenerDetalleMisionService(
       descripcion: mision.prevencion_descripcion ?? null,
       latitud: Number(mision.prevencion_latitud ?? -39.819588),
       longitud: Number(mision.prevencion_longitud ?? -73.245209),
-      delegacionNombre: mision.prevencion_delegacion_nombre ?? null,
+      cuadranteNombre: mision.prevencion_cuadrante_nombre ?? null,
     }
     : null;
 
@@ -398,7 +398,7 @@ export async function obtenerDetalleMisionService(
           estado: mision.evento_prevencion_estado ?? "PLANIFICADA",
           latitud: Number(mision.evento_prevencion_latitud ?? -39.819588),
           longitud: Number(mision.evento_prevencion_longitud ?? -73.245209),
-          delegacionNombre: mision.evento_prevencion_delegacion_nombre ?? null,
+          cuadranteNombre: mision.evento_prevencion_cuadrante_nombre ?? null,
         }
       : null;
 
@@ -420,7 +420,7 @@ export async function obtenerDetalleMisionService(
       id: mision.cuadrilla_id,
       nombre: mision.cuadrilla_nombre ?? "Cuadrilla Operativa",
       estado: mision.cuadrilla_estado ?? "DISPONIBLE",
-      delegacionNombre: mision.cuadrilla_delegacion_nombre ?? null,
+      cuadranteNombre: mision.cuadrilla_cuadrante_nombre ?? null,
       delegado: mision.delegado_id
         ? {
           id: mision.delegado_id,
@@ -438,7 +438,7 @@ export async function obtenerDetalleMisionService(
         id: mision.patrulla_id,
         nombre: mision.patrulla_nombre ?? "Patrulla Verificadora",
         estado: mision.patrulla_estado ?? "DISPONIBLE",
-        delegacionNombre: mision.patrulla_delegacion_nombre ?? null,
+        cuadranteNombre: mision.patrulla_cuadrante_nombre ?? null,
         lider: mision.lider_id
           ? {
               id: mision.lider_id,
@@ -717,7 +717,7 @@ export async function asignarCuadrillaMisionService(
       id: resultado.cuadrilla.id,
       nombre: resultado.cuadrilla.nombre,
       estado: "EN_MISION",
-      delegacionId: resultado.cuadrilla.delegacionId,
+      cuadranteId: resultado.cuadrilla.cuadranteId,
     });
 
     for (const rec of resultado.recursosAdicionalesAsignados ?? []) {
@@ -745,7 +745,7 @@ export async function asignarCuadrillaMisionService(
         patrullaId: resultado.patrullaLiberada.id,
         nombre: resultado.patrullaLiberada.nombre,
         estado: "DISPONIBLE",
-        delegacionId: null,
+        cuadranteId: null,
         usuarioLiderId: null,
         misionActivaId: null,
         incidenteId: null,
@@ -898,7 +898,7 @@ export async function asignarPatrullaVerificacionService(
       patrullaId: resultado.patrulla.id,
       nombre: resultado.patrulla.nombre,
       estado: resultado.patrulla.estado,
-      delegacionId: resultado.patrulla.delegacionId,
+      cuadranteId: resultado.patrulla.cuadranteId,
       usuarioLiderId: resultado.patrulla.usuarioLiderId,
       misionActivaId: resultado.mision.id,
       incidenteId: resultado.incidente.id,
@@ -1002,7 +1002,7 @@ export async function aceptarMisionService(
         id: resultado.cuadrilla.id,
         nombre: resultado.cuadrilla.nombre,
         estado: resultado.cuadrilla.estado,
-        delegacionId: resultado.cuadrilla.delegacionId ?? null,
+        cuadranteId: resultado.cuadrilla.cuadranteId ?? null,
       });
     } catch (error) {
       console.error("Error al emitir eventos WebSocket tras aceptar asignación de cuadrilla:", error);
@@ -1017,7 +1017,7 @@ export async function aceptarMisionService(
           id: resultado.cuadrilla.id,
           nombre: resultado.cuadrilla.nombre,
           estado: resultado.cuadrilla.estado,
-          delegacionId: resultado.cuadrilla.delegacionId ?? null,
+          cuadranteId: resultado.cuadrilla.cuadranteId ?? null,
         },
         patrulla: resultado.patrulla,
         incidente: resultado.incidente,
@@ -1251,7 +1251,7 @@ export async function enviarReporteVerificacionService(
         patrullaId: resultado.patrulla.id,
         nombre: resultado.patrulla.nombre,
         estado: resultado.patrulla.estado,
-        delegacionId: resultado.patrulla.delegacionId,
+        cuadranteId: resultado.patrulla.cuadranteId,
         usuarioLiderId: resultado.patrulla.usuarioLiderId,
         misionActivaId: null,
         incidenteId: null,
@@ -1390,7 +1390,7 @@ export async function rechazarMisionService(
         id: cuadrillaRes.id,
         nombre: cuadrillaRes.nombre,
         estado: cuadrillaRes.estado,
-        delegacionId: cuadrillaRes.delegacionId ?? null,
+        cuadranteId: cuadrillaRes.cuadranteId ?? null,
         actualizadoEn: resultado.mision.actualizadoEn,
       });
     } else if (patrullaRes?.id) {
@@ -1398,7 +1398,7 @@ export async function rechazarMisionService(
         patrullaId: patrullaRes.id,
         nombre: patrullaRes.nombre,
         estado: patrullaRes.estado,
-        delegacionId: patrullaRes.delegacionId ?? null,
+        cuadranteId: patrullaRes.cuadranteId ?? null,
         usuarioLiderId: patrullaRes.usuarioLiderId ?? null,
         misionActivaId: null,
         incidenteId: null,
@@ -1572,7 +1572,7 @@ export async function cerrarMisionCuadrillaService(
         id: resultado.cuadrilla.id,
         nombre: resultado.cuadrilla.nombre,
         estado: resultado.cuadrilla.estado,
-        delegacionId: resultado.cuadrilla.delegacionId,
+        cuadranteId: resultado.cuadrilla.cuadranteId,
       });
     }
 
@@ -1621,7 +1621,7 @@ export async function cerrarMisionCuadrillaService(
         id: resultado.cuadrilla.id,
         nombre: resultado.cuadrilla.nombre,
         estado: resultado.cuadrilla.estado,
-        delegacionId: resultado.cuadrilla.delegacionId,
+        cuadranteId: resultado.cuadrilla.cuadranteId,
       },
       incidente: resultado.incidente,
       recursosActualizados: resultado.recursosActualizados,

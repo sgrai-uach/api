@@ -44,9 +44,9 @@ export const ListarMisionesQuerySchema = PaginationQuerySchema.extend({
     description: "Filtrar por nivel de severidad o prioridad",
     example: "ALTA",
   }),
-  delegacionId: FiltrosSupervisorBaseFields.delegacionId.openapi({
+  cuadranteId: FiltrosSupervisorBaseFields.cuadranteId.openapi({
     description:
-      "Filtrar por UUID de delegación territorial efectiva (COALESCE de incidente, evento de prevención, punto crítico, recuperación, cuadrilla o patrulla)",
+      "Filtrar por UUID de cuadrante territorial efectiva (COALESCE de incidente, evento de prevención, punto crítico, recuperación, cuadrilla o patrulla)",
     example: "30000000-0000-4000-8000-000000000001",
   }),
   incidenteId: z.string().uuid().optional().openapi({
@@ -148,8 +148,8 @@ export const MisionItemSchema = z.object({
   cuadrillaNombre: z.string().nullable().optional(),
   patrullaId: z.string().uuid().nullable().optional(),
   patrullaNombre: z.string().nullable().optional(),
-  delegacionId: z.string().uuid().nullable().optional(),
-  delegacionNombre: z.string().nullable().optional(),
+  cuadranteId: z.string().uuid().nullable().optional(),
+  cuadranteNombre: z.string().nullable().optional(),
   fechaInicio: z.string().nullable().optional(),
   fechaCierre: z.string().nullable().optional(),
   evaluadorId: z

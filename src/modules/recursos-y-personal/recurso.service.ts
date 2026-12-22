@@ -71,7 +71,7 @@ export async function listarRecursos(
       : undefined;
 
   const filtros: FiltrosListarRecursos = {
-    delegacionId: query.delegacionId,
+    cuadranteId: query.cuadranteId,
     estado: query.estado,
     esIndividual,
     clase: query.clase,
@@ -114,11 +114,11 @@ export async function listarRecursos(
       longitud: Number(fila.longitud),
       descripcion: fila.descripcion,
       detalles: (fila.detalles ?? {}) as Record<string, unknown>,
-      delegacion: fila.delegacion_id
+      cuadrante: fila.cuadrante_id
         ? {
-            id: fila.delegacion_id,
-            codigo: fila.delegacion_codigo || "",
-            nombre: fila.delegacion_nombre || "",
+            id: fila.cuadrante_id,
+            codigo: fila.cuadrante_codigo || "",
+            nombre: fila.cuadrante_nombre || "",
           }
         : null,
       creadoPorId: fila.creado_por_id,
@@ -178,7 +178,7 @@ export async function crearRecurso(
     clase: input.clase ?? null,
     tipo_recurso: input.tipoRecurso ?? null,
     detalles: (input.detalles ?? {}) as Record<string, unknown>,
-    delegacion_id: input.delegacionId ?? null,
+    cuadrante_id: input.cuadranteId ?? null,
     creado_por_id: usuario.id,
   };
 
@@ -200,7 +200,7 @@ export async function crearRecurso(
     clase: fila.clase ?? null,
     tipoRecurso: fila.tipo_recurso ?? null,
     detalles: (fila.detalles ?? {}) as Record<string, unknown>,
-    delegacionId: fila.delegacion_id,
+    cuadranteId: fila.cuadrante_id,
     creadoPorId: fila.creado_por_id,
     creadoEn:
       typeof fila.creado_en === "string"
@@ -257,14 +257,14 @@ export async function obtenerRecursoDetalle(
     clase: fila.clase ?? null,
     tipoRecurso: fila.tipo_recurso ?? null,
     detalles: (fila.detalles ?? {}) as Record<string, unknown>,
-    delegacion: fila.delegacion_id
+    cuadrante: fila.cuadrante_id
       ? {
-          id: fila.delegacion_id,
-          codigo: fila.delegacion_codigo || "",
-          nombre: fila.delegacion_nombre || "",
+          id: fila.cuadrante_id,
+          codigo: fila.cuadrante_codigo || "",
+          nombre: fila.cuadrante_nombre || "",
         }
       : null,
-    delegacionId: fila.delegacion_id,
+    cuadranteId: fila.cuadrante_id,
     creadoPorId: fila.creado_por_id,
     actualizadoPorId: fila.actualizado_por_id,
     creadoEn:
@@ -338,13 +338,13 @@ export async function editarRecurso(
     clase: input.clase ?? null,
     tipo_recurso: input.tipoRecurso ?? null,
     detalles: (input.detalles ?? {}) as Record<string, unknown>,
-    delegacion_id: input.delegacionId ?? null,
+    cuadrante_id: input.cuadranteId ?? null,
     actualizado_por_id: usuario.id,
   };
 
   await actualizarRecurso(id, datosParaActualizar);
 
-  // 6. Consultar registro con datos de delegación actualizados
+  // 6. Consultar registro con datos de cuadrante actualizados
   const recursoActualizado = await obtenerRecursoPorId(id);
   const filaFinal = recursoActualizado ?? recursoExistente;
 
@@ -367,14 +367,14 @@ export async function editarRecurso(
     longitud: Number(filaFinal.longitud),
     descripcion: filaFinal.descripcion,
     detalles: (filaFinal.detalles ?? {}) as Record<string, unknown>,
-    delegacion: filaFinal.delegacion_id
+    cuadrante: filaFinal.cuadrante_id
       ? {
-          id: filaFinal.delegacion_id,
-          codigo: filaFinal.delegacion_codigo || "",
-          nombre: filaFinal.delegacion_nombre || "",
+          id: filaFinal.cuadrante_id,
+          codigo: filaFinal.cuadrante_codigo || "",
+          nombre: filaFinal.cuadrante_nombre || "",
         }
       : null,
-    delegacionId: filaFinal.delegacion_id,
+    cuadranteId: filaFinal.cuadrante_id,
     creadoPorId: filaFinal.creado_por_id,
     actualizadoPorId: filaFinal.actualizado_por_id,
     creadoEn:

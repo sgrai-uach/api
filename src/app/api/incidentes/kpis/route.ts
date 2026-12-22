@@ -19,8 +19,8 @@ export async function GET(req: NextRequest) {
     if (searchParams.has("fecha")) {
       queryRaw.fecha = searchParams.get("fecha") ?? undefined;
     }
-    if (searchParams.has("delegacionId")) {
-      queryRaw.delegacionId = searchParams.get("delegacionId") ?? undefined;
+    if (searchParams.has("cuadranteId")) {
+      queryRaw.cuadranteId = searchParams.get("cuadranteId") ?? undefined;
     }
 
     // 3. Validar con Zod

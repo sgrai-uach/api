@@ -280,15 +280,15 @@ export class SeguridadRepository {
     const usuario = await db
       .selectFrom("usuario")
       .innerJoin("rol", "rol.id", "usuario.rol_id")
-      .leftJoin("delegacion", "delegacion.id", "usuario.delegacion_id")
+      .leftJoin("cuadrante", "cuadrante.id", "usuario.cuadrante_id")
       .select([
         "usuario.id",
         "usuario.rut",
         "usuario.nombre",
         "usuario.email",
         "usuario.activo",
-        "usuario.delegacion_id",
-        "delegacion.nombre as delegacion_nombre",
+        "usuario.cuadrante_id",
+        "cuadrante.nombre as cuadrante_nombre",
         "rol.id as rol_id",
         "rol.nombre as rol_nombre",
         "rol.codigo as rol_codigo",
@@ -319,8 +319,8 @@ export class SeguridadRepository {
       nombre: usuario.nombre,
       email: usuario.email,
       activo: Boolean(usuario.activo),
-      delegacionId: usuario.delegacion_id,
-      delegacionNombre: usuario.delegacion_nombre ?? null,
+      cuadranteId: usuario.cuadrante_id,
+      cuadranteNombre: usuario.cuadrante_nombre ?? null,
       rol: {
         id: usuario.rol_id,
         nombre: usuario.rol_nombre,
@@ -569,7 +569,7 @@ export class SeguridadRepository {
     const row = await db
       .selectFrom("usuario")
       .innerJoin("rol", "rol.id", "usuario.rol_id")
-      .leftJoin("delegacion", "delegacion.id", "usuario.delegacion_id")
+      .leftJoin("cuadrante", "cuadrante.id", "usuario.cuadrante_id")
       .select([
         "usuario.id",
         "usuario.rut",
@@ -579,9 +579,9 @@ export class SeguridadRepository {
         "usuario.activo",
         "usuario.intentos_fallidos",
         "usuario.bloqueado_hasta",
-        "usuario.delegacion_id",
+        "usuario.cuadrante_id",
         "usuario.token_version",
-        "delegacion.nombre as delegacion_nombre",
+        "cuadrante.nombre as cuadrante_nombre",
         "rol.id as rol_id",
         "rol.nombre as rol_nombre",
         "rol.codigo as rol_codigo",
@@ -607,7 +607,7 @@ export class SeguridadRepository {
       activo: Boolean(row.activo),
       intentos_fallidos: Number(row.intentos_fallidos ?? 0),
       bloqueado_hasta: row.bloqueado_hasta ? new Date(row.bloqueado_hasta) : null,
-      delegacion_id: row.delegacion_id ?? null,
+      cuadrante_id: row.cuadrante_id ?? null,
       rol_id: row.rol_id,
       rol_nombre: row.rol_nombre,
       rol_codigo: row.rol_codigo ?? "",

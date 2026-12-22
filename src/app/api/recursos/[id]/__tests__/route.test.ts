@@ -87,12 +87,12 @@ describe("Route Handlers /api/recursos/[id] (HU-8 / HU-9)", () => {
         longitud: -73.2459,
         descripcion: "Unidad rápida",
         detalles: { patente: "ABCD-12" },
-        delegacion: {
+        cuadrante: {
           id: "30000000-0000-4000-8000-000000000001",
-          codigo: "DEL_NORTE",
-          nombre: "Delegación Municipal Norte",
+          codigo: "CUA_NORTE",
+          nombre: "Cuadrante Norte",
         },
-        delegacionId: "30000000-0000-4000-8000-000000000001",
+        cuadranteId: "30000000-0000-4000-8000-000000000001",
         creadoPorId: "00000000-0000-4000-8000-000000000001",
         actualizadoPorId: null,
         creadoEn: "2026-09-17T10:00:00.000Z",
@@ -110,7 +110,7 @@ describe("Route Handlers /api/recursos/[id] (HU-8 / HU-9)", () => {
       const body = await res.json();
       expect(body.id).toBe(recursoIdValido);
       expect(body.nombre).toBe("Camioneta Rescate 4x4");
-      expect(body.delegacion.codigo).toBe("DEL_NORTE");
+      expect(body.cuadrante.codigo).toBe("CUA_NORTE");
     });
   });
 
@@ -275,12 +275,12 @@ describe("Route Handlers /api/recursos/[id] (HU-8 / HU-9)", () => {
         longitud: -73.2459,
         descripcion: "En mantenimiento preventivo",
         detalles: { patente: "ABCD-12", kilometraje: 49000 },
-        delegacion: {
+        cuadrante: {
           id: "30000000-0000-4000-8000-000000000001",
-          codigo: "DEL_NORTE",
-          nombre: "Delegación Municipal Norte",
+          codigo: "CUA_NORTE",
+          nombre: "Cuadrante Norte",
         },
-        delegacionId: "30000000-0000-4000-8000-000000000001",
+        cuadranteId: "30000000-0000-4000-8000-000000000001",
         creadoPorId: "00000000-0000-4000-8000-000000000001",
         actualizadoPorId: "00000000-0000-4000-8000-000000000001",
         creadoEn: "2026-09-17T10:00:00.000Z",

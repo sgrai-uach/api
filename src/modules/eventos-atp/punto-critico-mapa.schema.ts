@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { extendZodWithOpenApi } from "@asteasolutions/zod-to-openapi";
 import {
-  DelegacionResumenMapaSchema,
+  CuadranteResumenMapaSchema,
   MapaCapaMetaSchema,
   MapaFiltroBaseQuerySchema,
 } from "@/modules/geolocalizacion/mapa.schema";
@@ -38,7 +38,7 @@ export const PuntoCriticoMapaItemSchema = z.object({
   }),
   latitud: z.number().openapi({ example: -39.8456 }),
   longitud: z.number().openapi({ example: -73.2389 }),
-  delegacion: DelegacionResumenMapaSchema.nullable(),
+  cuadrante: CuadranteResumenMapaSchema.nullable(),
   misionesPreventivasActivas: z.number().int().min(0).openapi({
     description: "Cantidad de misiones preventivas activas (PLANIFICADA, DESPACHADA, EN_CURSO) vinculadas al punto crítico",
     example: 1,

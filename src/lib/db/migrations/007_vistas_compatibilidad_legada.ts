@@ -11,8 +11,8 @@ export async function up(db: Kysely<unknown>): Promise<void> {
       IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'roles' AND table_type = 'BASE TABLE') THEN
         DROP TABLE public.roles CASCADE;
       END IF;
-      IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'delegaciones' AND table_type = 'BASE TABLE') THEN
-        DROP TABLE public.delegaciones CASCADE;
+      IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'cuadrantes' AND table_type = 'BASE TABLE') THEN
+        DROP TABLE public.cuadrantes CASCADE;
       END IF;
       IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'rol_permisos' AND table_type = 'BASE TABLE') THEN
         DROP TABLE public.rol_permisos CASCADE;
@@ -26,7 +26,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
   // 2. Vistas de compatibilidad en plural para servicios legados y consultas directas
   await sql`CREATE OR REPLACE VIEW usuarios AS SELECT * FROM usuario;`.execute(db);
   await sql`CREATE OR REPLACE VIEW roles AS SELECT * FROM rol;`.execute(db);
-  await sql`CREATE OR REPLACE VIEW delegaciones AS SELECT * FROM delegacion;`.execute(db);
+  await sql`CREATE OR REPLACE VIEW cuadrantes AS SELECT * FROM cuadrante;`.execute(db);
   await sql`CREATE OR REPLACE VIEW rol_permisos AS SELECT * FROM rol_permiso;`.execute(db);
   await sql`CREATE OR REPLACE VIEW permisos AS SELECT * FROM permiso;`.execute(db);
 }
@@ -34,7 +34,7 @@ export async function up(db: Kysely<unknown>): Promise<void> {
 export async function down(db: Kysely<unknown>): Promise<void> {
   await sql`DROP VIEW IF EXISTS permisos;`.execute(db);
   await sql`DROP VIEW IF EXISTS rol_permisos;`.execute(db);
-  await sql`DROP VIEW IF EXISTS delegaciones;`.execute(db);
+  await sql`DROP VIEW IF EXISTS cuadrantes;`.execute(db);
   await sql`DROP VIEW IF EXISTS roles;`.execute(db);
   await sql`DROP VIEW IF EXISTS usuarios;`.execute(db);
 }
