@@ -801,9 +801,9 @@ export async function crearMisionVerificacionRepo(
       throw new NotFoundError(`Incidente con ID '${input.incidenteId}' no encontrado.`);
     }
 
-    if (incidente.estado !== "REPORTADO" && incidente.estado !== "DERIVADO_CUADRANTE") {
+    if (incidente.estado !== "DERIVADO_CUADRANTE") {
       throw new ConflictError(
-        `El incidente se encuentra en estado '${incidente.estado}', por lo que no puede ser asignado a una patrulla verificadora. Solo se pueden verificar incidentes en estado 'REPORTADO' o 'DERIVADO_CUADRANTE'.`
+        `El incidente se encuentra en estado '${incidente.estado}', por lo que no puede ser asignado a una patrulla verificadora. Solo se pueden verificar incidentes derivados a cuadrante ('DERIVADO_CUADRANTE').`
       );
     }
 
@@ -900,7 +900,7 @@ export async function crearMisionVerificacionRepo(
       .returningAll()
       .executeTakeFirstOrThrow();
 
-    // 5. Actualizar incidente a VERIFICANDO validando que se mantenga en REPORTADO o DERIVADO_CUADRANTE
+    // 5. Actualizar incidente a VERIFICANDO validando que se mantenga en DERIVADO_CUADRANTE
     const incidenteActualizado = await trx
       .updateTable("incidente")
       .set({
@@ -908,13 +908,13 @@ export async function crearMisionVerificacionRepo(
         actualizado_en: new Date(),
       })
       .where("id", "=", input.incidenteId)
-      .where("estado", "in", ["REPORTADO", "DERIVADO_CUADRANTE"])
+      .where("estado", "=", "DERIVADO_CUADRANTE")
       .returning(["id", "codigo", "estado", "prioridad"])
       .executeTakeFirst();
 
     if (!incidenteActualizado) {
       throw new ConflictError(
-        `El incidente con ID '${input.incidenteId}' ya no se encuentra en estado 'REPORTADO' o 'DERIVADO_CUADRANTE' (fue modificado concurrentemente).`
+        `El incidente con ID '${input.incidenteId}' ya no se encuentra en estado 'DERIVADO_CUADRANTE' (fue modificado concurrentemente).`
       );
     }
 
@@ -2696,6 +2696,7 @@ export async function aceptarMisionPatrullaRepo(
         "incidente.codigo as incidente_codigo",
         "incidente.estado as incidente_estado",
         "incidente.prioridad as incidente_prioridad",
+        "incidente.cuadrante_id as incidente_cuadrante_id",
       ])
       .where("mision.id", "=", misionId)
       .forUpdate("mision")
@@ -3661,6 +3662,7 @@ interface MisionCuadrillaRow {
   incidente_codigo?: string | null;
   incidente_estado?: string | null;
   incidente_prioridad?: string | null;
+  incidente_cuadrante_id?: string | null;
 }
 
 interface MisionPatrullaRow {
@@ -3679,6 +3681,7 @@ interface MisionPatrullaRow {
   incidente_codigo?: string | null;
   incidente_estado?: string | null;
   incidente_prioridad?: string | null;
+  incidente_cuadrante_id?: string | null;
 }
 
 async function ejecutarRechazoCuadrillaEnTrx(
@@ -4060,15 +4063,18 @@ async function ejecutarRechazoPatrullaEnTrx(
   let incidenteActualizado = false;
 
   if (!otraMisionActivaIncidente) {
-    incidenteEstado = "REPORTADO";
+    const estadoRevertido = misionExistente.incidente_cuadrante_id
+      ? "DERIVADO_CUADRANTE"
+      : "REPORTADO";
+    incidenteEstado = estadoRevertido;
     const incidenteRes = await trx
       .updateTable("incidente")
       .set({
-        estado: "REPORTADO",
+        estado: estadoRevertido,
         actualizado_en: sql`CURRENT_TIMESTAMP`,
       })
       .where("id", "=", misionExistente.incidente_id)
-      .where("estado", "in", ["REPORTADO", "VERIFICANDO"])
+      .where("estado", "in", ["REPORTADO", "DERIVADO_CUADRANTE", "VERIFICANDO"])
       .returning(["id", "codigo", "estado", "prioridad"])
       .executeTakeFirst();
 
@@ -4168,6 +4174,7 @@ export async function rechazarMisionCuadrillaRepo(
         "incidente.codigo as incidente_codigo",
         "incidente.estado as incidente_estado",
         "incidente.prioridad as incidente_prioridad",
+        "incidente.cuadrante_id as incidente_cuadrante_id",
       ])
       .where("mision.id", "=", misionId)
       .forUpdate("mision")
@@ -4225,6 +4232,7 @@ export async function rechazarMisionPatrullaRepo(
         "incidente.codigo as incidente_codigo",
         "incidente.estado as incidente_estado",
         "incidente.prioridad as incidente_prioridad",
+        "incidente.cuadrante_id as incidente_cuadrante_id",
       ])
       .where("mision.id", "=", misionId)
       .forUpdate("mision")
@@ -4287,6 +4295,7 @@ export async function rechazarMisionRepo(
         "incidente.codigo as incidente_codigo",
         "incidente.estado as incidente_estado",
         "incidente.prioridad as incidente_prioridad",
+        "incidente.cuadrante_id as incidente_cuadrante_id",
       ])
       .where("mision.id", "=", misionId)
       .forUpdate("mision")
@@ -5552,6 +5561,7 @@ export async function reportarLlegadaCuadrillaRepo(
         "incidente.codigo as incidente_codigo",
         "incidente.estado as incidente_estado",
         "incidente.prioridad as incidente_prioridad",
+        "incidente.cuadrante_id as incidente_cuadrante_id",
       ])
       .where("mision.id", "=", misionId)
       .forUpdate("mision")
