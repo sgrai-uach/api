@@ -1,23 +1,40 @@
 import { NextRequest, NextResponse } from "next/server";
-import { VerificarDuplicadoInputSchema } from "@/modules/incidentes/aviso-incidente.schema";
+import { verificarDuplicadoInputSchemaConCatalogo } from "@/modules/incidentes/aviso-incidente.schema";
 import { verificarDuplicadosManual } from "@/modules/incidentes/aviso-incidente.service";
+import { tipologiaService } from "@/modules/incidentes/tipologia.service";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import { PERMISO_CREAR_INCIDENTE_MANUAL } from "@/modules/seguridad/permisos.constants";
 import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/auth.errors";
+import {
+  UnauthorizedError as SeguridadUnauthorizedError,
+  ForbiddenError as SeguridadForbiddenError,
+} from "@/modules/seguridad/errors";
 
 export async function POST(req: NextRequest) {
   try {
     // 1. Validar autenticación y permiso de Call Center
-    const usuarioId = await extraerUsuarioId(req);
     try {
+      const usuarioId = await extraerUsuarioId(req);
       await verificarPermiso(usuarioId, PERMISO_CREAR_INCIDENTE_MANUAL);
     } catch (authError) {
-      if (authError instanceof UnauthorizedError) {
-        return NextResponse.json({ message: authError.message }, { status: 401 });
+      if (
+        authError instanceof UnauthorizedError ||
+        authError instanceof SeguridadUnauthorizedError
+      ) {
+        return NextResponse.json(
+          { message: authError.message, error: authError.message },
+          { status: 401 }
+        );
       }
-      if (authError instanceof ForbiddenError) {
-        return NextResponse.json({ message: authError.message }, { status: 403 });
+      if (
+        authError instanceof ForbiddenError ||
+        authError instanceof SeguridadForbiddenError
+      ) {
+        return NextResponse.json(
+          { message: authError.message, error: authError.message },
+          { status: 403 }
+        );
       }
       throw authError;
     }
@@ -33,8 +50,16 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 3. Validar esquema Zod
-    const resultadoValidacion = VerificarDuplicadoInputSchema.safeParse(body);
+    // 3. Validar esquema Zod con tipologías activas del catálogo
+    let nombresActivos: string[] = [];
+    try {
+      const tipos = await tipologiaService.listarTipos();
+      nombresActivos = tipos.map((t) => t.nombre);
+    } catch {
+      // Fallback al catálogo base
+    }
+    const schema = verificarDuplicadoInputSchemaConCatalogo(nombresActivos);
+    const resultadoValidacion = schema.safeParse(body);
     if (!resultadoValidacion.success) {
       return NextResponse.json(
         {

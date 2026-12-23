@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ZodError } from "zod";
-import { CrearAvisoIncidenteInputSchema } from "@/modules/incidentes/aviso-incidente.schema";
+import { crearAvisoIncidenteInputSchemaConCatalogo } from "@/modules/incidentes/aviso-incidente.schema";
 import { registrarAvisoDesdeChatbot } from "@/modules/incidentes/aviso-incidente.service";
+import { tipologiaService } from "@/modules/incidentes/tipologia.service";
 import {
   CrearAvisoInputSchema,
   ListarAvisosQuerySchema,
@@ -98,7 +99,14 @@ export async function POST(req: NextRequest) {
     }
 
     // 1. Probar validación de Chatbot / Informante ciudadano (ERD alignment y reporte guiado)
-    const validacionChatbot = CrearAvisoIncidenteInputSchema.safeParse(body);
+    let nombresActivos: string[] = [];
+    try {
+      const tipos = await tipologiaService.listarTipos();
+      nombresActivos = tipos.map((t) => t.nombre);
+    } catch {
+      // Fallback al catálogo base si la BD no está disponible (ej. tests unitarios aislados)
+    }
+    const validacionChatbot = crearAvisoIncidenteInputSchemaConCatalogo(nombresActivos).safeParse(body);
     if (validacionChatbot.success) {
       const aviso = await registrarAvisoDesdeChatbot(validacionChatbot.data);
       const statusCode = aviso.esDuplicado ? 200 : 201;
@@ -114,14 +122,30 @@ export async function POST(req: NextRequest) {
     // 2. Probar validación alternativa (aviso general para Call Center con JWT autorizado)
     const validacionGeneral = CrearAvisoInputSchema.safeParse(body);
     if (validacionGeneral.success) {
-      const usuarioId = await extraerUsuarioId(req);
-      if (!usuarioId) {
-        return NextResponse.json(
-          { message: "Se requiere autenticación para el ingreso directo de avisos Call Center." },
-          { status: 401 }
-        );
+      try {
+        const usuarioId = await extraerUsuarioId(req);
+        if (!usuarioId) {
+          return NextResponse.json(
+            { message: "Se requiere autenticación para el ingreso directo de avisos Call Center." },
+            { status: 401 }
+          );
+        }
+        await verificarPermiso(usuarioId, PERMISO_LISTAR_AVISOS);
+      } catch (authError: unknown) {
+        if (authError instanceof UnauthorizedError) {
+          return NextResponse.json(
+            { message: authError.message, error: authError.message },
+            { status: 401 }
+          );
+        }
+        if (authError instanceof ForbiddenError) {
+          return NextResponse.json(
+            { message: authError.message, error: authError.message },
+            { status: 403 }
+          );
+        }
+        throw authError;
       }
-      await verificarPermiso(usuarioId, PERMISO_LISTAR_AVISOS);
       const avisoCreado = await incidentesService.crearAviso(validacionGeneral.data);
       return NextResponse.json(
         {

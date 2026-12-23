@@ -1,27 +1,44 @@
 import { NextRequest, NextResponse } from "next/server";
-import { CrearIncidenteManualInputSchema } from "@/modules/incidentes/aviso-incidente.schema";
+import { crearIncidenteManualInputSchemaConCatalogo } from "@/modules/incidentes/aviso-incidente.schema";
 import {
   crearIncidenteManual,
   ConflictoDuplicadoError,
 } from "@/modules/incidentes/aviso-incidente.service";
+import { tipologiaService } from "@/modules/incidentes/tipologia.service";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import { PERMISO_CREAR_INCIDENTE_MANUAL } from "@/modules/seguridad/permisos.constants";
 import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/auth.errors";
+import {
+  UnauthorizedError as SeguridadUnauthorizedError,
+  ForbiddenError as SeguridadForbiddenError,
+} from "@/modules/seguridad/errors";
 
 export async function POST(req: NextRequest) {
   try {
     // 1. Validar autenticación y permisos de rol (Call Center o Administrador)
-    const usuarioId = await extraerUsuarioId(req);
     let usuarioAutenticado;
     try {
+      const usuarioId = await extraerUsuarioId(req);
       usuarioAutenticado = await verificarPermiso(usuarioId, PERMISO_CREAR_INCIDENTE_MANUAL);
     } catch (authError) {
-      if (authError instanceof UnauthorizedError) {
-        return NextResponse.json({ message: authError.message }, { status: 401 });
+      if (
+        authError instanceof UnauthorizedError ||
+        authError instanceof SeguridadUnauthorizedError
+      ) {
+        return NextResponse.json(
+          { message: authError.message, error: authError.message },
+          { status: 401 }
+        );
       }
-      if (authError instanceof ForbiddenError) {
-        return NextResponse.json({ message: authError.message }, { status: 403 });
+      if (
+        authError instanceof ForbiddenError ||
+        authError instanceof SeguridadForbiddenError
+      ) {
+        return NextResponse.json(
+          { message: authError.message, error: authError.message },
+          { status: 403 }
+        );
       }
       throw authError;
     }
@@ -37,8 +54,16 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 3. Validar esquema Zod
-    const resultadoValidacion = CrearIncidenteManualInputSchema.safeParse(body);
+    // 3. Validar esquema Zod con tipologías activas del catálogo
+    let nombresActivos: string[] = [];
+    try {
+      const tipos = await tipologiaService.listarTipos();
+      nombresActivos = tipos.map((t) => t.nombre);
+    } catch {
+      // Fallback al catálogo base si la BD no está disponible (ej. tests unitarios aislados)
+    }
+    const schema = crearIncidenteManualInputSchemaConCatalogo(nombresActivos);
+    const resultadoValidacion = schema.safeParse(body);
     if (!resultadoValidacion.success) {
       return NextResponse.json(
         {

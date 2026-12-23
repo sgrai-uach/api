@@ -36,9 +36,7 @@ export function normalizarTipoAfectacion(valor: unknown): string {
     return clean.includes("tierra") ? "Deslizamiento de tierra" : "Deslizamiento";
   }
   if (clean.includes("incendio") || clean.includes("fuego")) {
-    return clean.includes("estructural") || clean.includes("forestal")
-      ? "Incendio estructural / forestal"
-      : "Incendio";
+    return "Incendio estructural / forestal";
   }
   if (clean.includes("luz") || clean.includes("energia") || clean.includes("electr")) {
     return "Corte de energía";
@@ -56,7 +54,15 @@ export function normalizarTipoAfectacion(valor: unknown): string {
   ) {
     return "Otro";
   }
-  if (clean === "otro" || clean === "otra" || clean === "otros") return "Otro";
+  if (
+    clean === "otro" ||
+    clean === "otra" ||
+    clean === "otros" ||
+    clean.startsWith("otro ") ||
+    clean.startsWith("otra ")
+  ) {
+    return "Otro";
+  }
 
   // Si coincide con alguna opción canónica conocida
   const TIPOS_VALIDOS = [

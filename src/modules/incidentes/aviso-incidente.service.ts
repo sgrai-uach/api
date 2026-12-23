@@ -25,7 +25,7 @@ import {
 } from "./aviso-incidente.schema";
 
 export async function registrarAvisoDesdeChatbot(
-  input: CrearAvisoIncidenteInput
+  input: Omit<CrearAvisoIncidenteInput, "tipoAfectacion"> & { tipoAfectacion: string }
 ): Promise<AvisoIncidenteResponse> {
   const rutNormalizado = normalizarRutChileno(input.informanteRut);
 
@@ -231,7 +231,7 @@ export class ConflictoDuplicadoError extends Error {
  * reportes o incidentes cercanos registrados, para alertar visualmente en el formulario.
  */
 export async function verificarDuplicadosManual(
-  input: VerificarDuplicadoInput
+  input: Omit<VerificarDuplicadoInput, "tipoAfectacion"> & { tipoAfectacion: string }
 ): Promise<VerificarDuplicadoResponse> {
   const coordenadas =
     input.latitud != null && input.longitud != null
@@ -260,7 +260,7 @@ export async function verificarDuplicadosManual(
  * y en una sola transacción atómica inserta informante e incidente con estado REPORTADO.
  */
 export async function crearIncidenteManual(
-  input: CrearIncidenteManualInput,
+  input: Omit<CrearIncidenteManualInput, "tipoAfectacion"> & { tipoAfectacion: string },
   operadorId: string
 ): Promise<CrearIncidenteManualResponse> {
   const rutNormalizado = normalizarRutChileno(input.informanteRut);

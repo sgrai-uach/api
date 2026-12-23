@@ -29,6 +29,51 @@ export const TIPOS_AFECTACION = [
 export const TipoAfectacionEnum = z.enum(TIPOS_AFECTACION);
 export type TipoAfectacion = z.infer<typeof TipoAfectacionEnum>;
 
+function normalizarClaveTipo(valor: string): string {
+  return valor
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+/**
+ * Construye un validador de tipoAfectacion que acepta el catálogo base y las tipologías activas de BD.
+ */
+export function crearTipoAfectacionDinamicoSchema(tiposActivos: readonly string[] = []) {
+  const mapaPermitidos = new Map<string, string>();
+  for (const tipo of TIPOS_AFECTACION) {
+    mapaPermitidos.set(normalizarClaveTipo(tipo), tipo);
+  }
+  for (const tipo of tiposActivos) {
+    const limpio = tipo.trim();
+    if (limpio) {
+      mapaPermitidos.set(normalizarClaveTipo(limpio), limpio);
+    }
+  }
+
+  return z
+    .string()
+    .trim()
+    .min(1, "Debe especificar un tipo de afectación.")
+    .max(120, "El tipo de afectación no puede exceder 120 caracteres.")
+    .transform((val) => {
+      const claveDirecta = normalizarClaveTipo(val);
+      if (mapaPermitidos.has(claveDirecta)) {
+        return mapaPermitidos.get(claveDirecta)!;
+      }
+      const normalizado = normalizarTipoAfectacion(val);
+      const claveNormalizada = normalizarClaveTipo(normalizado);
+      if (mapaPermitidos.has(claveNormalizada)) {
+        return mapaPermitidos.get(claveNormalizada)!;
+      }
+      return normalizado;
+    })
+    .refine((val) => mapaPermitidos.has(normalizarClaveTipo(val)), {
+      message: "El tipo de afectación ingresado no corresponde a una tipología activa del catálogo.",
+    });
+}
+
 export const ESTADOS_INCIDENTE = [
   "REPORTADO",
   "DERIVADO_CUADRANTE",
@@ -253,6 +298,24 @@ export const CrearIncidenteManualInputSchema = z.object({
 });
 
 export type CrearIncidenteManualInput = z.infer<typeof CrearIncidenteManualInputSchema>;
+
+export function crearAvisoIncidenteInputSchemaConCatalogo(tiposActivos: readonly string[] = []) {
+  return CrearAvisoIncidenteInputSchema.extend({
+    tipoAfectacion: crearTipoAfectacionDinamicoSchema(tiposActivos),
+  });
+}
+
+export function crearIncidenteManualInputSchemaConCatalogo(tiposActivos: readonly string[] = []) {
+  return CrearIncidenteManualInputSchema.extend({
+    tipoAfectacion: crearTipoAfectacionDinamicoSchema(tiposActivos),
+  });
+}
+
+export function verificarDuplicadoInputSchemaConCatalogo(tiposActivos: readonly string[] = []) {
+  return VerificarDuplicadoInputSchema.extend({
+    tipoAfectacion: crearTipoAfectacionDinamicoSchema(tiposActivos),
+  });
+}
 
 export const VerificarDuplicadoInputSchema = z.object({
   tipoAfectacion: TipoAfectacionEnum.describe("Tipo de afectación a comparar"),
