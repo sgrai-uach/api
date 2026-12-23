@@ -852,6 +852,7 @@ describe("Mision Service - asignarPatrullaVerificacionService (HU-20)", () => {
         url: "/uploads/evidencia/evidencia_cuadrilla.pdf",
         tipoMime: "application/pdf",
         tamanoBytes: 5120,
+        reporteTerrenoId: null,
         creadoEn: "2026-11-10T12:00:00.000Z",
       },
     ]);
