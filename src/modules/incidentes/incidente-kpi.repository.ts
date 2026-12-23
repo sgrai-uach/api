@@ -17,14 +17,15 @@ export interface FilaContadoresKpi {
  */
 export async function obtenerContadoresIncidentesDiaRepo(
   fechaYmd: string,
-  cuadranteId?: string
+  cuadranteId?: string,
+  dbInstancia = db
 ): Promise<FilaContadoresKpi> {
-  let consulta = db
+  let consulta = dbInstancia
     .selectFrom("incidente")
     .where(
       "incidente.creado_en",
       ">=",
-      sql<Date>`(${sql.val(fechaYmd)}::date AT TIME ZONE 'America/Santiago')`
+      sql<Date>`(${sql.val(fechaYmd)}::timestamp AT TIME ZONE 'America/Santiago')`
     )
     .where(
       "incidente.creado_en",
