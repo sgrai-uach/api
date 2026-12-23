@@ -1,9 +1,10 @@
 const DEFAULT_DEV_ORIGINS = [
   "http://localhost:3000",
   "http://localhost:3001",
-  "http://localhost:3002",
+  "http://localhost:7001",
   "https://localhost:3000",
-  "https://localhost:3002",
+  "https://localhost:3001",
+  "https://localhost:7001",
 ];
 
 /**
@@ -67,7 +68,7 @@ export function construirCabecerasCors(
     headers["Access-Control-Allow-Credentials"] = "true";
     headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, PATCH, DELETE, OPTIONS";
     headers["Access-Control-Allow-Headers"] =
-      "Content-Type, Authorization, X-CSRF-Token, X-Requested-With, Accept, Range";
+      "Content-Type, Authorization, X-CSRF-Token, X-Requested-With, X-Auth-Client, Accept, Range";
   }
 
   return headers;

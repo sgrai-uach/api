@@ -4,8 +4,21 @@ import { SignJWT, jwtVerify } from "jose";
 import { obtenerJwtSecret } from "@/lib/config/env";
 
 export const AUTH_COOKIE_NAME = "sgrai_auth_token";
+export const TERRENO_AUTH_COOKIE_NAME = "sgrai_terreno_auth_token";
 export const JWT_ISSUER = "sgrai-api";
 export const JWT_AUDIENCE = "sgrai-clients";
+
+export type AmbitoCliente = "web" | "terreno";
+
+/**
+ * Resuelve el ámbito de cliente desde la cabecera `X-Auth-Client`.
+ */
+export function resolverAmbitoCliente(request: NextRequest): AmbitoCliente | null {
+  const raw = request.headers.get("x-auth-client")?.trim().toLowerCase();
+  if (raw === "terreno") return "terreno";
+  if (raw === "web") return "web";
+  return null;
+}
 
 export interface TokenPayload {
   sub: string;
@@ -30,7 +43,8 @@ function obtenerTiempoExpiracion(): string {
 }
 
 /**
- * Extrae el token JWT desde la cabecera 'Authorization: Bearer <token>' o desde la cookie HttpOnly.
+ * Extrae el token JWT desde la cabecera 'Authorization: Bearer <token>' o desde la cookie HttpOnly
+ * correspondiente al ámbito del cliente (`sgrai_auth_token` para web, `sgrai_terreno_auth_token` para terreno).
  */
 export function extraerTokenDesdeRequest(request: NextRequest): string | null {
   const authHeader = request.headers.get("authorization");
@@ -42,8 +56,35 @@ export function extraerTokenDesdeRequest(request: NextRequest): string | null {
     return null;
   }
 
-  const cookieToken = request.cookies?.get(AUTH_COOKIE_NAME)?.value?.trim();
-  return cookieToken || null;
+  const ambito = resolverAmbitoCliente(request);
+  if (ambito === "terreno") {
+    return request.cookies?.get(TERRENO_AUTH_COOKIE_NAME)?.value?.trim() || null;
+  }
+  if (ambito === "web") {
+    return request.cookies?.get(AUTH_COOKIE_NAME)?.value?.trim() || null;
+  }
+
+  // Sin X-Auth-Client (ej. <img>, descargas directas o tests sin cabecera):
+  // inferir preferencia desde Referer pero mantener fallback compatible.
+  let prefiereTerreno = false;
+  const referer = request.headers.get("referer");
+  if (referer) {
+    try {
+      prefiereTerreno = new URL(referer).pathname.startsWith("/terreno");
+    } catch {
+      prefiereTerreno = false;
+    }
+  }
+
+  const orden = prefiereTerreno
+    ? [TERRENO_AUTH_COOKIE_NAME, AUTH_COOKIE_NAME]
+    : [AUTH_COOKIE_NAME, TERRENO_AUTH_COOKIE_NAME];
+
+  for (const cookieName of orden) {
+    const val = request.cookies?.get(cookieName)?.value?.trim();
+    if (val) return val;
+  }
+  return null;
 }
 
 /**

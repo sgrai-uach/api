@@ -39,6 +39,9 @@ async function bootstrap() {
   await app.prepare();
 
   const httpServer = createServer((req, res) => {
+    if (req.url?.startsWith("/api/socket.io")) {
+      return;
+    }
     handle(req, res);
   });
 
@@ -48,13 +51,35 @@ async function bootstrap() {
     InterServerEvents,
     SocketData
   >(httpServer, {
-    path: "/socket.io/",
+    path: "/api/socket.io/",
+    allowRequest: (req, callback) => {
+      const origin = req.headers.origin;
+      if (!origin || esOrigenPermitido(origin)) {
+        callback(null, true);
+        return;
+      }
+      const forwardedHost = req.headers["x-forwarded-host"];
+      const rawForwarded = Array.isArray(forwardedHost)
+        ? forwardedHost[0]
+        : forwardedHost?.split(",")[0];
+      const host = (rawForwarded || req.headers.host || "").trim().toLowerCase();
+      try {
+        const parsed = new URL(origin);
+        if (host && parsed.host.toLowerCase() === host) {
+          callback(null, true);
+          return;
+        }
+      } catch {
+        // Ignorar origin malformado
+      }
+      callback("Origen no autorizado por CORS", false);
+    },
     cors: {
       origin: (origin, callback) => {
         if (!origin || esOrigenPermitido(origin)) {
           callback(null, true);
         } else {
-          callback(new Error("Origen no autorizado por CORS"));
+          callback(null, false);
         }
       },
       methods: ["GET", "POST"],

@@ -8,8 +8,17 @@ import { LoginRequestSchema } from "@/modules/seguridad/schema";
 import { seguridadService } from "@/modules/seguridad/service";
 import {
   AUTH_COOKIE_NAME,
+  TERRENO_AUTH_COOKIE_NAME,
   obtenerOpcionesCookieSesion,
+  resolverAmbitoCliente,
 } from "@/modules/seguridad/jwt";
+
+const ROLES_TERRENO_LOGIN = new Set([
+  "PATRULLA_VERIFICADORA",
+  "PATRULLA",
+  "DELEGADO_CUADRILLA",
+  "CUADRILLA",
+]);
 import {
   hashearIdentificadorRateLimit,
   obtenerIpCliente,
@@ -168,6 +177,21 @@ export async function POST(request: NextRequest) {
       userAgent,
     });
 
+    const ambito = resolverAmbitoCliente(request);
+    const rolCodigo = (response.data.usuario.rolCodigo ?? "").trim().toUpperCase();
+    const rolNombre = (response.data.usuario.rolNombre ?? "").trim().toUpperCase();
+    const esRolTerreno =
+      ROLES_TERRENO_LOGIN.has(rolCodigo) ||
+      rolNombre.includes("PATRULLA") ||
+      rolNombre.includes("CUADRILLA");
+
+    if (ambito === "terreno" && !esRolTerreno) {
+      return NextResponse.json(
+        { error: "Acceso restringido a personal de terreno." },
+        { status: 403 }
+      );
+    }
+
     const tokenEmitido = response.data.token!;
 
     if (solicitaBearer && !esNavegador) {
@@ -201,8 +225,13 @@ export async function POST(request: NextRequest) {
       { status: 200 }
     );
 
+    const cookieObjetivo =
+      ambito === "terreno" || esRolTerreno
+        ? TERRENO_AUTH_COOKIE_NAME
+        : AUTH_COOKIE_NAME;
+
     nextResponse.cookies.set(
-      AUTH_COOKIE_NAME,
+      cookieObjetivo,
       tokenEmitido,
       obtenerOpcionesCookieSesion(maxAgeSeconds)
     );

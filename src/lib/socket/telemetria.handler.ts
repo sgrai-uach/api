@@ -1,7 +1,11 @@
 import { randomUUID } from "crypto";
 import { z } from "zod";
 import type { Server as SocketIOServer } from "socket.io";
-import { AUTH_COOKIE_NAME, verificarTokenJwt } from "@/modules/seguridad/jwt";
+import {
+  AUTH_COOKIE_NAME,
+  TERRENO_AUTH_COOKIE_NAME,
+  verificarTokenJwt,
+} from "@/modules/seguridad/jwt";
 import { verificarVigenciaTokenEnServidor } from "@/modules/seguridad/auth.guard";
 import { registrarAuditoriaSeguridad } from "@/lib/logging/security-logger";
 import {
@@ -257,10 +261,21 @@ export function registrarMiddlewareAuthSocket(io: TypedSocketIOServer): void {
       typeof socket.handshake.headers?.authorization === "string"
         ? socket.handshake.headers.authorization.replace(/^Bearer\s+/i, "").trim()
         : null;
-    const cookieToken = extraerCookieDeHeader(
-      socket.handshake.headers?.cookie,
-      AUTH_COOKIE_NAME
-    );
+    const cliente =
+      typeof socket.handshake.auth?.client === "string"
+        ? socket.handshake.auth.client.trim().toLowerCase()
+        : null;
+    const cookieHeader = socket.handshake.headers?.cookie;
+    let cookieToken: string | null = null;
+    if (cliente === "terreno") {
+      cookieToken = extraerCookieDeHeader(cookieHeader, TERRENO_AUTH_COOKIE_NAME);
+    } else if (cliente === "web") {
+      cookieToken = extraerCookieDeHeader(cookieHeader, AUTH_COOKIE_NAME);
+    } else {
+      cookieToken =
+        extraerCookieDeHeader(cookieHeader, AUTH_COOKIE_NAME) ||
+        extraerCookieDeHeader(cookieHeader, TERRENO_AUTH_COOKIE_NAME);
+    }
     const rawToken = authToken || headerAuth || cookieToken;
 
     if (rawToken) {

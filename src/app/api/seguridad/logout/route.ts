@@ -1,8 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   AUTH_COOKIE_NAME,
+  TERRENO_AUTH_COOKIE_NAME,
   extraerTokenDesdeRequest,
   obtenerOpcionesCookieSesion,
+  resolverAmbitoCliente,
   verificarTokenJwt,
 } from "@/modules/seguridad/jwt";
 import { revocarTokenJti } from "@/modules/seguridad/session-revocation.service";
@@ -40,10 +42,14 @@ export async function POST(request: NextRequest) {
     codigoHttp: 200,
   });
 
+  const ambito = resolverAmbitoCliente(request);
+  const cookieObjetivo =
+    ambito === "terreno" ? TERRENO_AUTH_COOKIE_NAME : AUTH_COOKIE_NAME;
+
   const res = NextResponse.json(
     { ok: true, message: "Sesión cerrada correctamente." },
     { status: 200 }
   );
-  res.cookies.set(AUTH_COOKIE_NAME, "", obtenerOpcionesCookieSesion(0));
+  res.cookies.set(cookieObjetivo, "", obtenerOpcionesCookieSesion(0));
   return res;
 }

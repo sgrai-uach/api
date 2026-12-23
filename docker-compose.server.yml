@@ -31,7 +31,7 @@ services:
       redis:
         condition: service_healthy
       clamav:
-        condition: service_healthy
+        condition: service_started
     networks:
       - red_taller_software
       - sgrai_internal

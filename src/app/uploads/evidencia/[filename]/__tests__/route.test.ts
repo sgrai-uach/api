@@ -81,13 +81,13 @@ describe("GET /uploads/evidencia/[filename] (HU-43)", () => {
   it("debe responder 206 Partial Content cuando se solicita cabecera Range con CORS y nosniff", async () => {
     mockAutenticadoConAdjunto("video_prueba.mp4");
     const req = new NextRequest("http://localhost:3000/uploads/evidencia/video_prueba.mp4", {
-      headers: { range: "bytes=0-4", origin: "http://localhost:3002" },
+      headers: { range: "bytes=0-4", origin: "http://localhost:7001" },
     });
     const res = await GET(req, { params: Promise.resolve({ filename: "video_prueba.mp4" }) });
 
     expect(res.status).toBe(206);
     expect(res.headers.get("content-range")).toBe("bytes 0-4/16");
-    expect(res.headers.get("access-control-allow-origin")).toBe("http://localhost:3002");
+    expect(res.headers.get("access-control-allow-origin")).toBe("http://localhost:7001");
     expect(res.headers.get("x-content-type-options")).toBe("nosniff");
     const text = await res.text();
     expect(text).toBe("01234");

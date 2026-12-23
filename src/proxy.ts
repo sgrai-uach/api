@@ -5,10 +5,16 @@ import {
   construirCabecerasCors,
   esOrigenPermitido,
 } from "@/lib/security/cors";
-import { AUTH_COOKIE_NAME } from "@/modules/seguridad/jwt";
+import { AUTH_COOKIE_NAME, TERRENO_AUTH_COOKIE_NAME } from "@/modules/seguridad/jwt";
 import { logSeguridad } from "@/lib/logging/security-logger";
 
 const METODOS_MUTABLES = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+const RUTAS_PUBLICAS_SIN_CSRF_COOKIE = new Set([
+  "/api/seguridad/login",
+  "/api/seguridad/recuperar-contrasena",
+  "/api/seguridad/restablecer-contrasena",
+  "/api/incidentes/avisos",
+]);
 
 function extraerOrigenDesdeReferer(referer: string | null): string | null {
   if (!referer) return null;
@@ -20,11 +26,20 @@ function extraerOrigenDesdeReferer(referer: string | null): string | null {
 }
 
 function esOrigenMismoHost(origen: string, request: NextRequest): boolean {
-  const host = request.headers.get("host")?.trim();
-  if (!host) return false;
+  const hostHeader = request.headers.get("host")?.trim().toLowerCase();
+  const forwardedHost = request.headers
+    .get("x-forwarded-host")
+    ?.split(",")[0]
+    ?.trim()
+    .toLowerCase();
+
   try {
     const parsed = new URL(origen);
-    return parsed.host === host;
+    const originHost = parsed.host.toLowerCase();
+    return Boolean(
+      (hostHeader && originHost === hostHeader) ||
+        (forwardedHost && originHost === forwardedHost)
+    );
   } catch {
     return false;
   }
@@ -56,10 +71,12 @@ export function proxy(request: NextRequest) {
   // Guarda CSRF explícita para peticiones mutables autenticadas con cookie HttpOnly
   if (
     request.nextUrl.pathname.startsWith("/api/") &&
-    METODOS_MUTABLES.has(request.method)
+    METODOS_MUTABLES.has(request.method) &&
+    !RUTAS_PUBLICAS_SIN_CSRF_COOKIE.has(request.nextUrl.pathname)
   ) {
     const tieneCookieSesion = Boolean(
-      request.cookies?.get(AUTH_COOKIE_NAME)?.value?.trim()
+      request.cookies?.get(AUTH_COOKIE_NAME)?.value?.trim() ||
+        request.cookies?.get(TERRENO_AUTH_COOKIE_NAME)?.value?.trim()
     );
     const tieneBearer = Boolean(
       request.headers.get("authorization")?.toLowerCase().startsWith("bearer ")
