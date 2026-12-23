@@ -210,15 +210,11 @@ describe("HU-10: Registrar Nuevo Funcionario (POST /api/personal)", () => {
       expect(parsedSoloNumeros.success).toBe(false);
     });
 
-    it("debe rechazar omisión de cuadrante_id (obligatorio para todo funcionario)", () => {
+    it("debe permitir omitir cuadrante_id en el esquema Zod (la obligatoriedad depende de si el rol es global)", () => {
       const sinCuadrante = { ...payloadValido };
       delete (sinCuadrante as { cuadrante_id?: string }).cuadrante_id;
       const parsed = RegistrarEmpleadoSchema.safeParse(sinCuadrante);
-      expect(parsed.success).toBe(false);
-      if (!parsed.success) {
-        const issue = parsed.error.issues.find((i) => i.path.includes("cuadrante_id"));
-        expect(issue).toBeDefined();
-      }
+      expect(parsed.success).toBe(true);
     });
 
     it("debe rechazar RUT con dígito verificador inválido", () => {

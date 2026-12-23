@@ -67,6 +67,10 @@ export const RolItemSchema = z
       description: "Indica si es un perfil base protegido del sistema",
       example: true,
     }),
+    esGlobal: z.boolean().openapi({
+      description: "Indica si el rol tiene alcance global comunal (sin cuadrante asignado)",
+      example: false,
+    }),
     cantidadPermisos: z.number().int().nonnegative().openapi({
       description: "Total de permisos actualmente asignados al rol",
       example: 9,
@@ -244,6 +248,14 @@ export const CrearRolInputSchema = z
         description: "Lista opcional de UUIDs de permisos iniciales a asignar al nuevo rol",
         example: ["10000000-0000-4000-8000-000000000001"],
       }),
+    esGlobal: z
+      .boolean()
+      .optional()
+      .default(false)
+      .openapi({
+        description: "Indica si el rol opera a nivel global comunal sin cuadrante asignado",
+        example: false,
+      }),
   })
   .openapi("CrearRolInput");
 
@@ -318,6 +330,10 @@ export const UsuarioActivoRolSchema = z
       description: "Indica si el usuario tiene privilegios de Administrador global",
       example: true,
     }),
+    esGlobal: z.boolean().optional().default(false).openapi({
+      description: "Indica si el rol tiene alcance global comunal",
+      example: true,
+    }),
   })
   .openapi("UsuarioActivoRol");
 
@@ -349,11 +365,11 @@ export const UsuarioActivoItemSchema = z
       example: true,
     }),
     cuadranteId: z.string().uuid().nullable().optional().openapi({
-      description: "UUID de la cuadrante territorial a la que pertenece (si aplica)",
+      description: "UUID del cuadrante territorial al que pertenece (si aplica)",
       example: "30000000-0000-4000-8000-000000000001",
     }),
     cuadranteNombre: z.string().nullable().optional().openapi({
-      description: "Nombre de la cuadrante territorial adscrita",
+      description: "Nombre del cuadrante territorial adscrito",
       example: "Cuadrante Norte",
     }),
     rol: UsuarioActivoRolSchema.openapi({
@@ -451,12 +467,16 @@ export const UsuarioPerfilSesionSchema = z
       description: "Código canónico del rol",
       example: "ADMIN",
     }),
+    rolEsGlobal: z.boolean().optional().default(false).openapi({
+      description: "Indica si el rol del usuario tiene alcance global comunal",
+      example: true,
+    }),
     cuadranteId: z.string().uuid().nullable().openapi({
-      description: "UUID de la cuadrante territorial asignada (si aplica)",
+      description: "UUID del cuadrante territorial asignado (si aplica)",
       example: "30000000-0000-4000-8000-000000000001",
     }),
     cuadranteNombre: z.string().nullable().optional().openapi({
-      description: "Nombre de la cuadrante territorial asignada (si aplica)",
+      description: "Nombre del cuadrante territorial asignado (si aplica)",
       example: "Cuadrante Calle Calle",
     }),
     permisos: z.array(z.string()).openapi({
@@ -622,4 +642,48 @@ export const MensajeGenericoResponseSchema = z
   .openapi("MensajeGenericoResponse");
 
 export type MensajeGenericoResponse = z.infer<typeof MensajeGenericoResponseSchema>;
+
+/**
+ * Esquema de entrada para actualizar el alcance territorial (`esGlobal`) de un rol personalizado.
+ */
+export const ActualizarRolInputSchema = z
+  .object({
+    esGlobal: z.boolean().openapi({
+      description: "Indica si el rol opera a nivel global comunal",
+      example: true,
+    }),
+    cuadranteIdPorDefecto: z
+      .string()
+      .uuid("cuadranteIdPorDefecto debe ser un UUID válido.")
+      .optional()
+      .openapi({
+        description:
+          "Cuadrante por defecto a asignar a funcionarios existentes sin cuadrante al pasar de rol global a territorial",
+        example: "30000000-0000-4000-8000-000000000001",
+      }),
+  })
+  .openapi("ActualizarRolInput");
+
+export type ActualizarRolInput = z.infer<typeof ActualizarRolInputSchema>;
+
+/**
+ * Esquema de respuesta tras actualizar el alcance territorial de un rol personalizado.
+ */
+export const ActualizarRolResponseSchema = z
+  .object({
+    message: z.string().openapi({
+      description: "Mensaje de confirmación de actualización",
+      example: "Alcance territorial del rol actualizado exitosamente.",
+    }),
+    data: RolItemSchema.openapi({
+      description: "Detalle completo del rol actualizado",
+    }),
+    usuariosActualizados: z.number().int().nonnegative().openapi({
+      description: "Cantidad de funcionarios cuyo cuadrante fue actualizado durante la transición",
+      example: 0,
+    }),
+  })
+  .openapi("ActualizarRolResponse");
+
+export type ActualizarRolResponse = z.infer<typeof ActualizarRolResponseSchema>;
 

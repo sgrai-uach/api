@@ -23,6 +23,8 @@ import {
 import {
   ActualizarPermisosRolInputSchema,
   ActualizarPermisosRolResponseSchema,
+  ActualizarRolInputSchema,
+  ActualizarRolResponseSchema,
   CrearRolInputSchema,
   CrearRolResponseSchema,
   EliminarRolResponseSchema,
@@ -789,6 +791,44 @@ registry.registerPath({
   },
 });
 
+// 4c. PATCH /api/seguridad/roles/{id}
+registry.registerPath({
+  method: "patch",
+  path: "/api/seguridad/roles/{id}",
+  summary: "Actualizar alcance territorial de un rol personalizado",
+  description:
+    "Actualiza el atributo `esGlobal` de un rol personalizado (`esSistema = false`). Solo accesible por Administradores.",
+  tags: ["Seguridad / Roles y Permisos"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: z.string().uuid().describe("UUID del rol a actualizar"),
+    }),
+    body: {
+      content: {
+        "application/json": {
+          schema: ActualizarRolInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Alcance territorial del rol actualizado exitosamente",
+      content: {
+        "application/json": {
+          schema: ActualizarRolResponseSchema,
+        },
+      },
+    },
+    400: { description: "UUID o datos inválidos" },
+    401: { description: "No autenticado" },
+    403: { description: "Solo un Administrador puede modificar el alcance, o el rol es del sistema" },
+    404: { description: "Rol o cuadrante no encontrado" },
+    409: { description: "El rol tiene usuarios sin cuadrante y falta cuadranteIdPorDefecto" },
+  },
+});
+
 // Sistema / Configuración del Sistema
 registry.registerPath({
   method: "get",
@@ -1049,6 +1089,44 @@ registry.registerPath({
     403: { description: "Sin permiso 'seguridad:roles:eliminar' o intento de eliminar Administrador" },
     404: { description: "Rol no encontrado" },
     409: { description: "El rol tiene usuarios asignados" },
+  },
+});
+
+// 4c. PATCH /api/seguridad/roles/{id}
+registry.registerPath({
+  method: "patch",
+  path: "/api/seguridad/roles/{id}",
+  summary: "Actualizar alcance territorial de un rol personalizado",
+  description:
+    "Actualiza el atributo `esGlobal` de un rol personalizado (`esSistema = false`). Solo accesible por Administradores.",
+  tags: ["Seguridad / Roles y Permisos"],
+  security: [{ BearerAuth: [] }],
+  request: {
+    params: z.object({
+      id: z.string().uuid().describe("UUID del rol a actualizar"),
+    }),
+    body: {
+      content: {
+        "application/json": {
+          schema: ActualizarRolInputSchema,
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      description: "Alcance territorial del rol actualizado exitosamente",
+      content: {
+        "application/json": {
+          schema: ActualizarRolResponseSchema,
+        },
+      },
+    },
+    400: { description: "UUID o datos inválidos" },
+    401: { description: "No autenticado" },
+    403: { description: "Solo un Administrador puede modificar el alcance, o el rol es del sistema" },
+    404: { description: "Rol o cuadrante no encontrado" },
+    409: { description: "El rol tiene usuarios sin cuadrante y falta cuadranteIdPorDefecto" },
   },
 });
 

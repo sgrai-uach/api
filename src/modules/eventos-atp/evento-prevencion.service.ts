@@ -355,7 +355,7 @@ export async function crearEventoPrevencionService(
     // 2. Validar existencia de la cuadrante territorial
     const cuadrante = await repo.buscarCuadrantePorId(trx, input.cuadranteId);
     if (!cuadrante) {
-      throw new NotFoundError("La cuadrante territorial indicada no fue encontrada.");
+      throw new NotFoundError("El cuadrante territorial indicado no fue encontrado.");
     }
 
     // 3. Validar punto crítico si fue especificado

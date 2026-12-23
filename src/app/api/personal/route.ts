@@ -7,6 +7,7 @@ import {
   EmailDuplicadoError,
   RolNotFoundError,
   CuadranteNotFoundError,
+  CuadranteReglaRolError,
 } from "@/modules/recursos-y-personal/services/registrar-empleado.service";
 import { EstadoOperativoInvalidoError } from "@/modules/recursos-y-personal/estado-operativo";
 import { ListarPersonalQuerySchema } from "@/modules/recursos-y-personal/personal-listado.schema";
@@ -147,7 +148,11 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: error.message }, { status: 409 });
     }
 
-    if (error instanceof RolNotFoundError || error instanceof CuadranteNotFoundError) {
+    if (
+      error instanceof RolNotFoundError ||
+      error instanceof CuadranteNotFoundError ||
+      error instanceof CuadranteReglaRolError
+    ) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
 

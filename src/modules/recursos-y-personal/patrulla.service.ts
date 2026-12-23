@@ -169,7 +169,7 @@ export async function crearPatrullaService(
   const cuadrante = await obtenerCuadrantePorIdRepo(input.cuadranteId);
   if (!cuadrante) {
     throw new NotFoundError(
-      `La cuadrante municipal con ID '${input.cuadranteId}' no existe o no se encuentra disponible.`
+      `El cuadrante municipal con ID '${input.cuadranteId}' no existe o no se encuentra disponible.`
     );
   }
 
@@ -505,7 +505,7 @@ export async function modificarPatrullaService(
   const cuadrante = await obtenerCuadrantePorIdRepo(input.cuadranteId);
   if (!cuadrante) {
     throw new NotFoundError(
-      `La cuadrante municipal con ID '${input.cuadranteId}' no existe o no se encuentra disponible.`
+      `El cuadrante municipal con ID '${input.cuadranteId}' no existe o no se encuentra disponible.`
     );
   }
 

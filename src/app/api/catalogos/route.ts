@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
 
     const roles = await db
       .selectFrom("roles")
-      .select(["id", "codigo", "nombre"])
+      .select(["id", "codigo", "nombre", "es_global as esGlobal"])
       .where("activo", "=", true)
       .orderBy("nombre", "asc")
       .execute();

@@ -169,6 +169,7 @@ export async function obtenerDetalleMisionService(
       url: string;
       tipo_mime: string;
       tamano_bytes: number | string | bigint;
+      reporte_terreno_id?: string | null;
       creado_en: Date | string;
     }>;
   };
@@ -508,6 +509,7 @@ export async function obtenerDetalleMisionService(
       url: normalizarUrlMisionAdjunto(adj.url),
       tipoMime: adj.tipo_mime,
       tamanoBytes: Number(adj.tamano_bytes),
+      reporteTerrenoId: adj.reporte_terreno_id ?? null,
       creadoEn: formatearFechaIso(adj.creado_en) || new Date().toISOString(),
     });
   }
@@ -516,6 +518,7 @@ export async function obtenerDetalleMisionService(
       if (!mapaAdjuntosMision.has(adj.id)) {
         mapaAdjuntosMision.set(adj.id, {
           ...adj,
+          reporteTerrenoId: adj.reporteTerrenoId ?? rep.id,
           url: normalizarUrlMisionAdjunto(adj.url),
         });
       }

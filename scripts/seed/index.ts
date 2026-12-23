@@ -2,6 +2,7 @@ import {
   db,
   parseSeedArgs,
   preflightSchema,
+  sincronizarRolesGlobalesBase,
   verificarEntornoSeedPermitido,
   type SeedCliOptions,
 } from "./core";
@@ -43,6 +44,12 @@ interface SeedModule {
  * Los módulos son idempotentes y bloquean ejecución accidental en NODE_ENV=production.
  */
 const MODULES: SeedModule[] = [
+  {
+    id: "roles-globales",
+    tier: "base",
+    descripcion: "Sincronización de roles globales (es_global) y limpieza de cuadrante en cuentas globales",
+    run: () => sincronizarRolesGlobalesBase(),
+  },
   {
     id: "patrullas",
     tier: "base",

@@ -35,7 +35,7 @@ export const CrearCuadrillaInputSchema = z
         description: "Nombre único identificador de la cuadrilla operativa municipal",
       }),
     cuadranteId: z
-      .string({ message: "La cuadrante municipal base es obligatoria" })
+      .string({ message: "El cuadrante municipal base es obligatorio" })
       .uuid("El identificador de cuadrante debe ser un UUID válido")
       .openapi({
         example: "30000000-0000-4000-8000-000000000001",
@@ -120,7 +120,7 @@ export const EditarCuadrillaInputSchema = z
         description: "Nombre único actualizado de la cuadrilla",
       }),
     cuadranteId: z
-      .string({ message: "La cuadrante municipal base es obligatoria" })
+      .string({ message: "El cuadrante municipal base es obligatorio" })
       .uuid("El identificador de cuadrante debe ser un UUID válido")
       .openapi({
         example: "30000000-0000-4000-8000-000000000001",

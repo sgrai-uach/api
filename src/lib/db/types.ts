@@ -75,6 +75,7 @@ export interface RolTable {
   descripcion: string | null;
   activo: ColumnType<boolean, boolean | undefined, boolean>;
   es_sistema: ColumnType<boolean, boolean | undefined, boolean>;
+  es_global: ColumnType<boolean, boolean | undefined, boolean>;
   creado_en: Generated<Date>;
   actualizado_en: Generated<Date>;
   created_at?: Generated<Date>;
@@ -132,7 +133,7 @@ export interface UsuarioTable {
 export interface PersonalTable {
   id: Generated<string>;
   usuario_id: string;
-  cuadrante_id: string;
+  cuadrante_id: string | null;
   especialidad: string | null;
   cargo: string | null;
   /**

@@ -125,6 +125,9 @@ export const AdjuntoEvidenciaSchema = z.object({
   }),
   tipoMime: z.string().openapi({ description: "MIME type del archivo", example: "image/jpeg" }),
   tamanoBytes: z.number().openapi({ description: "Tamaño en bytes del archivo", example: 1048576 }),
+  reporteTerrenoId: z.string().uuid().nullable().optional().openapi({
+    description: "UUID del reporte de terreno al que ya está vinculado el adjunto (si aplica)",
+  }),
   creadoEn: z.string().openapi({ description: "Fecha y hora de carga del archivo en formato ISO 8601" }),
 });
 

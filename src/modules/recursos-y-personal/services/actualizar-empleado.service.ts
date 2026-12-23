@@ -36,9 +36,16 @@ export class RutDuplicadoError extends Error {
 }
 
 export class CuadranteNotFoundError extends Error {
-  constructor(message = "La cuadrante especificada no existe") {
+  constructor(message = "El cuadrante especificado no existe") {
     super(message);
     this.name = "CuadranteNotFoundError";
+  }
+}
+
+export class CuadranteReglaRolError extends Error {
+  constructor(message = "Regla territorial inválida para el rol seleccionado") {
+    super(message);
+    this.name = "CuadranteReglaRolError";
   }
 }
 
@@ -105,39 +112,61 @@ export async function actualizarEmpleado(
     const estadoOperativoActual = (usuarioActual.estado_operativo ??
       "disponible") as EstadoOperativo;
 
-    // 3. Validar que el rol exista si se intenta actualizar y obtener su código
+    // 3. Validar que el rol exista si se intenta actualizar y obtener su código y alcance global
     let rolCodigoDestino: string | undefined;
+    let esRolGlobalDestino = false;
     if (dto.rol_id) {
       const rol = await trx
         .selectFrom("rol")
-        .select(["id", "codigo"])
+        .select(["id", "codigo", "es_global"])
         .where("id", "=", dto.rol_id)
         .executeTakeFirst();
       if (!rol) {
         throw new RolNotFoundError();
       }
       rolCodigoDestino = rol.codigo;
+      esRolGlobalDestino = Boolean(rol.es_global);
     } else {
       const userActual = await trx
         .selectFrom("usuario")
         .innerJoin("rol", "rol.id", "usuario.rol_id")
-        .select(["rol.codigo as rol_codigo"])
+        .select(["rol.codigo as rol_codigo", "rol.es_global as rol_es_global"])
         .where("usuario.id", "=", usuarioId)
         .executeTakeFirst();
       rolCodigoDestino = userActual?.rol_codigo;
+      esRolGlobalDestino = Boolean(userActual?.rol_es_global);
     }
 
     const esRolTerrenoDestino = esRolTerreno(rolCodigoDestino);
 
-    // 4. Validar que la cuadrante exista si se especifica
-    if (dto.cuadrante_id) {
-      const cuadrante = await trx
-        .selectFrom("cuadrante")
-        .select(["id"])
-        .where("id", "=", dto.cuadrante_id)
-        .executeTakeFirst();
-      if (!cuadrante) {
-        throw new CuadranteNotFoundError();
+    // 4. Validar cuadrante según alcance territorial (es_global) del rol destino
+    let cuadranteIdNormalizado: string | null | undefined = dto.cuadrante_id;
+    if (esRolGlobalDestino) {
+      if (dto.cuadrante_id !== undefined && dto.cuadrante_id !== null) {
+        throw new CuadranteReglaRolError(
+          "Los funcionarios con un rol global no pueden tener un cuadrante específico asignado."
+        );
+      }
+      if (usuarioActual.cuadrante_id !== null || dto.rol_id !== undefined) {
+        cuadranteIdNormalizado = null;
+      }
+    } else {
+      const cuadranteResultante =
+        dto.cuadrante_id !== undefined ? dto.cuadrante_id : usuarioActual.cuadrante_id;
+      if (!cuadranteResultante) {
+        throw new CuadranteReglaRolError(
+          "Debe asignar un cuadrante válido antes de guardar un funcionario con un rol no global."
+        );
+      }
+      if (dto.cuadrante_id) {
+        const cuadrante = await trx
+          .selectFrom("cuadrante")
+          .select(["id"])
+          .where("id", "=", dto.cuadrante_id)
+          .executeTakeFirst();
+        if (!cuadrante) {
+          throw new CuadranteNotFoundError();
+        }
       }
     }
 
@@ -180,7 +209,7 @@ export async function actualizarEmpleado(
     if (dto.email !== undefined) datosUsuario.email = dto.email;
     if (telefonoNormalizado !== undefined) datosUsuario.telefono = telefonoNormalizado;
     if (dto.rol_id !== undefined) datosUsuario.rol_id = dto.rol_id;
-    if (dto.cuadrante_id !== undefined) datosUsuario.cuadrante_id = dto.cuadrante_id;
+    if (cuadranteIdNormalizado !== undefined) datosUsuario.cuadrante_id = cuadranteIdNormalizado;
     if (dto.activo !== undefined) {
       datosUsuario.activo = dto.activo;
       // Si se desactiva la cuenta y no se envió explícitamente fecha_salida, registrar la fecha actual si no tenía una
@@ -246,9 +275,9 @@ export async function actualizarEmpleado(
     if (dto.disponible_terreno !== undefined) datosPersonal.disponible_terreno = dto.disponible_terreno;
     if (dto.observaciones !== undefined) datosPersonal.observaciones = dto.observaciones;
 
-    // Si también se modificó la cuadrante y existe personal, sincronizar cuadrante_id en personal
-    if (dto.cuadrante_id !== undefined && dto.cuadrante_id !== null) {
-      datosPersonal.cuadrante_id = dto.cuadrante_id;
+    // Si se modificó el cuadrante (o se pasó a rol global) y existe personal, sincronizar cuadrante_id en personal
+    if (cuadranteIdNormalizado !== undefined) {
+      datosPersonal.cuadrante_id = cuadranteIdNormalizado;
     }
 
     // Una cuenta deshabilitada no puede estar disponible para terreno
@@ -278,14 +307,15 @@ export async function actualizarEmpleado(
       } else {
         // No tenía ficha previa en 'personal', crearla ahora
         const cuadranteFicha =
-          (datosPersonal.cuadrante_id as string) ||
-          (dto.cuadrante_id ?? usuarioActual.cuadrante_id);
-        if (cuadranteFicha) {
+          datosPersonal.cuadrante_id !== undefined
+            ? (datosPersonal.cuadrante_id as string | null)
+            : (dto.cuadrante_id ?? usuarioActual.cuadrante_id);
+        if (cuadranteFicha || esRolGlobalDestino) {
           await trx
             .insertInto("personal")
             .values({
               usuario_id: usuarioId,
-              cuadrante_id: cuadranteFicha,
+              cuadrante_id: cuadranteFicha ?? null,
               especialidad: (datosPersonal.especialidad as string) || null,
               cargo: (datosPersonal.cargo as string) || null,
               disponible_terreno:

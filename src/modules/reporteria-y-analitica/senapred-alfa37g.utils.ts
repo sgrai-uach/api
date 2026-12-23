@@ -758,7 +758,7 @@ export function construirBorradorInformeAlfa(
     filtros: {
       cuadranteId: contexto.cuadrante?.id ?? null,
       cuadranteNombre:
-        contexto.cuadrante?.nombre ?? "Todas las cuadrantes comunales",
+        contexto.cuadrante?.nombre ?? "Todos los cuadrantes comunales",
       fechaDesde: contexto.fechaDesde,
       fechaHasta: contexto.fechaHasta,
     },

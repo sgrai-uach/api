@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { POST as postRolHandler } from "@/app/api/seguridad/roles/route";
-import { DELETE as deleteRolHandler } from "@/app/api/seguridad/roles/[id]/route";
+import {
+  DELETE as deleteRolHandler,
+  PATCH as patchRolHandler,
+} from "@/app/api/seguridad/roles/[id]/route";
 import { generarTokenPrueba } from "@/lib/test-utils/auth";
 import {
   PERMISO_CREAR_ROLES,
@@ -86,6 +89,7 @@ describe("CRUD de Roles (POST /api/seguridad/roles y DELETE /api/seguridad/roles
       descripcion: "Gestiona bodega",
       activo: true,
       esSistema: false,
+      esGlobal: false,
       cantidadPermisos: 1,
       permisos: [
         {
@@ -264,5 +268,90 @@ describe("CRUD de Roles (POST /api/seguridad/roles y DELETE /api/seguridad/roles
     });
     const res2 = await deleteRolHandler(req2, { params: Promise.resolve({ id: nuevoRolId }) });
     expect(res2.status).toBe(409);
+  });
+
+  it("PATCH /api/seguridad/roles/[id] debe actualizar esGlobal en roles personalizados y retornar 409 si falta cuadranteIdPorDefecto", async () => {
+    vi.spyOn(seguridadRepository, "obtenerUsuarioConRolPorId").mockResolvedValue({
+      id: adminId,
+      rut: "11111111-1",
+      nombre: "Admin",
+      email: "admin@valdivia.cl",
+      rolId: "20000000-0000-4000-8000-000000000001",
+      rolNombre: "Administrador",
+      activo: true,
+    });
+
+    vi.spyOn(seguridadRepository, "actualizarAlcanceRol")
+      .mockRejectedValueOnce(new ForbiddenError("Rol del sistema"))
+      .mockRejectedValueOnce(
+        new ConflictError("Usuarios sin cuadrante", "USUARIOS_SIN_CUADRANTE", {
+          usuariosSinCuadrante: 3,
+        })
+      )
+      .mockResolvedValueOnce({
+        id: nuevoRolId,
+        nombre: "Coordinador Logístico",
+        usuariosActualizados: 3,
+      });
+
+    vi.spyOn(seguridadRepository, "obtenerRolPorId").mockResolvedValueOnce({
+      id: nuevoRolId,
+      nombre: "Coordinador Logístico",
+      descripcion: null,
+      activo: true,
+      esSistema: false,
+      esGlobal: false,
+      cantidadPermisos: 0,
+      permisos: [],
+      creadoEn: new Date().toISOString(),
+      actualizadoEn: new Date().toISOString(),
+    });
+
+    const reqSistema = new NextRequest(`http://localhost:3000/api/seguridad/roles/${nuevoRolId}`, {
+      method: "PATCH",
+      headers: {
+        authorization: `Bearer ${adminToken}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ esGlobal: false }),
+    });
+    const resSistema = await patchRolHandler(reqSistema, {
+      params: Promise.resolve({ id: nuevoRolId }),
+    });
+    expect(resSistema.status).toBe(403);
+
+    const reqSinCuadrante = new NextRequest(`http://localhost:3000/api/seguridad/roles/${nuevoRolId}`, {
+      method: "PATCH",
+      headers: {
+        authorization: `Bearer ${adminToken}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ esGlobal: false }),
+    });
+    const resSinCuadrante = await patchRolHandler(reqSinCuadrante, {
+      params: Promise.resolve({ id: nuevoRolId }),
+    });
+    expect(resSinCuadrante.status).toBe(409);
+    const json409 = await resSinCuadrante.json();
+    expect(json409.usuariosSinCuadrante).toBe(3);
+
+    const reqOk = new NextRequest(`http://localhost:3000/api/seguridad/roles/${nuevoRolId}`, {
+      method: "PATCH",
+      headers: {
+        authorization: `Bearer ${adminToken}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        esGlobal: false,
+        cuadranteIdPorDefecto: "30000000-0000-4000-8000-000000000001",
+      }),
+    });
+    const resOk = await patchRolHandler(reqOk, {
+      params: Promise.resolve({ id: nuevoRolId }),
+    });
+    expect(resOk.status).toBe(200);
+    const jsonOk = await resOk.json();
+    expect(jsonOk.usuariosActualizados).toBe(3);
+    expect(jsonOk.data.esGlobal).toBe(false);
   });
 });

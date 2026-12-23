@@ -11,6 +11,7 @@ import {
   EmailDuplicadoError,
   RolNotFoundError,
   CuadranteNotFoundError,
+  CuadranteReglaRolError,
 } from "./actualizar-empleado.service";
 import { esRolTerreno, resolverEstadoOperativo } from "../estado-operativo";
 
@@ -19,6 +20,7 @@ export {
   EmailDuplicadoError,
   RolNotFoundError,
   CuadranteNotFoundError,
+  CuadranteReglaRolError,
 };
 
 /**
@@ -69,7 +71,7 @@ export async function registrarEmpleado(
     // 3. Verificación de rol y cuadrante
     const rol = await trx
       .selectFrom("rol")
-      .select(["id", "codigo", "nombre"])
+      .select(["id", "codigo", "nombre", "es_global"])
       .where("id", "=", dto.rol_id)
       .executeTakeFirst();
 
@@ -77,14 +79,33 @@ export async function registrarEmpleado(
       throw new RolNotFoundError("El rol especificado no existe");
     }
 
-    const cuadrante = await trx
-      .selectFrom("cuadrante")
-      .select(["id", "codigo", "nombre"])
-      .where("id", "=", dto.cuadrante_id)
-      .executeTakeFirst();
+    const esRolGlobal = Boolean(rol.es_global);
+    let cuadranteIdFinal: string | null = null;
 
-    if (!cuadrante) {
-      throw new CuadranteNotFoundError("La cuadrante especificada no existe");
+    if (esRolGlobal) {
+      if (dto.cuadrante_id !== undefined && dto.cuadrante_id !== null) {
+        throw new CuadranteReglaRolError(
+          "Los funcionarios con un rol global no pueden tener un cuadrante específico asignado."
+        );
+      }
+      cuadranteIdFinal = null;
+    } else {
+      if (!dto.cuadrante_id) {
+        throw new CuadranteReglaRolError(
+          "Debe seleccionar un cuadrante válido para este rol."
+        );
+      }
+
+      const cuadrante = await trx
+        .selectFrom("cuadrante")
+        .select(["id", "codigo", "nombre"])
+        .where("id", "=", dto.cuadrante_id)
+        .executeTakeFirst();
+
+      if (!cuadrante) {
+        throw new CuadranteNotFoundError("El cuadrante especificado no existe");
+      }
+      cuadranteIdFinal = dto.cuadrante_id;
     }
 
     // 4. Hasheo criptográfico de la contraseña (costo 12 en producción)
@@ -115,7 +136,7 @@ export async function registrarEmpleado(
         telefono: telefonoNormalizado,
         password_hash: passwordHash,
         rol_id: dto.rol_id,
-        cuadrante_id: dto.cuadrante_id,
+        cuadrante_id: cuadranteIdFinal,
         activo,
         estado_operativo: estadoOperativo,
         fecha_ingreso: fechaIngreso,
@@ -138,7 +159,7 @@ export async function registrarEmpleado(
         .insertInto("personal")
         .values({
           usuario_id: nuevoUsuarioId,
-          cuadrante_id: dto.cuadrante_id,
+          cuadrante_id: cuadranteIdFinal,
           cargo: dto.cargo ?? null,
           especialidad: dto.especialidad ?? null,
           disponible_terreno: dto.disponible_terreno ?? true,
@@ -163,7 +184,7 @@ export async function registrarEmpleado(
             rut: rutNormalizado,
             email: emailNormalizado,
             rol_id: dto.rol_id,
-            cuadrante_id: dto.cuadrante_id,
+            cuadrante_id: cuadranteIdFinal,
             es_terreno: esRolTerrenoUsuario || Boolean(personalId),
             estado_operativo: estadoOperativo,
           },

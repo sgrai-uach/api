@@ -9,6 +9,7 @@ import {
   RutDuplicadoError,
   RolNotFoundError,
   CuadranteNotFoundError,
+  CuadranteReglaRolError,
 } from "@/modules/recursos-y-personal/services/actualizar-empleado.service";
 import {
   eliminarEmpleadoLogico,
@@ -192,7 +193,11 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
       );
     }
 
-    if (error instanceof RolNotFoundError || error instanceof CuadranteNotFoundError) {
+    if (
+      error instanceof RolNotFoundError ||
+      error instanceof CuadranteNotFoundError ||
+      error instanceof CuadranteReglaRolError
+    ) {
       return NextResponse.json(
         { error: error.message, message: error.message },
         { status: 400 }

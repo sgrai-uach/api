@@ -175,7 +175,7 @@ export async function crearPuntoCritico(
     const cuadrante = await obtenerCuadrantePorId(datosValidados.cuadranteId);
     if (!cuadrante) {
       throw new BadRequestError(
-        `La cuadrante territorial con ID '${datosValidados.cuadranteId}' no existe en el sistema.`
+        `El cuadrante territorial con ID '${datosValidados.cuadranteId}' no existe en el sistema.`
       );
     }
     prefijo = determinarPrefijoPuntoCritico(cuadrante.codigo);
@@ -281,7 +281,7 @@ export async function editarPuntoCritico(
     const existeCuadrante = await verificarCuadranteExiste(input.cuadranteId);
     if (!existeCuadrante) {
       throw new BadRequestError(
-        `La cuadrante territorial con ID '${input.cuadranteId}' no existe en el sistema.`
+        `El cuadrante territorial con ID '${input.cuadranteId}' no existe en el sistema.`
       );
     }
   }

@@ -151,6 +151,7 @@ export class SeguridadRepository {
         "rol.descripcion as rol_descripcion",
         "rol.activo as rol_activo",
         "rol.es_sistema as rol_es_sistema",
+        "rol.es_global as rol_es_global",
         "rol.creado_en as rol_creado_en",
         "rol.actualizado_en as rol_actualizado_en",
         "permiso.id as permiso_id",
@@ -187,6 +188,7 @@ export class SeguridadRepository {
         "rol.descripcion as rol_descripcion",
         "rol.activo as rol_activo",
         "rol.es_sistema as rol_es_sistema",
+        "rol.es_global as rol_es_global",
         "rol.creado_en as rol_creado_en",
         "rol.actualizado_en as rol_actualizado_en",
         "permiso.id as permiso_id",
@@ -293,6 +295,7 @@ export class SeguridadRepository {
         "rol.id as rol_id",
         "rol.nombre as rol_nombre",
         "rol.codigo as rol_codigo",
+        "rol.es_global as rol_es_global",
       ])
       .where("usuario.id", "=", usuarioId)
       .executeTakeFirst();
@@ -327,6 +330,7 @@ export class SeguridadRepository {
         nombre: usuario.rol_nombre,
         codigo: usuario.rol_codigo ?? "",
         esAdmin: usuario.rol_nombre === "Administrador",
+        esGlobal: Boolean(usuario.rol_es_global),
       },
       permisos: codigosPermisos,
       unidadId: unidad.unidadId,
@@ -526,6 +530,7 @@ export class SeguridadRepository {
           descripcion: row.rol_descripcion,
           activo: Boolean(row.rol_activo),
           esSistema: Boolean(row.rol_es_sistema),
+          esGlobal: Boolean(row.rol_es_global),
           cantidadPermisos: 0,
           permisos: [],
           creadoEn: new Date(row.rol_creado_en).toISOString(),
@@ -591,6 +596,7 @@ export class SeguridadRepository {
         "rol.id as rol_id",
         "rol.nombre as rol_nombre",
         "rol.codigo as rol_codigo",
+        "rol.es_global as rol_es_global",
       ])
       .where((eb) =>
         eb.or([
@@ -615,9 +621,11 @@ export class SeguridadRepository {
       intentos_fallidos: Number(row.intentos_fallidos ?? 0),
       bloqueado_hasta: row.bloqueado_hasta ? new Date(row.bloqueado_hasta) : null,
       cuadrante_id: row.cuadrante_id ?? null,
+      cuadrante_nombre: row.cuadrante_nombre ?? null,
       rol_id: row.rol_id,
       rol_nombre: row.rol_nombre,
       rol_codigo: row.rol_codigo ?? "",
+      rol_es_global: Boolean(row.rol_es_global),
       token_version: Number(row.token_version ?? 1),
     };
   }
@@ -685,6 +693,7 @@ export class SeguridadRepository {
     codigo: string;
     nombre: string;
     descripcion: string | null;
+    esGlobal?: boolean;
     permisoIds: string[];
     asignadoPorId: string;
   }): Promise<string> {
@@ -734,6 +743,7 @@ export class SeguridadRepository {
           descripcion: datos.descripcion ? datos.descripcion.trim() : null,
           activo: true,
           es_sistema: false,
+          es_global: Boolean(datos.esGlobal),
           creado_en: new Date(),
           actualizado_en: new Date(),
         })
@@ -804,6 +814,135 @@ export class SeguridadRepository {
       await trx.deleteFrom("rol").where("id", "=", rolId).execute();
 
       return { id: rol.id, nombre: rol.nombre };
+    });
+  }
+
+  /**
+   * Actualiza el alcance territorial (`es_global`) de un rol personalizado.
+   * - De territorial a global (`true`): desvincula el cuadrante de sus usuarios y fichas de personal.
+   * - De global a territorial (`false`): exige `cuadranteIdPorDefecto` si existen usuarios sin cuadrante.
+   */
+  async actualizarAlcanceRol(
+    rolId: string,
+    datos: { esGlobal: boolean; cuadranteIdPorDefecto?: string }
+  ): Promise<{ id: string; nombre: string; usuariosActualizados: number }> {
+    return await db.transaction().execute(async (trx) => {
+      const rol = await trx
+        .selectFrom("rol")
+        .select(["id", "nombre", "es_sistema", "es_global"])
+        .where("id", "=", rolId)
+        .forUpdate()
+        .executeTakeFirst();
+
+      if (!rol) {
+        throw new NotFoundError(`Perfil con ID '${rolId}' no encontrado.`);
+      }
+
+      if (rol.es_sistema) {
+        throw new ForbiddenError(
+          "No se puede modificar el alcance territorial de un rol del sistema."
+        );
+      }
+
+      if (Boolean(rol.es_global) === datos.esGlobal) {
+        return { id: rol.id, nombre: rol.nombre, usuariosActualizados: 0 };
+      }
+
+      let usuariosActualizados = 0;
+
+      if (datos.esGlobal) {
+        await trx
+          .updateTable("rol")
+          .set({ es_global: true, actualizado_en: new Date() })
+          .where("id", "=", rolId)
+          .execute();
+
+        const usuariosModificados = await trx
+          .updateTable("usuario")
+          .set({ cuadrante_id: null, actualizado_en: new Date() })
+          .where("rol_id", "=", rolId)
+          .where("cuadrante_id", "is not", null)
+          .returning("id")
+          .execute();
+
+        usuariosActualizados = usuariosModificados.length;
+
+        const subQueryUsuariosRol = trx
+          .selectFrom("usuario")
+          .select("id")
+          .where("rol_id", "=", rolId);
+
+        await trx
+          .updateTable("personal")
+          .set({ cuadrante_id: null })
+          .where("usuario_id", "in", subQueryUsuariosRol)
+          .where("cuadrante_id", "is not", null)
+          .execute();
+      } else {
+        const conteoSinCuadrante = await trx
+          .selectFrom("usuario")
+          .select(sql<number>`COUNT(*)::int`.as("total"))
+          .where("rol_id", "=", rolId)
+          .where("cuadrante_id", "is", null)
+          .executeTakeFirst();
+
+        const usuariosSinCuadrante = Number(conteoSinCuadrante?.total ?? 0);
+
+        if (usuariosSinCuadrante > 0) {
+          if (!datos.cuadranteIdPorDefecto) {
+            throw new ConflictError(
+              `El rol '${rol.nombre}' tiene ${usuariosSinCuadrante} usuario(s) sin cuadrante asignado. Seleccione un cuadrante por defecto para completar el cambio.`,
+              "USUARIOS_SIN_CUADRANTE",
+              { usuariosSinCuadrante }
+            );
+          }
+
+          const cuadrante = await trx
+            .selectFrom("cuadrante")
+            .select(["id", "activo"])
+            .where("id", "=", datos.cuadranteIdPorDefecto)
+            .executeTakeFirst();
+
+          if (!cuadrante) {
+            throw new NotFoundError("El cuadrante por defecto especificado no existe.");
+          }
+
+          if (!cuadrante.activo) {
+            throw new BadRequestError("El cuadrante por defecto especificado se encuentra inactivo.");
+          }
+
+          const usuariosAsignados = await trx
+            .updateTable("usuario")
+            .set({ cuadrante_id: datos.cuadranteIdPorDefecto, actualizado_en: new Date() })
+            .where("rol_id", "=", rolId)
+            .where("cuadrante_id", "is", null)
+            .returning("id")
+            .execute();
+
+          usuariosActualizados = usuariosAsignados.length;
+
+          if (usuariosAsignados.length > 0) {
+            await trx
+              .updateTable("personal")
+              .set({ cuadrante_id: datos.cuadranteIdPorDefecto })
+              .where(
+                "usuario_id",
+                "in",
+                usuariosAsignados.map((u) => u.id)
+              )
+              .where("cuadrante_id", "is", null)
+              .execute();
+          }
+        }
+
+        await trx
+          .updateTable("rol")
+          .set({ es_global: false, actualizado_en: new Date() })
+          .where("id", "=", rolId)
+          .execute();
+      }
+
+      return { id: rol.id, nombre: rol.nombre, usuariosActualizados };
     });
   }
 

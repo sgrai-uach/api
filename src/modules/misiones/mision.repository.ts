@@ -215,6 +215,7 @@ export interface MisionDetalleQueryResult {
     url: string;
     tipo_mime: string;
     tamano_bytes: number | string | bigint;
+    reporte_terreno_id?: string | null;
     creado_en: Date | string;
   }>;
 }
@@ -600,6 +601,7 @@ export async function obtenerMisionDetallePorIdRepo(
     url: string;
     tipo_mime: string;
     tamano_bytes: number | string | bigint;
+    reporte_terreno_id?: string | null;
     creado_en: Date | string;
   }> = [];
 
@@ -613,6 +615,7 @@ export async function obtenerMisionDetallePorIdRepo(
           "url",
           "tipo_mime",
           "tamano_bytes",
+          "reporte_terreno_id",
           "creado_en",
         ])
         .where("incidente_id", "=", mision.incidente_id)

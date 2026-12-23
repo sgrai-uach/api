@@ -506,7 +506,7 @@ describe("asistencia-social.service - Lógica de Negocio y RBAC (H28)", () => {
       vi.spyOn(repository, "insertarEventoAsistenciaSocial").mockRejectedValueOnce(
         new repository.AsistenteSocialRepoError(
           "CUADRANTE_NO_ENCONTRADA",
-          "La cuadrante especificada no existe."
+          "El cuadrante especificado no existe."
         )
       );
 

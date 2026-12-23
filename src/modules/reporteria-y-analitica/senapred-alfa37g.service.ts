@@ -66,7 +66,7 @@ export async function obtenerBorradorInformeAlfaService(
     : null;
   if (query.cuadranteId && !cuadrante) {
     throw new NotFoundError(
-      `La cuadrante municipal '${query.cuadranteId}' no existe en el sistema.`
+      `El cuadrante municipal '${query.cuadranteId}' no existe en el sistema.`
     );
   }
 
@@ -122,7 +122,7 @@ export async function emitirInformeAlfaSenapredService(
     : null;
   if (body.cuadranteId && !cuadrante) {
     throw new NotFoundError(
-      `La cuadrante municipal '${body.cuadranteId}' no existe en el sistema.`
+      `El cuadrante municipal '${body.cuadranteId}' no existe en el sistema.`
     );
   }
 
@@ -249,7 +249,7 @@ export async function emitirInformeAlfaSenapredService(
       fechaDesde: body.fechaDesde ?? null,
       fechaHasta: body.fechaHasta ?? null,
       cuadranteId: cuadrante?.id ?? null,
-      cuadranteNombre: cuadrante?.nombre ?? "Todas las cuadrantes comunales",
+      cuadranteNombre: cuadrante?.nombre ?? "Todos los cuadrantes comunales",
     },
     resumenMetricas,
   };

@@ -110,6 +110,7 @@ export const CatalogosResponseSchema = z.object({
         id: z.string().uuid(),
         codigo: z.string(),
         nombre: z.string(),
+        esGlobal: z.boolean().optional(),
       })
     ),
     cuadrantes: z.array(

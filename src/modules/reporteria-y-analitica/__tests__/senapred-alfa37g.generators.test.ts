@@ -73,7 +73,7 @@ function crearInformeEjemplo(): InformeAlfaOficialConsolidado {
       fechaDesde: null,
       fechaHasta: null,
       cuadranteId: null,
-      cuadranteNombre: "Todas las cuadrantes comunales",
+      cuadranteNombre: "Todos los cuadrantes comunales",
     },
     resumenMetricas: {
       numeroInforme: "36 A/2026",

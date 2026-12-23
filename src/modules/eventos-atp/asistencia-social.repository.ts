@@ -401,7 +401,7 @@ export async function insertarEventoAsistenciaSocial(
       if (!cuadranteExiste) {
         throw new AsistenteSocialRepoError(
           "CUADRANTE_NO_ENCONTRADA",
-          "La cuadrante especificada no existe."
+          "El cuadrante especificado no existe."
         );
       }
     }

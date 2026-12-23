@@ -87,8 +87,10 @@ export const RegistrarEmpleadoSchema = z
     cuadrante_id: z
       .string()
       .uuid("cuadrante_id debe ser un UUID válido")
+      .nullable()
+      .optional()
       .openapi({
-        description: "UUID de la cuadrante territorial a la que pertenece el funcionario",
+        description: "UUID del cuadrante territorial al que pertenece el funcionario (no aplica para roles globales)",
         example: "30000000-0000-4000-8000-000000000001",
       }),
     activo: z

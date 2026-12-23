@@ -96,7 +96,7 @@ export class AsistenteSocialNoDisponibleError extends Error {
 }
 
 export class CuadranteNotFoundError extends Error {
-  constructor(message = "La cuadrante especificada no existe.") {
+  constructor(message = "El cuadrante especificado no existe.") {
     super(message);
     this.name = "CuadranteNotFoundError";
   }

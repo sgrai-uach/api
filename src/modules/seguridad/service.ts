@@ -31,6 +31,8 @@ import type {
   UsuarioActivoDTO,
 } from "./types";
 import type {
+  ActualizarRolInput,
+  ActualizarRolResponse,
   CrearRolInput,
   CrearRolResponse,
   EliminarRolResponse,
@@ -182,6 +184,7 @@ export class SeguridadService {
       codigo: codigoNormalizado,
       nombre: input.nombre.trim(),
       descripcion: input.descripcion ?? null,
+      esGlobal: input.esGlobal ?? false,
       permisoIds: input.permisoIds ?? [],
       asignadoPorId: usuarioAutenticado.id,
     });
@@ -210,6 +213,7 @@ export class SeguridadService {
         rolId,
         nombre: rolCreado.nombre,
         codigo: codigoNormalizado,
+        esGlobal: rolCreado.esGlobal,
         cantidadPermisos: rolCreado.cantidadPermisos,
         permisos: (rolCreado.permisos ?? []).map((p) => p.codigo),
       },
@@ -265,6 +269,62 @@ export class SeguridadService {
     return {
       message: `Rol '${eliminado.nombre}' eliminado exitosamente.`,
       id: eliminado.id,
+    };
+  }
+
+  /**
+   * Actualiza el alcance territorial (`esGlobal`) de un rol personalizado.
+   */
+  async actualizarAlcanceRol(
+    rolId: string,
+    input: ActualizarRolInput,
+    usuarioAutenticado: UsuarioAutenticado,
+    meta?: { ip?: string | null; userAgent?: string | null }
+  ): Promise<ActualizarRolResponse> {
+    if (usuarioAutenticado.rolNombre !== "Administrador") {
+      throw new ForbiddenError(
+        "Acceso denegado. Solo un Administrador puede modificar el alcance territorial de un rol."
+      );
+    }
+
+    const resultado = await this.repo.actualizarAlcanceRol(rolId, {
+      esGlobal: input.esGlobal,
+      cuadranteIdPorDefecto: input.cuadranteIdPorDefecto,
+    });
+
+    const rolActualizado = await this.repo.obtenerRolPorId(rolId);
+    if (!rolActualizado) {
+      throw new NotFoundError("No fue posible recuperar el rol actualizado.");
+    }
+
+    await registrarAuditoriaSeguridad({
+      evento: "ROL_ALCANCE_ACTUALIZADO",
+      severidad: "INFO",
+      modulo: "ROLES_PERMISOS",
+      accion: "ACTUALIZAR",
+      entidadTipo: "rol",
+      entidadId: rolId,
+      entidadNombre: rolActualizado.nombre,
+      resumen: `Alcance territorial del rol '${rolActualizado.nombre}' actualizado a ${
+        rolActualizado.esGlobal ? "Global" : "Por Cuadrante"
+      } (${resultado.usuariosActualizados} usuario(s) actualizado(s))`,
+      usuarioId: usuarioAutenticado.id,
+      ip: meta?.ip ?? null,
+      userAgent: meta?.userAgent ?? null,
+      ruta: `/api/seguridad/roles/${rolId}`,
+      metodo: "PATCH",
+      codigoHttp: 200,
+      detalle: {
+        rolId,
+        esGlobal: rolActualizado.esGlobal,
+        usuariosActualizados: resultado.usuariosActualizados,
+      },
+    });
+
+    return {
+      message: "Alcance territorial del rol actualizado exitosamente.",
+      data: rolActualizado,
+      usuariosActualizados: resultado.usuariosActualizados,
     };
   }
 
@@ -635,6 +695,7 @@ export class SeguridadService {
           rolId: usuario.rol_id,
           rolNombre: usuario.rol_nombre,
           rolCodigo: usuario.rol_codigo,
+          rolEsGlobal: Boolean(usuario.rol_es_global),
           cuadranteId: usuario.cuadrante_id,
           cuadranteNombre: usuario.cuadrante_nombre ?? null,
           permisos,

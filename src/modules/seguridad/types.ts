@@ -1,6 +1,8 @@
 import type {
   ActualizarPermisosRolInput,
   ActualizarPermisosRolResponse,
+  ActualizarRolInput,
+  ActualizarRolResponse,
   ListarPermisosResponse,
   ListarRolesResponse,
   LoginData,
@@ -21,6 +23,8 @@ export type PermisoCatalogoItemDTO = PermisoCatalogoItem;
 export type ListarPermisosResponseDTO = ListarPermisosResponse;
 export type ActualizarPermisosRolInputDTO = ActualizarPermisosRolInput;
 export type ActualizarPermisosRolResponseDTO = ActualizarPermisosRolResponse;
+export type ActualizarRolInputDTO = ActualizarRolInput;
+export type ActualizarRolResponseDTO = ActualizarRolResponse;
 export type LoginRequestDTO = LoginRequest;
 export type LoginResponseDTO = LoginResponse;
 export type LoginDataDTO = LoginData;
@@ -42,6 +46,7 @@ export interface RolConPermisoRaw {
   rol_descripcion: string | null;
   rol_activo: boolean;
   rol_es_sistema: boolean;
+  rol_es_global: boolean;
   rol_creado_en: Date;
   rol_actualizado_en: Date;
   permiso_id: string | null;
@@ -66,6 +71,7 @@ export interface UsuarioActivoDTO {
     nombre: string;
     codigo: string;
     esAdmin: boolean;
+    esGlobal?: boolean;
   };
   permisos: string[];
   unidadId?: string | null;
@@ -87,5 +93,6 @@ export interface UsuarioLoginRaw {
   rol_id: string;
   rol_nombre: string;
   rol_codigo: string;
+  rol_es_global?: boolean;
   token_version?: number;
 }

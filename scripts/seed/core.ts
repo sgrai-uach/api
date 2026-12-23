@@ -399,6 +399,8 @@ export async function preflightSchema(): Promise<void> {
     ["auditoria_seguridad", "entidad_nombre"],
     ["auditoria_seguridad", "resumen"],
     ["evento_asistencia_social", "datos_fibe"],
+    // Migración 093
+    ["rol", "es_global"],
   ];
 
   const resultado = await sql<{ table_name: string; column_name: string }>`
@@ -450,7 +452,7 @@ export async function preflightSchema(): Promise<void> {
 export interface PersonalSeedInput {
   id: string;
   usuarioId: string;
-  cuadranteId: string;
+  cuadranteId: string | null;
   cargo?: string | null;
   especialidad?: string | null;
   disponibleTerreno?: boolean;
@@ -521,4 +523,51 @@ export async function limpiarReferenciasRecursoSeed(
 /** Utilidad para ejecutar SQL con placeholders de listas de UUID. */
 export function listaUuids(valores: readonly string[]) {
   return sql.join(valores.map((valor) => sql`${valor}::uuid`));
+}
+
+/**
+ * Sincroniza el alcance territorial (`es_global`) de los roles base y desvincula
+ * cualquier cuadrante asignado a usuarios institucionales con rol global.
+ */
+export async function sincronizarRolesGlobalesBase(): Promise<void> {
+  console.log("🌐 Sincronizando roles globales y limpiando cuadrantes en cuentas globales...");
+
+  await sql`
+    UPDATE rol
+    SET es_global = true,
+        actualizado_en = NOW()
+    WHERE codigo IN ('ADMIN', 'SUPERVISOR', 'CALL_CENTER', 'ENCARGADO')
+      AND es_global IS DISTINCT FROM true
+  `.execute(db);
+
+  await sql`
+    UPDATE rol
+    SET es_global = false,
+        actualizado_en = NOW()
+    WHERE codigo IN ('LIDER_CUADRANTE', 'PATRULLA_VERIFICADORA', 'DELEGADO_CUADRILLA', 'ASISTENTE_SOCIAL', 'BRIGADISTA')
+      AND es_global IS DISTINCT FROM false
+  `.execute(db);
+
+  await sql`
+    UPDATE usuario u
+    SET cuadrante_id = NULL,
+        actualizado_en = NOW()
+    FROM rol r
+    WHERE u.rol_id = r.id
+      AND r.es_global = true
+      AND u.cuadrante_id IS NOT NULL
+  `.execute(db);
+
+  await sql`
+    UPDATE personal p
+    SET cuadrante_id = NULL,
+        actualizado_en = NOW()
+    FROM usuario u
+    INNER JOIN rol r ON r.id = u.rol_id
+    WHERE p.usuario_id = u.id
+      AND r.es_global = true
+      AND p.cuadrante_id IS NOT NULL
+  `.execute(db);
+
+  console.log("   ✅ Roles globales y usuarios transversales sincronizados.");
 }

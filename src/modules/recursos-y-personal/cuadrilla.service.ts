@@ -349,10 +349,10 @@ export async function crearCuadrilla(
   // 3. Validar existencia y vigencia de la cuadrante base
   const cuadrante = await obtenerCuadrantePorId(input.cuadranteId);
   if (!cuadrante) {
-    throw new NotFoundError("La cuadrante municipal especificada no existe.");
+    throw new NotFoundError("El cuadrante municipal especificado no existe.");
   }
   if (cuadrante.activo === false) {
-    throw new BadRequestError("La cuadrante municipal seleccionada se encuentra inactiva.");
+    throw new BadRequestError("El cuadrante municipal seleccionado se encuentra inactivo.");
   }
 
   // 4. Validar existencia y vigencia del usuario delegado
@@ -508,10 +508,10 @@ export async function editarCuadrilla(
   // 5. Validar existencia y vigencia de la cuadrante base
   const cuadrante = await obtenerCuadrantePorId(input.cuadranteId);
   if (!cuadrante) {
-    throw new NotFoundError("La cuadrante municipal especificada no existe.");
+    throw new NotFoundError("El cuadrante municipal especificado no existe.");
   }
   if (cuadrante.activo === false) {
-    throw new BadRequestError("La cuadrante municipal seleccionada se encuentra inactiva.");
+    throw new BadRequestError("El cuadrante municipal seleccionado se encuentra inactivo.");
   }
 
   // 6. Validar existencia y vigencia del usuario delegado
