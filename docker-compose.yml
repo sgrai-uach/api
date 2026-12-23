@@ -9,16 +9,16 @@ services:
     ports:
       - "127.0.0.1:4001:4001"
     environment:
-      - DATABASE_URL=postgresql://${POSTGRES_USER:-sgrai}:${POSTGRES_PASSWORD:-sgrai_dev}@postgres:5432/${POSTGRES_DB:-sgrai}
-      - REDIS_URL=redis://:${REDIS_PASSWORD:-sgrai_redis_dev}@redis:6379
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-sgrai}:${POSTGRES_PASSWORD:-sgrai_dev}@grupo1_postgres:5432/${POSTGRES_DB:-sgrai}
+      - REDIS_URL=redis://:${REDIS_PASSWORD:-sgrai_redis_dev}@grupo1_redis:6379
       - JWT_SECRET=${JWT_SECRET:?JWT_SECRET obligatorio en .env (minimo 32 caracteres, identico en api, web y web-app)}
       - ALLOWED_ORIGINS=${ALLOWED_ORIGINS:-http://localhost:3000,http://localhost:3001,http://localhost:7001,http://127.0.0.1:3000,http://127.0.0.1:3001,http://127.0.0.1:7001}
       - APP_WEB_URL=${APP_WEB_URL:-http://localhost:3000}
       - MAIL_TRANSPORT=smtp
-      - SMTP_HOST=mailpit
+      - SMTP_HOST=grupo1_mailpit
       - SMTP_PORT=1025
       - SMTP_SECURE=false
-      - CLAMAV_HOST=clamav
+      - CLAMAV_HOST=grupo1_clamav
       - CLAMAV_PORT=3310
       - ANTIVIRUS_ENABLED=true
       - ANTIVIRUS_FAIL_OPEN=false
@@ -29,18 +29,18 @@ services:
     volumes:
       - uploads_data:/app/uploads
     depends_on:
-      postgres:
+      grupo1_postgres:
         condition: service_healthy
-      redis:
+      grupo1_redis:
         condition: service_healthy
-      mailpit:
+      grupo1_mailpit:
         condition: service_started
-      clamav:
+      grupo1_clamav:
         condition: service_started
     networks:
       - red_taller_software
 
-  postgres:
+  grupo1_postgres:
     image: postgis/postgis:16-3.4-alpine
     container_name: grupo1_postgres
     restart: unless-stopped
@@ -60,7 +60,7 @@ services:
     networks:
       - red_taller_software
 
-  redis:
+  grupo1_redis:
     image: redis:7-alpine
     container_name: grupo1_redis
     restart: unless-stopped
@@ -77,22 +77,22 @@ services:
     networks:
       - red_taller_software
 
-  mailpit:
+  grupo1_mailpit:
     image: axllent/mailpit:latest
     container_name: grupo1_mailpit
     restart: unless-stopped
     ports:
-      - "127.0.0.1:8025:8025"
-      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:9001:8025"
+      - "127.0.0.1:9101:1025"
     networks:
       - red_taller_software
 
-  clamav:
+  grupo1_clamav:
     image: clamav/clamav-debian:stable
     container_name: grupo1_clamav
     restart: unless-stopped
     ports:
-      - "127.0.0.1:3310:3310"
+      - "127.0.0.1:8001:3310"
     volumes:
       - clamav_db:/var/lib/clamav
     healthcheck:
