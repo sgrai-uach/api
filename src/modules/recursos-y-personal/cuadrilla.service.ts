@@ -96,6 +96,8 @@ export async function listarCuadrillas(
     estado,
     activo: query.activo,
     incluirInactivas: query.incluir_inactivas ?? query.incluirInactivas,
+    ordenarPor: query.ordenarPor,
+    orden: query.orden,
   });
 
   const totalPages = total > 0 ? Math.ceil(total / limite) : 0;

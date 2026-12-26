@@ -128,6 +128,8 @@ export async function listarPuntosCriticos(
     activo,
     prioridad: query.prioridad,
     busqueda: query.busqueda,
+    ordenarPor: query.ordenarPor,
+    orden: query.orden,
   };
 
   // 2. Consulta paralela de datos y conteo total

@@ -96,6 +96,8 @@ export interface FiltrosListarCuadrillas {
   estado?: "DISPONIBLE" | "EN_MISION" | "NO_DISPONIBLE" | "INACTIVAS" | "TODAS";
   activo?: boolean | "true" | "false" | "all";
   incluirInactivas?: boolean;
+  ordenarPor?: "nombre" | "estado" | "creadoEn";
+  orden?: "asc" | "desc";
 }
 
 /**
@@ -421,7 +423,7 @@ export async function listarCuadrillasPaginadas(filtros: FiltrosListarCuadrillas
 
   // 2. Obtener cuadrillas del lote paginado
   const offset = (filtros.pagina - 1) * filtros.limite;
-  const cuadrillasLote = await consultaBase
+  let consultaLote = consultaBase
     .select([
       "cuadrilla.id as id",
       "cuadrilla.nombre as nombre",
@@ -440,8 +442,26 @@ export async function listarCuadrillasPaginadas(filtros: FiltrosListarCuadrillas
       "usuario.nombre as delegado_nombre",
       "usuario.email as delegado_email",
       "usuario.rut as delegado_rut",
-    ])
-    .orderBy("cuadrilla.creado_en", "desc")
+    ]);
+
+  const dir = filtros.orden ?? "asc";
+  switch (filtros.ordenarPor) {
+    case "nombre":
+      consultaLote = consultaLote.orderBy("cuadrilla.nombre", dir);
+      break;
+    case "estado":
+      consultaLote = consultaLote.orderBy("cuadrilla.estado", dir);
+      break;
+    case "creadoEn":
+      consultaLote = consultaLote.orderBy("cuadrilla.creado_en", dir);
+      break;
+    default:
+      consultaLote = consultaLote.orderBy("cuadrilla.creado_en", "desc");
+      break;
+  }
+
+  const cuadrillasLote = await consultaLote
+    .orderBy("cuadrilla.id", "asc")
     .limit(filtros.limite)
     .offset(offset)
     .execute();

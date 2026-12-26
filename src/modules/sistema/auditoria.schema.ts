@@ -71,9 +71,24 @@ const AuditoriaFiltrosBaseFields = {
     }),
 };
 
-export const ListarAuditoriaQuerySchema = PaginationQuerySchema.extend(
-  AuditoriaFiltrosBaseFields
-)
+export const OrdenarPorAuditoriaSchema = z.enum([
+  "creadoEn",
+  "severidad",
+  "modulo",
+  "evento",
+]);
+
+export const ListarAuditoriaQuerySchema = PaginationQuerySchema.extend({
+  ...AuditoriaFiltrosBaseFields,
+  ordenarPor: OrdenarPorAuditoriaSchema.optional().openapi({
+    description: "Campo de ordenamiento del registro de auditoría",
+    example: "creadoEn",
+  }),
+  orden: z.enum(["asc", "desc"]).optional().openapi({
+    description: "Dirección de ordenamiento ('asc' | 'desc')",
+    example: "desc",
+  }),
+})
   .superRefine(validarRangoFechasSupervisor)
   .openapi("ListarAuditoriaQuery");
 

@@ -253,6 +253,17 @@ export const ListarEventosPrevencionQuerySchema = PaginationQuerySchema.extend({
     .openapi({
       description: "Filtrar eventos marcados como compromiso COGRID",
     }),
+  ordenarPor: z
+    .enum(["codigo", "prioridad", "estado", "creadoEn"])
+    .optional()
+    .openapi({
+      description: "Campo de ordenamiento de eventos preventivos",
+      example: "creadoEn",
+    }),
+  orden: z.enum(["asc", "desc"]).optional().openapi({
+    description: "Dirección de ordenamiento ('asc' | 'desc')",
+    example: "desc",
+  }),
 });
 
 export type ListarEventosPrevencionQuery = z.infer<typeof ListarEventosPrevencionQuerySchema>;

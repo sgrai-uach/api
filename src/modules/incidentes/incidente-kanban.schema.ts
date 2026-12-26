@@ -96,6 +96,17 @@ export const ListarIncidentesQuerySchema = PaginationQuerySchema.extend({
       "Fin inclusivo del rango de fechas de creación en zona America/Santiago (YYYY-MM-DD). Máximo 366 días respecto a fechaDesde.",
     example: "2026-10-31",
   }),
+  ordenarPor: z
+    .enum(["codigo", "prioridad", "estado", "creadoEn"])
+    .optional()
+    .openapi({
+      description: "Campo de ordenamiento explícito del listado de incidentes",
+      example: "creadoEn",
+    }),
+  orden: z.enum(["asc", "desc"]).optional().openapi({
+    description: "Dirección de ordenamiento ('asc' | 'desc')",
+    example: "desc",
+  }),
 }).superRefine(validarRangoFechasSupervisor);
 
 export type ListarIncidentesQuery = z.infer<typeof ListarIncidentesQuerySchema>;

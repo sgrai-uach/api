@@ -411,7 +411,17 @@ function escaparPatronIlike(valor: string): string {
 export async function listarEventosPrevencionPaginados(
   filtros: ListarEventosPrevencionQuery
 ) {
-  const { page, limit, cuadranteId, estado, busqueda, eventoAtpId, esCompromisoCogrid } = filtros;
+  const {
+    page,
+    limit,
+    cuadranteId,
+    estado,
+    busqueda,
+    eventoAtpId,
+    esCompromisoCogrid,
+    ordenarPor,
+    orden,
+  } = filtros;
   const offset = (page - 1) * limit;
 
   let baseQuery = db
@@ -465,45 +475,73 @@ export async function listarEventosPrevencionPaginados(
     };
   }
 
-  const eventos = await baseQuery
-    .select([
-      "ep.id as ep_id",
-      "ep.codigo as ep_codigo",
-      "ep.nombre as ep_nombre",
-      "ep.descripcion as ep_descripcion",
-      "ep.sector as ep_sector",
-      "ep.direccion_texto as ep_direccion_texto",
-      "ep.prioridad as ep_prioridad",
-      "ep.estado as ep_estado",
-      "ep.latitud as ep_latitud",
-      "ep.longitud as ep_longitud",
-      sql<unknown>`ST_AsGeoJSON(ep.ubicacion)::json`.as("ep_ubicacion_geojson"),
-      "ep.fecha_estimada_fin as ep_fecha_estimada_fin",
-      "ep.fecha_cierre as ep_fecha_cierre",
-      "ep.observaciones_cierre as ep_observaciones_cierre",
-      "ep.cerrado_por_id as ep_cerrado_por_id",
-      "ep.evento_atp_id as ep_evento_atp_id",
-      "ep.es_compromiso_cogrid as ep_es_compromiso_cogrid",
-      "ep.estado_compromiso_cogrid as ep_estado_compromiso_cogrid",
-      "ep.observacion_cogrid as ep_observacion_cogrid",
-      "ep.creado_por_id as ep_creado_por_id",
-      "ep.actualizado_por_id as ep_actualizado_por_id",
-      "ep.creado_en as ep_creado_en",
-      "ep.actualizado_en as ep_actualizado_en",
-      "d.id as del_id",
-      "d.codigo as del_codigo",
-      "d.nombre as del_nombre",
-      "pc.id as pc_id",
-      "pc.codigo as pc_codigo",
-      "pc.nombre as pc_nombre",
-      "pc.descripcion as pc_descripcion",
-      "pc.tipo_riesgo as pc_tipo_riesgo",
-      "pc.prioridad as pc_prioridad",
-      "pc.latitud as pc_latitud",
-      "pc.longitud as pc_longitud",
-      sql<unknown>`ST_AsGeoJSON(pc.ubicacion)::json`.as("pc_ubicacion_geojson"),
-    ])
-    .orderBy("ep.creado_en", "desc")
+  let queryEventos = baseQuery.select([
+    "ep.id as ep_id",
+    "ep.codigo as ep_codigo",
+    "ep.nombre as ep_nombre",
+    "ep.descripcion as ep_descripcion",
+    "ep.sector as ep_sector",
+    "ep.direccion_texto as ep_direccion_texto",
+    "ep.prioridad as ep_prioridad",
+    "ep.estado as ep_estado",
+    "ep.latitud as ep_latitud",
+    "ep.longitud as ep_longitud",
+    sql<unknown>`ST_AsGeoJSON(ep.ubicacion)::json`.as("ep_ubicacion_geojson"),
+    "ep.fecha_estimada_fin as ep_fecha_estimada_fin",
+    "ep.fecha_cierre as ep_fecha_cierre",
+    "ep.observaciones_cierre as ep_observaciones_cierre",
+    "ep.cerrado_por_id as ep_cerrado_por_id",
+    "ep.evento_atp_id as ep_evento_atp_id",
+    "ep.es_compromiso_cogrid as ep_es_compromiso_cogrid",
+    "ep.estado_compromiso_cogrid as ep_estado_compromiso_cogrid",
+    "ep.observacion_cogrid as ep_observacion_cogrid",
+    "ep.creado_por_id as ep_creado_por_id",
+    "ep.actualizado_por_id as ep_actualizado_por_id",
+    "ep.creado_en as ep_creado_en",
+    "ep.actualizado_en as ep_actualizado_en",
+    "d.id as del_id",
+    "d.codigo as del_codigo",
+    "d.nombre as del_nombre",
+    "pc.id as pc_id",
+    "pc.codigo as pc_codigo",
+    "pc.nombre as pc_nombre",
+    "pc.descripcion as pc_descripcion",
+    "pc.tipo_riesgo as pc_tipo_riesgo",
+    "pc.prioridad as pc_prioridad",
+    "pc.latitud as pc_latitud",
+    "pc.longitud as pc_longitud",
+    sql<unknown>`ST_AsGeoJSON(pc.ubicacion)::json`.as("pc_ubicacion_geojson"),
+  ]);
+
+  const dir = orden ?? "desc";
+  switch (ordenarPor) {
+    case "codigo":
+      queryEventos = queryEventos.orderBy("ep.codigo", dir);
+      break;
+    case "prioridad":
+      queryEventos = queryEventos.orderBy(
+        sql`CASE upper(ep.prioridad)
+          WHEN 'CRITICA' THEN 4
+          WHEN 'ALTA' THEN 3
+          WHEN 'MEDIA' THEN 2
+          WHEN 'BAJA' THEN 1
+          ELSE 0
+        END`,
+        dir
+      );
+      break;
+    case "estado":
+      queryEventos = queryEventos.orderBy("ep.estado", dir);
+      break;
+    case "creadoEn":
+      queryEventos = queryEventos.orderBy("ep.creado_en", dir);
+      break;
+    default:
+      queryEventos = queryEventos.orderBy("ep.creado_en", "desc");
+      break;
+  }
+
+  const eventos = await queryEventos
     .orderBy("ep.id", "desc")
     .limit(limit)
     .offset(offset)

@@ -25,6 +25,8 @@ const QUERY_KEYS_INCIDENTES = [
   "fechaHasta",
   "soloHoy",
   "eventoAtpId",
+  "ordenarPor",
+  "orden",
 ] as const;
 
 export async function GET(req: NextRequest) {

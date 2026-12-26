@@ -491,6 +491,17 @@ export const ListarEventosAtpQuerySchema = PaginationQuerySchema.extend({
     description: "Búsqueda textual por código o nombre del evento",
     example: "Sistema frontal",
   }),
+  ordenarPor: z
+    .enum(["codigo", "nombre", "nivelAlerta", "fechaInicio", "estado", "creadoEn"])
+    .optional()
+    .openapi({
+      description: "Campo de ordenamiento del listado de Eventos ATP",
+      example: "fechaInicio",
+    }),
+  orden: z.enum(["asc", "desc"]).optional().openapi({
+    description: "Dirección de ordenamiento ('asc' | 'desc')",
+    example: "desc",
+  }),
 }).refine(
   (datos) => {
     if (!datos.fechaDesde || !datos.fechaHasta) {

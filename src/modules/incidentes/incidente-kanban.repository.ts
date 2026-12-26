@@ -191,46 +191,75 @@ export async function listarIncidentesPaginadosRepo(
   // Vista de supervisión (H47): proyección liviana sin subconsultas exclusivas de tarjetas Kanban
   // y orden determinista por actividad (EN_ATENCION -> VERIFICANDO -> REPORTADO -> cerrados) y fecha descendente.
   if (filtros.vista === "supervision") {
-    const filasSupervision = await consultaBase
-      .select([
-        "incidente.id",
-        "incidente.codigo",
-        "incidente.codigo_seguimiento",
-        "incidente.tipo_afectacion",
-        "incidente.descripcion",
-        "incidente.direccion_texto",
-        "incidente.latitud",
-        "incidente.longitud",
-        "incidente.estado",
-        "incidente.prioridad",
-        "incidente.prioridad_sugerida",
-        "incidente.justificacion_prioridad",
-        "incidente.requiere_asistencia_social",
-        "incidente.fecha_cierre",
-        "incidente.motivo_no_abordable",
-        "incidente.fuente_origen",
-        "incidente.evento_atp_id",
-        "informante.nombre as informante_nombre",
-        "cuadrante.nombre as cuadrante_nombre",
-        "incidente.creado_en",
-        "incidente.actualizado_en",
-        (eb) =>
-          eb
-            .selectFrom("mision")
-            .select(sql<number>`count(mision.id)::int`.as("count"))
-            .whereRef("mision.incidente_id", "=", "incidente.id")
-            .as("total_misiones"),
-      ])
-      .orderBy(
-        sql`CASE upper(incidente.estado)
-          WHEN 'EN_ATENCION' THEN 1
-          WHEN 'VERIFICANDO' THEN 2
-          WHEN 'REPORTADO' THEN 3
-          ELSE 4
-        END`,
-        "asc"
-      )
-      .orderBy("incidente.creado_en", "desc")
+    let querySupervision = consultaBase.select([
+      "incidente.id",
+      "incidente.codigo",
+      "incidente.codigo_seguimiento",
+      "incidente.tipo_afectacion",
+      "incidente.descripcion",
+      "incidente.direccion_texto",
+      "incidente.latitud",
+      "incidente.longitud",
+      "incidente.estado",
+      "incidente.prioridad",
+      "incidente.prioridad_sugerida",
+      "incidente.justificacion_prioridad",
+      "incidente.requiere_asistencia_social",
+      "incidente.fecha_cierre",
+      "incidente.motivo_no_abordable",
+      "incidente.fuente_origen",
+      "incidente.evento_atp_id",
+      "informante.nombre as informante_nombre",
+      "cuadrante.nombre as cuadrante_nombre",
+      "incidente.creado_en",
+      "incidente.actualizado_en",
+      (eb) =>
+        eb
+          .selectFrom("mision")
+          .select(sql<number>`count(mision.id)::int`.as("count"))
+          .whereRef("mision.incidente_id", "=", "incidente.id")
+          .as("total_misiones"),
+    ]);
+
+    const dir = filtros.orden ?? "desc";
+    switch (filtros.ordenarPor) {
+      case "codigo":
+        querySupervision = querySupervision.orderBy("incidente.codigo", dir);
+        break;
+      case "prioridad":
+        querySupervision = querySupervision.orderBy(
+          sql`CASE upper(incidente.prioridad)
+            WHEN 'CRITICA' THEN 4
+            WHEN 'ALTA' THEN 3
+            WHEN 'MEDIA' THEN 2
+            WHEN 'BAJA' THEN 1
+            ELSE 0
+          END`,
+          dir
+        );
+        break;
+      case "estado":
+        querySupervision = querySupervision.orderBy("incidente.estado", dir);
+        break;
+      case "creadoEn":
+        querySupervision = querySupervision.orderBy("incidente.creado_en", dir);
+        break;
+      default:
+        querySupervision = querySupervision
+          .orderBy(
+            sql`CASE upper(incidente.estado)
+              WHEN 'EN_ATENCION' THEN 1
+              WHEN 'VERIFICANDO' THEN 2
+              WHEN 'REPORTADO' THEN 3
+              ELSE 4
+            END`,
+            "asc"
+          )
+          .orderBy("incidente.creado_en", "desc");
+        break;
+    }
+
+    const filasSupervision = await querySupervision
       .orderBy("incidente.id", "desc")
       .limit(limite)
       .offset(desplazamiento)

@@ -7,6 +7,8 @@ export interface FiltrosListarPuntosCriticos {
   activo?: boolean;
   prioridad?: PrioridadPuntoCritico;
   busqueda?: string;
+  ordenarPor?: "codigo" | "nombre" | "tipoRiesgo" | "prioridad" | "estado" | "creadoEn";
+  orden?: "asc" | "desc";
 }
 
 export interface OpcionesPaginacion {
@@ -111,8 +113,42 @@ export async function listarPuntosCriticosPaginados(
     );
   }
 
+  const dir = filtros.orden ?? "desc";
+  switch (filtros.ordenarPor) {
+    case "codigo":
+      query = query.orderBy("prevencion.codigo", dir);
+      break;
+    case "nombre":
+      query = query.orderBy("prevencion.nombre", dir);
+      break;
+    case "tipoRiesgo":
+      query = query.orderBy("prevencion.tipo_riesgo", dir);
+      break;
+    case "prioridad":
+      query = query.orderBy(
+        sql`CASE upper(prevencion.prioridad)
+          WHEN 'CRITICA' THEN 4
+          WHEN 'ALTA' THEN 3
+          WHEN 'MEDIA' THEN 2
+          WHEN 'BAJA' THEN 1
+          ELSE 0
+        END`,
+        dir
+      );
+      break;
+    case "estado":
+      query = query.orderBy("prevencion.activo", dir);
+      break;
+    case "creadoEn":
+      query = query.orderBy("prevencion.creado_en", dir);
+      break;
+    default:
+      query = query.orderBy("prevencion.creado_en", "desc");
+      break;
+  }
+
   const filas = await query
-    .orderBy("prevencion.creado_en", "desc")
+    .orderBy("prevencion.id", "asc")
     .limit(limite)
     .offset(offset)
     .execute();

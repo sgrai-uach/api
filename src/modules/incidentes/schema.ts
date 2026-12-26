@@ -64,6 +64,17 @@ export const ListarAvisosQuerySchema = z.object({
       description: "Canal por el cual ingresó el reporte",
       example: "WEB",
     }),
+  ordenarPor: z
+    .enum(["creadoEn", "origenReporte", "estado"])
+    .optional()
+    .openapi({
+      description: "Campo de ordenamiento de la bandeja de avisos",
+      example: "creadoEn",
+    }),
+  orden: z.enum(["asc", "desc"]).optional().openapi({
+    description: "Dirección de ordenamiento ('asc' | 'desc')",
+    example: "asc",
+  }),
 });
 
 export type ListarAvisosQuery = z.infer<typeof ListarAvisosQuerySchema>;
