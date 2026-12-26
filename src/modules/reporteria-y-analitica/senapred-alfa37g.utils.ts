@@ -392,6 +392,19 @@ export function formatearFechaCortaChile(fecha: Date): string {
   return `${dia}/${mes}/${anio}`;
 }
 
+export function formatearHora24hSinSufijoChile(fecha: Date): string {
+  const partes = new Intl.DateTimeFormat("es-CL", {
+    timeZone: ZONA_HORARIA_CHILE,
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    hourCycle: "h23",
+  }).formatToParts(fecha);
+  const hora = partes.find((p) => p.type === "hour")?.value ?? "00";
+  const min = partes.find((p) => p.type === "minute")?.value ?? "00";
+  return `${hora}:${min}`;
+}
+
 export function formatearHoraAmPmChile(fecha: Date): string {
   const partes = new Intl.DateTimeFormat("en-US", {
     timeZone: ZONA_HORARIA_CHILE,
@@ -774,7 +787,7 @@ export function construirBorradorInformeAlfa(
     },
     ocurrencia: {
       fecha: formatearFechaCortaChile(contexto.eventoAtp.fecha_inicio),
-      hora: formatearHoraAmPmChile(contexto.eventoAtp.fecha_inicio),
+      hora: formatearHora24hSinSufijoChile(contexto.eventoAtp.fecha_inicio),
     },
     tipoEvento: mapearTipoAmenazaAtpASenapred(contexto.eventoAtp.tipo_amenaza),
     tipoEventoOtro:
