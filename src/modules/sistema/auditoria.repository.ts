@@ -182,8 +182,8 @@ export class AuditoriaRepository {
     const base = this.construirBaseQuery(filtros);
 
     const [filas, conteos] = await Promise.all([
-      base
-        .select([
+      (() => {
+        let queryOrdenada = base.select([
           "auditoria_seguridad.id",
           "auditoria_seguridad.evento",
           "auditoria_seguridad.modulo",
@@ -204,12 +204,41 @@ export class AuditoriaRepository {
           "auditoria_seguridad.codigo_http",
           "auditoria_seguridad.detalle_json",
           "auditoria_seguridad.creado_en",
-        ])
-        .orderBy("auditoria_seguridad.creado_en", "desc")
-        .orderBy("auditoria_seguridad.id", "desc")
-        .limit(filtros.limit)
-        .offset(offset)
-        .execute(),
+        ]);
+
+        const dir = filtros.orden ?? "desc";
+        switch (filtros.ordenarPor) {
+          case "severidad":
+            queryOrdenada = queryOrdenada.orderBy(
+              sql`CASE upper(auditoria_seguridad.severidad)
+                WHEN 'CRITICAL' THEN 4
+                WHEN 'HIGH' THEN 3
+                WHEN 'WARN' THEN 2
+                ELSE 1
+              END`,
+              dir
+            );
+            break;
+          case "modulo":
+            queryOrdenada = queryOrdenada.orderBy("auditoria_seguridad.modulo", dir);
+            break;
+          case "evento":
+            queryOrdenada = queryOrdenada.orderBy("auditoria_seguridad.evento", dir);
+            break;
+          case "creadoEn":
+            queryOrdenada = queryOrdenada.orderBy("auditoria_seguridad.creado_en", dir);
+            break;
+          default:
+            queryOrdenada = queryOrdenada.orderBy("auditoria_seguridad.creado_en", "desc");
+            break;
+        }
+
+        return queryOrdenada
+          .orderBy("auditoria_seguridad.id", "desc")
+          .limit(filtros.limit)
+          .offset(offset)
+          .execute();
+      })(),
       base
         .select([
           sql<number>`COUNT(*)::int`.as("total"),

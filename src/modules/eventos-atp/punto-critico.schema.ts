@@ -49,6 +49,17 @@ export const ListarPuntosCriticosQuerySchema = z.object({
     description: "Búsqueda textual insensible a mayúsculas por código, nombre, tipo de riesgo o descripción",
     example: "Angachilla",
   }),
+  ordenarPor: z
+    .enum(["codigo", "nombre", "tipoRiesgo", "prioridad", "estado", "creadoEn"])
+    .optional()
+    .openapi({
+      description: "Campo de ordenamiento del listado de puntos críticos",
+      example: "codigo",
+    }),
+  orden: z.enum(["asc", "desc"]).optional().openapi({
+    description: "Dirección de ordenamiento ('asc' | 'desc')",
+    example: "desc",
+  }),
 });
 
 export type ListarPuntosCriticosQuery = z.infer<typeof ListarPuntosCriticosQuerySchema>;

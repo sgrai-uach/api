@@ -357,6 +357,8 @@ export interface FiltrosListarEventosAtp {
   fechaHasta?: string;
   cuadranteId?: string;
   busqueda?: string;
+  ordenarPor?: "codigo" | "nombre" | "nivelAlerta" | "fechaInicio" | "estado" | "creadoEn";
+  orden?: "asc" | "desc";
 }
 
 /**
@@ -477,10 +479,45 @@ export async function listarEventosAtpPaginadosRepo(
 
   const total = Number(totalFila?.total ?? 0);
 
-  const eventos = await construirBase()
-    .selectAll()
-    .orderBy("evento_atp.fecha_inicio", "desc")
-    .orderBy("evento_atp.codigo", "desc")
+  let queryEventos = construirBase().selectAll();
+  const dir = filtros.orden ?? "desc";
+
+  switch (filtros.ordenarPor) {
+    case "codigo":
+      queryEventos = queryEventos.orderBy("evento_atp.codigo", dir);
+      break;
+    case "nombre":
+      queryEventos = queryEventos.orderBy("evento_atp.nombre", dir);
+      break;
+    case "nivelAlerta":
+      queryEventos = queryEventos.orderBy(
+        sql`CASE upper(evento_atp.nivel_alerta)
+          WHEN 'ROJA' THEN 3
+          WHEN 'AMARILLA' THEN 2
+          WHEN 'VERDE' THEN 1
+          ELSE 0
+        END`,
+        dir
+      );
+      break;
+    case "fechaInicio":
+      queryEventos = queryEventos.orderBy("evento_atp.fecha_inicio", dir);
+      break;
+    case "estado":
+      queryEventos = queryEventos.orderBy("evento_atp.estado", dir);
+      break;
+    case "creadoEn":
+      queryEventos = queryEventos.orderBy("evento_atp.creado_en", dir);
+      break;
+    default:
+      queryEventos = queryEventos
+        .orderBy("evento_atp.fecha_inicio", "desc")
+        .orderBy("evento_atp.codigo", "desc");
+      break;
+  }
+
+  const eventos = await queryEventos
+    .orderBy("evento_atp.id", "asc")
     .limit(paginacion.limit)
     .offset((paginacion.page - 1) * paginacion.limit)
     .execute();

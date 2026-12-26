@@ -271,6 +271,17 @@ export const ListarRecursosQuerySchema = z.object({
       description: "Parámetro indicador de modo solo lectura para perfiles como Supervisor (HU-50)",
       example: true,
     }),
+  ordenarPor: z
+    .enum(["nombre", "tipo", "cantidadDisponible", "estado", "creadoEn"])
+    .optional()
+    .openapi({
+      description: "Campo de ordenamiento del inventario de recursos",
+      example: "nombre",
+    }),
+  orden: z.enum(["asc", "desc"]).optional().openapi({
+    description: "Dirección de ordenamiento ('asc' | 'desc')",
+    example: "asc",
+  }),
 });
 
 export type ListarRecursosQuery = z.infer<typeof ListarRecursosQuerySchema>;

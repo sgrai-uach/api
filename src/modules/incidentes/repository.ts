@@ -146,33 +146,49 @@ export class IncidentesRepository {
 
     const total = Number(totalResult?.total || 0);
 
-    // Consulta de registros ordenados por antigüedad (creado_en asc = mayor tiempo de espera)
-    const rows = await baseQuery
-      .select([
-        "a.id",
-        "a.codigo_seguimiento as codigoSeguimiento",
-        "a.tipo_afectacion as tipoAfectacion",
-        "a.tipo_afectacion as tipoPreliminarNombre",
-        "a.direccion_texto as direccionTexto",
-        "a.descripcion",
-        "a.latitud",
-        "a.longitud",
-        "a.informante_nombre as informanteNombre",
-        "a.informante_rut as informanteRut",
-        "a.informante_telefono as informanteTelefono",
-        "a.origen_reporte as origenReporte",
-        "a.estado",
-        "a.es_duplicado as esDuplicado",
-        "a.aviso_original_id as avisoOriginalId",
-        "a.motivo_descarte as motivoDescarte",
-        "a.operador_id as operadorId",
-        "a.incidente_id as incidenteId",
-        "a.creado_en as creadoEn",
-        "a.actualizado_en as actualizadoEn",
-        // Cuadrante canónica resuelta
-        sql<string | null>`COALESCE(d.nombre, a.cuadrante_manual)`.as("cuadranteNombre"),
-      ])
-      .orderBy("a.creado_en", "asc")
+    let queryOrdenada = baseQuery.select([
+      "a.id",
+      "a.codigo_seguimiento as codigoSeguimiento",
+      "a.tipo_afectacion as tipoAfectacion",
+      "a.tipo_afectacion as tipoPreliminarNombre",
+      "a.direccion_texto as direccionTexto",
+      "a.descripcion",
+      "a.latitud",
+      "a.longitud",
+      "a.informante_nombre as informanteNombre",
+      "a.informante_rut as informanteRut",
+      "a.informante_telefono as informanteTelefono",
+      "a.origen_reporte as origenReporte",
+      "a.estado",
+      "a.es_duplicado as esDuplicado",
+      "a.aviso_original_id as avisoOriginalId",
+      "a.motivo_descarte as motivoDescarte",
+      "a.operador_id as operadorId",
+      "a.incidente_id as incidenteId",
+      "a.creado_en as creadoEn",
+      "a.actualizado_en as actualizadoEn",
+      // Cuadrante canónica resuelta
+      sql<string | null>`COALESCE(d.nombre, a.cuadrante_manual)`.as("cuadranteNombre"),
+    ]);
+
+    const dir = filtros.orden ?? "asc";
+    switch (filtros.ordenarPor) {
+      case "origenReporte":
+        queryOrdenada = queryOrdenada.orderBy("a.origen_reporte", dir);
+        break;
+      case "estado":
+        queryOrdenada = queryOrdenada.orderBy("a.estado", dir);
+        break;
+      case "creadoEn":
+        queryOrdenada = queryOrdenada.orderBy("a.creado_en", dir);
+        break;
+      default:
+        queryOrdenada = queryOrdenada.orderBy("a.creado_en", "asc");
+        break;
+    }
+
+    const rows = await queryOrdenada
+      .orderBy("a.id", "asc")
       .limit(limit)
       .offset(offset)
       .execute();

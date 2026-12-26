@@ -77,6 +77,8 @@ export async function listarRecursos(
     esIndividual,
     clase: query.clase,
     busqueda: query.busqueda,
+    ordenarPor: query.ordenarPor,
+    orden: query.orden,
   };
 
   // 2. Consultar registros y conteo total en paralelo

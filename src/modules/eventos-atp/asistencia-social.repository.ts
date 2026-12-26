@@ -107,6 +107,8 @@ export interface FiltrosListarEventosAsistenciaSocial {
   incidenteId?: string;
   asistenteSocialId?: string;
   eventoAtpId?: string;
+  ordenarPor?: "codigo" | "prioridad" | "personasAfectadas" | "estado" | "creadoEn";
+  orden?: "asc" | "desc";
 }
 
 export interface OpcionesPaginacion {
@@ -589,8 +591,39 @@ export async function listarEventosAsistenciaSocialPaginados(
     );
   }
 
+  const dir = filtros.orden ?? "desc";
+  switch (filtros.ordenarPor) {
+    case "codigo":
+      query = query.orderBy("evento_asistencia_social.codigo", dir);
+      break;
+    case "prioridad":
+      query = query.orderBy(
+        sql`CASE upper(evento_asistencia_social.prioridad)
+          WHEN 'CRITICA' THEN 4
+          WHEN 'ALTA' THEN 3
+          WHEN 'MEDIA' THEN 2
+          WHEN 'BAJA' THEN 1
+          ELSE 0
+        END`,
+        dir
+      );
+      break;
+    case "personasAfectadas":
+      query = query.orderBy("evento_asistencia_social.personas_afectadas", dir);
+      break;
+    case "estado":
+      query = query.orderBy("evento_asistencia_social.estado", dir);
+      break;
+    case "creadoEn":
+      query = query.orderBy("evento_asistencia_social.creado_en", dir);
+      break;
+    default:
+      query = query.orderBy("evento_asistencia_social.creado_en", "desc");
+      break;
+  }
+
   const filas = await query
-    .orderBy("evento_asistencia_social.creado_en", "desc")
+    .orderBy("evento_asistencia_social.id", "asc")
     .limit(limite)
     .offset(offset)
     .execute();

@@ -25,6 +25,8 @@ export interface FiltrosListarRecursos {
   esIndividual?: boolean;
   clase?: string;
   busqueda?: string;
+  ordenarPor?: "nombre" | "tipo" | "cantidadDisponible" | "estado" | "creadoEn";
+  orden?: "asc" | "desc";
 }
 
 export interface OpcionesPaginacion {
@@ -235,8 +237,33 @@ export async function listarRecursosPaginados(
     );
   }
 
+  const dir = filtros.orden ?? "asc";
+  switch (filtros.ordenarPor) {
+    case "nombre":
+      query = query.orderBy("recurso.nombre", dir);
+      break;
+    case "tipo":
+      query = query.orderBy("recurso.es_individual", dir).orderBy("recurso.clase", dir);
+      break;
+    case "cantidadDisponible":
+      query = query.orderBy(
+        sql`GREATEST(0, recurso.cantidad_inventario - recurso.cantidad_en_uso)`,
+        dir
+      );
+      break;
+    case "estado":
+      query = query.orderBy("recurso.estado", dir);
+      break;
+    case "creadoEn":
+      query = query.orderBy("recurso.creado_en", dir);
+      break;
+    default:
+      query = query.orderBy("recurso.creado_en", "desc");
+      break;
+  }
+
   return await query
-    .orderBy("recurso.creado_en", "desc")
+    .orderBy("recurso.id", "asc")
     .limit(limite)
     .offset(offset)
     .execute();

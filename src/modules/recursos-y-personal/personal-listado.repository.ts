@@ -146,6 +146,8 @@ export async function listarPersonalPaginadoRepo(filtros: ListarPersonalQuery) {
     query = query.orderBy("usuario.rut", orden);
   } else if (ordenarPor === "nombres") {
     query = query.orderBy("usuario.nombres", orden).orderBy("usuario.apellidos", orden);
+  } else if (ordenarPor === "estadoOperativo") {
+    query = query.orderBy("usuario.estado_operativo", orden).orderBy("usuario.apellidos", "asc");
   } else {
     query = query.orderBy("usuario.apellidos", orden).orderBy("usuario.nombres", orden);
   }

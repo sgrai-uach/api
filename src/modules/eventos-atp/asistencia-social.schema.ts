@@ -366,6 +366,17 @@ export const ListarEventosAsistenciaSocialQuerySchema = z.object({
       description: "Filtrar casos vinculados a un Evento ATP específico (H60)",
       example: "50000000-0000-4000-8000-000000000001",
     }),
+  ordenarPor: z
+    .enum(["codigo", "prioridad", "personasAfectadas", "estado", "creadoEn"])
+    .optional()
+    .openapi({
+      description: "Campo de ordenamiento del listado de asistencia social",
+      example: "creadoEn",
+    }),
+  orden: z.enum(["asc", "desc"]).optional().openapi({
+    description: "Dirección de ordenamiento ('asc' | 'desc')",
+    example: "desc",
+  }),
 });
 
 export type ListarEventosAsistenciaSocialQuery = z.infer<

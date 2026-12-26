@@ -109,11 +109,14 @@ export const ListarPersonalQuerySchema = PaginationQuerySchema.extend({
     description: "Filtrar por estado activo/inactivo/todos de usuario",
     example: "activo",
   }),
-  ordenarPor: z.enum(["apellidos", "nombres", "rut"]).default("apellidos").openapi({
-    description: "Campo de ordenamiento",
-    example: "apellidos",
-  }),
-  ordenar_por: z.enum(["apellidos", "nombres", "rut"]).optional(),
+  ordenarPor: z
+    .enum(["apellidos", "nombres", "rut", "estadoOperativo"])
+    .default("apellidos")
+    .openapi({
+      description: "Campo de ordenamiento",
+      example: "apellidos",
+    }),
+  ordenar_por: z.enum(["apellidos", "nombres", "rut", "estadoOperativo"]).optional(),
   orden: z.enum(["asc", "desc"]).default("asc").openapi({
     description: "Dirección del ordenamiento",
     example: "asc",

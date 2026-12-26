@@ -381,6 +381,17 @@ export const ListarCuadrillasQuerySchema = z
         },
         example: "DISPONIBLE",
       }),
+    ordenarPor: z
+      .enum(["nombre", "estado", "creadoEn"])
+      .optional()
+      .openapi({
+        description: "Campo de ordenamiento del listado de cuadrillas",
+        example: "nombre",
+      }),
+    orden: z.enum(["asc", "desc"]).optional().openapi({
+      description: "Dirección de ordenamiento ('asc' | 'desc')",
+      example: "asc",
+    }),
     activo: z
       .union([z.boolean(), z.enum(["true", "false", "all"])])
       .optional()
