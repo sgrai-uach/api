@@ -2057,7 +2057,7 @@ export async function crearReporteVerificacionYCerrarMisionRepo(
 
       const resumenLimpio =
         normalizarTextoOpcional(input.resumenTecnico ?? input.resumen_tecnico) ?? "";
-      if (resumenLimpio.length < 10) {
+      if (dictamen !== "NO_ABORDABLE" && resumenLimpio.length < 10) {
         throw new BadRequestError(
           "El resumen técnico del siniestro es obligatorio y debe contener al menos 10 caracteres."
         );
