@@ -143,6 +143,22 @@ describe("Esquemas Zod de Informe Técnico de Verificación en Terreno (HU-39 / 
     expect(motivoValido.success).toBe(true);
   });
 
+  it("debe aceptar NO_ABORDABLE con motivo válido aunque el resumen técnico falte o sea menor a 10 caracteres", () => {
+    for (const resumen_tecnico of [undefined, "", "Ajsjsj"]) {
+      const res = CrearReporteVerificacionInputSchema.safeParse({
+        dictamen: "NO_ABORDABLE",
+        motivo_no_abordable:
+          "Emergencia emplazada dentro de predio privado cercado sin autorización de ingreso.",
+        ...(resumen_tecnico !== undefined ? { resumen_tecnico } : {}),
+        estado_terreno: "INACCESIBLE",
+        personas_afectadas: 0,
+        requiere_asistencia_social: false,
+      });
+
+      expect(res.success).toBe(true);
+    }
+  });
+
   it("debe rechazar personas_afectadas negativas o coordenadas fuera de rango WGS84", () => {
     const resNeg = CrearReporteVerificacionInputSchema.safeParse({
       dictamen: "REQUIERE_CUADRILLA",

@@ -213,7 +213,7 @@ describe("senapred-alfa37g.utils (Formato Oficial Informe ALFA)", () => {
 
     expect(borrador.numeroInformeSugerido).toBe("36 A/2026");
     expect(borrador.identificacion.contacto).toBe("Rodrigo Gutiérrez Reyes - 63288600");
-    expect(borrador.ocurrencia).toEqual({ fecha: "7/7/2026", hora: "5:00 AM" });
+    expect(borrador.ocurrencia).toEqual({ fecha: "7/7/2026", hora: "05:00" });
     expect(borrador.tipoEvento).toBe("METEOROLOGICO");
     expect(borrador.danoViviendas).toEqual({ danoMenor: 0, danoMayor: 0, destruida: 1 });
     expect(borrador.afectacionPersonas.DAMNIFICADAS).toEqual({

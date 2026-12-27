@@ -1,4 +1,5 @@
 import { sql } from "kysely";
+import { humanizarTextoConEnums } from "@/lib/shared/estado-legible";
 import { db } from "@/lib/db";
 import type { PrioridadIncidente } from "@/lib/db/types";
 import {
@@ -528,9 +529,11 @@ export class PrioridadRepository {
         ? ` Justificación: ${justificacionLimpia}`
         : " Confirmada conforme a prioridad sugerida por el sistema.";
 
-      const descripcionHito = esRectificacion
-        ? `Reporte de evaluación #${versionReporte} (Rectificación): Prioridad actualizada en terreno de ${prioridadPrevia} a ${prioridadAsignada} (Sugerida: ${prioridadSugerida}).${sufijoJustificacion}`
-        : `Reporte de evaluación #1: Prioridad asignada en terreno a ${prioridadAsignada} (Sugerida: ${prioridadSugerida}).${sufijoJustificacion}`;
+      const descripcionHito = humanizarTextoConEnums(
+        esRectificacion
+          ? `Reporte de evaluación #${versionReporte} (Rectificación): Prioridad actualizada en terreno de ${prioridadPrevia} a ${prioridadAsignada} (Sugerida: ${prioridadSugerida}).${sufijoJustificacion}`
+          : `Reporte de evaluación #1: Prioridad asignada en terreno a ${prioridadAsignada} (Sugerida: ${prioridadSugerida}).${sufijoJustificacion}`
+      );
 
       const hitoRegistrado = await trx
         .insertInto("mision_hito")

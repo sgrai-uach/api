@@ -108,7 +108,7 @@ describe("senapred-alfa37g.service (Informe ALFA oficial)", () => {
     expect(borrador.numeroInformeSugerido).toBe("36 A/2026");
     expect(borrador.identificacion.contacto).toBe("Rodrigo Gutiérrez Reyes - 63288600");
     expect(borrador.tipoEvento).toBe("METEOROLOGICO");
-    expect(borrador.ocurrencia).toEqual({ fecha: "7/7/2026", hora: "5:00 AM" });
+    expect(borrador.ocurrencia).toEqual({ fecha: "7/7/2026", hora: "05:00" });
   });
 
   it("emite PDF oficial con auditoría persistente y recalcula totales en servidor", async () => {
@@ -122,7 +122,7 @@ describe("senapred-alfa37g.service (Informe ALFA oficial)", () => {
         numeroInforme: "36 A/2026",
         contacto: "Rodrigo Gutiérrez Reyes - 63288600",
         fechaOcurrencia: "7/7/2026",
-        horaOcurrencia: "5:00 AM",
+        horaOcurrencia: "05:00",
         tipoEvento: "METEOROLOGICO",
         afectacionPersonas: matriz,
         danoViviendas: { danoMenor: 10, danoMayor: 2, destruida: 0 },

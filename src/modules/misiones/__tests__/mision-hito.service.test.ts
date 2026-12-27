@@ -66,7 +66,7 @@ describe("MisionHito Service (HU-23)", () => {
       expect(obtenerEtiquetaHito("DERIVACION_ASISTENCIA_SOCIAL")).toBe("Derivación a Asistencia Social");
       expect(obtenerEtiquetaHito("REPORTE_CIERRE_RECUPERACION")).toBe("Reporte de Cierre de Recuperación");
       expect(obtenerEtiquetaHito("OPERATIVO_CONCLUIDO")).toBe("Operativo Concluido");
-      expect(obtenerEtiquetaHito("APOYO_LOGISTICO_SOLICITADO")).toBe("Apoyo Logistico Solicitado");
+      expect(obtenerEtiquetaHito("APOYO_LOGISTICO_SOLICITADO")).toBe("Apoyo Logístico Solicitado");
       expect(obtenerEtiquetaHito("SOLICITUD_DE_APOYO")).toBe("Solicitud de Apoyo");
     });
   });

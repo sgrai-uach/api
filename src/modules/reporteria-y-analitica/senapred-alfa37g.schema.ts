@@ -371,7 +371,7 @@ export const EmitirInformeAlfaBodySchema = z
       .trim()
       .min(1, "La hora de ocurrencia del evento es obligatoria.")
       .max(20)
-      .openapi({ example: "5:00 AM" }),
+      .openapi({ example: "05:00" }),
     tipoEvento: TipoEventoSenapredSchema,
     tipoEventoOtro: z
       .string()

@@ -46,7 +46,7 @@ function crearInformeEjemplo(): InformeAlfaOficialConsolidado {
     },
     ocurrencia: {
       fecha: "7/7/2026",
-      hora: "5:00 AM",
+      hora: "05:00",
     },
     tipoEvento: "METEOROLOGICO",
     tipoEventoOtro: null,

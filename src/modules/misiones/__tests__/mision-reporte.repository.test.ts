@@ -527,14 +527,14 @@ describe("Mision Repository - crearReporteVerificacionYCerrarMisionRepo (HU-39 /
         dictamen: "NO_ABORDABLE",
         motivoNoAbordable:
           "Emergencia ocurre al interior de faja fiscal concesionada de MOP sin competencia municipal.",
-        resumenTecnico:
-          "Inspección visual confirma afectación exclusiva dentro de faja concesionada externa.",
+        resumenTecnico: "Ajsjsj",
         estadoTerreno: "INACCESIBLE",
         personasAfectadas: 0,
         requiereAsistenciaSocial: false,
       }
     );
 
+    expect(insertedReportes[0].resumen_tecnico).toBe("Ajsjsj");
     expect(insertedReportes[0].personas_afectadas).toBe(0);
     expect(res.reporteTerreno.detallesEvaluacion.personasAfectadasPrevias).toBe(3);
     expect(res.reporteTerreno.detallesEvaluacion.personasAfectadasModificadas).toBe(true);

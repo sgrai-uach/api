@@ -985,7 +985,8 @@ export const CrearReporteVerificacionInputSchema = z
       .max(2000, "El resumen técnico no puede exceder los 2000 caracteres.")
       .optional()
       .openapi({
-        description: "Resumen técnico consolidado del siniestro constatado en terreno (obligatorio, mínimo 10 caracteres)",
+        description:
+          "Resumen técnico consolidado del siniestro constatado en terreno. Obligatorio (mínimo 10 caracteres) para REQUIERE_CUADRILLA; opcional para NO_ABORDABLE.",
         example:
           "Se constata obstrucción completa de sumidero y socavón en berma norte; requiere cuadrilla vial con motobomba.",
       }),
@@ -1138,7 +1139,7 @@ export const CrearReporteVerificacionInputSchema = z
 
     const resumenRaw = data.resumenTecnico ?? data.resumen_tecnico;
     const resumenLimpio = typeof resumenRaw === "string" ? resumenRaw.trim() : "";
-    if (resumenLimpio.length < 10) {
+    if (dictamen !== "NO_ABORDABLE" && resumenLimpio.length < 10) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: ["resumen_tecnico"],
@@ -1335,7 +1336,7 @@ export const RechazarMisionResponseSchema = z
   .object({
     message: z.string().openapi({
       example:
-        "Misión rechazada exitosamente. La unidad ha vuelto a estado DISPONIBLE y el incidente ha retornado para su reasignación.",
+        "Misión rechazada exitosamente. La unidad ha vuelto a estado Disponible y el incidente ha retornado para su reasignación.",
     }),
     data: z.object({
       mision: z.object({

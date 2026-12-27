@@ -116,6 +116,7 @@ describe("HU-41 / HU-69: Servicio de Negocio rechazarMisionService", () => {
           cuadrillaNombre: "Cuadrilla Vías y Canales 1",
           incidenteId,
           incidenteCodigo: "INC-2026-0001",
+          incidenteEstado: "VERIFICANDO",
           rechazadoPorId: usuarioId,
         })
       );
@@ -177,9 +178,9 @@ describe("HU-41 / HU-69: Servicio de Negocio rechazarMisionService", () => {
       });
 
       expect(socketModule.notificarIncidenteActualizado).not.toHaveBeenCalled();
-      expect(respuesta.message).toContain("permanece en estado EN_MISION");
-      expect(respuesta.message).toContain("mantiene su estado EN_ATENCION");
-      expect(respuesta.message).not.toContain("vuelto a estado DISPONIBLE");
+      expect(respuesta.message).toContain("permanece en estado En misión");
+      expect(respuesta.message).toContain("mantiene su estado En atención");
+      expect(respuesta.message).not.toContain("vuelto a estado Disponible");
     });
 
     it("debe construir message dinámico cuando la misión de cuadrilla no tiene incidente asociado (BUG-H41-API-03)", async () => {
@@ -199,7 +200,7 @@ describe("HU-41 / HU-69: Servicio de Negocio rechazarMisionService", () => {
 
       expect(socketModule.notificarIncidenteActualizado).not.toHaveBeenCalled();
       expect(respuesta.message).toBe(
-        "Misión rechazada exitosamente. La cuadrilla permanece en estado NO_DISPONIBLE."
+        "Misión rechazada exitosamente. La cuadrilla permanece en estado No disponible."
       );
     });
   });
@@ -279,6 +280,7 @@ describe("HU-41 / HU-69: Servicio de Negocio rechazarMisionService", () => {
           patrullaNombre: "Patrulla Ánimas Norte 1",
           incidenteId,
           incidenteCodigo: "INC-2026-1042",
+          incidenteEstado: "REPORTADO",
           rechazadoPorId: usuarioId,
         })
       );
