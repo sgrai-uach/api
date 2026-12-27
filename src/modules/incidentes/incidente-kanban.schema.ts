@@ -42,7 +42,7 @@ export const MAX_DIAS_RANGO_FECHAS_INCIDENTES = 366;
 export const ListarIncidentesQuerySchema = PaginationQuerySchema.extend({
   vista: VistaIncidentesEnum.optional().openapi({
     description:
-      "Modo de vista del listado. 'kanban' (por defecto) conserva el orden operativo del tablero del Encargado; 'supervision' (H47) prioriza activos (EN_ATENCION → VERIFICANDO → REPORTADO) antes que cerrados, ordena por fecha descendente y aplica ventana por defecto de 30 días para incidentes cerrados.",
+      "Modo de vista del listado. 'kanban' (por defecto) conserva el orden operativo del tablero del Encargado salvo que se envíe ordenarPor explícito (por ejemplo, prioridad); 'supervision' (H47) prioriza activos (EN_ATENCION → VERIFICANDO → REPORTADO) antes que cerrados, ordena por fecha descendente y aplica ventana por defecto de 30 días para incidentes cerrados.",
     example: "supervision",
   }),
   estado: EstadoIncidenteEnum.optional().openapi({
@@ -100,11 +100,13 @@ export const ListarIncidentesQuerySchema = PaginationQuerySchema.extend({
     .enum(["codigo", "prioridad", "estado", "creadoEn"])
     .optional()
     .openapi({
-      description: "Campo de ordenamiento explícito del listado de incidentes",
-      example: "creadoEn",
+      description:
+        "Campo de ordenamiento explícito del listado de incidentes. En vista kanban, ordenarPor=prioridad aplica el rango CRITICA > ALTA > MEDIA > BAJA antes de los desempates operativos.",
+      example: "prioridad",
     }),
   orden: z.enum(["asc", "desc"]).optional().openapi({
-    description: "Dirección de ordenamiento ('asc' | 'desc')",
+    description:
+      "Dirección de ordenamiento ('asc' | 'desc'). Para prioridad, 'desc' ordena de crítica a baja.",
     example: "desc",
   }),
 }).superRefine(validarRangoFechasSupervisor);
