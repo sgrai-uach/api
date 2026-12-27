@@ -57,6 +57,10 @@ import { marcarNotificacionEnviadaRepo } from "./notificacion-mision.repository"
 import { detenerTelemetriaUnidadService } from "@/modules/geolocalizacion/telemetria.service";
 import { obtenerEtiquetaHito } from "./mision-hito.schema";
 import {
+  formatearEstadoLegible,
+  humanizarTextoConEnums,
+} from "@/lib/shared/estado-legible";
+import {
   emitirMisionHitoRegistrado,
   formatearFechaHoraChile,
 } from "./mision-hito.service";
@@ -133,7 +137,7 @@ function desglosarHitoTiempo(
     timestamp: iso,
     fechaHoraChile: chile.fechaHoraChile,
     zonaHoraria: chile.zonaHoraria,
-    descripcion,
+    descripcion: humanizarTextoConEnums(descripcion),
     ...(extras?.registradoPorId !== undefined ? { registradoPorId: extras.registradoPorId } : {}),
     ...(registradoPor ? { registradoPor } : {}),
     ...(latitud !== undefined && Number.isFinite(latitud) ? { latitud } : {}),
@@ -240,7 +244,7 @@ export async function obtenerDetalleMisionService(
         desglosarHitoTiempo(
           mision.actualizado_en,
           "ACTUALIZACION_ESTADO",
-          `Última actualización de estado registrada (${mision.estado})`
+          `Última actualización de estado registrada (${formatearEstadoLegible(mision.estado)})`
         )
       );
     }
@@ -1295,7 +1299,7 @@ export async function enviarReporteVerificacionService(
 
   const mensaje =
     reporteTerrenoDto.dictamen === "NO_ABORDABLE"
-      ? "Informe técnico registrado, misión cerrada e incidente marcado como NO_ABORDABLE exitosamente."
+      ? "Informe técnico registrado, misión cerrada e incidente marcado como No Abordable exitosamente."
       : "Informe técnico de verificación registrado y misión cerrada exitosamente.";
 
   return {
@@ -1363,6 +1367,7 @@ export async function rechazarMisionService(
       patrullaNombre: patrullaRes ? patrullaRes.nombre : null,
       incidenteId: resultado.incidente?.id ?? null,
       incidenteCodigo: resultado.incidente?.codigo ?? null,
+      incidenteEstado: resultado.incidente?.estado ?? null,
       rechazadoPorId: usuarioId,
       rechazadoEn: resultado.mision.actualizadoEn,
     });
@@ -1433,13 +1438,14 @@ export async function rechazarMisionService(
     console.error("Error al emitir eventos WebSocket tras rechazar misión:", error);
   }
 
-  const estadoIncidente = resultado.incidente?.estado ?? "REPORTADO";
+  const estadoIncidenteRaw = resultado.incidente?.estado ?? "REPORTADO";
+  const estadoIncidente = formatearEstadoLegible(estadoIncidenteRaw);
 
   if (cuadrillaRes) {
     const parteCuadrilla =
       cuadrillaRes.estado === "DISPONIBLE"
-        ? "La cuadrilla ha vuelto a estado DISPONIBLE"
-        : `La cuadrilla permanece en estado ${cuadrillaRes.estado}`;
+        ? "La cuadrilla ha vuelto a estado Disponible"
+        : `La cuadrilla permanece en estado ${formatearEstadoLegible(cuadrillaRes.estado)}`;
 
     let message: string;
     if (!resultado.incidente) {
@@ -1465,7 +1471,7 @@ export async function rechazarMisionService(
   if (resultado.incidenteActualizado === false) {
     messagePatrulla = `Misión rechazada exitosamente. El incidente mantiene su estado ${estadoIncidente} al contar con otra misión activa.`;
   } else if (patrullaRes && patrullaRes.estado !== "DISPONIBLE") {
-    messagePatrulla = `Misión rechazada exitosamente. La patrulla permanece en estado ${patrullaRes.estado} y el incidente ha vuelto a estado ${estadoIncidente} para su reasignación.`;
+    messagePatrulla = `Misión rechazada exitosamente. La patrulla permanece en estado ${formatearEstadoLegible(patrullaRes.estado)} y el incidente ha vuelto a estado ${estadoIncidente} para su reasignación.`;
   } else {
     messagePatrulla = `Misión rechazada exitosamente. El incidente ha vuelto a estado ${estadoIncidente} para su reasignación.`;
   }

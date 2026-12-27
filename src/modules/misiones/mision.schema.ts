@@ -1335,7 +1335,7 @@ export const RechazarMisionResponseSchema = z
   .object({
     message: z.string().openapi({
       example:
-        "Misión rechazada exitosamente. La unidad ha vuelto a estado DISPONIBLE y el incidente ha retornado para su reasignación.",
+        "Misión rechazada exitosamente. La unidad ha vuelto a estado Disponible y el incidente ha retornado para su reasignación.",
     }),
     data: z.object({
       mision: z.object({

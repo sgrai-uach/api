@@ -27,6 +27,10 @@ import { crearNotificacionMisionRepo } from "./notificacion-mision.repository";
 import type { NotificacionMisionDetalle } from "./notificacion-mision.schema";
 import { consolidarFamiliasCanonicas } from "@/modules/shared/familia-afectada.schema";
 import {
+  formatearEstadoLegible,
+  humanizarTextoConEnums,
+} from "@/lib/shared/estado-legible";
+import {
   PERMISO_EJECUTAR_MISION_TERRENO,
   PERMISO_VERIFICAR_MISION_TERRENO,
 } from "@/modules/seguridad/permisos.constants";
@@ -2616,31 +2620,6 @@ export interface OpcionesPermisoAceptarMision {
   puedeVerificarPatrulla?: boolean;
 }
 
-const ETIQUETAS_ESTADO_MISION_REPO: Record<string, string> = {
-  DISPONIBLE: "Disponible",
-  EN_VERIFICACION: "En verificación",
-  EN_PREVENCION: "En prevención",
-  EN_RECUPERACION: "En recuperación",
-  EN_MISION: "En misión",
-  NO_DISPONIBLE: "No disponible",
-  PLANIFICADA: "Planificada",
-  DESPACHADA: "Despachada",
-  EN_CURSO: "En curso",
-  COMPLETADA: "Completada",
-  CANCELADA: "Cancelada",
-  RECHAZADA: "Rechazada",
-  REPORTADO: "Reportado",
-  DERIVADO_CUADRANTE: "Derivado a Cuadrante",
-  VERIFICANDO: "Verificando",
-  EN_ATENCION: "En atención",
-  RESUELTO: "Resuelto",
-  NO_ABORDABLE: "No abordable",
-};
-
-function formatearEstadoAmigableRepo(estado?: string | null): string {
-  if (!estado) return "Desconocido";
-  return ETIQUETAS_ESTADO_MISION_REPO[estado] ?? estado.replace(/_/g, " ");
-}
 
 function obtenerEstadoEsperadoPatrulla(tipoMision?: string | null): string {
   if (tipoMision === "PREVENCION") return "EN_PREVENCION";
@@ -2999,7 +2978,7 @@ export async function aceptarMisionPatrullaRepo(
       misionExistente.patrulla_estado !== estadoEsperadoPatrulla
     ) {
       throw new ConflictError(
-        `La patrulla verificadora asignada no se encuentra en estado ${formatearEstadoAmigableRepo(estadoEsperadoPatrulla)} (estado actual: ${formatearEstadoAmigableRepo(misionExistente.patrulla_estado)}).`
+        `La patrulla verificadora asignada no se encuentra en estado ${formatearEstadoLegible(estadoEsperadoPatrulla)} (estado actual: ${formatearEstadoLegible(misionExistente.patrulla_estado)}).`
       );
     }
 
@@ -3010,7 +2989,7 @@ export async function aceptarMisionPatrullaRepo(
       misionExistente.incidente_estado !== "VERIFICANDO"
     ) {
       throw new ConflictError(
-        `El incidente asociado no se encuentra en estado Verificando (estado actual: ${formatearEstadoAmigableRepo(misionExistente.incidente_estado)}).`
+        `El incidente asociado no se encuentra en estado Verificando (estado actual: ${formatearEstadoLegible(misionExistente.incidente_estado)}).`
       );
     }
 
@@ -3036,7 +3015,7 @@ export async function aceptarMisionPatrullaRepo(
 
       const estadoActual = misionReciente?.estado ?? misionExistente.estado;
       throw new ConflictError(
-        `La misión no puede ser aceptada porque su estado actual es ${formatearEstadoAmigableRepo(estadoActual)}. Solo se pueden aceptar misiones en estado Despachada.`
+        `La misión no puede ser aceptada porque su estado actual es ${formatearEstadoLegible(estadoActual)}. Solo se pueden aceptar misiones en estado Despachada.`
       );
     }
 
@@ -5096,7 +5075,9 @@ export async function cerrarMisionCuadrillaRepo(
         .values({
           mision_id: misionId,
           hito: "MISION_COMPLETADA",
-          descripcion: `Informe técnico final enviado por cuadrilla y misión cerrada. Estado final del terreno: ${input.estadoTerreno}. Horas hombre: ${input.horasHombre}.`,
+          descripcion: humanizarTextoConEnums(
+            `Informe técnico final enviado por cuadrilla y misión cerrada. Estado final del terreno: ${input.estadoTerreno}. Horas hombre: ${input.horasHombre}.`
+          ),
           registrado_por_id: usuarioId,
           latitud: input.latitud ?? null,
           longitud: input.longitud ?? null,

@@ -145,7 +145,7 @@ describe("Mision Service - enviarReporteVerificacionService y detalle de evaluac
       }
     );
 
-    expect(respuesta.message).toContain("NO_ABORDABLE");
+    expect(respuesta.message).toContain("No Abordable");
     expect(respuesta.data.reporteTerreno.adjuntos[0].url).toBe(
       "/uploads/evidencia/cierre.jpg"
     );

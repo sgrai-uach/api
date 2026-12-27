@@ -1,4 +1,5 @@
 import type { PrioridadIncidente } from "@/lib/db/types";
+import { humanizarTextoConEnums } from "@/lib/shared/estado-legible";
 import {
   normalizarIntegrantesFamilia,
   resumirIntegrantesFamilia,
@@ -463,6 +464,6 @@ export function generarResumenTecnicoEvaluacion(
   const textoVivienda = `Viviendas afectadas: ${ev.viviendasAfectadas} (Compromiso: ${ev.nivelCompromisoVivienda}).`;
   const textoPrioridad = `Prioridad sugerida: ${prioridadSugerida} | Prioridad asignada: ${prioridadAsignada}.`;
 
-  return `${prefijo} — ${textoNucleo} ${textoVivienda} ${textoPrioridad}`;
+  return humanizarTextoConEnums(`${prefijo} — ${textoNucleo} ${textoVivienda} ${textoPrioridad}`);
 }
 

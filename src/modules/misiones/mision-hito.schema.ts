@@ -67,6 +67,11 @@ export const ETIQUETAS_HITO_MISION: Record<string, string> = {
   CREACION: "Misión Planificada",
   DESPLIEGUE_INICIO: "Despliegue en Terreno",
   CIERRE_MISION: "Cierre de Misión",
+  ACTUALIZACION_ESTADO: "Actualización de Estado",
+  PATRULLA_DESPACHADA: "Patrulla Verificadora Despachada",
+  MISION_DESPACHADA: "Misión Despachada",
+  APOYO_LOGISTICO_SOLICITADO: "Apoyo Logístico Solicitado",
+  SOLICITUD_DE_APOYO: "Solicitud de Apoyo",
 };
 
 const PREPOSICIONES_CONECTORES = new Set(["a", "al", "con", "de", "del", "en", "para", "por", "y"]);
