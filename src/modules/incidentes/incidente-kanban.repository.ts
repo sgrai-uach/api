@@ -644,6 +644,16 @@ export async function listarIncidentesPaginadosRepo(
         END`.as("detalle_apoyo_requerido"),
       ])
       .orderBy(
+        sql`CASE upper(incidente.prioridad)
+          WHEN 'CRITICA' THEN 4
+          WHEN 'ALTA' THEN 3
+          WHEN 'MEDIA' THEN 2
+          WHEN 'BAJA' THEN 1
+          ELSE 0
+        END`,
+        "desc"
+      )
+      .orderBy(
         sql`case when exists (
           select 1 from mision m 
           left join mision_hito mh on mh.mision_id = m.id
@@ -671,6 +681,7 @@ export async function listarIncidentesPaginadosRepo(
         "desc"
       )
       .orderBy("incidente.creado_en", "desc")
+      .orderBy("incidente.id", "desc")
       .limit(filtros.limit ?? 20)
       .offset(((filtros.page ?? 1) - 1) * (filtros.limit ?? 20))
       .execute();
