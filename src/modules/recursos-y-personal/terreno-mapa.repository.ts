@@ -196,7 +196,15 @@ export async function listarAsistentesSocialesTerrenoMapaRepo(
       sql<number | null>`ST_Y(p.ultima_ubicacion)`.as("lat"),
       "p.ultima_actualizacion_ubicacion",
     ])
-    .where("r.codigo", "=", "ASISTENTE_SOCIAL")
+    .where(sql<boolean>`
+      EXISTS (
+        SELECT 1
+        FROM rol_permiso rp
+        INNER JOIN permiso perm ON perm.id = rp.permiso_id
+        WHERE rp.rol_id = r.id
+          AND perm.codigo = 'asistencia_social:asignable'
+      )
+    `)
     .where("u.activo", "=", true)
     .where("p.disponible_terreno", "=", true);
 

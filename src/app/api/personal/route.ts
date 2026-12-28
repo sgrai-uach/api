@@ -15,7 +15,10 @@ import { listarPersonalService } from "@/modules/recursos-y-personal/personal-li
 import { extraerUsuarioId, verificarCrearPersonal, verificarAccesoPersonal } from "@/modules/seguridad/auth.guard";
 import { obtenerIpCliente } from "@/lib/security/rate-limit";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
-import { PERMISO_LEER_ASISTENCIA_SOCIAL } from "@/modules/seguridad/permisos.constants";
+import {
+  PERMISO_ASISTENCIA_SOCIAL_ASIGNABLE,
+  PERMISO_LEER_ASISTENCIA_SOCIAL,
+} from "@/modules/seguridad/permisos.constants";
 import { ForbiddenError, UnauthorizedError } from "@/modules/seguridad/errors";
 
 /**
@@ -61,7 +64,14 @@ export async function GET(request: NextRequest) {
     }
 
     const rolCodigo = validacion.data.rolCodigo ?? validacion.data.rol_codigo;
-    if (rolCodigo?.toUpperCase() === "ASISTENTE_SOCIAL") {
+    const permisosSolicitados = (validacion.data.permiso ?? "")
+      .split(",")
+      .map((p) => p.trim())
+      .filter(Boolean);
+    if (
+      rolCodigo?.toUpperCase() === "ASISTENTE_SOCIAL" ||
+      permisosSolicitados.includes(PERMISO_ASISTENCIA_SOCIAL_ASIGNABLE)
+    ) {
       const usuarioId = await extraerUsuarioId(request);
 
       if (!usuarioId) {

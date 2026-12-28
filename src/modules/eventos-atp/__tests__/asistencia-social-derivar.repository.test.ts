@@ -197,6 +197,7 @@ describe("HU-25: asistencia-social.repository - derivarIncidenteAAsistenciaSocia
         activo: true,
         estado_operativo: "descanso",
         rol_codigo: "ASISTENTE_SOCIAL",
+        es_asistente_asignable: true,
       });
     mockTrx.execute.mockResolvedValueOnce([]);
 
@@ -271,6 +272,7 @@ describe("HU-25: asistencia-social.repository - derivarIncidenteAAsistenciaSocia
         activo: true,
         estado_operativo: "disponible",
         rol_codigo: "ASISTENTE_SOCIAL",
+        es_asistente_asignable: true,
       }) // validarAsistenteSocialElegibleEnTrx
       .mockResolvedValueOnce(undefined) // sin otro evento activo del asistente
       .mockResolvedValueOnce({ max_seq: 4 }) // generarSiguienteCodigoAsistenciaSocial
@@ -395,6 +397,7 @@ describe("HU-25: asistencia-social.repository - derivarIncidenteAAsistenciaSocia
         activo: true,
         estado_operativo: "en_mision",
         rol_codigo: "ASISTENTE_SOCIAL",
+        es_asistente_asignable: true,
       }) // asistente ya reservado
       .mockResolvedValueOnce({ id: eventoId, codigo: "AS-2026-0001" }) // caso activo = mismo evento
       .mockResolvedValueOnce({
@@ -462,6 +465,7 @@ describe("HU-25: asistencia-social.repository - derivarIncidenteAAsistenciaSocia
         activo: true,
         estado_operativo: "disponible",
         rol_codigo: "ASISTENTE_SOCIAL",
+        es_asistente_asignable: true,
       }) // asistente
       .mockResolvedValueOnce(undefined) // sin otro evento activo del asistente
       .mockResolvedValueOnce({

@@ -12,13 +12,10 @@ import {
   obtenerOpcionesCookieSesion,
   resolverAmbitoCliente,
 } from "@/modules/seguridad/jwt";
-
-const ROLES_TERRENO_LOGIN = new Set([
-  "PATRULLA_VERIFICADORA",
-  "PATRULLA",
-  "DELEGADO_CUADRILLA",
-  "CUADRILLA",
-]);
+import {
+  esRolAdministrador,
+  evaluarCapacidadesTerreno,
+} from "@/modules/seguridad/permisos.constants";
 import {
   hashearIdentificadorRateLimit,
   obtenerIpCliente,
@@ -178,16 +175,22 @@ export async function POST(request: NextRequest) {
     });
 
     const ambito = resolverAmbitoCliente(request);
-    const rolCodigo = (response.data.usuario.rolCodigo ?? "").trim().toUpperCase();
-    const rolNombre = (response.data.usuario.rolNombre ?? "").trim().toUpperCase();
-    const esRolTerreno =
-      ROLES_TERRENO_LOGIN.has(rolCodigo) ||
-      rolNombre.includes("PATRULLA") ||
-      rolNombre.includes("CUADRILLA");
+    const esAdmin = esRolAdministrador(
+      response.data.usuario.rolCodigo,
+      response.data.usuario.rolNombre
+    );
+    const capacidades = evaluarCapacidadesTerreno(
+      response.data.usuario.permisos ?? [],
+      esAdmin
+    );
+    const puedeAccederTerreno =
+      response.data.usuario.puedeAccederTerreno ?? capacidades.puedeAccederTerreno;
+    const soloTerreno =
+      response.data.usuario.soloTerreno ?? capacidades.soloTerreno;
 
-    if (ambito === "terreno" && !esRolTerreno) {
+    if (ambito === "terreno" && !puedeAccederTerreno) {
       return NextResponse.json(
-        { error: "Acceso restringido a personal de terreno." },
+        { error: "Acceso restringido a personal con permiso de acceso a terreno." },
         { status: 403 }
       );
     }
@@ -226,7 +229,7 @@ export async function POST(request: NextRequest) {
     );
 
     const cookieObjetivo =
-      ambito === "terreno" || esRolTerreno
+      ambito === "terreno" || soloTerreno
         ? TERRENO_AUTH_COOKIE_NAME
         : AUTH_COOKIE_NAME;
 

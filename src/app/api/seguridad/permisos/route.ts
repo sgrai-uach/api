@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { verificarAdministrador } from "@/modules/seguridad/auth.guard";
+import { verificarAccesoRoles } from "@/modules/seguridad/auth.guard";
 import { ForbiddenError, UnauthorizedError } from "@/modules/seguridad/errors";
 import { seguridadService } from "@/modules/seguridad/service";
 
@@ -13,7 +13,7 @@ import { seguridadService } from "@/modules/seguridad/service";
  */
 export async function GET(request: NextRequest) {
   try {
-    await verificarAdministrador(request);
+    await verificarAccesoRoles(request);
 
     const resultado = await seguridadService.listarPermisos();
     return NextResponse.json(resultado, { status: 200 });

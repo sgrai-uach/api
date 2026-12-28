@@ -503,7 +503,7 @@ export const DesactivarCuadrillaResponseSchema = z
       estado: z.string().openapi({ example: "NO_DISPONIBLE" }),
       recursosDesvinculados: z.number().openapi({ example: 2 }),
       trabajadoresDesvinculados: z.number().openapi({ example: 3 }),
-      delegadoRevertido: z.boolean().openapi({ example: true }),
+      delegadoLiberado: z.boolean().openapi({ example: true }),
       eliminadoEn: z.string(),
       eliminadoPorId: z.string().uuid().nullable().optional(),
     }),

@@ -38,6 +38,8 @@ export interface UsuarioAutenticado {
   rolId: string;
   rolNombre: string;
   activo: boolean;
+  esAdmin?: boolean;
+  permisos?: string[];
 }
 
 export interface RolConPermisoRaw {
@@ -74,9 +76,13 @@ export interface UsuarioActivoDTO {
     esGlobal?: boolean;
   };
   permisos: string[];
+  puedeAccederTerreno?: boolean;
+  soloTerreno?: boolean;
   unidadId?: string | null;
   unidadNombre?: string | null;
+  unidadTipo?: "PATRULLA" | "CUADRILLA" | null;
   unidadActiva?: boolean;
+  esLiderUnidad?: boolean;
 }
 
 export interface UsuarioLoginRaw {

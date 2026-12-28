@@ -31,8 +31,16 @@ vi.mock("@/lib/db", () => ({
 describe("HU-72 asistencia-social.repository - finalizarCasoSocialRepo", () => {
   const casoId = "70000000-0000-4000-8000-000000000001";
   const asistenteId = "00000000-0000-4000-8000-000000000006";
-  const actorAsistente = { id: asistenteId, rol: "Asistente Social" };
-  const actorAdmin = { id: "00000000-0000-4000-8000-000000000001", rol: "Administrador" };
+  const actorAsistente = {
+    id: asistenteId,
+    rol: "Asistente Social",
+    esAlcanceGlobal: false,
+  };
+  const actorAdmin = {
+    id: "00000000-0000-4000-8000-000000000001",
+    rol: "Administrador",
+    esAlcanceGlobal: true,
+  };
 
   const casoEnEvaluacion = {
     id: casoId,

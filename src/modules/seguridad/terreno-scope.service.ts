@@ -1,14 +1,13 @@
 import { db } from "@/lib/db";
-
-const ROLES_SOLO_TERRENO = new Set([
-  "PATRULLA_VERIFICADORA",
-  "PATRULLA",
-  "DELEGADO_CUADRILLA",
-  "CUADRILLA",
-]);
+import {
+  esRolAdministrador,
+  evaluarCapacidadesTerreno,
+} from "./permisos.constants";
+import { seguridadRepository } from "./repository";
 
 /**
- * Determina si el usuario pertenece a un rol operativo de terreno (sin visibilidad global).
+ * Determina si el usuario opera exclusivamente en terreno (sin acceso al portal web
+ * de gestión ni visibilidad global), calculado estrictamente desde sus permisos efectivos.
  */
 export async function esUsuarioSoloTerreno(usuarioId: string): Promise<{
   soloTerreno: boolean;
@@ -18,16 +17,22 @@ export async function esUsuarioSoloTerreno(usuarioId: string): Promise<{
     const row = await db
       .selectFrom("usuario")
       .innerJoin("rol", "rol.id", "usuario.rol_id")
-      .select(["rol.codigo", "rol.nombre"])
+      .select(["rol.id as rol_id", "rol.codigo", "rol.nombre"])
       .where("usuario.id", "=", usuarioId)
       .executeTakeFirst();
 
-    const codigo = (row?.codigo ?? "").trim().toUpperCase();
-    const nombre = (row?.nombre ?? "").trim().toUpperCase();
-    const soloTerreno =
-      ROLES_SOLO_TERRENO.has(codigo) ||
-      nombre.includes("PATRULLA") ||
-      nombre.includes("CUADRILLA");
+    if (!row) {
+      return { soloTerreno: false, rolCodigo: "" };
+    }
+
+    const codigo = (row.codigo ?? "").trim().toUpperCase();
+    const esAdmin = esRolAdministrador(row.codigo, row.nombre);
+    const permisos = await seguridadRepository.obtenerPermisosEfectivosDeUsuario(
+      usuarioId,
+      row.rol_id,
+      esAdmin
+    );
+    const { soloTerreno } = evaluarCapacidadesTerreno(permisos, esAdmin);
 
     return { soloTerreno, rolCodigo: codigo };
   } catch (err) {

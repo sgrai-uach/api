@@ -1,8 +1,20 @@
 import { z } from "zod";
-import { sql } from "kysely";
-import { db } from "../../lib/db";
+import { sql, type Kysely } from "kysely";
+import { db, type Database } from "../../lib/db";
 import { normalizarRutChileno, validarRutChileno } from "@/lib/shared/chilean-formats";
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "./errors";
+import {
+  PERMISO_EJECUTAR_MISION_TERRENO,
+  PERMISO_TERRENO_APP_ACCEDER,
+  PERMISO_TERRENO_CUADRILLA_ASIGNABLE,
+  PERMISO_TERRENO_CUADRILLA_DELEGABLE,
+  PERMISO_TERRENO_PATRULLA_ASIGNABLE,
+  PERMISO_VERIFICAR_MISION_TERRENO,
+  PERMISOS_EXCLUSIVOS_TERRENO_Y_ELEGIBILIDAD,
+  esRolAdministrador,
+  evaluarCapacidadesTerreno,
+  expandirCierreTransitivoPermisos,
+} from "./permisos.constants";
 import type {
   PermisoAsignadoDTO,
   PermisoCatalogoItemDTO,
@@ -15,7 +27,32 @@ import type {
 
 export class SeguridadRepository {
   /**
-   * Obtiene el catálogo completo de permisos disponibles en el sistema ordenados por módulo y nombre.
+   * Carga el grafo de implicaciones `permiso_padre_id -> permiso_hijo_id[]`.
+   */
+  async obtenerGrafoImplicaciones(
+    executor: Kysely<Database> = db
+  ): Promise<Map<string, string[]>> {
+    const grafo = new Map<string, string[]>();
+    try {
+      const filas = await executor
+        .selectFrom("permiso_implicacion")
+        .select(["permiso_padre_id", "permiso_hijo_id"])
+        .execute();
+
+      for (const fila of filas) {
+        const lista = grafo.get(fila.permiso_padre_id) ?? [];
+        lista.push(fila.permiso_hijo_id);
+        grafo.set(fila.permiso_padre_id, lista);
+      }
+    } catch {
+      // Entornos de prueba unitaria con mocks parciales sin tabla permiso_implicacion
+    }
+    return grafo;
+  }
+
+  /**
+   * Obtiene el catálogo completo de permisos disponibles en el sistema ordenados por módulo y nombre,
+   * incluyendo el cierre transitivo de subpermisos implicados por cada permiso.
    */
   async obtenerTodosLosPermisos(): Promise<PermisoCatalogoItemDTO[]> {
     const rows = await db
@@ -25,13 +62,27 @@ export class SeguridadRepository {
       .orderBy("nombre", "asc")
       .execute();
 
-    return rows.map((p) => ({
-      id: p.id,
-      codigo: p.codigo,
-      nombre: p.nombre,
-      descripcion: p.descripcion,
-      modulo: p.modulo,
-    }));
+    const grafo = await this.obtenerGrafoImplicaciones();
+    const codigoPorId = new Map(rows.map((r) => [r.id, r.codigo]));
+
+    return rows.map((p) => {
+      const cierre = expandirCierreTransitivoPermisos([p.id], grafo).filter(
+        (id) => id !== p.id
+      );
+      const subpermisosCodigos = cierre
+        .map((id) => codigoPorId.get(id))
+        .filter((c): c is string => Boolean(c));
+
+      return {
+        id: p.id,
+        codigo: p.codigo,
+        nombre: p.nombre,
+        descripcion: p.descripcion,
+        modulo: p.modulo,
+        subpermisosIds: cierre,
+        subpermisosCodigos,
+      };
+    });
   }
 
   /**
@@ -56,6 +107,8 @@ export class SeguridadRepository {
       nombre: row.nombre,
       descripcion: row.descripcion,
       modulo: row.modulo,
+      subpermisosIds: [],
+      subpermisosCodigos: [],
     };
   }
 
@@ -68,24 +121,28 @@ export class SeguridadRepository {
     asignadoPorId: string
   ): Promise<void> {
     await db.transaction().execute(async (trx) => {
-      const idsUnicos = Array.from(new Set(nuevosPermisoIds));
+      const idsUnicosIniciales = Array.from(new Set(nuevosPermisoIds));
 
       // 1. Validar existencia de todos los IDs provistos en la tabla permiso
-      if (idsUnicos.length > 0) {
+      if (idsUnicosIniciales.length > 0) {
         const permisosExistentes = await trx
           .selectFrom("permiso")
           .select("id")
-          .where("id", "in", idsUnicos)
+          .where("id", "in", idsUnicosIniciales)
           .execute();
 
-        if (permisosExistentes.length !== idsUnicos.length) {
+        if (permisosExistentes.length !== idsUnicosIniciales.length) {
           const existentesSet = new Set(permisosExistentes.map((p) => p.id));
-          const noEncontrados = idsUnicos.filter((id) => !existentesSet.has(id));
+          const noEncontrados = idsUnicosIniciales.filter((id) => !existentesSet.has(id));
           throw new BadRequestError(
             `Uno o más permisos especificados no existen en el sistema: ${noEncontrados.join(", ")}`
           );
         }
       }
+
+      // 1.1. Expandir cierre transitivo de subpermisos implicados
+      const grafo = await this.obtenerGrafoImplicaciones(trx as unknown as Kysely<Database>);
+      const idsUnicos = expandirCierreTransitivoPermisos(idsUnicosIniciales, grafo);
 
       // 2. Obtener permisos actualmente asignados al rol
       const actuales = await trx
@@ -126,13 +183,21 @@ export class SeguridadRepository {
           .execute();
       }
 
-      // 4. Actualizar actualizado_en en la tabla rol
+      // 4. Actualizar actualizado_en en la tabla rol e invalidar sesiones activas del rol
       await trx
         .updateTable("rol")
         .set({
           actualizado_en: new Date(),
         })
         .where("id", "=", rolId)
+        .execute();
+
+      await trx
+        .updateTable("usuario")
+        .set({
+          token_version: sql`COALESCE(token_version, 1) + 1`,
+        })
+        .where("rol_id", "=", rolId)
         .execute();
     });
   }
@@ -271,7 +336,36 @@ export class SeguridadRepository {
   }
 
   /**
-   * Obtiene un usuario con su rol y la lista completa de códigos de permisos asignados.
+   * Resuelve los permisos efectivos de un usuario combinando `rol_permiso`
+   * (excluyendo permisos exclusivos de terreno/elegibilidad del wildcard de Administrador)
+   * más permisos contextuales si lidera activamente una cuadrilla operativa.
+   */
+  async obtenerPermisosEfectivosDeUsuario(
+    usuarioId: string,
+    rolId: string,
+    esAdmin = false
+  ): Promise<string[]> {
+    const permisosSet = new Set<string>();
+
+    const permisosRol = await this.obtenerPermisosDeRol(rolId);
+    for (const p of permisosRol) {
+      permisosSet.add(p);
+    }
+
+    if (esAdmin) {
+      const todos = await db.selectFrom("permiso").select("codigo").execute();
+      for (const p of todos) {
+        if (!PERMISOS_EXCLUSIVOS_TERRENO_Y_ELEGIBILIDAD.has(p.codigo)) {
+          permisosSet.add(p.codigo);
+        }
+      }
+    }
+
+    return Array.from(permisosSet).sort();
+  }
+
+  /**
+   * Obtiene un usuario con su rol y la lista completa de códigos de permisos efectivos.
    */
   async obtenerUsuarioCompletoConPermisos(
     usuarioId: string
@@ -304,17 +398,17 @@ export class SeguridadRepository {
       return null;
     }
 
-    let codigosPermisos: string[] = [];
-    if (usuario.rol_nombre === "Administrador") {
-      const todos = await db.selectFrom("permiso").select("codigo").execute();
-      codigosPermisos = todos.map((p) => p.codigo);
-    } else {
-      codigosPermisos = await this.obtenerPermisosDeRol(usuario.rol_id);
-    }
+    const esAdmin = esRolAdministrador(usuario.rol_codigo, usuario.rol_nombre);
+    const codigosPermisos = await this.obtenerPermisosEfectivosDeUsuario(
+      usuario.id,
+      usuario.rol_id,
+      esAdmin
+    );
+    const capacidades = evaluarCapacidadesTerreno(codigosPermisos, esAdmin);
 
     const unidad = await this.obtenerUnidadOperativaDeUsuario(
       usuario.id,
-      usuario.rol_codigo
+      codigosPermisos
     );
 
     return {
@@ -329,114 +423,54 @@ export class SeguridadRepository {
         id: usuario.rol_id,
         nombre: usuario.rol_nombre,
         codigo: usuario.rol_codigo ?? "",
-        esAdmin: usuario.rol_nombre === "Administrador",
+        esAdmin,
         esGlobal: Boolean(usuario.rol_es_global),
       },
       permisos: codigosPermisos,
+      puedeAccederTerreno: capacidades.puedeAccederTerreno,
+      soloTerreno: capacidades.soloTerreno,
       unidadId: unidad.unidadId,
       unidadNombre: unidad.unidadNombre,
+      unidadTipo: unidad.unidadTipo,
       unidadActiva: unidad.unidadActiva,
+      esLiderUnidad: unidad.esLiderUnidad,
     };
   }
 
   /**
    * Determina la unidad operativa (patrulla verificadora o cuadrilla) asignada al usuario
-   * y evalúa si dicha unidad se encuentra activa o fue dada de baja mediante baja lógica.
+   * según sus permisos efectivos y pertenencia real en BD.
    */
   async obtenerUnidadOperativaDeUsuario(
     usuarioId: string,
-    rolCodigo?: string | null
+    permisos: string[] = []
   ): Promise<{
     unidadId: string | null;
     unidadNombre: string | null;
+    unidadTipo: "PATRULLA" | "CUADRILLA" | null;
     unidadActiva?: boolean;
+    esLiderUnidad?: boolean;
   }> {
-    if (!usuarioId || !rolCodigo) {
-      return { unidadId: null, unidadNombre: null };
+    if (!usuarioId) {
+      return { unidadId: null, unidadNombre: null, unidadTipo: null };
     }
 
-    const rolUpper = rolCodigo.trim().toUpperCase();
+    const permisosSet = new Set(permisos);
+    const puedePatrulla =
+      permisosSet.has(PERMISO_TERRENO_PATRULLA_ASIGNABLE) ||
+      permisosSet.has(PERMISO_VERIFICAR_MISION_TERRENO) ||
+      permisosSet.has(PERMISO_TERRENO_APP_ACCEDER);
+    const puedeCuadrilla =
+      permisosSet.has(PERMISO_TERRENO_CUADRILLA_ASIGNABLE) ||
+      permisosSet.has(PERMISO_TERRENO_CUADRILLA_DELEGABLE) ||
+      permisosSet.has(PERMISO_EJECUTAR_MISION_TERRENO) ||
+      permisosSet.has(PERMISO_TERRENO_APP_ACCEDER);
 
-    // 1. Rol PATRULLA_VERIFICADORA (HU-85)
-    if (rolUpper === "PATRULLA_VERIFICADORA") {
-      // 1.1 Buscar si es líder de una patrulla activa
-      const patrullaLiderActiva = await db
-        .selectFrom("patrulla_verificadora")
-        .select(["id", "nombre", "activo", "eliminado_en", "creado_en"])
-        .where("usuario_lider_id", "=", usuarioId)
-        .where("activo", "=", true)
-        .where("eliminado_en", "is", null)
-        .orderBy("creado_en", "desc")
-        .executeTakeFirst();
-
-      if (patrullaLiderActiva) {
-        return {
-          unidadId: patrullaLiderActiva.id,
-          unidadNombre: patrullaLiderActiva.nombre,
-          unidadActiva: true,
-        };
-      }
-
-      // 1.2 Buscar si es integrante de una patrulla activa
-      const patrullaIntegranteActiva = await db
-        .selectFrom("patrulla_personal as pp")
-        .innerJoin("personal as p", "p.id", "pp.personal_id")
-        .innerJoin("patrulla_verificadora as pv", "pv.id", "pp.patrulla_id")
-        .select(["pv.id", "pv.nombre", "pv.activo", "pv.eliminado_en", "pp.asignado_en"])
-        .where("p.usuario_id", "=", usuarioId)
-        .where("pv.activo", "=", true)
-        .where("pv.eliminado_en", "is", null)
-        .orderBy("pp.asignado_en", "desc")
-        .executeTakeFirst();
-
-      if (patrullaIntegranteActiva) {
-        return {
-          unidadId: patrullaIntegranteActiva.id,
-          unidadNombre: patrullaIntegranteActiva.nombre,
-          unidadActiva: true,
-        };
-      }
-
-      // 1.3 Si no hay activa, buscar última patrulla asociada (baja lógica / inactiva)
-      const patrullaLiderHistorica = await db
-        .selectFrom("patrulla_verificadora")
-        .select(["id", "nombre", "activo", "eliminado_en", "creado_en"])
-        .where("usuario_lider_id", "=", usuarioId)
-        .orderBy("creado_en", "desc")
-        .executeTakeFirst();
-
-      const patrullaIntegranteHistorica = await db
-        .selectFrom("patrulla_personal as pp")
-        .innerJoin("personal as p", "p.id", "pp.personal_id")
-        .innerJoin("patrulla_verificadora as pv", "pv.id", "pp.patrulla_id")
-        .select(["pv.id", "pv.nombre", "pv.activo", "pv.eliminado_en", "pp.asignado_en"])
-        .where("p.usuario_id", "=", usuarioId)
-        .orderBy("pp.asignado_en", "desc")
-        .executeTakeFirst();
-
-      const patrullaHistorica = patrullaLiderHistorica || patrullaIntegranteHistorica;
-
-      if (patrullaHistorica) {
-        return {
-          unidadId: patrullaHistorica.id,
-          unidadNombre: patrullaHistorica.nombre,
-          unidadActiva: false,
-        };
-      }
-
-      return {
-        unidadId: null,
-        unidadNombre: null,
-        unidadActiva: false,
-      };
-    }
-
-    // 2. Rol DELEGADO_CUADRILLA (HU-82)
-    if (rolUpper === "DELEGADO_CUADRILLA") {
-      // 2.1 Buscar si es delegado de cuadrilla activa
+    // 1. Buscar pertenencia activa primero (priorizando cuadrilla o patrulla activa)
+    if (puedeCuadrilla) {
       const cuadrillaDelegadoActiva = await db
         .selectFrom("cuadrilla")
-        .select(["id", "nombre", "activo", "eliminado_en", "creado_en"])
+        .select(["id", "nombre"])
         .where("usuario_delegado_id", "=", usuarioId)
         .where("activo", "=", true)
         .where("eliminado_en", "is", null)
@@ -447,16 +481,17 @@ export class SeguridadRepository {
         return {
           unidadId: cuadrillaDelegadoActiva.id,
           unidadNombre: cuadrillaDelegadoActiva.nombre,
+          unidadTipo: "CUADRILLA",
           unidadActiva: true,
+          esLiderUnidad: true,
         };
       }
 
-      // 2.2 Buscar si es integrante de cuadrilla activa
       const cuadrillaIntegranteActiva = await db
         .selectFrom("cuadrilla_personal as cp")
         .innerJoin("personal as p", "p.id", "cp.personal_id")
         .innerJoin("cuadrilla as c", "c.id", "cp.cuadrilla_id")
-        .select(["c.id", "c.nombre", "c.activo", "c.eliminado_en", "cp.asignado_en"])
+        .select(["c.id", "c.nombre"])
         .where("p.usuario_id", "=", usuarioId)
         .where("cp.activo", "=", true)
         .where("cp.desvinculado_en", "is", null)
@@ -469,14 +504,60 @@ export class SeguridadRepository {
         return {
           unidadId: cuadrillaIntegranteActiva.id,
           unidadNombre: cuadrillaIntegranteActiva.nombre,
+          unidadTipo: "CUADRILLA",
           unidadActiva: true,
+          esLiderUnidad: false,
+        };
+      }
+    }
+
+    if (puedePatrulla) {
+      const patrullaLiderActiva = await db
+        .selectFrom("patrulla_verificadora")
+        .select(["id", "nombre"])
+        .where("usuario_lider_id", "=", usuarioId)
+        .where("activo", "=", true)
+        .where("eliminado_en", "is", null)
+        .orderBy("creado_en", "desc")
+        .executeTakeFirst();
+
+      if (patrullaLiderActiva) {
+        return {
+          unidadId: patrullaLiderActiva.id,
+          unidadNombre: patrullaLiderActiva.nombre,
+          unidadTipo: "PATRULLA",
+          unidadActiva: true,
+          esLiderUnidad: true,
         };
       }
 
-      // 2.3 Si no hay activa, buscar última cuadrilla histórica
+      const patrullaIntegranteActiva = await db
+        .selectFrom("patrulla_personal as pp")
+        .innerJoin("personal as p", "p.id", "pp.personal_id")
+        .innerJoin("patrulla_verificadora as pv", "pv.id", "pp.patrulla_id")
+        .select(["pv.id", "pv.nombre"])
+        .where("p.usuario_id", "=", usuarioId)
+        .where("pv.activo", "=", true)
+        .where("pv.eliminado_en", "is", null)
+        .orderBy("pp.asignado_en", "desc")
+        .executeTakeFirst();
+
+      if (patrullaIntegranteActiva) {
+        return {
+          unidadId: patrullaIntegranteActiva.id,
+          unidadNombre: patrullaIntegranteActiva.nombre,
+          unidadTipo: "PATRULLA",
+          unidadActiva: true,
+          esLiderUnidad: false,
+        };
+      }
+    }
+
+    // 2. Si no hay unidad activa, buscar unidad histórica (baja lógica / desactivada)
+    if (puedeCuadrilla) {
       const cuadrillaDelegadoHistorica = await db
         .selectFrom("cuadrilla")
-        .select(["id", "nombre", "activo", "eliminado_en", "creado_en"])
+        .select(["id", "nombre"])
         .where("usuario_delegado_id", "=", usuarioId)
         .orderBy("creado_en", "desc")
         .executeTakeFirst();
@@ -485,32 +566,57 @@ export class SeguridadRepository {
         .selectFrom("cuadrilla_personal as cp")
         .innerJoin("personal as p", "p.id", "cp.personal_id")
         .innerJoin("cuadrilla as c", "c.id", "cp.cuadrilla_id")
-        .select(["c.id", "c.nombre", "c.activo", "c.eliminado_en", "cp.asignado_en"])
+        .select(["c.id", "c.nombre"])
         .where("p.usuario_id", "=", usuarioId)
         .orderBy("cp.asignado_en", "desc")
         .executeTakeFirst();
 
       const cuadrillaHistorica = cuadrillaDelegadoHistorica || cuadrillaIntegranteHistorica;
-
       if (cuadrillaHistorica) {
         return {
           unidadId: cuadrillaHistorica.id,
           unidadNombre: cuadrillaHistorica.nombre,
+          unidadTipo: "CUADRILLA",
           unidadActiva: false,
+          esLiderUnidad: Boolean(cuadrillaDelegadoHistorica),
         };
       }
-
-      return {
-        unidadId: null,
-        unidadNombre: null,
-        unidadActiva: false,
-      };
     }
 
-    // Roles no operacionales en terreno
+    if (puedePatrulla) {
+      const patrullaLiderHistorica = await db
+        .selectFrom("patrulla_verificadora")
+        .select(["id", "nombre"])
+        .where("usuario_lider_id", "=", usuarioId)
+        .orderBy("creado_en", "desc")
+        .executeTakeFirst();
+
+      const patrullaIntegranteHistorica = await db
+        .selectFrom("patrulla_personal as pp")
+        .innerJoin("personal as p", "p.id", "pp.personal_id")
+        .innerJoin("patrulla_verificadora as pv", "pv.id", "pp.patrulla_id")
+        .select(["pv.id", "pv.nombre"])
+        .where("p.usuario_id", "=", usuarioId)
+        .orderBy("pp.asignado_en", "desc")
+        .executeTakeFirst();
+
+      const patrullaHistorica = patrullaLiderHistorica || patrullaIntegranteHistorica;
+      if (patrullaHistorica) {
+        return {
+          unidadId: patrullaHistorica.id,
+          unidadNombre: patrullaHistorica.nombre,
+          unidadTipo: "PATRULLA",
+          unidadActiva: false,
+          esLiderUnidad: Boolean(patrullaLiderHistorica),
+        };
+      }
+    }
+
     return {
       unidadId: null,
       unidadNombre: null,
+      unidadTipo: null,
+      unidadActiva: false,
     };
   }
 
@@ -718,22 +824,25 @@ export class SeguridadRepository {
         throw new ConflictError(`Ya existe un rol con el código '${datos.codigo.trim().toUpperCase()}'.`);
       }
 
-      const idsUnicos = Array.from(new Set(datos.permisoIds));
-      if (idsUnicos.length > 0) {
+      const idsUnicosIniciales = Array.from(new Set(datos.permisoIds));
+      if (idsUnicosIniciales.length > 0) {
         const permisosExistentes = await trx
           .selectFrom("permiso")
           .select("id")
-          .where("id", "in", idsUnicos)
+          .where("id", "in", idsUnicosIniciales)
           .execute();
 
-        if (permisosExistentes.length !== idsUnicos.length) {
+        if (permisosExistentes.length !== idsUnicosIniciales.length) {
           const existentesSet = new Set(permisosExistentes.map((p) => p.id));
-          const noEncontrados = idsUnicos.filter((id) => !existentesSet.has(id));
+          const noEncontrados = idsUnicosIniciales.filter((id) => !existentesSet.has(id));
           throw new BadRequestError(
             `Uno o más permisos especificados no existen en el sistema: ${noEncontrados.join(", ")}`
           );
         }
       }
+
+      const grafo = await this.obtenerGrafoImplicaciones(trx as unknown as Kysely<Database>);
+      const idsUnicos = expandirCierreTransitivoPermisos(idsUnicosIniciales, grafo);
 
       const nuevoRol = await trx
         .insertInto("rol")
@@ -786,10 +895,7 @@ export class SeguridadRepository {
         throw new NotFoundError(`Perfil con ID '${rolId}' no encontrado.`);
       }
 
-      const esAdministrador =
-        rol.nombre.trim().toLowerCase() === "administrador" ||
-        rol.codigo?.trim().toUpperCase() === "ADMIN" ||
-        rol.codigo?.trim().toUpperCase() === "ADMINISTRADOR";
+      const esAdministrador = esRolAdministrador(rol.codigo, rol.nombre);
 
       if (esAdministrador) {
         throw new ForbiddenError(

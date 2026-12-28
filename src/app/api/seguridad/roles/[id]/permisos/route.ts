@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { verificarAdministrador } from "@/modules/seguridad/auth.guard";
+import { verificarGestionRoles } from "@/modules/seguridad/auth.guard";
 import {
   BadRequestError,
   ForbiddenError,
@@ -26,7 +26,7 @@ interface RouteContext {
  */
 export async function PUT(request: NextRequest, context: RouteContext) {
   try {
-    const usuario = await verificarAdministrador(request);
+    const usuario = await verificarGestionRoles(request);
     const { id } = await context.params;
 
     const idValidation = RolIdParamSchema.safeParse(id);

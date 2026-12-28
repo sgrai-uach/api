@@ -7,6 +7,7 @@ import { validarConfiguracionSeguridad } from "./lib/config/env";
 import { ensureRedisReady } from "./lib/redis";
 import { esOrigenPermitido } from "./lib/security/cors";
 import { setSocketServer, REDIS_SOCKET_CHANNEL } from "./lib/socket";
+import { esRolAdministrador } from "./modules/seguridad/permisos.constants";
 import {
   registrarMiddlewareAuthSocket,
   registrarHandlersBaseYTelemetria,
@@ -141,8 +142,7 @@ async function bootstrap() {
         }
 
         const usuarioId = socket.data.userId;
-        const esAdmin =
-          socket.data.role === "ADMIN" || socket.data.role === "ADMINISTRADOR";
+        const esAdmin = esRolAdministrador(socket.data.role);
 
         const resultado = await actualizarEstadoNotificacionService(
           payload.notificacionId,

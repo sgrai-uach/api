@@ -551,15 +551,19 @@ describe("Módulo de Seguridad — Control de Acceso RBAC y Lógica de Servicio"
           codigo: "recursos:crear",
           nombre: "Crear Recursos",
           descripcion: null,
-          modulo: "Recursos y Personal",
-        },
-        {
-          id: "10000000-0000-4000-8000-000000000004",
-          codigo: PERMISO_GESTIONAR_ROLES,
-          nombre: "Gestionar Roles",
-          descripcion: null,
-          modulo: "Seguridad",
-        },
+        modulo: "Recursos y Personal",
+        subpermisosIds: [],
+        subpermisosCodigos: [],
+      },
+      {
+        id: "10000000-0000-4000-8000-000000000004",
+        codigo: PERMISO_GESTIONAR_ROLES,
+        nombre: "Gestionar Roles",
+        descripcion: null,
+        modulo: "Seguridad",
+        subpermisosIds: [],
+        subpermisosCodigos: [],
+      },
       ];
 
       const mockRepo = {
@@ -958,6 +962,8 @@ describe("Módulo de Seguridad — Route Handlers HTTP", () => {
           nombre: "Crear Recursos",
           descripcion: "Permite crear recursos",
           modulo: "Recursos y Personal",
+          subpermisosIds: [],
+          subpermisosCodigos: [],
         },
       ]);
 
@@ -1148,6 +1154,8 @@ describe("Módulo de Seguridad — Route Handlers HTTP", () => {
         nombre: "Gestionar Roles",
         descripcion: null,
         modulo: "Seguridad",
+        subpermisosIds: [],
+        subpermisosCodigos: [],
       });
 
       const request = new NextRequest(

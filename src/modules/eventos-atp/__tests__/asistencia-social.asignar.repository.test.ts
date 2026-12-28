@@ -39,6 +39,7 @@ const asistenteDisponible = {
   activo: true,
   estado_operativo: "disponible",
   rol_codigo: "ASISTENTE_SOCIAL",
+  es_asistente_asignable: true,
 };
 
 const filaEventoAsignado = {

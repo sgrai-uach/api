@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { exigirUsuarioId } from "@/modules/seguridad/auth.guard";
 import { UnauthorizedError } from "@/modules/seguridad/errors";
+import {
+  esRolAdministrador,
+  evaluarCapacidadesTerreno,
+} from "@/modules/seguridad/permisos.constants";
 
 /**
  * GET /api/catalogos
@@ -13,12 +17,36 @@ export async function GET(request: NextRequest) {
   try {
     await exigirUsuarioId(request);
 
-    const roles = await db
+    const rolesRaw = await db
       .selectFrom("roles")
       .select(["id", "codigo", "nombre", "es_global as esGlobal"])
       .where("activo", "=", true)
       .orderBy("nombre", "asc")
       .execute();
+
+    const rolPermisosRows = await db
+      .selectFrom("rol_permiso")
+      .innerJoin("permiso", "permiso.id", "rol_permiso.permiso_id")
+      .select(["rol_permiso.rol_id", "permiso.codigo"])
+      .execute();
+
+    const permisosPorRol = new Map<string, string[]>();
+    for (const row of rolPermisosRows) {
+      const lista = permisosPorRol.get(row.rol_id) ?? [];
+      lista.push(row.codigo);
+      permisosPorRol.set(row.rol_id, lista);
+    }
+
+    const roles = rolesRaw.map((r) => {
+      const esAdmin = esRolAdministrador(r.codigo, r.nombre);
+      const permisos = permisosPorRol.get(r.id) ?? [];
+      const capacidades = evaluarCapacidadesTerreno(permisos, esAdmin);
+      return {
+        ...r,
+        esTerreno: capacidades.esFichaTerreno,
+        puedeAccederTerreno: capacidades.puedeAccederTerreno,
+      };
+    });
 
     const cuadrantes = await db
       .selectFrom("cuadrantes")

@@ -602,9 +602,7 @@ export async function listarCuadrillasPaginadas(filtros: FiltrosListarCuadrillas
  * Inserta la nueva cuadrilla y promueve al usuario a 'DELEGADO_CUADRILLA' si aún no lo es (H79).
  */
 export async function insertarCuadrillaConDelegado(
-  datos: DatosCrearCuadrilla,
-  rolDelegadoId: string,
-  usuarioActualRolCodigo?: string
+  datos: DatosCrearCuadrilla
 ): Promise<FilaCuadrillaDetalleConsolidado> {
   return await db.transaction().execute(async (trx) => {
     // 1. Insertar la cuadrilla en estado inicial DISPONIBLE
@@ -620,29 +618,7 @@ export async function insertarCuadrillaConDelegado(
       .returning(["id", "nombre", "estado", "creado_en", "creado_por_id", "cuadrante_id", "usuario_delegado_id"])
       .executeTakeFirstOrThrow();
 
-    // 2. Si el usuario no tiene el rol DELEGADO_CUADRILLA, promoverlo y registrar en auditoría
-    if (usuarioActualRolCodigo !== "DELEGADO_CUADRILLA") {
-      await trx
-        .updateTable("usuario")
-        .set({ rol_id: rolDelegadoId })
-        .where("id", "=", datos.usuarioDelegadoId)
-        .execute();
-
-      await trx
-        .insertInto("log_cambios_usuarios")
-        .values({
-          usuario_modificado_id: datos.usuarioDelegadoId,
-          modificado_por_id: datos.creadoPorId,
-          campos_modificados: JSON.stringify({
-            rol_id: rolDelegadoId,
-            rol_codigo: "DELEGADO_CUADRILLA",
-            motivo: `Promoción automática al designar líder de la cuadrilla ${datos.nombre.trim()}`,
-          }),
-        })
-        .execute();
-    }
-
-    // 3. Consultar datos consolidados para la respuesta
+    // 2. Consultar datos consolidados para la respuesta (sin mutar usuario.rol_id ni token_version)
     const filaConsolidada = await trx
       .selectFrom("cuadrilla")
       .leftJoin("cuadrante", "cuadrante.id", "cuadrilla.cuadrante_id")
@@ -747,6 +723,13 @@ export async function obtenerUsuarioPorId(usuarioId: string) {
       "usuario.rol_id as rol_id",
       "usuario.cuadrante_id as cuadrante_id",
       "rol.codigo as rol_codigo",
+      sql<boolean>`EXISTS (
+        SELECT 1
+        FROM rol_permiso rp
+        INNER JOIN permiso perm ON perm.id = rp.permiso_id
+        WHERE rp.rol_id = usuario.rol_id
+          AND perm.codigo = 'terreno:cuadrilla:delegable'
+      )`.as("puede_ser_delegado"),
     ])
     .where("usuario.id", "=", usuarioId)
     .executeTakeFirst();
@@ -801,6 +784,13 @@ export async function obtenerPersonalParaAsignacion(personalIds: string[]) {
       "personal.especialidad as especialidad",
       "usuario.estado_operativo as estado_operativo",
       "personal.disponible_terreno as disponible_terreno",
+      sql<boolean>`EXISTS (
+        SELECT 1
+        FROM rol_permiso rp
+        INNER JOIN permiso perm ON perm.id = rp.permiso_id
+        WHERE rp.rol_id = usuario.rol_id
+          AND perm.codigo = 'terreno:cuadrilla:asignable'
+      )`.as("puede_integrar_cuadrilla"),
     ])
     .where("personal.id", "in", personalIds)
     .execute();
@@ -969,9 +959,7 @@ export async function obtenerTrabajadoresAsignadosAOtrasCuadrillas(
  * Ejecuta atómicamente la actualización de la cuadrilla, reasignación de roles y su dotación completa.
  */
 export async function actualizarCuadrillaConDotacionTransaccional(
-  datos: DatosActualizarCuadrilla,
-  rolDelegadoId: string,
-  rolBrigadistaId: string | null
+  datos: DatosActualizarCuadrilla
 ): Promise<FilaCuadrillaDetalleConsolidado> {
   return await db.transaction().execute(async (trx) => {
     // 1. Actualizar datos base de la cuadrilla y registrar auditoría
@@ -987,72 +975,7 @@ export async function actualizarCuadrillaConDotacionTransaccional(
       .where("id", "=", datos.id)
       .execute();
 
-    // 2. Gestión de roles ante cambio de delegado
-    if (datos.delegadoAnteriorId && datos.delegadoAnteriorId !== datos.usuarioDelegadoId) {
-      // Verificar si el delegado saliente lidera otra cuadrilla activa
-      const otrasCuadrillas = await trx
-        .selectFrom("cuadrilla")
-        .select((eb) => eb.fn.count("id").as("total"))
-        .where("usuario_delegado_id", "=", datos.delegadoAnteriorId)
-        .where("id", "!=", datos.id)
-        .where("eliminado_en", "is", null)
-        .executeTakeFirst();
-
-      const tieneOtras = Number(otrasCuadrillas?.total ?? 0) > 0;
-
-      // Si no lidera otra cuadrilla y existe el rol brigadista, revertir rol
-      if (!tieneOtras && rolBrigadistaId) {
-        await trx
-          .updateTable("usuario")
-          .set({ rol_id: rolBrigadistaId })
-          .where("id", "=", datos.delegadoAnteriorId)
-          .execute();
-
-        await trx
-          .insertInto("log_cambios_usuarios")
-          .values({
-            usuario_modificado_id: datos.delegadoAnteriorId,
-            modificado_por_id: datos.actualizadoPorId,
-            campos_modificados: JSON.stringify({
-              rol_id: rolBrigadistaId,
-              rol_codigo: "BRIGADISTA",
-              motivo: `Reversión automática de rol al dejar liderazgo de cuadrilla ${datos.nombre.trim()}`,
-            }),
-          })
-          .execute();
-      }
-
-      // Al nuevo delegado, verificar si necesita promoción al rol DELEGADO_CUADRILLA
-      const nuevoDelegadoActual = await trx
-        .selectFrom("usuario")
-        .leftJoin("rol", "rol.id", "usuario.rol_id")
-        .select(["usuario.id", "rol.codigo as rol_codigo"])
-        .where("usuario.id", "=", datos.usuarioDelegadoId)
-        .executeTakeFirst();
-
-      if (nuevoDelegadoActual && nuevoDelegadoActual.rol_codigo !== "DELEGADO_CUADRILLA") {
-        await trx
-          .updateTable("usuario")
-          .set({ rol_id: rolDelegadoId })
-          .where("id", "=", datos.usuarioDelegadoId)
-          .execute();
-
-        await trx
-          .insertInto("log_cambios_usuarios")
-          .values({
-            usuario_modificado_id: datos.usuarioDelegadoId,
-            modificado_por_id: datos.actualizadoPorId,
-            campos_modificados: JSON.stringify({
-              rol_id: rolDelegadoId,
-              rol_codigo: "DELEGADO_CUADRILLA",
-              motivo: `Promoción automática a Delegado al asumir liderazgo de cuadrilla ${datos.nombre.trim()}`,
-            }),
-          })
-          .execute();
-      }
-    }
-
-    // 3. Reconciliación de trabajadores (cuadrilla_personal) preservando histórico (BUG-H82-API-02)
+    // 2. Reconciliación de trabajadores (cuadrilla_personal) preservando histórico (BUG-H82-API-02)
     const trabajadoresActuales = await trx
       .selectFrom("cuadrilla_personal")
       .innerJoin("personal", "personal.id", "cuadrilla_personal.personal_id")
@@ -1318,7 +1241,7 @@ export interface ResultadoDesactivarCuadrilla {
   estado: string;
   recursosDesvinculados: number;
   trabajadoresDesvinculados: number;
-  delegadoRevertido: boolean;
+  delegadoLiberado: boolean;
   eliminadoEn: Date;
   eliminadoPorId: string;
 }
@@ -1330,12 +1253,11 @@ export interface ResultadoDesactivarCuadrilla {
  * - Aplica activo = false, estado = 'NO_DISPONIBLE' y estampa eliminado_en / eliminado_por_id.
  * - Desvincula recursos activos y decrementa recurso.cantidad_en_uso en bodega central (BUG-H82-API-01 / CA-5).
  * - Desvincula dotación de trabajadores y restaura usuario.estado_operativo = 'disponible' (BUG-H82-API-04).
- * - Si el delegado saliente no lidera otra cuadrilla activa, revierte su rol a BRIGADISTA y restaura su disponibilidad.
+ * - Incrementa token_version del delegado si no lidera otra cuadrilla activa sin mutar su rol_id.
  */
 export async function desactivarCuadrillaTransaccional(
   cuadrillaId: string,
-  usuarioId: string,
-  rolBrigadistaId: string | null
+  usuarioId: string
 ): Promise<ResultadoDesactivarCuadrilla> {
   return await db.transaction().execute(async (trx) => {
     // 1. Bloquear cuadrilla (SELECT ... FOR UPDATE) y validar existencia y estado (BUG-H82-API-05)
@@ -1469,8 +1391,8 @@ export async function desactivarCuadrillaTransaccional(
       }
     }
 
-    // 5. Reversión de rol del delegado y restauración de estado_operativo si no lidera otra cuadrilla activa
-    let delegadoRevertido = false;
+    // 5. Liberación de liderazgo del delegado y restauración de estado_operativo si no lidera otra cuadrilla activa
+    let delegadoLiberado = false;
     if (cuadrillaActual.usuario_delegado_id) {
       const otrasCuadrillas = await trx
         .selectFrom("cuadrilla")
@@ -1482,27 +1404,8 @@ export async function desactivarCuadrillaTransaccional(
         .executeTakeFirst();
 
       const tieneOtras = Number(otrasCuadrillas?.total ?? 0) > 0;
-      if (!tieneOtras && rolBrigadistaId) {
-        await trx
-          .updateTable("usuario")
-          .set({ rol_id: rolBrigadistaId })
-          .where("id", "=", cuadrillaActual.usuario_delegado_id)
-          .execute();
-
-        await trx
-          .insertInto("log_cambios_usuarios")
-          .values({
-            usuario_modificado_id: cuadrillaActual.usuario_delegado_id,
-            modificado_por_id: usuarioId,
-            campos_modificados: JSON.stringify({
-              rol_id: rolBrigadistaId,
-              rol_codigo: "BRIGADISTA",
-              motivo: `Reversión automática de rol al desactivar cuadrilla ${cuadrillaActual.nombre.trim()}`,
-            }),
-          })
-          .execute();
-
-        delegadoRevertido = true;
+      if (!tieneOtras) {
+        delegadoLiberado = true;
       }
 
       // Restaurar estado_operativo del delegado si no pertenece a otra unidad activa (BUG-H82-API-04)
@@ -1536,7 +1439,7 @@ export async function desactivarCuadrillaTransaccional(
       estado: "NO_DISPONIBLE",
       recursosDesvinculados: recursosActivos.length,
       trabajadoresDesvinculados: trabajadoresActivos.length,
-      delegadoRevertido,
+      delegadoLiberado,
       eliminadoEn: fechaEliminado,
       eliminadoPorId: usuarioId,
     };

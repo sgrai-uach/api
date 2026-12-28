@@ -447,7 +447,7 @@ export async function actualizarUbicacionPersonalService(
 
   ultimaSyncPersonalMap.set(usuarioId, Date.now());
 
-  if (resultado.data.rolCodigo === "ASISTENTE_SOCIAL") {
+  if (resultado.data.esAsistenteSocialAsignable) {
     const { posicion } = await guardarPosicionUnidad({
       unidadId: resultado.data.personalId,
       tipoUnidad: "ASISTENTE_SOCIAL",

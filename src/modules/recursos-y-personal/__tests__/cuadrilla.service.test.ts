@@ -35,9 +35,8 @@ describe("Servicios de Cuadrillas Operativas (cuadrilla.service.ts)", () => {
     rol_id: "20000000-0000-4000-8000-000000000005",
     cuadrante_id: cuadranteId,
     rol_codigo: "DELEGADO_CUADRILLA",
+    puede_ser_delegado: true,
   };
-  const rolDelegadoMock = { id: "rol-delegado-id", codigo: "DELEGADO_CUADRILLA", nombre: "Delegado" };
-  const rolBrigadistaMock = { id: "rol-brigadista-id", codigo: "BRIGADISTA", nombre: "Brigadista" };
 
   const personalMock = [
     {
@@ -50,6 +49,7 @@ describe("Servicios de Cuadrillas Operativas (cuadrilla.service.ts)", () => {
       especialidad: "Poda de Altura",
       estado_operativo: "disponible" as const,
       disponible_terreno: true,
+      puede_integrar_cuadrilla: true,
     },
   ];
 
@@ -357,7 +357,6 @@ describe("Servicios de Cuadrillas Operativas (cuadrilla.service.ts)", () => {
       vi.spyOn(repo, "buscarCuadrillaPorNombre").mockResolvedValue(undefined);
       vi.spyOn(repo, "obtenerCuadrantePorId").mockResolvedValue(cuadranteMock);
       vi.spyOn(repo, "obtenerUsuarioPorId").mockResolvedValue(delegadoMock);
-      vi.spyOn(repo, "obtenerRolPorCodigo").mockResolvedValue(rolDelegadoMock);
       vi.spyOn(repo, "insertarCuadrillaConDelegado").mockResolvedValue({
         ...resultadoConsolidadoMock,
         nombre: inputCrear.nombre,
@@ -401,12 +400,13 @@ describe("Servicios de Cuadrillas Operativas (cuadrilla.service.ts)", () => {
       expect(spyInsertar).not.toHaveBeenCalled();
     });
 
-    it("debe rechazar con BadRequestError si el delegado no tiene rol brigadista ni delegado de cuadrilla", async () => {
+    it("debe rechazar con BadRequestError si el delegado no tiene permiso terreno:cuadrilla:delegable", async () => {
       vi.spyOn(repo, "buscarCuadrillaPorNombre").mockResolvedValue(undefined);
       vi.spyOn(repo, "obtenerCuadrantePorId").mockResolvedValue(cuadranteMock);
       vi.spyOn(repo, "obtenerUsuarioPorId").mockResolvedValue({
         ...delegadoMock,
         rol_codigo: "ENCARGADO",
+        puede_ser_delegado: false,
       });
       const spyInsertar = vi.spyOn(repo, "insertarCuadrillaConDelegado");
 
@@ -420,8 +420,8 @@ describe("Servicios de Cuadrillas Operativas (cuadrilla.service.ts)", () => {
       vi.spyOn(repo, "obtenerUsuarioPorId").mockResolvedValue({
         ...delegadoMock,
         rol_codigo: "DELEGADO_CUADRILLA",
+        puede_ser_delegado: true,
       });
-      vi.spyOn(repo, "obtenerRolPorCodigo").mockResolvedValue(rolDelegadoMock);
       vi.spyOn(repo, "insertarCuadrillaConDelegado").mockResolvedValue({
         ...resultadoConsolidadoMock,
         nombre: inputCrear.nombre,
@@ -461,11 +461,6 @@ describe("Servicios de Cuadrillas Operativas (cuadrilla.service.ts)", () => {
       vi.spyOn(repo, "buscarCuadrillaPorNombreExcluyendoId").mockResolvedValue(undefined);
       vi.spyOn(repo, "obtenerCuadrantePorId").mockResolvedValue(cuadranteMock);
       vi.spyOn(repo, "obtenerUsuarioPorId").mockResolvedValue(delegadoMock);
-      vi.spyOn(repo, "obtenerRolPorCodigo").mockImplementation(async (codigo) => {
-        if (codigo === "DELEGADO_CUADRILLA") return rolDelegadoMock;
-        if (codigo === "BRIGADISTA") return rolBrigadistaMock;
-        return undefined;
-      });
       vi.spyOn(repo, "obtenerPersonalParaAsignacion").mockResolvedValue(personalMock);
       vi.spyOn(repo, "obtenerRecursosParaAsignacion").mockResolvedValue(recursoMock);
       vi.spyOn(repo, "obtenerRecursosIndividualesAsignadosAOtrasCuadrillas").mockResolvedValue([]);
@@ -717,7 +712,6 @@ describe("Servicios de Cuadrillas Operativas (cuadrilla.service.ts)", () => {
       });
       vi.spyOn(repo, "obtenerCuadrillaPorIdParaEdicion").mockResolvedValue(cuadrillaParaDesactivar);
       vi.spyOn(repo, "verificarMisionesActivasCuadrilla").mockResolvedValue(false);
-      vi.spyOn(repo, "obtenerRolPorCodigo").mockResolvedValue(rolBrigadistaMock);
       vi.spyOn(repo, "desactivarCuadrillaTransaccional").mockResolvedValue({
         id: cuadrillaId,
         nombre: "Cuadrilla Alfa",
@@ -725,7 +719,7 @@ describe("Servicios de Cuadrillas Operativas (cuadrilla.service.ts)", () => {
         estado: "NO_DISPONIBLE",
         recursosDesvinculados: 2,
         trabajadoresDesvinculados: 3,
-        delegadoRevertido: true,
+        delegadoLiberado: true,
         eliminadoEn: new Date("2026-10-26T12:00:00Z"),
         eliminadoPorId: usuarioAdminId,
       });
@@ -781,12 +775,11 @@ describe("Servicios de Cuadrillas Operativas (cuadrilla.service.ts)", () => {
       expect(resultado.data.estado).toBe("NO_DISPONIBLE");
       expect(resultado.data.recursosDesvinculados).toBe(2);
       expect(resultado.data.trabajadoresDesvinculados).toBe(3);
-      expect(resultado.data.delegadoRevertido).toBe(true);
+      expect(resultado.data.delegadoLiberado).toBe(true);
 
       expect(repo.desactivarCuadrillaTransaccional).toHaveBeenCalledWith(
         cuadrillaId,
-        usuarioAdminId,
-        rolBrigadistaMock.id
+        usuarioAdminId
       );
       expect(socketModule.emitirCuadrillaDesactivada).toHaveBeenCalledWith(resultado.data);
     });

@@ -1,6 +1,12 @@
 import { sql, type Kysely } from "kysely";
 import { db, type Database } from "@/lib/db";
 import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/errors";
+import {
+  PERMISO_ASISTENCIA_SOCIAL_ASIGNABLE,
+  PERMISO_TERRENO_TELEMETRIA_TRANSMITIR,
+  esRolAdministrador,
+} from "@/modules/seguridad/permisos.constants";
+import { seguridadRepository } from "@/modules/seguridad/repository";
 import type { TipoUnidadTelemetria } from "./telemetria.schema";
 
 export type CodigoRechazoTelemetria =
@@ -43,7 +49,7 @@ async function obtenerUsuarioActivoYRol(usuarioId: string) {
 }
 
 function esUsuarioAdmin(rolCodigo?: string | null, rolNombre?: string | null): boolean {
-  return rolCodigo === "ADMIN" || rolNombre === "Administrador";
+  return esRolAdministrador(rolCodigo, rolNombre);
 }
 
 /**
@@ -113,7 +119,9 @@ export async function verificarPertenenciaUnidadRepo(params: {
         "personal.disponible_terreno",
         "usuario.id as usuario_id",
         "usuario.nombre as usuario_nombre",
+        "rol.id as rol_id",
         "rol.codigo as rol_codigo",
+        "rol.nombre as rol_nombre",
       ])
       .where((eb) =>
         eb.or([
@@ -139,12 +147,19 @@ export async function verificarPertenenciaUnidadRepo(params: {
       };
     }
 
-    if (!esAdmin && asistente.rol_codigo !== "ASISTENTE_SOCIAL") {
-      return {
-        autorizada: false,
-        codigo: "SIN_PERTENENCIA_UNIDAD",
-        mensaje: "El usuario autenticado no posee el rol ASISTENTE_SOCIAL.",
-      };
+    if (!esAdmin) {
+      const permisosAsistente = await seguridadRepository.obtenerPermisosEfectivosDeUsuario(
+        asistente.usuario_id,
+        asistente.rol_id,
+        false
+      );
+      if (!permisosAsistente.includes(PERMISO_ASISTENCIA_SOCIAL_ASIGNABLE)) {
+        return {
+          autorizada: false,
+          codigo: "SIN_PERTENENCIA_UNIDAD",
+          mensaje: "El usuario autenticado no posee el permiso 'asistencia_social:asignable'.",
+        };
+      }
     }
 
     return { autorizada: true, unidadNombre: asistente.usuario_nombre };
@@ -342,6 +357,7 @@ export interface PersonalUbicacionActualizadaDTO {
   usuarioId: string;
   nombre: string;
   rolCodigo: string | null;
+  esAsistenteSocialAsignable?: boolean;
   lat: number;
   lng: number;
   ultimaActualizacionUbicacion: string;
@@ -352,18 +368,10 @@ export type ResultadoActualizacionUbicacionPersonal =
   | { ok: false; motivo: "NO_PERSONAL" }
   | { ok: false; motivo: "TIMESTAMP_OBSOLETO"; ultimaActualizacionUbicacion: string };
 
-const ROLES_TERRENO_PERMITIDOS = new Set([
-  "ADMIN",
-  "ADMINISTRADOR",
-  "ASISTENTE_SOCIAL",
-  "PATRULLA_VERIFICADORA",
-  "DELEGADO_CUADRILLA",
-]);
-
 /**
  * Actualiza directamente `personal.ultima_ubicacion` desde endpoint REST (ej. Asistentes Sociales),
- * validando usuario activo (401), rol operativo + aptitud `disponible_terreno` (403) y
- * monotonicidad temporal contra `ultima_actualizacion_ubicacion`.
+ * validando usuario activo (401), permiso efectivo `terreno:telemetria:transmitir` + `disponible_terreno` (403)
+ * y monotonicidad temporal contra `ultima_actualizacion_ubicacion`.
  */
 export async function actualizarUbicacionPersonalDirectaRepo(params: {
   usuarioId: string;
@@ -374,7 +382,14 @@ export async function actualizarUbicacionPersonalDirectaRepo(params: {
   const usuario = await db
     .selectFrom("usuario")
     .leftJoin("rol", "rol.id", "usuario.rol_id")
-    .select(["usuario.id", "usuario.activo", "usuario.nombre", "rol.codigo as rol_codigo"])
+    .select([
+      "usuario.id",
+      "usuario.activo",
+      "usuario.nombre",
+      "rol.id as rol_id",
+      "rol.codigo as rol_codigo",
+      "rol.nombre as rol_nombre",
+    ])
     .where("usuario.id", "=", params.usuarioId)
     .executeTakeFirst();
 
@@ -394,10 +409,20 @@ export async function actualizarUbicacionPersonalDirectaRepo(params: {
     return { ok: false, motivo: "NO_PERSONAL" };
   }
 
-  const rolCodigo = (usuario.rol_codigo ?? "").trim().toUpperCase();
-  if (!ROLES_TERRENO_PERMITIDOS.has(rolCodigo) || !personal.disponible_terreno) {
+  const esAdmin = esRolAdministrador(usuario.rol_codigo, usuario.rol_nombre);
+  const permisos = usuario.rol_id
+    ? await seguridadRepository.obtenerPermisosEfectivosDeUsuario(
+        usuario.id,
+        usuario.rol_id,
+        esAdmin
+      )
+    : [];
+  const puedeTransmitir =
+    esAdmin || permisos.includes(PERMISO_TERRENO_TELEMETRIA_TRANSMITIR);
+
+  if (!puedeTransmitir || !personal.disponible_terreno) {
     throw new ForbiddenError(
-      "El usuario no posee rol operativo ni habilitación en terreno para actualizar ubicación."
+      "El usuario no posee permiso 'terreno:telemetria:transmitir' ni habilitación en terreno para actualizar ubicación."
     );
   }
 
@@ -435,6 +460,7 @@ export async function actualizarUbicacionPersonalDirectaRepo(params: {
       usuarioId: actualizado.usuario_id,
       nombre: usuario.nombre ?? "Personal en terreno",
       rolCodigo: usuario.rol_codigo ?? null,
+      esAsistenteSocialAsignable: permisos.includes(PERMISO_ASISTENCIA_SOCIAL_ASIGNABLE),
       lat: params.lat,
       lng: params.lng,
       ultimaActualizacionUbicacion: (
