@@ -173,7 +173,7 @@ describe("Notificacion Mision Service (HU-35)", () => {
         false,
         null,
         null,
-        "DELEGADO_CUADRILLA"
+        ["misiones:terreno:ejecutar"]
       );
 
       expect(notifRepo.obtenerCuadrillaDeUsuarioRepo).toHaveBeenCalledWith(
@@ -199,7 +199,7 @@ describe("Notificacion Mision Service (HU-35)", () => {
         false,
         null,
         cuadrillaId,
-        "Delegado de Cuadrilla"
+        ["misiones:terreno:ejecutar"]
       );
 
       expect(notifRepo.obtenerCuadrillaDeUsuarioRepo).toHaveBeenCalledWith(

@@ -61,6 +61,8 @@ describe("Regresión PCG Informe 2 y Controles PCG-01..PCG-09", () => {
           rolEsGlobal: true,
           cuadranteId: null,
           permisos: [],
+          puedeAccederTerreno: false,
+          soloTerreno: false,
         },
       },
     });
@@ -123,6 +125,8 @@ describe("Regresión PCG Informe 2 y Controles PCG-01..PCG-09", () => {
           rolEsGlobal: true,
           cuadranteId: null,
           permisos: [],
+          puedeAccederTerreno: false,
+          soloTerreno: false,
         },
       },
     });

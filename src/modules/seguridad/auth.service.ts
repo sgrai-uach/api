@@ -1,11 +1,14 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { UnauthorizedError, ForbiddenError } from "./auth.errors";
+import { esRolAdministrador } from "./permisos.constants";
 
 export interface UsuarioAutenticado {
   id: string;
   nombre: string;
   rol: string;
+  esAdmin?: boolean;
+  permisos?: string[];
 }
 
 export interface UsuarioAutenticadoConPermisos extends UsuarioAutenticado {
@@ -33,7 +36,14 @@ async function obtenerUsuarioActivoYPermisos(
   const usuario = await db
     .selectFrom("usuario")
     .innerJoin("rol", "rol.id", "usuario.rol_id")
-    .select(["usuario.id", "usuario.nombre", "usuario.activo", "rol.nombre as rol_nombre", "rol.id as rol_id"])
+    .select([
+      "usuario.id",
+      "usuario.nombre",
+      "usuario.activo",
+      "rol.codigo as rol_codigo",
+      "rol.nombre as rol_nombre",
+      "rol.id as rol_id",
+    ])
     .where("usuario.id", "=", usuarioId)
     .executeTakeFirst();
 
@@ -45,9 +55,7 @@ async function obtenerUsuarioActivoYPermisos(
     throw new UnauthorizedError("El usuario especificado se encuentra inactivo en la institución.");
   }
 
-  const esAdmin =
-    usuario.rol_nombre === "Administrador" ||
-    usuario.rol_id === "20000000-0000-4000-8000-000000000001";
+  const esAdmin = esRolAdministrador(usuario.rol_codigo, usuario.rol_nombre);
 
   if (esAdmin) {
     return {
@@ -66,12 +74,14 @@ async function obtenerUsuarioActivoYPermisos(
     .where("rol_permiso.rol_id", "=", usuario.rol_id)
     .execute();
 
+  const permisosSet = new Set(permisos.map((p) => p.codigo));
+
   return {
     id: usuario.id,
     nombre: usuario.nombre,
     rol: usuario.rol_nombre,
     esAdmin: false,
-    permisos: permisos.map((p) => p.codigo),
+    permisos: Array.from(permisosSet),
   };
 }
 
@@ -89,6 +99,8 @@ export async function verificarPermiso(
     id: usuario.id,
     nombre: usuario.nombre,
     rol: usuario.rol,
+    esAdmin: usuario.esAdmin,
+    permisos: usuario.permisos,
   };
 }
 

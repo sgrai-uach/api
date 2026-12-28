@@ -202,6 +202,13 @@ async function validarAsistenteSocialElegibleEnTrx(
       "usuario.activo",
       "usuario.estado_operativo",
       "rol.codigo as rol_codigo",
+      sql<boolean>`EXISTS (
+        SELECT 1
+        FROM rol_permiso rp
+        INNER JOIN permiso perm ON perm.id = rp.permiso_id
+        WHERE rp.rol_id = usuario.rol_id
+          AND perm.codigo = 'asistencia_social:asignable'
+      )`.as("es_asistente_asignable"),
     ])
     .where("usuario.id", "=", asistenteSocialId)
     .forUpdate("usuario")
@@ -215,11 +222,11 @@ async function validarAsistenteSocialElegibleEnTrx(
     };
   }
 
-  if (!asistente.activo || asistente.rol_codigo !== "ASISTENTE_SOCIAL") {
+  if (!asistente.activo || !asistente.es_asistente_asignable) {
     return {
       ok: false,
       motivo: "ASISTENTE_NO_ELEGIBLE",
-      detalle: "El usuario seleccionado no está activo o no posee el rol ASISTENTE_SOCIAL.",
+      detalle: "El usuario seleccionado no está activo o no posee el permiso 'asistencia_social:asignable'.",
     };
   }
 
@@ -1492,6 +1499,7 @@ export async function derivarIncidenteAAsistenciaSocialRepo(
 export interface ActorFinalizacionCasoSocial {
   id: string;
   rol: string;
+  esAlcanceGlobal?: boolean;
 }
 
 export async function finalizarCasoSocialRepo(
@@ -1513,10 +1521,10 @@ export async function finalizarCasoSocialRepo(
       );
     }
 
-    // Alcance de autorización (BUG-H72-API-02): un Asistente Social solo puede
-    // cerrar casos propios. Administrador y Encargado mantienen alcance global.
+    // Alcance de autorización (BUG-H72-API-02): quien no posee alcance global
+    // (asistencia_social:crear o Administrador) solo puede cerrar casos asignados a sí mismo.
     if (
-      actor.rol === "Asistente Social" &&
+      !actor.esAlcanceGlobal &&
       caso.asistente_social_id !== actor.id
     ) {
       throw new ForbiddenError(

@@ -29,6 +29,8 @@ describe("Endpoint POST /api/seguridad/login", () => {
           rolEsGlobal: true,
           cuadranteId: "30000000-0000-4000-8000-000000000001",
           permisos: ["seguridad:roles:leer", "seguridad:roles:gestionar"],
+          puedeAccederTerreno: false,
+          soloTerreno: false,
         },
       },
     };
@@ -73,6 +75,8 @@ describe("Endpoint POST /api/seguridad/login", () => {
           rolEsGlobal: true,
           cuadranteId: null,
           permisos: ["seguridad:roles:leer"],
+          puedeAccederTerreno: false,
+          soloTerreno: false,
         },
       },
     };
@@ -302,6 +306,15 @@ describe("SeguridadService.login — Reglas de Negocio y Bloqueo de Cuentas", ()
     const spyExitoso = vi
       .spyOn(seguridadService["repo"], "registrarLoginExitoso")
       .mockResolvedValueOnce();
+    vi.spyOn(seguridadService["repo"], "obtenerPermisosEfectivosDeUsuario").mockResolvedValueOnce([
+      "seguridad:roles:leer",
+    ]);
+    vi.spyOn(seguridadService["repo"], "obtenerUnidadOperativaDeUsuario").mockResolvedValueOnce({
+      unidadId: null,
+      unidadNombre: null,
+      unidadTipo: null,
+      unidadActiva: false,
+    });
     vi.spyOn(seguridadService["repo"], "obtenerTodosLosPermisos").mockResolvedValueOnce([
       {
         id: "10000000-0000-4000-8000-000000000003",
@@ -309,6 +322,8 @@ describe("SeguridadService.login — Reglas de Negocio y Bloqueo de Cuentas", ()
         nombre: "Visualizar Roles",
         descripcion: null,
         modulo: "Seguridad",
+        subpermisosIds: [],
+        subpermisosCodigos: [],
       },
     ]);
 
@@ -448,6 +463,13 @@ describe("SeguridadService.login — Reglas de Negocio y Bloqueo de Cuentas", ()
       .spyOn(seguridadService["repo"], "registrarIntentoFallido")
       .mockResolvedValueOnce();
     vi.spyOn(seguridadService["repo"], "registrarLoginExitoso").mockResolvedValueOnce();
+    vi.spyOn(seguridadService["repo"], "obtenerPermisosEfectivosDeUsuario").mockResolvedValueOnce([]);
+    vi.spyOn(seguridadService["repo"], "obtenerUnidadOperativaDeUsuario").mockResolvedValueOnce({
+      unidadId: null,
+      unidadNombre: null,
+      unidadTipo: null,
+      unidadActiva: false,
+    });
     vi.spyOn(seguridadService["repo"], "obtenerTodosLosPermisos").mockResolvedValueOnce([]);
 
     const res = await seguridadService.login({

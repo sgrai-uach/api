@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verificarTerrenoMisiones } from "@/modules/seguridad/auth.guard";
+import { esRolAdministrador } from "@/modules/seguridad/permisos.constants";
 import {
   UnauthorizedError,
   ForbiddenError,
@@ -71,7 +72,7 @@ export async function PATCH(
       );
     }
 
-    const esAdmin = usuarioAutenticado.rolNombre === "Administrador";
+    const esAdmin = esRolAdministrador(undefined, usuarioAutenticado.rolNombre);
 
     // 4. Procesar actualización idempotente
     const resultado = await actualizarEstadoNotificacionService(

@@ -1,4 +1,5 @@
 import type { EstadoOperativo } from "@/lib/db/types";
+import { PERMISOS_FICHA_TERRENO } from "@/modules/seguridad/permisos.constants";
 
 /**
  * Reglas de dominio del estado operativo (H11).
@@ -31,17 +32,17 @@ export const ESTADOS_OPERATIVOS: EstadoOperativo[] = [
   "inactivo",
 ];
 
-/** Códigos de rol que poseen ficha operativa de terreno. */
-export const ROLES_TERRENO = [
-  "PATRULLA_VERIFICADORA",
-  "DELEGADO_CUADRILLA",
-  "BRIGADISTA",
-  // El asistente social realiza levantamiento FIBE en terreno (H26/H31).
-  "ASISTENTE_SOCIAL",
-];
-
-export function esRolTerreno(codigoRol?: string | null): boolean {
-  return ROLES_TERRENO.includes((codigoRol || "").toUpperCase());
+/**
+ * Determina si un rol habilita ficha operativa de terreno (`personal`)
+ * según los permisos que posee en `rol_permiso`.
+ */
+export function tienePermisoFichaTerreno(permisos: Iterable<string>): boolean {
+  for (const p of permisos) {
+    if (PERMISOS_FICHA_TERRENO.has(p)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function esEstadoOperativoDeTerreno(estado?: EstadoOperativo | null): boolean {

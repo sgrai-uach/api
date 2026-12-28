@@ -13,7 +13,7 @@ import {
   CuadranteNotFoundError,
   CuadranteReglaRolError,
 } from "./actualizar-empleado.service";
-import { esRolTerreno, resolverEstadoOperativo } from "../estado-operativo";
+import { resolverEstadoOperativo, tienePermisoFichaTerreno } from "../estado-operativo";
 
 export {
   RutDuplicadoError,
@@ -118,7 +118,16 @@ export async function registrarEmpleado(
 
     // La disponibilidad (estado operativo) es un atributo de toda cuenta del sistema.
     // Default: cuenta activa => 'disponible'; cuenta inactiva => 'inactivo'.
-    const esRolTerrenoUsuario = esRolTerreno(rol.codigo);
+    const permisosDelRol = await trx
+      .selectFrom("rol_permiso")
+      .innerJoin("permiso", "permiso.id", "rol_permiso.permiso_id")
+      .select("permiso.codigo")
+      .where("rol_permiso.rol_id", "=", rol.id)
+      .execute();
+
+    const esRolTerrenoUsuario = tienePermisoFichaTerreno(
+      permisosDelRol.map((p) => p.codigo)
+    );
     const estadoOperativo = resolverEstadoOperativo({
       estadoSolicitado: dto.estado_operativo,
       esRolTerreno: esRolTerrenoUsuario,

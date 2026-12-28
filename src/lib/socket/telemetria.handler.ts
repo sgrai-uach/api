@@ -16,9 +16,23 @@ import {
 import { verificarPermiso, verificarAlgunPermiso } from "@/modules/seguridad/auth.service";
 import { ForbiddenError, UnauthorizedError } from "@/modules/seguridad/errors";
 import {
+  PERMISO_ASIGNAR_MISION,
+  PERMISO_CREAR_ASISTENCIA_SOCIAL,
+  PERMISO_CREAR_INCIDENTE_MANUAL,
+  PERMISO_DASHBOARD_ESTADISTICAS_LEER,
+  PERMISO_EDITAR_CONFIGURACION_SISTEMA,
+  PERMISO_GESTIONAR_FIBE,
+  PERMISO_GESTIONAR_ROLES,
   PERMISO_KANBAN_INCIDENTES,
+  PERMISO_LEER_ASISTENCIA_SOCIAL,
+  PERMISO_LEER_AUDITORIA_SISTEMA,
+  PERMISO_LEER_CONFIGURACION_SISTEMA,
+  PERMISO_LEER_INCIDENTES,
   PERMISO_LEER_MISION,
+  PERMISO_LEER_ROLES,
+  PERMISO_LISTAR_AVISOS,
   PERMISO_VER_MAPA,
+  evaluarCapacidadesTerreno,
 } from "@/modules/seguridad/permisos.constants";
 import {
   procesarTelemetriaPosicionService,
@@ -55,17 +69,6 @@ const SALAS_OPERATIVAS_EXACTAS = new Set([
 
 const PREFIJOS_SALAS_OPERATIVAS = ["patrulla:", "cuadrilla:", "mision:", "sala:"];
 
-const ROLES_ADMINISTRADOR = new Set(["ADMIN", "ADMINISTRADOR"]);
-const ROLES_CENTRO_MANDO = new Set(["ADMIN", "ADMINISTRADOR", "ENCARGADO", "SUPERVISOR"]);
-const ROLES_LECTURA_MISION = new Set([
-  "ADMIN",
-  "ADMINISTRADOR",
-  "ENCARGADO",
-  "SUPERVISOR",
-  "PATRULLA_VERIFICADORA",
-  "DELEGADO_CUADRILLA",
-]);
-
 /**
  * Determina si una sala de Socket.io corresponde a información operativa restringida
  * que requiere sesión autenticada mediante JWT (ej. 'mapa', 'encargado', 'patrulla:{id}').
@@ -86,7 +89,7 @@ export function esSalaRestringida(room: string): boolean {
 }
 
 /**
- * Evalúa autenticación JWT y autorización RBAC/rol para suscribirse a una sala Socket.io (BUG-H23-API-03).
+ * Evalúa autenticación JWT y autorización RBAC por permisos para suscribirse a una sala Socket.io.
  */
 export async function verificarAutorizacionSala(
   room: string,
@@ -104,12 +107,35 @@ export async function verificarAutorizacionSala(
   }
 
   const normalizada = room.trim().toLowerCase();
-  const rolCodigo = (socketData.role ?? "").trim().toUpperCase();
+
+  const validarPermisosSala = async (permisos: string[], errorDenegado: string) => {
+    try {
+      const actor = await verificarAlgunPermiso(socketData.userId, permisos);
+      return { ok: true as const, actor };
+    } catch (error: unknown) {
+      if (error instanceof UnauthorizedError || error instanceof ForbiddenError) {
+        return { ok: false as const, error: error.message || errorDenegado };
+      }
+      console.warn(
+        `[Socket.io Security]: Error al validar permisos de sala '${room}' para usuario ${socketData.userId}:`,
+        error
+      );
+      return { ok: false as const, error: errorDenegado };
+    }
+  };
 
   if (normalizada === "admin" || normalizada === "administrador") {
-    return ROLES_ADMINISTRADOR.has(rolCodigo)
-      ? { ok: true }
-      : { ok: false, error: `Se requiere perfil Administrador para suscribirse a '${room}'.` };
+    const res = await validarPermisosSala(
+      [
+        PERMISO_LEER_ROLES,
+        PERMISO_GESTIONAR_ROLES,
+        PERMISO_LEER_CONFIGURACION_SISTEMA,
+        PERMISO_EDITAR_CONFIGURACION_SISTEMA,
+        PERMISO_LEER_AUDITORIA_SISTEMA,
+      ],
+      `No cuenta con permisos administrativos para suscribirse a '${room}'.`
+    );
+    return res.ok ? { ok: true } : { ok: false, error: res.error };
   }
 
   if (
@@ -119,60 +145,86 @@ export async function verificarAutorizacionSala(
     normalizada === "supervisor" ||
     normalizada === "operaciones"
   ) {
-    return ROLES_CENTRO_MANDO.has(rolCodigo)
-      ? { ok: true }
-      : {
-          ok: false,
-          error: `No cuenta con permisos operativos del Centro de Mando para suscribirse a '${room}'.`,
-        };
+    const res = await validarPermisosSala(
+      [
+        PERMISO_KANBAN_INCIDENTES,
+        PERMISO_ASIGNAR_MISION,
+        PERMISO_LEER_INCIDENTES,
+        PERMISO_LEER_MISION,
+        PERMISO_DASHBOARD_ESTADISTICAS_LEER,
+      ],
+      `No cuenta con permisos operativos del Centro de Mando para suscribirse a '${room}'.`
+    );
+    if (!res.ok) return { ok: false, error: res.error };
+    const { soloTerreno } = evaluarCapacidadesTerreno(
+      res.actor.permisos,
+      Boolean(res.actor.esAdmin)
+    );
+    if (soloTerreno) {
+      return {
+        ok: false,
+        error: `No cuenta con permisos del Centro de Mando para suscribirse a '${room}'.`,
+      };
+    }
+    return { ok: true };
   }
 
   if (normalizada === "call-center") {
-    return ROLES_CENTRO_MANDO.has(rolCodigo) || rolCodigo === "CALL_CENTER"
-      ? { ok: true }
-      : { ok: false, error: `No está autorizado para suscribirse a la sala '${room}'.` };
+    const res = await validarPermisosSala(
+      [
+        PERMISO_LISTAR_AVISOS,
+        PERMISO_CREAR_INCIDENTE_MANUAL,
+        PERMISO_KANBAN_INCIDENTES,
+        PERMISO_LEER_INCIDENTES,
+      ],
+      `No está autorizado para suscribirse a la sala '${room}'.`
+    );
+    return res.ok ? { ok: true } : { ok: false, error: res.error };
   }
 
   if (normalizada === "asistente_social") {
-    return ROLES_CENTRO_MANDO.has(rolCodigo) || rolCodigo === "ASISTENTE_SOCIAL"
-      ? { ok: true }
-      : { ok: false, error: `No está autorizado para suscribirse a la sala '${room}'.` };
+    const res = await validarPermisosSala(
+      [
+        PERMISO_LEER_ASISTENCIA_SOCIAL,
+        PERMISO_CREAR_ASISTENCIA_SOCIAL,
+        PERMISO_GESTIONAR_FIBE,
+      ],
+      `No está autorizado para suscribirse a la sala '${room}'.`
+    );
+    return res.ok ? { ok: true } : { ok: false, error: res.error };
   }
 
   if (normalizada === "mapa") {
-    try {
-      await verificarAlgunPermiso(socketData.userId, [
-        PERMISO_VER_MAPA,
-        PERMISO_KANBAN_INCIDENTES,
-      ]);
-      return { ok: true };
-    } catch (error: unknown) {
-      if (error instanceof UnauthorizedError || error instanceof ForbiddenError) {
-        return { ok: false, error: error.message };
-      }
-      if (process.env.VITEST === "true") {
-        return ROLES_CENTRO_MANDO.has(rolCodigo)
-          ? { ok: true }
-          : { ok: false, error: "No cuenta con permisos para ver el mapa." };
-      }
-      console.warn(
-        `[Socket.io Security]: Error al validar permiso de mapa para usuario ${socketData.userId}:`,
-        error
-      );
-      return {
-        ok: false,
-        error: "No fue posible validar permisos para suscribirse a la sala 'mapa'.",
-      };
-    }
+    const res = await validarPermisosSala(
+      [PERMISO_VER_MAPA, PERMISO_KANBAN_INCIDENTES],
+      "No cuenta con permisos para ver el mapa."
+    );
+    return res.ok ? { ok: true } : { ok: false, error: res.error };
   }
+
+  const esActorMandoGlobal = (actor: { esAdmin?: boolean; permisos: string[] }) => {
+    if (actor.esAdmin) return true;
+    const { soloTerreno } = evaluarCapacidadesTerreno(actor.permisos, false);
+    if (soloTerreno) return false;
+    return (
+      actor.permisos.includes(PERMISO_KANBAN_INCIDENTES) ||
+      actor.permisos.includes(PERMISO_ASIGNAR_MISION) ||
+      actor.permisos.includes(PERMISO_LEER_MISION)
+    );
+  };
 
   if (normalizada.startsWith("patrulla:")) {
     const patrullaId = room.trim().slice("patrulla:".length).trim();
     if (!z.string().uuid().safeParse(patrullaId).success) {
       return { ok: false, error: "Identificador de patrulla inválido para sala." };
     }
-    if (ROLES_CENTRO_MANDO.has(rolCodigo)) {
-      return { ok: true };
+    try {
+      const actor = await verificarAlgunPermiso(socketData.userId, []);
+      if (esActorMandoGlobal(actor)) {
+        return { ok: true };
+      }
+    } catch {
+      // Continuar a validación de pertenencia directa en patrulla
     }
     try {
       const pertenece = await usuarioPerteneceAPatrulla(socketData.userId, patrullaId);
@@ -189,8 +241,13 @@ export async function verificarAutorizacionSala(
     if (!z.string().uuid().safeParse(cuadrillaId).success) {
       return { ok: false, error: "Identificador de cuadrilla inválido para sala." };
     }
-    if (ROLES_CENTRO_MANDO.has(rolCodigo)) {
-      return { ok: true };
+    try {
+      const actor = await verificarAlgunPermiso(socketData.userId, []);
+      if (esActorMandoGlobal(actor)) {
+        return { ok: true };
+      }
+    } catch {
+      // Continuar a validación de pertenencia directa en cuadrilla
     }
     try {
       const pertenece = await usuarioPerteneceACuadrilla(socketData.userId, cuadrillaId);
@@ -204,32 +261,19 @@ export async function verificarAutorizacionSala(
 
   if (normalizada.startsWith("mision:")) {
     const misionId = room.trim().slice("mision:".length).trim();
-    try {
-      await verificarPermiso(socketData.userId, PERMISO_LEER_MISION);
-      if (!ROLES_CENTRO_MANDO.has(rolCodigo) && z.string().uuid().safeParse(misionId).success) {
-        const autorizado = await usuarioAutorizadoEnMision(socketData.userId, misionId);
-        if (!autorizado) {
-          return { ok: false, error: "No está asignado a la misión solicitada." };
-        }
+    const res = await validarPermisosSala(
+      [PERMISO_LEER_MISION],
+      "No fue posible validar permisos para suscribirse a la sala de misión."
+    );
+    if (!res.ok) return { ok: false, error: res.error };
+
+    if (!esActorMandoGlobal(res.actor) && z.string().uuid().safeParse(misionId).success) {
+      const autorizado = await usuarioAutorizadoEnMision(socketData.userId, misionId);
+      if (!autorizado) {
+        return { ok: false, error: "No está asignado a la misión solicitada." };
       }
-      return { ok: true };
-    } catch (error: unknown) {
-      if (error instanceof UnauthorizedError || error instanceof ForbiddenError) {
-        return { ok: false, error: error.message };
-      }
-      if (process.env.VITEST === "true") {
-        return ROLES_LECTURA_MISION.has(rolCodigo)
-          ? { ok: true }
-          : {
-              ok: false,
-              error: `No cuenta con el permiso requerido: ${PERMISO_LEER_MISION}`,
-            };
-      }
-      return {
-        ok: false,
-        error: "No fue posible validar permisos para suscribirse a la sala de misión.",
-      };
     }
+    return { ok: true };
   }
 
   return { ok: false, error: `Sala operativa '${room}' no autorizada.` };

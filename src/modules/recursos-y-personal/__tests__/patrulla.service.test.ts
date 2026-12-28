@@ -274,6 +274,7 @@ describe("Módulo Recursos y Personal - Servicio de Patrullas Verificadoras", ()
         activo: true,
         rol_codigo: "PATRULLA_VERIFICADORA",
         estado_operativo: "disponible" as const,
+        tiene_permiso_patrulla: true,
       },
     ];
 
@@ -477,7 +478,7 @@ describe("Módulo Recursos y Personal - Servicio de Patrullas Verificadoras", ()
       expect(res.data.id).toBe("a1000000-0000-4000-8000-000000000002");
     });
 
-    it("debe rechazar con BadRequestError si algún funcionario no tiene rol PATRULLA_VERIFICADORA", async () => {
+    it("debe rechazar con BadRequestError si algún funcionario no tiene permiso terreno:patrulla:asignable", async () => {
       vi.spyOn(authService, "verificarPermiso").mockResolvedValueOnce(mockAdminUsuario);
 
       vi.spyOn(patrullaRepo, "buscarPatrullaPorCodigoRepo").mockResolvedValueOnce(undefined);
@@ -491,6 +492,7 @@ describe("Módulo Recursos y Personal - Servicio de Patrullas Verificadoras", ()
         {
           ...mockPersonalValido[0],
           rol_codigo: "BRIGADISTA",
+          tiene_permiso_patrulla: false,
         },
       ]);
 
@@ -610,6 +612,7 @@ describe("Módulo Recursos y Personal - Servicio de Patrullas Verificadoras", ()
           activo: true,
           rol_codigo: "PATRULLA_VERIFICADORA",
           estado_operativo: "disponible" as const,
+          tiene_permiso_patrulla: true,
         },
         {
           personal_id: "b1000000-0000-4000-8000-000000000002",
@@ -619,6 +622,7 @@ describe("Módulo Recursos y Personal - Servicio de Patrullas Verificadoras", ()
           activo: true,
           rol_codigo: "PATRULLA_VERIFICADORA",
           estado_operativo: "disponible" as const,
+          tiene_permiso_patrulla: true,
         },
       ];
 
@@ -700,6 +704,7 @@ describe("Módulo Recursos y Personal - Servicio de Patrullas Verificadoras", ()
         activo: true,
         rol_codigo: "PATRULLA_VERIFICADORA",
         estado_operativo: "en_patrulla" as const,
+        tiene_permiso_patrulla: true,
       },
     ];
 
@@ -711,6 +716,7 @@ describe("Módulo Recursos y Personal - Servicio de Patrullas Verificadoras", ()
       activo: true,
       rol_codigo: "PATRULLA_VERIFICADORA",
       estado_operativo: "disponible" as const,
+      tiene_permiso_patrulla: true,
     };
 
     const mockVehiculoDisponible = {

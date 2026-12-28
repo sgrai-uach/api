@@ -1,5 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
-import { verificarAdministrador, verificarEliminarRol } from "@/modules/seguridad/auth.guard";
+import {
+  verificarAccesoRoles,
+  verificarEliminarRol,
+  verificarGestionRoles,
+} from "@/modules/seguridad/auth.guard";
 import {
   BadRequestError,
   ConflictError,
@@ -30,7 +34,7 @@ export async function GET(
   context: RouteContext
 ) {
   try {
-    await verificarAdministrador(request);
+    await verificarAccesoRoles(request);
     const { id } = await context.params;
 
     const idValidation = RolIdParamSchema.safeParse(id);
@@ -134,7 +138,7 @@ export async function PATCH(
   context: RouteContext
 ) {
   try {
-    const usuario = await verificarAdministrador(request);
+    const usuario = await verificarGestionRoles(request);
     const { id } = await context.params;
 
     const idValidation = RolIdParamSchema.safeParse(id);

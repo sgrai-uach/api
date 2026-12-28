@@ -15,6 +15,7 @@ import type { Database } from "@/lib/db";
 interface MockTrx {
   selectFrom: ReturnType<typeof vi.fn>;
   leftJoin: ReturnType<typeof vi.fn>;
+  innerJoin: ReturnType<typeof vi.fn>;
   select: ReturnType<typeof vi.fn>;
   where: ReturnType<typeof vi.fn>;
   insertInto: ReturnType<typeof vi.fn>;
@@ -50,6 +51,7 @@ describe("Módulo Recursos y Personal — Servicio registrarEmpleado", () => {
     const mockTrx: Partial<MockTrx> = {};
     mockTrx.selectFrom = vi.fn().mockReturnValue(mockTrx);
     mockTrx.leftJoin = vi.fn().mockReturnValue(mockTrx);
+    mockTrx.innerJoin = vi.fn().mockReturnValue(mockTrx);
     mockTrx.select = vi.fn().mockReturnValue(mockTrx);
     mockTrx.where = vi.fn().mockReturnValue(mockTrx);
     mockTrx.insertInto = vi.fn().mockReturnValue(mockTrx);

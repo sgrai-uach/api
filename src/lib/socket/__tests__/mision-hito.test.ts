@@ -6,6 +6,8 @@ import WebSocket from "ws";
 import type Redis from "ioredis";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { generarTokenJwt } from "@/modules/seguridad/jwt";
+import * as authService from "@/modules/seguridad/auth.service";
+import { ForbiddenError } from "@/modules/seguridad/errors";
 import {
   setSocketServer,
   setRedisPublisherForTesting,
@@ -254,6 +256,13 @@ describe("Socket.io mision:hito_registrado (HU-23)", () => {
     });
 
     vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(authService, "verificarAlgunPermiso").mockResolvedValue({
+      id: "00000000-0000-4000-8000-000000000003",
+      nombre: "Encargado",
+      rol: "Encargado",
+      esAdmin: false,
+      permisos: ["misiones:leer", "misiones:asignar"],
+    });
     const anonimo = await ClienteSocketPrueba.conectar(port);
     const joinAnon = await anonimo.emitConAck<{ ok: boolean }>("join", `mision:${misionId}`);
     expect(joinAnon.ok).toBe(false);
@@ -306,6 +315,21 @@ describe("Socket.io mision:hito_registrado (HU-23)", () => {
     });
 
     vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.spyOn(authService, "verificarAlgunPermiso").mockImplementation(async (_uid, permisos) => {
+      if (
+        permisos.includes("incidentes:avisos:leer") ||
+        permisos.includes("crear_incidente_manual")
+      ) {
+        return {
+          id: "00000000-0000-4000-8000-000000000002",
+          nombre: "Call Center",
+          rol: "Call Center",
+          esAdmin: false,
+          permisos: ["incidentes:avisos:leer", "crear_incidente_manual"],
+        };
+      }
+      throw new ForbiddenError(`No cuenta con los permisos requeridos: ${permisos.join(", ")}`);
+    });
     const callCenter = await ClienteSocketPrueba.conectar(port, tokenCallCenter);
 
     const joinMision = await callCenter.emitConAck<{ ok: boolean; error?: string }>(

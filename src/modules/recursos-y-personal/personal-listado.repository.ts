@@ -1,5 +1,6 @@
 import { db } from "@/lib/db";
 import { sql } from "kysely";
+import { PERMISO_ASISTENCIA_SOCIAL_ASIGNABLE } from "@/modules/seguridad/permisos.constants";
 import type { ListarPersonalQuery } from "./personal-listado.schema";
 
 /**
@@ -94,13 +95,34 @@ export async function listarPersonalPaginadoRepo(filtros: ListarPersonalQuery) {
     query = query.where("rol.codigo", "=", rolCodigo.toUpperCase());
   }
 
+  const permisosFiltro = (filtros.permiso ?? "")
+    .split(",")
+    .map((p) => p.trim())
+    .filter((p) => p !== "");
+
+  if (permisosFiltro.length > 0) {
+    query = query.where(sql<boolean>`
+      EXISTS (
+        SELECT 1
+        FROM rol_permiso rp_filtro
+        INNER JOIN permiso perm_filtro ON perm_filtro.id = rp_filtro.permiso_id
+        WHERE rp_filtro.rol_id = usuario.rol_id
+          AND perm_filtro.codigo IN (${sql.join(permisosFiltro.map((p) => sql`${p}`))})
+      )
+    `);
+  }
+
   if (estadoOperativo) {
     query = query.where("usuario.estado_operativo", "=", estadoOperativo);
   }
 
-  // H31: un asistente social con un caso activo no debe ofrecerse como disponible
+  // H31: un profesional elegible para asistencia social con un caso activo no debe ofrecerse como disponible
   // aunque su estado operativo haya quedado rezagado por datos históricos.
-  if (rolCodigo?.toUpperCase() === "ASISTENTE_SOCIAL" && estadoOperativo === "disponible") {
+  const filtraAsistenciaSocial =
+    rolCodigo?.toUpperCase() === "ASISTENTE_SOCIAL" ||
+    permisosFiltro.includes(PERMISO_ASISTENCIA_SOCIAL_ASIGNABLE);
+
+  if (filtraAsistenciaSocial && estadoOperativo === "disponible") {
     query = query.where(sql<boolean>`
       NOT EXISTS (
         SELECT 1

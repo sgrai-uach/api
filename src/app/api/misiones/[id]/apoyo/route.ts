@@ -6,7 +6,10 @@ import {
 import { solicitarApoyoMisionService } from "@/modules/misiones/mision.service";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
-import { PERMISO_CREAR_REPORTE } from "@/modules/seguridad/permisos.constants";
+import {
+  esRolAdministrador,
+  PERMISO_CREAR_REPORTE,
+} from "@/modules/seguridad/permisos.constants";
 import {
   UnauthorizedError,
   ForbiddenError,
@@ -89,8 +92,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
     }
 
     const esAdmin =
-      usuarioAutenticado.rol === "Administrador" ||
-      usuarioAutenticado.rol === "ADMIN";
+      Boolean(usuarioAutenticado.esAdmin) ||
+      esRolAdministrador(undefined, usuarioAutenticado.rol);
 
     // 4. Ejecutar servicio transaccional y emisión de alerta en tiempo real
     const resultado = await solicitarApoyoMisionService(

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { verificarAdministrador, verificarCrearRol } from "@/modules/seguridad/auth.guard";
+import { verificarAccesoRoles, verificarCrearRol } from "@/modules/seguridad/auth.guard";
 import {
   BadRequestError,
   ConflictError,
@@ -20,7 +20,7 @@ import { seguridadService } from "@/modules/seguridad/service";
  */
 export async function GET(request: NextRequest) {
   try {
-    await verificarAdministrador(request);
+    await verificarAccesoRoles(request);
 
     const resultado = await seguridadService.listarRoles();
     return NextResponse.json(resultado, { status: 200 });

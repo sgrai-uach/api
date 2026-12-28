@@ -113,7 +113,7 @@ describe("Capa de Persistencia Kysely - Cuadrillas (HU-82 / QA Bug Fixes)", () =
         .mockResolvedValueOnce(null) // misionActiva = null
         .mockResolvedValueOnce({ total: 0 }); // otrasCuadrillas = 0
 
-      await desactivarCuadrillaTransaccional(cuadrillaId, usuarioAdminId, rolBrigadistaId);
+      await desactivarCuadrillaTransaccional(cuadrillaId, usuarioAdminId);
 
       expect(mockTrx.forUpdate).toHaveBeenCalledTimes(1);
     });
@@ -131,7 +131,7 @@ describe("Capa de Persistencia Kysely - Cuadrillas (HU-82 / QA Bug Fixes)", () =
         .mockResolvedValueOnce({ id: "mis-1", codigo: "MIS-001", estado: "EN_CURSO" }); // Misión activa concurrente
 
       await expect(
-        desactivarCuadrillaTransaccional(cuadrillaId, usuarioAdminId, rolBrigadistaId)
+        desactivarCuadrillaTransaccional(cuadrillaId, usuarioAdminId)
       ).rejects.toThrow(/CONFLICT:No es posible desactivar la cuadrilla porque posee misiones activas/);
     });
 
@@ -165,8 +165,7 @@ describe("Capa de Persistencia Kysely - Cuadrillas (HU-82 / QA Bug Fixes)", () =
 
       const resultado = await desactivarCuadrillaTransaccional(
         cuadrillaId,
-        usuarioAdminId,
-        rolBrigadistaId
+        usuarioAdminId
       );
 
       expect(resultado.recursosDesvinculados).toBe(2);
@@ -217,12 +216,11 @@ describe("Capa de Persistencia Kysely - Cuadrillas (HU-82 / QA Bug Fixes)", () =
 
       const resultado = await desactivarCuadrillaTransaccional(
         cuadrillaId,
-        usuarioAdminId,
-        rolBrigadistaId
+        usuarioAdminId
       );
 
       expect(resultado.trabajadoresDesvinculados).toBe(1);
-      expect(resultado.delegadoRevertido).toBe(true);
+      expect(resultado.delegadoLiberado).toBe(true);
       expect(mockTrx.updateTable).toHaveBeenCalledWith("usuario");
       expect(mockTrx.set).toHaveBeenCalledWith({ estado_operativo: "disponible" });
     });
