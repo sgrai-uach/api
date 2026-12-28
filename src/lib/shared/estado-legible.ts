@@ -25,7 +25,9 @@ export const ETIQUETAS_ESTADO_LEGIBLE: Record<string, string> = {
   CERRADA: "Cerrada",
   CANCELADA: "Cancelada",
   RECHAZADA: "Rechazada",
-  // Incidentes
+  // Incidentes y avisos
+  PENDIENTE_VERIFICACION: "Pendiente de revisión",
+  NO_VERIFICADO: "Pendiente de revisión",
   REPORTADO: "Reportado",
   DERIVADO_CUADRANTE: "Derivado a Cuadrante",
   VERIFICANDO: "Verificando",

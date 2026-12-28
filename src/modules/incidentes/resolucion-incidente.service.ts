@@ -1,4 +1,5 @@
 import { notificarIncidenteActualizado } from "@/lib/socket";
+import { emitirActualizacionSeguimientoCiudadano } from "./aviso-incidente.service";
 import {
   resolverIncidenteRepo,
   type ResolverIncidenteRepoResult,
@@ -34,6 +35,12 @@ export class ResolucionIncidenteService {
         },
         resultado.salasUnidad
       );
+
+      emitirActualizacionSeguimientoCiudadano({
+        codigoSeguimiento: resultado.codigoSeguimiento,
+        estado: "RESUELTO",
+        actualizadoEn: resultado.actualizadoEn,
+      });
     } catch (socketError) {
       console.error(
         "Error no bloqueante al emitir notificación WebSocket incidente:actualizado:",

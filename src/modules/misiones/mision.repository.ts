@@ -752,6 +752,7 @@ export interface MisionVerificacionCreadaResult {
   incidente: {
     id: string;
     codigo: string;
+    codigoSeguimiento?: string | null;
     folio?: string | null;
     tipoAfectacion?: string | null;
     direccion?: string | null;
@@ -916,7 +917,7 @@ export async function crearMisionVerificacionRepo(
       })
       .where("id", "=", input.incidenteId)
       .where("estado", "=", "DERIVADO_CUADRANTE")
-      .returning(["id", "codigo", "estado", "prioridad"])
+      .returning(["id", "codigo", "codigo_seguimiento", "estado", "prioridad"])
       .executeTakeFirst();
 
     if (!incidenteActualizado) {
@@ -962,6 +963,7 @@ export async function crearMisionVerificacionRepo(
       incidente: {
         id: incidenteActualizado.id,
         codigo: incidenteActualizado.codigo,
+        codigoSeguimiento: incidenteActualizado.codigo_seguimiento ?? null,
         folio: incidente.folio ?? null,
         tipoAfectacion: incidente.tipo_afectacion ?? null,
         direccion: incidente.direccion_texto ?? null,
@@ -1174,6 +1176,7 @@ export interface AsignarCuadrillaResult {
   incidente: {
     id: string;
     codigo: string;
+    codigoSeguimiento?: string | null;
     folio?: string | null;
     tipoAfectacion?: string | null;
     direccion?: string | null;
@@ -1630,7 +1633,7 @@ export async function asignarCuadrillaIncidenteRepo(
       })
       .where("id", "=", input.incidenteId)
       .where("estado", "in", ["REPORTADO", "VERIFICANDO", "EN_ATENCION"])
-      .returning(["id", "codigo", "estado", "prioridad"])
+      .returning(["id", "codigo", "codigo_seguimiento", "estado", "prioridad"])
       .executeTakeFirst();
 
     if (!incidenteActualizado) {
@@ -1768,6 +1771,7 @@ export async function asignarCuadrillaIncidenteRepo(
       incidente: {
         id: incidenteActualizado.id,
         codigo: incidenteActualizado.codigo,
+        codigoSeguimiento: incidenteActualizado.codigo_seguimiento ?? null,
         folio: (incidente as { folio?: string | null }).folio ?? null,
         tipoAfectacion: incidente.tipo_afectacion ?? null,
         direccion:
@@ -1870,6 +1874,7 @@ export interface CrearReporteVerificacionResult {
   incidente: {
     id: string;
     codigo: string;
+    codigoSeguimiento?: string | null;
     estado: string;
     prioridad: string;
     requiereAsistenciaSocial: boolean;
@@ -2406,6 +2411,7 @@ export async function crearReporteVerificacionYCerrarMisionRepo(
         incidenteResultado = {
           id: incidenteActualizado.id,
           codigo: incidenteActualizado.codigo,
+          codigoSeguimiento: incidenteActualizado.codigo_seguimiento ?? null,
           estado: incidenteActualizado.estado,
           prioridad: incidenteActualizado.prioridad,
           requiereAsistenciaSocial: Boolean(
@@ -2676,6 +2682,7 @@ export async function aceptarMisionPatrullaRepo(
         "patrulla_verificadora.eliminado_en as patrulla_eliminado_en",
         "patrulla_verificadora.usuario_lider_id as patrulla_lider_id",
         "incidente.codigo as incidente_codigo",
+        "incidente.codigo_seguimiento as incidente_codigo_seguimiento",
         "incidente.estado as incidente_estado",
         "incidente.prioridad as incidente_prioridad",
         "incidente.cuadrante_id as incidente_cuadrante_id",
@@ -3408,6 +3415,7 @@ export interface RechazarMisionCuadrillaResult {
   incidente: {
     id: string;
     codigo: string;
+    codigoSeguimiento?: string | null;
     estado: string;
     prioridad: "BAJA" | "MEDIA" | "ALTA" | "CRITICA";
   } | null;
@@ -3446,6 +3454,7 @@ export interface RechazarMisionPatrullaResult {
   incidente: {
     id: string;
     codigo: string;
+    codigoSeguimiento?: string | null;
     estado: string;
     prioridad: "BAJA" | "MEDIA" | "ALTA" | "CRITICA";
   };
@@ -3642,6 +3651,7 @@ interface MisionCuadrillaRow {
   cuadrilla_cuadrante_id?: string | null;
   cuadrilla_delegado_id?: string | null;
   incidente_codigo?: string | null;
+  incidente_codigo_seguimiento?: string | null;
   incidente_estado?: string | null;
   incidente_prioridad?: string | null;
   incidente_cuadrante_id?: string | null;
@@ -3661,6 +3671,7 @@ interface MisionPatrullaRow {
   patrulla_cuadrante_id?: string | null;
   patrulla_lider_id?: string | null;
   incidente_codigo?: string | null;
+  incidente_codigo_seguimiento?: string | null;
   incidente_estado?: string | null;
   incidente_prioridad?: string | null;
   incidente_cuadrante_id?: string | null;
@@ -3838,7 +3849,7 @@ async function ejecutarRechazoCuadrillaEnTrx(
         })
         .where("id", "=", misionExistente.incidente_id)
         .where("estado", "in", ["EN_ATENCION", "VERIFICANDO", "REPORTADO"])
-        .returning(["id", "codigo", "estado", "prioridad"])
+        .returning(["id", "codigo", "codigo_seguimiento", "estado", "prioridad"])
         .executeTakeFirst();
 
       if (incidenteRes) {
@@ -3856,6 +3867,7 @@ async function ejecutarRechazoCuadrillaEnTrx(
     incidenteResultado = {
       id: misionExistente.incidente_id,
       codigo: incidenteCodigo,
+      codigoSeguimiento: misionExistente.incidente_codigo_seguimiento ?? null,
       estado: incidenteEstado,
       prioridad: incidentePrioridad,
     };
@@ -4057,7 +4069,7 @@ async function ejecutarRechazoPatrullaEnTrx(
       })
       .where("id", "=", misionExistente.incidente_id)
       .where("estado", "in", ["REPORTADO", "DERIVADO_CUADRANTE", "VERIFICANDO"])
-      .returning(["id", "codigo", "estado", "prioridad"])
+      .returning(["id", "codigo", "codigo_seguimiento", "estado", "prioridad"])
       .executeTakeFirst();
 
     if (incidenteRes) {
@@ -4107,6 +4119,7 @@ async function ejecutarRechazoPatrullaEnTrx(
     incidente: {
       id: misionExistente.incidente_id,
       codigo: incidenteCodigo,
+      codigoSeguimiento: misionExistente.incidente_codigo_seguimiento ?? null,
       estado: incidenteEstado,
       prioridad: incidentePrioridad,
     },
@@ -4154,6 +4167,7 @@ export async function rechazarMisionCuadrillaRepo(
         "cuadrilla.cuadrante_id as cuadrilla_cuadrante_id",
         "cuadrilla.usuario_delegado_id as cuadrilla_delegado_id",
         "incidente.codigo as incidente_codigo",
+        "incidente.codigo_seguimiento as incidente_codigo_seguimiento",
         "incidente.estado as incidente_estado",
         "incidente.prioridad as incidente_prioridad",
         "incidente.cuadrante_id as incidente_cuadrante_id",
@@ -4212,6 +4226,7 @@ export async function rechazarMisionPatrullaRepo(
         "rol_lider.codigo as lider_rol_codigo",
         "rol_lider.nombre as lider_rol_nombre",
         "incidente.codigo as incidente_codigo",
+        "incidente.codigo_seguimiento as incidente_codigo_seguimiento",
         "incidente.estado as incidente_estado",
         "incidente.prioridad as incidente_prioridad",
         "incidente.cuadrante_id as incidente_cuadrante_id",
@@ -4275,6 +4290,7 @@ export async function rechazarMisionRepo(
         "patrulla_verificadora.cuadrante_id as patrulla_cuadrante_id",
         "patrulla_verificadora.usuario_lider_id as patrulla_lider_id",
         "incidente.codigo as incidente_codigo",
+        "incidente.codigo_seguimiento as incidente_codigo_seguimiento",
         "incidente.estado as incidente_estado",
         "incidente.prioridad as incidente_prioridad",
         "incidente.cuadrante_id as incidente_cuadrante_id",
@@ -5543,6 +5559,7 @@ export async function reportarLlegadaCuadrillaRepo(
         "cuadrilla.activo as cuadrilla_activo",
         "cuadrilla.eliminado_en as cuadrilla_eliminado_en",
         "incidente.codigo as incidente_codigo",
+        "incidente.codigo_seguimiento as incidente_codigo_seguimiento",
         "incidente.estado as incidente_estado",
         "incidente.prioridad as incidente_prioridad",
         "incidente.cuadrante_id as incidente_cuadrante_id",

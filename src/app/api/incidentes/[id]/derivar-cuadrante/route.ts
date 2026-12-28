@@ -7,6 +7,7 @@ import { verificarPermiso } from "@/modules/seguridad/auth.service";
 import { ForbiddenError, UnauthorizedError } from "@/modules/seguridad/errors";
 import { PERMISO_DERIVAR_CUADRANTE } from "@/modules/seguridad/permisos.constants";
 import { notificarIncidenteActualizado } from "@/lib/socket";
+import { emitirActualizacionSeguimientoCiudadano } from "@/modules/incidentes/aviso-incidente.service";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -97,12 +98,19 @@ export async function POST(request: NextRequest, context: RouteContext) {
       return { incidente: actualizado, cuadrante: cuadrante };
     });
 
+    const actualizadoEn = new Date().toISOString();
     notificarIncidenteActualizado({
       id: resultado.incidente.id,
       codigo: resultado.incidente.codigo,
       nuevoEstado: resultado.incidente.estado,
       prioridad: resultado.incidente.prioridad,
-      actualizadoEn: new Date().toISOString(),
+      actualizadoEn,
+    });
+
+    emitirActualizacionSeguimientoCiudadano({
+      codigoSeguimiento: resultado.incidente.codigo_seguimiento,
+      estado: "DERIVADO_CUADRANTE",
+      actualizadoEn,
     });
 
     return NextResponse.json({

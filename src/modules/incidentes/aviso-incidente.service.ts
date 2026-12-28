@@ -18,6 +18,7 @@ import {
   type AvisoIncidenteResponse,
   type ConsultaSeguimientoResponse,
   type EstadoIncidente,
+  type EstadoSeguimientoCiudadano,
   type CrearIncidenteManualInput,
   type CrearIncidenteManualResponse,
   type VerificarDuplicadoInput,
@@ -189,12 +190,17 @@ export async function consultarSeguimientoPorCodigo(
   }
 
   // Mapear estado a catálogo amigable para el ciudadano
-  const estadoClave: EstadoIncidente =
+  const estadoClave: EstadoSeguimientoCiudadano =
     incidente.estado in DETALLE_ESTADOS_SEGUIMIENTO
-      ? (incidente.estado as EstadoIncidente)
+      ? (incidente.estado as EstadoSeguimientoCiudadano)
       : "REPORTADO";
 
   const detalleEstado = DETALLE_ESTADOS_SEGUIMIENTO[estadoClave];
+  const motivoRaw = (incidente as { motivo_no_abordable?: string | null }).motivo_no_abordable;
+  const motivoNoAbordable =
+    estadoClave === "NO_ABORDABLE" && typeof motivoRaw === "string" && motivoRaw.trim() !== ""
+      ? motivoRaw.trim()
+      : null;
 
   return {
     codigoSeguimiento: incidente.codigo_seguimiento,
@@ -204,6 +210,7 @@ export async function consultarSeguimientoPorCodigo(
     tipoAfectacion: incidente.tipo_afectacion,
     direccionAproximada: incidente.direccion_texto,
     descripcion: incidente.descripcion,
+    motivoNoAbordable,
     creadoEn:
       typeof incidente.creado_en === "string"
         ? incidente.creado_en
@@ -212,7 +219,7 @@ export async function consultarSeguimientoPorCodigo(
       typeof incidente.actualizado_en === "string"
         ? incidente.actualizado_en
         : incidente.actualizado_en.toISOString(),
-    esDuplicado: false,
+    esDuplicado: Boolean((incidente as { es_duplicado?: boolean }).es_duplicado),
   };
 }
 
@@ -390,6 +397,43 @@ export async function crearIncidenteManual(
 export const consultarAvisoPorSeguimiento = consultarSeguimientoPorCodigo;
 
 /**
+ * Emite de forma segura y no bloqueante la actualización de estado hacia la
+ * sala pública de seguimiento ciudadano del código indicado.
+ */
+export function emitirActualizacionSeguimientoCiudadano(params: {
+  codigoSeguimiento?: string | null;
+  estado: EstadoSeguimientoCiudadano;
+  actualizadoEn?: string;
+  motivoNoAbordable?: string | null;
+}): boolean {
+  const codigo = params.codigoSeguimiento?.trim();
+  if (!codigo) return false;
+  const estadoClave: EstadoSeguimientoCiudadano =
+    params.estado in DETALLE_ESTADOS_SEGUIMIENTO ? params.estado : "REPORTADO";
+  const detalle = DETALLE_ESTADOS_SEGUIMIENTO[estadoClave];
+  const motivoLimpio =
+    estadoClave === "NO_ABORDABLE" &&
+    typeof params.motivoNoAbordable === "string" &&
+    params.motivoNoAbordable.trim() !== ""
+      ? params.motivoNoAbordable.trim()
+      : null;
+
+  try {
+    return notificarActualizacionSeguimiento({
+      codigoSeguimiento: codigo,
+      estado: estadoClave,
+      estadoEtiqueta: detalle.etiqueta,
+      estadoDescripcion: detalle.descripcion,
+      actualizadoEn: params.actualizadoEn ?? new Date().toISOString(),
+      motivoNoAbordable: motivoLimpio,
+    });
+  } catch (error) {
+    console.error("Error no bloqueante al emitir seguimiento ciudadano:", error);
+    return false;
+  }
+}
+
+/**
  * Cambia el estado de un incidente (por ID o código de seguimiento)
  * y notifica automáticamente en tiempo real vía Socket.io a la sala del informante.
  */
@@ -407,6 +451,11 @@ export async function cambiarEstadoIncidente(
     typeof actualizado.actualizado_en === "string"
       ? actualizado.actualizado_en
       : actualizado.actualizado_en.toISOString();
+  const motivoRaw = (actualizado as { motivo_no_abordable?: string | null }).motivo_no_abordable;
+  const motivoNoAbordable =
+    nuevoEstado === "NO_ABORDABLE" && typeof motivoRaw === "string" && motivoRaw.trim() !== ""
+      ? motivoRaw.trim()
+      : null;
 
   // Emitir a la sala de seguimiento del ciudadano
   notificarActualizacionSeguimiento({
@@ -415,6 +464,7 @@ export async function cambiarEstadoIncidente(
     estadoEtiqueta: detalle.etiqueta,
     estadoDescripcion: detalle.descripcion,
     actualizadoEn: actualizadoEnStr,
+    motivoNoAbordable,
   });
 
   // Emitir a la sala de encargados para sincronización en tiempo real del Kanban

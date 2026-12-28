@@ -5,6 +5,7 @@ import {
   notificarIncidenteCreado,
 } from "../../lib/socket";
 import { buildPaginationMeta } from "../../lib/shared/pagination.schema";
+import { emitirActualizacionSeguimientoCiudadano } from "./aviso-incidente.service";
 import { incidentesRepository, IncidentesRepository } from "./repository";
 import type {
   CrearAvisoInput,
@@ -220,6 +221,13 @@ export class IncidentesService {
         creadoEn: fechaIncidenteStr,
       });
 
+      emitirActualizacionSeguimientoCiudadano({
+        codigoSeguimiento:
+          resultado.incidente.codigo_seguimiento ?? resultado.aviso.codigo_seguimiento,
+        estado: "REPORTADO",
+        actualizadoEn: fechaIncidenteStr,
+      });
+
       return {
         mensaje: "Aviso verificado exitosamente y promovido a Incidente",
         avisoId,
@@ -279,6 +287,13 @@ export class IncidentesService {
       emitirAvisoDescartado({
         avisoId,
         motivoDescarte: input.motivoDescarte,
+      });
+
+      emitirActualizacionSeguimientoCiudadano({
+        codigoSeguimiento: actualizado.codigo_seguimiento,
+        estado: "NO_ABORDABLE",
+        actualizadoEn: new Date(actualizado.actualizado_en).toISOString(),
+        motivoNoAbordable: actualizado.motivo_descarte ?? input.motivoDescarte,
       });
 
       return {
