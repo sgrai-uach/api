@@ -146,6 +146,8 @@ describe("HU-44: mision.repository - asignarCuadrillaIncidenteRepo", () => {
         cantidad_en_uso: 0,
         cantidad_minima: 0,
       })
+      // 7.2 auto-detección asignacion_temporal_recurso (ninguna)
+      .mockResolvedValueOnce(undefined)
       // 7.2 asignacionIndividualExistente
       .mockResolvedValueOnce(undefined)
       // 7.2 asignacionActual (no existente)
@@ -160,6 +162,8 @@ describe("HU-44: mision.repository - asignarCuadrillaIncidenteRepo", () => {
         cantidad_en_uso: 20,
         cantidad_minima: 10,
       })
+      // 7.2 auto-detección asignacion_temporal_recurso (ninguna)
+      .mockResolvedValueOnce(undefined)
       // 7.2 asignacionActual (existente en cuadrilla: 10 + 5 = 15)
       .mockResolvedValueOnce({
         id: "cr-existing",

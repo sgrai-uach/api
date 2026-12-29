@@ -5620,6 +5620,7 @@ registry.registerPath({
 });
 
 export function generarOpenAPISpec() {
+  registrarEndpointsSolicitudesApoyoYNotificaciones();
   const generator = new OpenApiGeneratorV3(registry.definitions);
 
   return generator.generateDocument({
@@ -5636,4 +5637,139 @@ export function generarOpenAPISpec() {
 
 // Alias para compatibilidad de nomenclatura
 export const generarOpenApiSpec = generarOpenAPISpec;
+
+let endpointsApoyoRegistrados = false;
+function registrarEndpointsSolicitudesApoyoYNotificaciones() {
+  if (endpointsApoyoRegistrados) return;
+  endpointsApoyoRegistrados = true;
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/solicitudes-apoyo",
+    tags: ["Solicitudes de Apoyo"],
+    security: [{ BearerAuth: [] }],
+    summary: "Listar solicitudes de apoyo de recursos inter-cuadrante",
+    description:
+      "Permite listar solicitudes de apoyo. Roles globales ven todas; roles por cuadrante ven las propias como solicitante o cedente.",
+    responses: {
+      200: { description: "Listado paginado de solicitudes de apoyo." },
+      401: { description: "No autenticado." },
+      403: { description: "Sin permiso solicitudes_apoyo:leer." },
+    },
+  });
+
+  registry.registerPath({
+    method: "post",
+    path: "/api/solicitudes-apoyo",
+    tags: ["Solicitudes de Apoyo"],
+    security: [{ BearerAuth: [] }],
+    summary: "Crear solicitud de apoyo de recursos (sin elegir cuadrante origen)",
+    responses: {
+      201: { description: "Solicitud creada y notificada a gestores." },
+      400: { description: "Datos inválidos." },
+      403: { description: "Sin permiso solicitudes_apoyo:crear." },
+      409: { description: "Incidente fuera de cuadrante o en estado no válido." },
+    },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/solicitudes-apoyo/catalogo-recursos",
+    tags: ["Solicitudes de Apoyo"],
+    security: [{ BearerAuth: [] }],
+    summary: "Catálogo de combinaciones clase/tipo de recursos sin exponer stock ajeno",
+    responses: { 200: { description: "Catálogo clase/tipo obtenido." } },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/solicitudes-apoyo/{id}",
+    tags: ["Solicitudes de Apoyo"],
+    security: [{ BearerAuth: [] }],
+    summary: "Detalle de solicitud de apoyo y asignaciones temporales",
+    request: { params: z.object({ id: z.string().uuid() }) },
+    responses: {
+      200: { description: "Detalle obtenido." },
+      403: { description: "Sin autorización territorial." },
+      404: { description: "No encontrada." },
+    },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/solicitudes-apoyo/{id}/candidatos",
+    tags: ["Solicitudes de Apoyo"],
+    security: [{ BearerAuth: [] }],
+    summary: "Evaluar cuadrantes candidatos (disponibilidad, carga activa y proximidad PostGIS)",
+    request: { params: z.object({ id: z.string().uuid() }) },
+    responses: { 200: { description: "Candidatos por cuadrante obtenidos." } },
+  });
+
+  registry.registerPath({
+    method: "post",
+    path: "/api/solicitudes-apoyo/{id}/aprobar",
+    tags: ["Solicitudes de Apoyo"],
+    security: [{ BearerAuth: [] }],
+    summary: "Aprobar solicitud y crear asignación(es) temporal(es)",
+    request: { params: z.object({ id: z.string().uuid() }) },
+    responses: {
+      200: { description: "Solicitud aprobada y ambos líderes notificados." },
+      409: { description: "Stock insuficiente o solicitud no pendiente." },
+    },
+  });
+
+  registry.registerPath({
+    method: "post",
+    path: "/api/solicitudes-apoyo/{id}/rechazar",
+    tags: ["Solicitudes de Apoyo"],
+    security: [{ BearerAuth: [] }],
+    summary: "Rechazar solicitud registrando motivo obligatorio",
+    request: { params: z.object({ id: z.string().uuid() }) },
+    responses: {
+      200: { description: "Solicitud rechazada y solicitante notificado." },
+      400: { description: "Motivo de rechazo inválido (< 10 caracteres)." },
+    },
+  });
+
+  registry.registerPath({
+    method: "post",
+    path: "/api/solicitudes-apoyo/{id}/cerrar",
+    tags: ["Solicitudes de Apoyo"],
+    security: [{ BearerAuth: [] }],
+    summary: "Cerrar solicitud/apoyo y retornar recursos no utilizados al cuadrante base",
+    request: { params: z.object({ id: z.string().uuid() }) },
+    responses: {
+      200: { description: "Solicitud cerrada y recursos liquidados/retornados." },
+      409: { description: "Equipo retornable en misión activa de cuadrilla." },
+    },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/notificaciones",
+    tags: ["Notificaciones Operativas"],
+    security: [{ BearerAuth: [] }],
+    summary: "Listar notificaciones operativas del usuario autenticado",
+    responses: { 200: { description: "Lista de notificaciones y contador de no leídas." } },
+  });
+
+  registry.registerPath({
+    method: "patch",
+    path: "/api/notificaciones/{id}/leer",
+    tags: ["Notificaciones Operativas"],
+    security: [{ BearerAuth: [] }],
+    summary: "Marcar una notificación operativa como leída",
+    request: { params: z.object({ id: z.string().uuid() }) },
+    responses: { 200: { description: "Notificación marcada como leída." } },
+  });
+
+  registry.registerPath({
+    method: "post",
+    path: "/api/notificaciones/leer-todas",
+    tags: ["Notificaciones Operativas"],
+    security: [{ BearerAuth: [] }],
+    summary: "Marcar todas las notificaciones del usuario como leídas",
+    responses: { 200: { description: "Notificaciones marcadas como leídas." } },
+  });
+}
 

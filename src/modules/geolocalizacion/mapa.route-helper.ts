@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { z } from "zod";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import { verificarAlgunPermiso } from "@/modules/seguridad/auth.service";
+import { resolverCuadranteObligatorio } from "@/modules/seguridad/alcance-territorial.service";
 import { normalizarQueryParams } from "@/lib/shared/supervisor-filters.schema";
 import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/errors";
 
@@ -18,11 +19,15 @@ export async function manejarGetCapaMapa<TSchema extends z.ZodTypeAny>(params: {
   permisosAceptados: string[];
   logContext: string;
   mensajeErrorInterno: string;
-  handler: (query: z.infer<TSchema>, usuarioId: string) => Promise<unknown>;
+  handler: (
+    query: z.infer<TSchema>,
+    usuarioId: string,
+    actor: Awaited<ReturnType<typeof verificarAlgunPermiso>>
+  ) => Promise<unknown>;
 }): Promise<NextResponse> {
   try {
     const usuarioId = await extraerUsuarioId(params.req);
-    await verificarAlgunPermiso(usuarioId, params.permisosAceptados);
+    const actor = await verificarAlgunPermiso(usuarioId, params.permisosAceptados);
 
     const rawQuery = normalizarQueryParams(params.req.nextUrl.searchParams);
     const validacion = params.querySchema.safeParse(rawQuery);
@@ -39,7 +44,19 @@ export async function manejarGetCapaMapa<TSchema extends z.ZodTypeAny>(params: {
       );
     }
 
-    const respuesta = await params.handler(validacion.data, usuarioId!);
+    const dataObj = validacion.data as Record<string, unknown>;
+    const cuadranteSolicitado =
+      typeof dataObj?.cuadranteId === "string" ? dataObj.cuadranteId : undefined;
+    const cuadranteEfectivo = await resolverCuadranteObligatorio(
+      actor,
+      cuadranteSolicitado,
+      { ruta: params.req.nextUrl.pathname, metodo: "GET" }
+    );
+    const queryFinal = cuadranteEfectivo
+      ? ({ ...dataObj, cuadranteId: cuadranteEfectivo } as z.infer<TSchema>)
+      : validacion.data;
+
+    const respuesta = await params.handler(queryFinal, usuarioId!, actor);
     return NextResponse.json(respuesta, { status: 200 });
   } catch (error) {
     if (error instanceof UnauthorizedError) {

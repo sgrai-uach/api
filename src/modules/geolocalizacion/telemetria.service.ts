@@ -1,4 +1,5 @@
 import { verificarAlgunPermiso } from "@/modules/seguridad/auth.service";
+import { resolverCuadranteObligatorio } from "@/modules/seguridad/alcance-territorial.service";
 import {
   PERMISO_ASIGNAR_MISION,
   PERMISO_KANBAN_INCIDENTES,
@@ -288,22 +289,31 @@ export async function listarPosicionesMapaService(
   usuarioId?: string | null,
   filtros?: ListarPosicionesQuery
 ): Promise<{ data: PosicionUnidadActivaDTO[]; meta: MapaCapaMeta }> {
-  await verificarAlgunPermiso(usuarioId, [
+  const actor = await verificarAlgunPermiso(usuarioId, [
     PERMISO_VER_MAPA,
     PERMISO_ASIGNAR_MISION,
     PERMISO_KANBAN_INCIDENTES,
   ]);
 
-  const bbox = parsearBbox(filtros?.bbox);
+  const cuadranteEfectivo = await resolverCuadranteObligatorio(
+    actor,
+    filtros?.cuadranteId,
+    { ruta: "/api/geolocalizacion/posiciones", metodo: "GET" }
+  );
+  const filtrosEfectivos = cuadranteEfectivo
+    ? { ...filtros, cuadranteId: cuadranteEfectivo }
+    : filtros;
 
-  if (!filtros?.incluirUltimaPersistida) {
-    let posiciones = await obtenerTodasLasPosicionesActivas(filtros);
+  const bbox = parsearBbox(filtrosEfectivos?.bbox);
 
-    if (filtros?.cuadranteId && posiciones.length > 0) {
+  if (!filtrosEfectivos?.incluirUltimaPersistida) {
+    let posiciones = await obtenerTodasLasPosicionesActivas(filtrosEfectivos);
+
+    if (filtrosEfectivos?.cuadranteId && posiciones.length > 0) {
       const unidadesCuadrante = await listarUnidadesEnTerrenoMapaRepo({
-        tipoUnidad: filtros.tipoUnidad,
-        unidadId: filtros.unidadId,
-        cuadranteId: filtros.cuadranteId,
+        tipoUnidad: filtrosEfectivos.tipoUnidad,
+        unidadId: filtrosEfectivos.unidadId,
+        cuadranteId: filtrosEfectivos.cuadranteId,
       });
       const permitidas = new Set(
         unidadesCuadrante.map((u) => `${u.tipo_unidad}:${u.unidad_id}`)
@@ -326,13 +336,13 @@ export async function listarPosicionesMapaService(
 
   const [posicionesRedis, unidadesTerreno] = await Promise.all([
     obtenerTodasLasPosicionesActivas({
-      tipoUnidad: filtros.tipoUnidad,
-      unidadId: filtros.unidadId,
+      tipoUnidad: filtrosEfectivos?.tipoUnidad,
+      unidadId: filtrosEfectivos?.unidadId,
     }),
     listarUnidadesEnTerrenoMapaRepo({
-      tipoUnidad: filtros.tipoUnidad,
-      unidadId: filtros.unidadId,
-      cuadranteId: filtros.cuadranteId,
+      tipoUnidad: filtrosEfectivos?.tipoUnidad,
+      unidadId: filtrosEfectivos?.unidadId,
+      cuadranteId: filtrosEfectivos?.cuadranteId,
     }),
   ]);
 

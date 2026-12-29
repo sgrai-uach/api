@@ -254,13 +254,15 @@ export function notificarIncidenteActualizado(
     emitidoEn: new Date().toISOString(),
   };
 
-  const salasUnidadValidas = salasAdicionales.filter(
+  const salasExtraValidas = salasAdicionales.filter(
     (sala): sala is string =>
       typeof sala === "string" &&
-      (sala.startsWith("patrulla:") || sala.startsWith("cuadrilla:"))
+      (sala.startsWith("patrulla:") ||
+        sala.startsWith("cuadrilla:") ||
+        sala.startsWith("cuadrante:"))
   );
   const salasDestino = Array.from(
-    new Set<string>([...SALAS_INCIDENTE_ACTUALIZADO, ...salasUnidadValidas])
+    new Set<string>([...SALAS_INCIDENTE_ACTUALIZADO, ...salasExtraValidas])
   );
 
   return emitirEventoASalas(salasDestino, "incidente:actualizado", payload);
@@ -297,10 +299,18 @@ export function emitirAvisoDescartado(payload: {
 }
 
 /**
- * Emite la notificación de recurso actualizado a las vistas de Encargado, Supervisor y Mapa.
+ * Emite la notificación de recurso actualizado a las vistas de Encargado, Supervisor, Mapa
+ * y opcionalmente a los cuadrantes involucrados (origen/destino de préstamos).
  */
-export function emitirRecursoActualizado(recurso: Record<string, unknown>): void {
-  emitirEventoASalas(SALAS_RECURSO_ACTUALIZADO, "recurso:actualizado", recurso);
+export function emitirRecursoActualizado(
+  recurso: Record<string, unknown>,
+  cuadranteIds: Array<string | null | undefined> = []
+): void {
+  const salasExtra = [
+    typeof recurso.cuadranteId === "string" ? `cuadrante:${recurso.cuadranteId}` : null,
+    ...cuadranteIds.map((id) => (id ? `cuadrante:${id}` : null)),
+  ].filter((s): s is string => Boolean(s));
+  emitirEventoASalas([...SALAS_RECURSO_ACTUALIZADO, ...salasExtra], "recurso:actualizado", recurso);
 }
 
 /**
@@ -645,11 +655,17 @@ export function emitirCuadrillaCreada(payload: unknown): void {
  * Emite la notificación de cuadrilla actualizada con nueva dotación a las salas operativas (H81 / HU-68).
  */
 export function emitirCuadrillaActualizada(payload: unknown): void {
-  emitirEventoASalas(
-    ["operaciones", "encargado", "sala:encargados", "supervisor", "mapa"],
-    "cuadrilla:actualizada",
-    payload
-  );
+  const salas: string[] = ["operaciones", "encargado", "sala:encargados", "supervisor", "mapa"];
+  const cid =
+    payload && typeof payload === "object"
+      ? (payload as { cuadranteId?: string | null; cuadrante?: { id?: string | null } | null })
+          .cuadranteId ??
+        (payload as { cuadrante?: { id?: string | null } | null }).cuadrante?.id
+      : null;
+  if (typeof cid === "string" && cid.trim() !== "") {
+    salas.push(`cuadrante:${cid}`);
+  }
+  emitirEventoASalas(salas, "cuadrilla:actualizada", payload);
 }
 
 /**
@@ -676,11 +692,11 @@ export function notificarPatrullaActualizada(payload: {
   actualizadoEn: string;
 }): void {
   const patrullaRoom = `patrulla:${payload.patrullaId}`;
-  emitirEventoASalas(
-    ["encargado", "sala:encargados", "supervisor", "mapa", patrullaRoom],
-    "patrulla:actualizada",
-    payload
-  );
+  const salas: string[] = ["encargado", "sala:encargados", "supervisor", "mapa", patrullaRoom];
+  if (payload.cuadranteId) {
+    salas.push(`cuadrante:${payload.cuadranteId}`);
+  }
+  emitirEventoASalas(salas, "patrulla:actualizada", payload);
 }
 
 export const emitirPatrullaActualizada = notificarPatrullaActualizada;
@@ -1099,11 +1115,78 @@ export function notificarMisionHitoRegistrado(payload: MisionHitoRegistradoPaylo
 }
 
 /**
+ * Emite un evento de creación de solicitud de apoyo hacia la bandeja centralizada
+ * (`solicitudes_apoyo:bandeja`), roles globales autorizados y la sala del cuadrante solicitante.
+ */
+export function emitirSolicitudApoyoCreada(
+  payload: unknown,
+  cuadranteSolicitanteId?: string | null
+): void {
+  const salas: string[] = ["solicitudes_apoyo:bandeja"];
+  if (cuadranteSolicitanteId) {
+    salas.push(`cuadrante:${cuadranteSolicitanteId}`);
+  }
+  emitirYPropagarPorRedis(salas, "solicitud_apoyo:creada", payload);
+}
+
+/**
+ * Emite actualizaciones de una solicitud de apoyo (aprobación, rechazo, cierre o retorno)
+ * hacia la bandeja centralizada y todos los cuadrantes involucrados (solicitante y cedentes).
+ */
+export function emitirSolicitudApoyoActualizada(
+  payload: unknown,
+  cuadranteIds: Array<string | null | undefined> = []
+): void {
+  const salas = new Set<string>(["solicitudes_apoyo:bandeja"]);
+  for (const cid of cuadranteIds) {
+    if (cid) salas.add(`cuadrante:${cid}`);
+  }
+  emitirYPropagarPorRedis(Array.from(salas), "solicitud_apoyo:actualizada", payload);
+}
+
+/**
+ * Emite una notificación operativa persistida hacia la sala personal `usuario:<id>`.
+ */
+export function emitirNotificacionOperativa(
+  usuarioDestinoId: string,
+  payload: unknown
+): void {
+  if (!usuarioDestinoId) return;
+  emitirYPropagarPorRedis(`usuario:${usuarioDestinoId}`, "notificacion:nueva", payload);
+}
+
+/**
+ * Emite un evento arbitrario adicional a las salas de cuadrante especificadas.
+ */
+export function emitirACuadrantes(
+  cuadranteIds: Array<string | null | undefined>,
+  event: keyof ServerToClientEvents,
+  payload: unknown
+): void {
+  const salas = Array.from(
+    new Set(
+      cuadranteIds
+        .filter((cid): cid is string => typeof cid === "string" && cid.trim() !== "")
+        .map((cid) => `cuadrante:${cid}`)
+    )
+  );
+  if (salas.length === 0) return;
+  emitirEventoASalas(salas, event, payload);
+}
+
+/**
  * Emite la posición de telemetría de una unidad hacia la sala 'mapa'
  * (localmente y replicada vía Redis Pub/Sub para multi-instancia).
  */
 export function notificarTelemetriaPosicion(posicion: PosicionUnidadActivaDTO): void {
-  emitirYPropagarPorRedis("mapa", "telemetria:posicion", posicion);
+  const salas: string[] = ["mapa"];
+  const cid = (posicion as { cuadranteId?: string | null }).cuadranteId;
+  if (cid) {
+    salas.push(`cuadrante:${cid}`);
+    emitirYPropagarPorRedis(salas, "telemetria:posicion", posicion);
+  } else {
+    emitirYPropagarPorRedis("mapa", "telemetria:posicion", posicion);
+  }
 }
 
 /**

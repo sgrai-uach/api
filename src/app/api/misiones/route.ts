@@ -20,6 +20,11 @@ import {
   PERMISO_CREAR_REPORTE,
 } from "@/modules/seguridad/permisos.constants";
 import {
+  esActorRestringidoACuadrante,
+  resolverCuadranteObligatorio,
+  validarPertenenciaCuadrante,
+} from "@/modules/seguridad/alcance-territorial.service";
+import {
   UnauthorizedError,
   ForbiddenError,
   NotFoundError,
@@ -58,8 +63,9 @@ export async function GET(request: NextRequest) {
     // historial H24. Los perfiles de terreno solo acceden a la sincronización PWA
     // de su propia unidad y nunca al historial de misiones finalizadas.
     let esPerfilSoloTerreno = false;
+    let actorLectura = null as Awaited<ReturnType<typeof verificarPermiso>> | null;
     try {
-      await verificarPermiso(usuarioId, PERMISO_LEER_MISION);
+      actorLectura = await verificarPermiso(usuarioId, PERMISO_LEER_MISION);
     } catch (errorPermiso) {
       if (!(errorPermiso instanceof ForbiddenError)) {
         throw errorPermiso;
@@ -129,7 +135,17 @@ export async function GET(request: NextRequest) {
       return NextResponse.json(resultado, { status: 200 });
     }
 
-    const resultado = await listarMisionesService(validacion.data);
+    const cuadranteEfectivo = actorLectura
+      ? await resolverCuadranteObligatorio(actorLectura, validacion.data.cuadranteId, {
+          ruta: "/api/misiones",
+          metodo: "GET",
+        })
+      : validacion.data.cuadranteId;
+
+    const resultado = await listarMisionesService({
+      ...validacion.data,
+      ...(cuadranteEfectivo ? { cuadranteId: cuadranteEfectivo } : {}),
+    });
     return NextResponse.json(resultado, { status: 200 });
   } catch (error: unknown) {
     if (error instanceof UnauthorizedError) {
@@ -192,6 +208,39 @@ export async function POST(request: NextRequest) {
         );
       }
 
+      if (esActorRestringidoACuadrante(usuarioAutenticado)) {
+        const { db } = await import("@/lib/db");
+        const inc = await db
+          .selectFrom("incidente")
+          .select(["cuadrante_id", "estado"])
+          .where("id", "=", validacion.data.incidenteId)
+          .executeTakeFirst();
+        if (inc) {
+          await validarPertenenciaCuadrante(usuarioAutenticado, inc.cuadrante_id ?? null, "el incidente", {
+            ruta: "/api/misiones",
+            metodo: "POST",
+            entidadId: validacion.data.incidenteId,
+          });
+          if (String(inc.estado).toUpperCase() === "REPORTADO") {
+            throw new ForbiddenError(
+              "No puede despachar cuadrillas a un incidente aún no derivado por el Encargado de Operaciones."
+            );
+          }
+        }
+        const cuad = await db
+          .selectFrom("cuadrilla")
+          .select("cuadrante_id")
+          .where("id", "=", validacion.data.cuadrillaId)
+          .executeTakeFirst();
+        if (cuad) {
+          await validarPertenenciaCuadrante(usuarioAutenticado, cuad.cuadrante_id ?? null, "la cuadrilla", {
+            ruta: "/api/misiones",
+            metodo: "POST",
+            entidadId: validacion.data.cuadrillaId,
+          });
+        }
+      }
+
       const resultado = await asignarCuadrillaMisionService(
         validacion.data,
         usuarioAutenticado.id
@@ -211,6 +260,34 @@ export async function POST(request: NextRequest) {
           },
           { status: 400 }
         );
+      }
+
+      if (esActorRestringidoACuadrante(usuarioAutenticado)) {
+        const { db } = await import("@/lib/db");
+        const inc = await db
+          .selectFrom("incidente")
+          .select("cuadrante_id")
+          .where("id", "=", validacion.data.incidenteId)
+          .executeTakeFirst();
+        if (inc) {
+          await validarPertenenciaCuadrante(usuarioAutenticado, inc.cuadrante_id ?? null, "el incidente", {
+            ruta: "/api/misiones",
+            metodo: "POST",
+            entidadId: validacion.data.incidenteId,
+          });
+        }
+        const pat = await db
+          .selectFrom("patrulla_verificadora")
+          .select("cuadrante_id")
+          .where("id", "=", validacion.data.patrullaId)
+          .executeTakeFirst();
+        if (pat) {
+          await validarPertenenciaCuadrante(usuarioAutenticado, pat.cuadrante_id ?? null, "la patrulla verificadora", {
+            ruta: "/api/misiones",
+            metodo: "POST",
+            entidadId: validacion.data.patrullaId,
+          });
+        }
       }
 
       const resultado = await asignarPatrullaVerificacionService(

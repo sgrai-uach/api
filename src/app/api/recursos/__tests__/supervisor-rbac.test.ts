@@ -12,6 +12,7 @@ describe("HU-50: Listado de Recursos para Supervisor — Control de Acceso y RBA
 
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.spyOn(recursoRepository, "obtenerPrestamosTemporalesDeRecursosRepo").mockResolvedValue([]);
   });
 
   describe("1. Visualización de recursos (GET /api/recursos)", () => {

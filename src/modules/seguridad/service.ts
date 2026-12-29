@@ -78,9 +78,9 @@ export class SeguridadService {
       );
     }
 
-    const esAdmin = esRolAdministrador(undefined, usuario.rolNombre);
+    const esAdmin = esRolAdministrador(usuario.rolCodigo, usuario.rolNombre);
     if (esAdmin) {
-      return { ...usuario, esAdmin: true, permisos: [] };
+      return { ...usuario, esAdmin: true, esGlobal: true, cuadranteId: null, permisos: [] };
     }
 
     const permisosDelRol =

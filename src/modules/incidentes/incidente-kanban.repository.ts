@@ -68,12 +68,18 @@ export function sanearPatronBusqueda(termino: string): string {
  */
 export async function listarIncidentesPaginadosRepo(
   filtros: ListarIncidentesQuery,
-  dbInstancia = db
+  dbInstancia = db,
+  opciones?: { excluirReportados?: boolean }
 ) {
   let consultaBase = dbInstancia
     .selectFrom("incidente")
     .leftJoin("informante", "informante.id", "incidente.informante_id")
     .leftJoin("cuadrante", "cuadrante.id", "incidente.cuadrante_id");
+
+  // Exclusión estricta de incidentes REPORTADO (aún no derivados por Encargado de Operaciones)
+  if (opciones?.excluirReportados) {
+    consultaBase = consultaBase.where(sql<boolean>`upper(incidente.estado) <> 'REPORTADO'`);
+  }
 
   // Filtro por Estado (en mayúsculas canónicas conforme a GEMINI.md §6 para aprovechar idx_incidente_cuadrante_estado_creado_en)
   if (filtros.estado) {

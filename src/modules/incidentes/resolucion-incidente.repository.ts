@@ -1,17 +1,28 @@
 import { sql } from "kysely";
 import { db } from "@/lib/db";
 import { ConflictError, NotFoundError } from "@/modules/seguridad/errors";
+import {
+  validarPertenenciaCuadrante,
+  type ActorAlcanceTerritorial,
+} from "@/modules/seguridad/alcance-territorial.service";
+import {
+  devolverAsignacionesTemporalesTx,
+  type ResultadoDevolucionTemporales,
+} from "@/modules/solicitudes-apoyo/solicitud-apoyo.repository";
+import type { DevolucionRecursoInput } from "@/modules/solicitudes-apoyo/solicitud-apoyo.schema";
 import type { MisionResolucionEstado } from "./resolucion-incidente.schema";
 
 export interface ResolverIncidenteRepoResult {
   id: string;
   codigo: string;
   codigoSeguimiento?: string | null;
+  cuadranteId?: string | null;
   estado: "RESUELTO";
   prioridad: string;
   fechaCierre: string;
   actualizadoEn: string;
   salasUnidad: string[];
+  devolucionTemporales?: ResultadoDevolucionTemporales;
 }
 
 function normalizarEstado(estado: string | null | undefined): string {
@@ -49,12 +60,16 @@ function aIso(fecha: Date | string | null | undefined): string {
  * (misión -> incidente) y evitar un posible deadlock.
  */
 export async function resolverIncidenteRepo(
-  incidenteId: string
+  incidenteId: string,
+  opciones?: {
+    actor?: ActorAlcanceTerritorial;
+    devolucionesRecursos?: DevolucionRecursoInput[];
+  }
 ): Promise<ResolverIncidenteRepoResult> {
   return await db.transaction().execute(async (trx) => {
     const incidente = await trx
       .selectFrom("incidente")
-      .select(["id", "codigo", "estado", "prioridad"])
+      .select(["id", "codigo", "estado", "prioridad", "cuadrante_id"])
       .where("id", "=", incidenteId)
       .forUpdate()
       .executeTakeFirst();
@@ -62,6 +77,15 @@ export async function resolverIncidenteRepo(
     if (!incidente) {
       throw new NotFoundError(
         "No se encontró ningún incidente con el identificador proporcionado."
+      );
+    }
+
+    if (opciones?.actor) {
+      await validarPertenenciaCuadrante(
+        opciones.actor,
+        incidente.cuadrante_id ?? null,
+        "el incidente",
+        { ruta: `/api/incidentes/${incidenteId}`, metodo: "PATCH", entidadId: incidenteId }
       );
     }
 
@@ -170,17 +194,32 @@ export async function resolverIncidenteRepo(
       );
     }
 
+    // Retorno automático y liquidación de recursos prestados temporalmente al resolver
+    const devolucionTemporales = await devolverAsignacionesTemporalesTx(trx, {
+      incidenteId,
+      motivoCierre: "CIERRE_INCIDENTE_RESUELTO",
+      usuarioId: opciones?.actor?.id ?? null,
+      forzar: true,
+      devoluciones: opciones?.devolucionesRecursos,
+    });
+
+    const salasFinales = incidente.cuadrante_id
+      ? Array.from(new Set([...salasUnidad, `cuadrante:${incidente.cuadrante_id}`]))
+      : salasUnidad;
+
     return {
       id: incidenteActualizado.id,
       codigo: incidenteActualizado.codigo,
       ...(incidenteActualizado.codigo_seguimiento != null
         ? { codigoSeguimiento: incidenteActualizado.codigo_seguimiento }
         : {}),
+      cuadranteId: incidente.cuadrante_id ?? null,
       estado: "RESUELTO",
       prioridad: incidente.prioridad,
       fechaCierre: aIso(incidenteActualizado.fecha_cierre),
       actualizadoEn: aIso(incidenteActualizado.actualizado_en),
-      salasUnidad,
+      salasUnidad: salasFinales,
+      devolucionTemporales,
     };
   });
 }

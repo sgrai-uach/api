@@ -13,7 +13,14 @@ import {
   PERMISO_EJECUTAR_MISION_TERRENO,
   PERMISO_CREAR_REPORTE,
 } from "@/modules/seguridad/permisos.constants";
-import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/auth.errors";
+import {
+  esActorRestringidoACuadrante,
+  validarPertenenciaCuadrante,
+} from "@/modules/seguridad/alcance-territorial.service";
+import {
+  UnauthorizedError,
+  ForbiddenError,
+} from "@/modules/seguridad/auth.errors";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -29,8 +36,9 @@ export async function GET(req: NextRequest, props: RouteContext) {
   try {
     // 1. Extraer cabecera y validar autorización RBAC
     const usuarioId = await extraerUsuarioId(req);
+    let actorMando = null as Awaited<ReturnType<typeof verificarPermiso>> | null;
     try {
-      await verificarPermiso(usuarioId, PERMISO_LEER_MISION);
+      actorMando = await verificarPermiso(usuarioId, PERMISO_LEER_MISION);
     } catch (errorPermiso) {
       if (!(errorPermiso instanceof ForbiddenError)) {
         throw errorPermiso;
@@ -85,7 +93,7 @@ export async function GET(req: NextRequest, props: RouteContext) {
       );
     }
 
-    // 4. Control horizontal IDOR para perfiles de terreno
+    // 4. Control horizontal IDOR para perfiles de terreno o por cuadrante
     if (usuarioId) {
       const { soloTerreno } = await esUsuarioSoloTerreno(usuarioId);
       if (soloTerreno) {
@@ -98,6 +106,27 @@ export async function GET(req: NextRequest, props: RouteContext) {
             "No tiene autorización para consultar el detalle de una misión asignada a otra unidad."
           );
         }
+      } else if (actorMando && esActorRestringidoACuadrante(actorMando)) {
+        const { db } = await import("@/lib/db");
+        const misionRow = await db
+          .selectFrom("mision")
+          .leftJoin("incidente", "incidente.id", "mision.incidente_id")
+          .leftJoin("cuadrilla", "cuadrilla.id", "mision.cuadrilla_id")
+          .leftJoin("patrulla_verificadora", "patrulla_verificadora.id", "mision.patrulla_id")
+          .select([
+            "incidente.cuadrante_id as inc_cid",
+            "cuadrilla.cuadrante_id as cua_cid",
+            "patrulla_verificadora.cuadrante_id as pat_cid",
+          ])
+          .where("mision.id", "=", resultadoValidacion.data)
+          .executeTakeFirst();
+        const cuadEfectivo =
+          misionRow?.inc_cid ?? misionRow?.cua_cid ?? misionRow?.pat_cid ?? null;
+        await validarPertenenciaCuadrante(actorMando, cuadEfectivo, "la misión", {
+          ruta: `/api/misiones/${id}`,
+          metodo: "GET",
+          entidadId: id,
+        });
       }
     }
 

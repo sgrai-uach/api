@@ -37,6 +37,9 @@ export interface UsuarioAutenticado {
   email: string;
   rolId: string;
   rolNombre: string;
+  rolCodigo?: string;
+  esGlobal?: boolean;
+  cuadranteId?: string | null;
   activo: boolean;
   esAdmin?: boolean;
   permisos?: string[];

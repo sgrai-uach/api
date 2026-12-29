@@ -21,6 +21,8 @@ export interface DatosInsertarRecurso {
 
 export interface FiltrosListarRecursos {
   cuadranteId?: string;
+  /** Cuando es true, incluye además recursos con asignación temporal activa hacia `cuadranteId`. */
+  incluirPrestamosTemporales?: boolean;
   estado?: EstadoRecurso;
   esIndividual?: boolean;
   clase?: string;
@@ -212,7 +214,22 @@ export async function listarRecursosPaginados(
     ]);
 
   if (filtros.cuadranteId) {
-    query = query.where("recurso.cuadrante_id", "=", filtros.cuadranteId);
+    if (filtros.incluirPrestamosTemporales) {
+      const cid = filtros.cuadranteId;
+      query = query.where((eb) =>
+        eb.or([
+          eb("recurso.cuadrante_id", "=", cid),
+          sql<boolean>`EXISTS (
+            SELECT 1 FROM asignacion_temporal_recurso atr_in
+            WHERE atr_in.recurso_id = recurso.id
+              AND atr_in.cuadrante_destino_id = ${cid}
+              AND atr_in.estado IN ('ACTIVA', 'EN_CUADRILLA')
+          )`,
+        ])
+      );
+    } else {
+      query = query.where("recurso.cuadrante_id", "=", filtros.cuadranteId);
+    }
   }
 
   if (filtros.estado) {
@@ -273,7 +290,22 @@ export async function contarRecursos(filtros: FiltrosListarRecursos): Promise<nu
   let query = db.selectFrom("recurso").where("recurso.eliminado_en", "is", null);
 
   if (filtros.cuadranteId) {
-    query = query.where("recurso.cuadrante_id", "=", filtros.cuadranteId);
+    if (filtros.incluirPrestamosTemporales) {
+      const cid = filtros.cuadranteId;
+      query = query.where((eb) =>
+        eb.or([
+          eb("recurso.cuadrante_id", "=", cid),
+          sql<boolean>`EXISTS (
+            SELECT 1 FROM asignacion_temporal_recurso atr_in
+            WHERE atr_in.recurso_id = recurso.id
+              AND atr_in.cuadrante_destino_id = ${cid}
+              AND atr_in.estado IN ('ACTIVA', 'EN_CUADRILLA')
+          )`,
+        ])
+      );
+    } else {
+      query = query.where("recurso.cuadrante_id", "=", filtros.cuadranteId);
+    }
   }
 
   if (filtros.estado) {
@@ -366,6 +398,40 @@ export async function verificarAsignacionesActivasRecurso(id: string): Promise<{
 /**
  * Aplica el borrado lógico a un recurso existente, estampando fecha y usuario responsable.
  */
+export async function obtenerPrestamosTemporalesDeRecursosRepo(
+  recursoIds: string[]
+) {
+  if (recursoIds.length === 0) return [];
+  return await db
+    .selectFrom("asignacion_temporal_recurso as atr")
+    .innerJoin("solicitud_apoyo_recurso as sar", "sar.id", "atr.solicitud_apoyo_id")
+    .innerJoin("incidente as i", "i.id", "atr.incidente_id")
+    .leftJoin("cuadrante as co", "co.id", "atr.cuadrante_origen_id")
+    .innerJoin("cuadrante as cd", "cd.id", "atr.cuadrante_destino_id")
+    .select([
+      "atr.id",
+      "atr.recurso_id",
+      "atr.solicitud_apoyo_id",
+      "sar.codigo as solicitud_codigo",
+      "atr.incidente_id",
+      "i.codigo as incidente_codigo",
+      "atr.cuadrante_origen_id",
+      "co.nombre as cuadrante_origen_nombre",
+      "atr.cuadrante_destino_id",
+      "cd.nombre as cuadrante_destino_nombre",
+      "atr.es_consumible",
+      "atr.cantidad_asignada",
+      "atr.cantidad_en_cuadrilla",
+      "atr.cantidad_consumida",
+      "atr.estado",
+      "atr.fecha_estimada_retorno",
+    ])
+    .where("atr.recurso_id", "in", recursoIds)
+    .where("atr.estado", "in", ["ACTIVA", "EN_CUADRILLA"])
+    .orderBy("atr.asignado_en", "desc")
+    .execute();
+}
+
 export async function marcarRecursoEliminado(id: string, eliminadoPorId: string) {
   const fila = await db
     .updateTable("recurso")

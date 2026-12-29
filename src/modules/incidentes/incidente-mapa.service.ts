@@ -33,18 +33,22 @@ export function normalizarEstadoIncidenteActivo(
 }
 
 export async function listarIncidentesMapaService(
-  filtros: Omit<ListarIncidentesMapaQuery, "formato"> & { formato: "geojson" }
+  filtros: Omit<ListarIncidentesMapaQuery, "formato"> & { formato: "geojson" },
+  opciones?: { excluirReportados?: boolean }
 ): Promise<IncidentesMapaGeoJsonResponse>;
 export async function listarIncidentesMapaService(
-  filtros: Omit<ListarIncidentesMapaQuery, "formato"> & { formato?: "estandar" }
+  filtros: Omit<ListarIncidentesMapaQuery, "formato"> & { formato?: "estandar" },
+  opciones?: { excluirReportados?: boolean }
 ): Promise<ListarIncidentesMapaResponse>;
 export async function listarIncidentesMapaService(
-  filtros: ListarIncidentesMapaQuery
+  filtros: ListarIncidentesMapaQuery,
+  opciones?: { excluirReportados?: boolean }
 ): Promise<ListarIncidentesMapaResponse | IncidentesMapaGeoJsonResponse>;
 export async function listarIncidentesMapaService(
-  filtros: ListarIncidentesMapaQuery
+  filtros: ListarIncidentesMapaQuery,
+  opciones?: { excluirReportados?: boolean }
 ): Promise<ListarIncidentesMapaResponse | IncidentesMapaGeoJsonResponse> {
-  const { filas, total } = await listarIncidentesMapaRepo(filtros);
+  const { filas, total } = await listarIncidentesMapaRepo(filtros, undefined, opciones);
 
   if (filtros.formato === "geojson") {
     const features = filas

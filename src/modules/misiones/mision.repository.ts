@@ -34,6 +34,7 @@ import {
   PERMISO_EJECUTAR_MISION_TERRENO,
   PERMISO_VERIFICAR_MISION_TERRENO,
 } from "@/modules/seguridad/permisos.constants";
+import { devolverAsignacionesTemporalesTx } from "@/modules/solicitudes-apoyo/solicitud-apoyo.repository";
 
 export type MisionTrx = Transaction<Database>;
 
@@ -1526,12 +1527,86 @@ export async function asignarCuadrillaIncidenteRepo(
         const cantidadInventario = Number(recurso.cantidad_inventario);
         const cantidadEnUso = Number(recurso.cantidad_en_uso ?? 0);
         const cantidadMinima = Number(recurso.cantidad_minima ?? 0);
-        const disponible = Math.max(0, cantidadInventario - cantidadEnUso);
 
-        if (item.cantidad > disponible) {
-          throw new ConflictError(
-            `Stock insuficiente para el recurso adicional '${recurso.nombre}' (solicitado: ${item.cantidad}, disponible: ${disponible}).`
+        // Detectar si el recurso proviene de una asignación temporal activa hacia el cuadrante del incidente
+        let asignacionTemporal = null as null | {
+          id: string;
+          cantidad_asignada: number;
+          cantidad_en_cuadrilla: number;
+          cantidad_consumida: number;
+        };
+
+        if (item.asignacionTemporalId) {
+          const atr = await trx
+            .selectFrom("asignacion_temporal_recurso")
+            .select([
+              "id",
+              "cantidad_asignada",
+              "cantidad_en_cuadrilla",
+              "cantidad_consumida",
+              "recurso_id",
+              "cuadrante_destino_id",
+              "estado",
+            ])
+            .where("id", "=", item.asignacionTemporalId)
+            .forUpdate()
+            .executeTakeFirst();
+
+          if (!atr || atr.recurso_id !== item.recursoId) {
+            throw new NotFoundError(
+              `La asignación temporal '${item.asignacionTemporalId}' no existe o no corresponde al recurso '${recurso.nombre}'.`
+            );
+          }
+          if (!["ACTIVA", "EN_CUADRILLA"].includes(atr.estado)) {
+            throw new ConflictError(
+              `La asignación temporal del recurso '${recurso.nombre}' ya no está activa.`
+            );
+          }
+          if (incidente.cuadrante_id && atr.cuadrante_destino_id !== incidente.cuadrante_id) {
+            throw new ConflictError(
+              `El préstamo temporal de '${recurso.nombre}' pertenece a otro cuadrante distinto al del incidente.`
+            );
+          }
+          asignacionTemporal = atr;
+        } else if (incidente.cuadrante_id) {
+          const atrAuto = await trx
+            .selectFrom("asignacion_temporal_recurso")
+            .select([
+              "id",
+              "cantidad_asignada",
+              "cantidad_en_cuadrilla",
+              "cantidad_consumida",
+            ])
+            .where("recurso_id", "=", item.recursoId)
+            .where("cuadrante_destino_id", "=", incidente.cuadrante_id)
+            .where("estado", "in", ["ACTIVA", "EN_CUADRILLA"])
+            .orderBy("asignado_en", "asc")
+            .forUpdate()
+            .executeTakeFirst();
+          if (atrAuto) {
+            asignacionTemporal = atrAuto;
+          }
+        }
+
+        if (asignacionTemporal) {
+          const saldoPrestamo = Math.max(
+            0,
+            Number(asignacionTemporal.cantidad_asignada) -
+              Number(asignacionTemporal.cantidad_en_cuadrilla) -
+              Number(asignacionTemporal.cantidad_consumida)
           );
+          if (item.cantidad > saldoPrestamo) {
+            throw new ConflictError(
+              `Cantidad superior al saldo disponible del préstamo temporal para '${recurso.nombre}' (solicitado: ${item.cantidad}, disponible: ${saldoPrestamo}).`
+            );
+          }
+        } else {
+          const disponible = Math.max(0, cantidadInventario - cantidadEnUso);
+          if (item.cantidad > disponible) {
+            throw new ConflictError(
+              `Stock insuficiente para el recurso adicional '${recurso.nombre}' (solicitado: ${item.cantidad}, disponible: ${disponible}).`
+            );
+          }
         }
 
         if (recurso.es_individual) {
@@ -1579,6 +1654,7 @@ export async function asignarCuadrillaIncidenteRepo(
             .updateTable("cuadrilla_recurso")
             .set({
               cantidad_asignada: cantidadAsignadaFinal,
+              ...(asignacionTemporal ? { asignacion_temporal_id: asignacionTemporal.id } : {}),
             })
             .where("id", "=", asignacionActual.id)
             .execute();
@@ -1589,30 +1665,48 @@ export async function asignarCuadrillaIncidenteRepo(
               cuadrilla_id: input.cuadrillaId,
               recurso_id: item.recursoId,
               cantidad_asignada: item.cantidad,
+              asignacion_temporal_id: asignacionTemporal?.id ?? null,
               activo: true,
               desvinculado_en: null,
             })
             .execute();
         }
 
-        const nuevoEnUso = cantidadEnUso + item.cantidad;
-        const nuevoEstado = calcularDisponibilidadOperativa(
-          recurso.estado as EstadoRecurso,
-          cantidadInventario,
-          nuevoEnUso,
-          cantidadMinima
-        );
+        let nuevoEnUso = cantidadEnUso;
+        let nuevoEstado = recurso.estado as EstadoRecurso;
 
-        await trx
-          .updateTable("recurso")
-          .set({
-            cantidad_en_uso: nuevoEnUso,
-            estado: nuevoEstado,
-            actualizado_por_id: usuarioId,
-            actualizado_en: sql`CURRENT_TIMESTAMP`,
-          })
-          .where("id", "=", item.recursoId)
-          .execute();
+        if (asignacionTemporal) {
+          // No duplicar la reserva en recurso.cantidad_en_uso (ya reservado al aprobar el préstamo)
+          await trx
+            .updateTable("asignacion_temporal_recurso")
+            .set({
+              cantidad_en_cuadrilla: Number(asignacionTemporal.cantidad_en_cuadrilla) + item.cantidad,
+              cuadrilla_id: input.cuadrillaId,
+              mision_id: nuevaMision.id,
+              estado: "EN_CUADRILLA",
+            })
+            .where("id", "=", asignacionTemporal.id)
+            .execute();
+        } else {
+          nuevoEnUso = cantidadEnUso + item.cantidad;
+          nuevoEstado = calcularDisponibilidadOperativa(
+            recurso.estado as EstadoRecurso,
+            cantidadInventario,
+            nuevoEnUso,
+            cantidadMinima
+          );
+
+          await trx
+            .updateTable("recurso")
+            .set({
+              cantidad_en_uso: nuevoEnUso,
+              estado: nuevoEstado,
+              actualizado_por_id: usuarioId,
+              actualizado_en: sql`CURRENT_TIMESTAMP`,
+            })
+            .where("id", "=", item.recursoId)
+            .execute();
+        }
 
         recursosAdicionalesAsignados.push({
           id: recurso.id,
@@ -1625,6 +1719,7 @@ export async function asignarCuadrillaIncidenteRepo(
     }
 
     // 8. Transición atómica de incidente a 'EN_ATENCION' con precondición de estado (BUG-H21-API-01)
+    // Incluye DERIVADO_CUADRANTE para permitir despacho directo de cuadrilla sobre incidentes derivados.
     const incidenteActualizado = await trx
       .updateTable("incidente")
       .set({
@@ -1632,7 +1727,7 @@ export async function asignarCuadrillaIncidenteRepo(
         actualizado_en: sql`CURRENT_TIMESTAMP`,
       })
       .where("id", "=", input.incidenteId)
-      .where("estado", "in", ["REPORTADO", "VERIFICANDO", "EN_ATENCION"])
+      .where("estado", "in", ["REPORTADO", "DERIVADO_CUADRANTE", "VERIFICANDO", "EN_ATENCION"])
       .returning(["id", "codigo", "codigo_seguimiento", "estado", "prioridad"])
       .executeTakeFirst();
 
@@ -2423,6 +2518,15 @@ export async function crearReporteVerificacionYCerrarMisionRepo(
             : null,
           motivoNoAbordable: incidenteActualizado.motivo_no_abordable ?? null,
         };
+
+        if (dictamen === "NO_ABORDABLE") {
+          await devolverAsignacionesTemporalesTx(trx, {
+            incidenteId: misionExistente.incidente_id,
+            motivoCierre: "CIERRE_INCIDENTE_NO_ABORDABLE",
+            usuarioId,
+            forzar: true,
+          });
+        }
       }
 
       // 11. Registrar hito de cierre en `mision_hito`
@@ -4611,7 +4715,7 @@ export async function cerrarMisionCuadrillaRepo(
 
           const asignacion = await trx
             .selectFrom("cuadrilla_recurso")
-            .select(["id", "cantidad_asignada"])
+            .select(["id", "cantidad_asignada", "asignacion_temporal_id"])
             .where("cuadrilla_id", "=", misionExistente.cuadrilla_id)
             .where("recurso_id", "=", item.recursoId)
             .where("activo", "=", true)
@@ -4680,6 +4784,17 @@ export async function cerrarMisionCuadrillaRepo(
                   desvinculado_en: sql`CURRENT_TIMESTAMP`,
                 })
                 .where("id", "=", asignacion.id)
+                .execute();
+            }
+
+            if (asignacion.asignacion_temporal_id) {
+              await trx
+                .updateTable("asignacion_temporal_recurso")
+                .set({
+                  cantidad_consumida: sql`cantidad_consumida + ${descuentoEnUso}`,
+                  cantidad_en_cuadrilla: sql`GREATEST(0, cantidad_en_cuadrilla - ${descuentoEnUso})`,
+                })
+                .where("id", "=", asignacion.asignacion_temporal_id)
                 .execute();
             }
           }

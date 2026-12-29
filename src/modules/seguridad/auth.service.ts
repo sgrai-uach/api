@@ -7,7 +7,10 @@ export interface UsuarioAutenticado {
   id: string;
   nombre: string;
   rol: string;
+  rolCodigo?: string;
   esAdmin?: boolean;
+  esGlobal?: boolean;
+  cuadranteId?: string | null;
   permisos?: string[];
 }
 
@@ -22,7 +25,10 @@ async function obtenerUsuarioActivoYPermisos(
   id: string;
   nombre: string;
   rol: string;
+  rolCodigo: string;
   esAdmin: boolean;
+  esGlobal: boolean;
+  cuadranteId: string | null;
   permisos: string[];
 }> {
   if (!usuarioId || usuarioId.trim() === "") {
@@ -40,9 +46,11 @@ async function obtenerUsuarioActivoYPermisos(
       "usuario.id",
       "usuario.nombre",
       "usuario.activo",
+      "usuario.cuadrante_id",
       "rol.codigo as rol_codigo",
       "rol.nombre as rol_nombre",
       "rol.id as rol_id",
+      "rol.es_global as rol_es_global",
     ])
     .where("usuario.id", "=", usuarioId)
     .executeTakeFirst();
@@ -62,7 +70,10 @@ async function obtenerUsuarioActivoYPermisos(
       id: usuario.id,
       nombre: usuario.nombre,
       rol: usuario.rol_nombre,
+      rolCodigo: usuario.rol_codigo ?? "ADMIN",
       esAdmin: true,
+      esGlobal: true,
+      cuadranteId: null,
       permisos: [],
     };
   }
@@ -80,7 +91,11 @@ async function obtenerUsuarioActivoYPermisos(
     id: usuario.id,
     nombre: usuario.nombre,
     rol: usuario.rol_nombre,
+    rolCodigo: usuario.rol_codigo ?? "",
     esAdmin: false,
+    esGlobal:
+      usuario.rol_es_global !== undefined ? Boolean(usuario.rol_es_global) : true,
+    cuadranteId: usuario.cuadrante_id ?? null,
     permisos: Array.from(permisosSet),
   };
 }
@@ -99,7 +114,10 @@ export async function verificarPermiso(
     id: usuario.id,
     nombre: usuario.nombre,
     rol: usuario.rol,
+    rolCodigo: usuario.rolCodigo,
     esAdmin: usuario.esAdmin,
+    esGlobal: usuario.esGlobal,
+    cuadranteId: usuario.cuadranteId,
     permisos: usuario.permisos,
   };
 }
@@ -115,8 +133,11 @@ export async function verificarAlgunPermiso(
       id: usuario.id,
       nombre: usuario.nombre,
       rol: usuario.rol,
+      rolCodigo: usuario.rolCodigo,
       permisos: [...permisosRequeridos],
       esAdmin: true,
+      esGlobal: true,
+      cuadranteId: null,
     };
   }
 
@@ -131,7 +152,10 @@ export async function verificarAlgunPermiso(
     id: usuario.id,
     nombre: usuario.nombre,
     rol: usuario.rol,
+    rolCodigo: usuario.rolCodigo,
     permisos: usuario.permisos,
     esAdmin: false,
+    esGlobal: usuario.esGlobal,
+    cuadranteId: usuario.cuadranteId,
   };
 }

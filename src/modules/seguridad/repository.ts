@@ -296,8 +296,11 @@ export class SeguridadRepository {
         "usuario.nombre",
         "usuario.email",
         "usuario.activo",
+        "usuario.cuadrante_id",
         "rol.id as rol_id",
+        "rol.codigo as rol_codigo",
         "rol.nombre as rol_nombre",
+        "rol.es_global as rol_es_global",
       ])
       .where("usuario.id", "=", usuarioId)
       .executeTakeFirst();
@@ -312,7 +315,11 @@ export class SeguridadRepository {
       nombre: usuario.nombre,
       email: usuario.email,
       rolId: usuario.rol_id,
+      rolCodigo: usuario.rol_codigo ?? "",
       rolNombre: usuario.rol_nombre,
+      esGlobal:
+        usuario.rol_es_global !== undefined ? Boolean(usuario.rol_es_global) : true,
+      cuadranteId: usuario.cuadrante_id ?? null,
       activo: Boolean(usuario.activo),
     };
   }
@@ -424,7 +431,8 @@ export class SeguridadRepository {
         nombre: usuario.rol_nombre,
         codigo: usuario.rol_codigo ?? "",
         esAdmin,
-        esGlobal: Boolean(usuario.rol_es_global),
+        esGlobal:
+          usuario.rol_es_global !== undefined ? Boolean(usuario.rol_es_global) : true,
       },
       permisos: codigosPermisos,
       puedeAccederTerreno: capacidades.puedeAccederTerreno,

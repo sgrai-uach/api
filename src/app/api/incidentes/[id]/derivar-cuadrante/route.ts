@@ -5,9 +5,11 @@ import { db } from "@/lib/db";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
 import { ForbiddenError, UnauthorizedError } from "@/modules/seguridad/errors";
-import { PERMISO_DERIVAR_CUADRANTE } from "@/modules/seguridad/permisos.constants";
+import { PERMISO_DERIVAR_CUADRANTE, PERMISO_KANBAN_INCIDENTES } from "@/modules/seguridad/permisos.constants";
 import { notificarIncidenteActualizado } from "@/lib/socket";
 import { emitirActualizacionSeguimientoCiudadano } from "@/modules/incidentes/aviso-incidente.service";
+import { crearNotificacionesPorPermisoEnCuadranteTx } from "@/modules/notificaciones/notificacion-operativa.repository";
+import { despacharNotificacionesSocket } from "@/modules/notificaciones/notificacion-operativa.service";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -95,17 +97,38 @@ export async function POST(request: NextRequest, context: RouteContext) {
         .returningAll()
         .executeTakeFirstOrThrow();
 
-      return { incidente: actualizado, cuadrante: cuadrante };
+      const notificaciones = await crearNotificacionesPorPermisoEnCuadranteTx(trx, {
+        cuadranteId: cuadrante.id,
+        permisoCodigo: PERMISO_KANBAN_INCIDENTES,
+        tipo: "INCIDENTE_DERIVADO",
+        titulo: `Incidente derivado: ${actualizado.codigo}`,
+        mensaje: `El Encargado de Operaciones derivó el incidente ${actualizado.codigo} a ${cuadrante.nombre}.`,
+        entidadTipo: "incidente",
+        entidadId: actualizado.id,
+        metadatos: {
+          incidenteId: actualizado.id,
+          codigo: actualizado.codigo,
+          cuadranteId: cuadrante.id,
+          cuadranteNombre: cuadrante.nombre,
+        },
+      });
+
+      return { incidente: actualizado, cuadrante: cuadrante, notificaciones };
     });
 
     const actualizadoEn = new Date().toISOString();
-    notificarIncidenteActualizado({
-      id: resultado.incidente.id,
-      codigo: resultado.incidente.codigo,
-      nuevoEstado: resultado.incidente.estado,
-      prioridad: resultado.incidente.prioridad,
-      actualizadoEn,
-    });
+    notificarIncidenteActualizado(
+      {
+        id: resultado.incidente.id,
+        codigo: resultado.incidente.codigo,
+        nuevoEstado: resultado.incidente.estado,
+        prioridad: resultado.incidente.prioridad,
+        actualizadoEn,
+      },
+      [`cuadrante:${resultado.cuadrante.id}`]
+    );
+
+    despacharNotificacionesSocket(resultado.notificaciones);
 
     emitirActualizacionSeguimientoCiudadano({
       codigoSeguimiento: resultado.incidente.codigo_seguimiento,

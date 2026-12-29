@@ -9,6 +9,10 @@ import {
   PERMISO_LEER_CUADRILLA,
 } from "@/modules/seguridad/permisos.constants";
 import {
+  resolverCuadranteObligatorio,
+  validarPertenenciaCuadrante,
+} from "@/modules/seguridad/alcance-territorial.service";
+import {
   BadRequestError,
   NotFoundError,
   ConflictError,
@@ -67,13 +71,16 @@ export async function listarCuadrillas(
   usuarioId: string | null | undefined
 ): Promise<ListarCuadrillasResponse> {
   // 1. Validar autorización RBAC (requiere recursos:leer, recursos:gestionar o Administrador)
-  await seguridadService.validarAccesoAdministrador(usuarioId, PERMISOS_LECTURA);
+  const actor = await seguridadService.validarAccesoAdministrador(usuarioId, PERMISOS_LECTURA);
 
-  // 2. Normalizar parámetros de paginación y filtros
+  // 2. Normalizar parámetros de paginación y filtros (imponer cuadrante si es rol territorial)
   const pagina = query.pagina ?? query.page ?? 1;
   const limite = query.limite ?? query.limit ?? 10;
   const busqueda = query.busqueda ?? query.q;
-  const cuadranteId = query.cuadranteId;
+  const cuadranteId = await resolverCuadranteObligatorio(actor, query.cuadranteId, {
+    ruta: "/api/cuadrillas",
+    metodo: "GET",
+  });
   const estado = query.estado;
 
   // 3. Ejecutar consulta en repositorio
@@ -193,13 +200,19 @@ export async function obtenerCuadrillaPorId(
   usuarioId: string | null | undefined
 ): Promise<CuadrillaResponse> {
   // 1. Validar autorización RBAC (requiere recursos:leer o Administrador)
-  await seguridadService.validarAccesoAdministrador(usuarioId, PERMISOS_LECTURA);
+  const actor = await seguridadService.validarAccesoAdministrador(usuarioId, PERMISOS_LECTURA);
 
   // 2. Obtener cuadrilla consolidada
   const cuadrilla = await obtenerCuadrillaDetalleUnitario(id);
   if (!cuadrilla) {
     throw new NotFoundError("La cuadrilla operativa especificada no existe.");
   }
+
+  await validarPertenenciaCuadrante(actor, cuadrilla.cuadrante_id ?? null, "la cuadrilla", {
+    ruta: `/api/cuadrillas/${id}`,
+    metodo: "GET",
+    entidadId: id,
+  });
 
   // 3. Mapear a contrato estructurado de respuesta
   return {
@@ -331,6 +344,13 @@ export async function crearCuadrilla(
     [PERMISO_CREAR_RECURSO, PERMISO_CREAR_CUADRILLA]
   );
 
+  await validarPertenenciaCuadrante(
+    usuarioAutenticado,
+    input.cuadranteId,
+    "el cuadrante para crear cuadrillas",
+    { ruta: "/api/cuadrillas", metodo: "POST" }
+  );
+
   // 2. Validar unicidad de nombre (insensible a mayúsculas y espacios superfluos)
   const cuadrillaDuplicada = await buscarCuadrillaPorNombre(input.nombre);
   if (cuadrillaDuplicada) {
@@ -455,6 +475,21 @@ export async function editarCuadrilla(
   const cuadrillaActual = await obtenerCuadrillaPorIdParaEdicion(id);
   if (!cuadrillaActual) {
     throw new NotFoundError("La cuadrilla operativa especificada no existe.");
+  }
+
+  await validarPertenenciaCuadrante(
+    usuarioAutenticado,
+    cuadrillaActual.cuadrante_id ?? null,
+    "la cuadrilla",
+    { ruta: `/api/cuadrillas/${id}`, metodo: "PATCH", entidadId: id }
+  );
+  if (input.cuadranteId) {
+    await validarPertenenciaCuadrante(
+      usuarioAutenticado,
+      input.cuadranteId,
+      "el cuadrante destino",
+      { ruta: `/api/cuadrillas/${id}`, metodo: "PATCH", entidadId: id }
+    );
   }
 
   // 3. Regla de negocio crítica: Bloquear modificación si se encuentra EN_MISION, EN_TRANSITO o EN_OPERACION (409 Conflict)
@@ -758,6 +793,13 @@ export async function desactivarCuadrilla(
   if (!cuadrillaActual) {
     throw new NotFoundError("La cuadrilla operativa especificada no existe o ya fue desactivada.");
   }
+
+  await validarPertenenciaCuadrante(
+    usuarioAutenticado,
+    cuadrillaActual.cuadrante_id ?? null,
+    "la cuadrilla",
+    { ruta: `/api/cuadrillas/${id}`, metodo: "DELETE", entidadId: id }
+  );
 
   // 3. Regla crítica de negocio: Bloquear si se encuentra EN_MISION o tiene misiones activas (409 Conflict)
   const estadoCuadrilla = String(cuadrillaActual.estado);

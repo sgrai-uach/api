@@ -679,6 +679,15 @@ export const RecursoAdicionalDespachoInputSchema = z
         description: "Cantidad física adicional a asignar a la cuadrilla",
         example: 1,
       }),
+    asignacionTemporalId: z
+      .string()
+      .uuid("El identificador de la asignación temporal debe ser un UUID válido.")
+      .optional()
+      .nullable()
+      .openapi({
+        description:
+          "UUID de la asignación temporal activa si el recurso proviene de un préstamo inter-cuadrante (evita doble reserva de stock)",
+      }),
   })
   .openapi("RecursoAdicionalDespachoInput");
 

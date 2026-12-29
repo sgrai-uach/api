@@ -7,12 +7,26 @@ extendZodWithOpenApi(z);
  * HU-86 - Contrato de entrada para declarar formalmente un incidente como RESUELTO.
  * Solo se admite el estado terminal RESUELTO; no se abre una transición genérica.
  */
+export const DevolucionRecursoResolucionSchema = z.object({
+  asignacionTemporalId: z.string().uuid(),
+  cantidadNoUtilizada: z.number().int().min(0),
+  observacion: z.string().trim().max(500).optional().nullable(),
+});
+
 export const ResolverIncidenteInputSchema = z
   .object({
     estado: z.literal("RESUELTO").openapi({
       description: "Estado terminal al que se desea transicionar el incidente.",
       example: "RESUELTO",
     }),
+    devolucionesRecursos: z
+      .array(DevolucionRecursoResolucionSchema)
+      .optional()
+      .default([])
+      .openapi({
+        description:
+          "Cantidades no utilizadas que retornarán al cuadrante base para insumos consumibles prestados.",
+      }),
   })
   .openapi("ResolverIncidenteInput");
 

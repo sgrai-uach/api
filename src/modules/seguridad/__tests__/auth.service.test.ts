@@ -86,7 +86,10 @@ describe("auth.service - verificarPermiso", () => {
       id: usuarioIdValido,
       nombre: "Administrador Central",
       rol: "Administrador",
+      rolCodigo: "ADMIN",
       esAdmin: true,
+      esGlobal: true,
+      cuadranteId: null,
       permisos: [],
     });
   });
@@ -128,6 +131,7 @@ describe("auth.service - verificarPermiso", () => {
       activo: true,
       rol_nombre: "PATRULLA_VERIFICADORA",
       rol_id: "20000000-0000-4000-8000-000000000004",
+      rol_es_global: false,
     };
 
     const executeTakeFirstMock = vi.fn().mockResolvedValueOnce(usuarioOperativo);
@@ -151,7 +155,10 @@ describe("auth.service - verificarPermiso", () => {
       id: usuarioIdValido,
       nombre: "Patrullero Juan",
       rol: "PATRULLA_VERIFICADORA",
+      rolCodigo: "",
       esAdmin: false,
+      esGlobal: false,
+      cuadranteId: null,
       permisos: ["misiones:terreno:verificar"],
     });
   });

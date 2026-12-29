@@ -327,6 +327,40 @@ export const RecursoItemResponseSchema = z.object({
     .openapi({
       description: "Datos de la cuadrante territorial de procedencia",
     }),
+  asignacionTemporal: z
+    .object({
+      id: z.string().uuid(),
+      solicitudApoyoId: z.string().uuid(),
+      solicitudCodigo: z.string(),
+      incidenteId: z.string().uuid(),
+      incidenteCodigo: z.string().nullable(),
+      cuadranteOrigenId: z.string().uuid().nullable(),
+      cuadranteOrigenNombre: z.string(),
+      cuadranteDestinoId: z.string().uuid(),
+      cuadranteDestinoNombre: z.string(),
+      esConsumible: z.boolean(),
+      cantidadAsignada: z.number().int(),
+      cantidadEnCuadrilla: z.number().int(),
+      cantidadConsumida: z.number().int(),
+      cantidadDisponiblePrestamo: z.number().int(),
+      estado: z.string(),
+      fechaEstimadaRetorno: z.string().nullable(),
+    })
+    .nullable()
+    .optional(),
+  prestamosSalientes: z
+    .array(
+      z.object({
+        id: z.string().uuid(),
+        solicitudApoyoId: z.string().uuid(),
+        solicitudCodigo: z.string(),
+        cuadranteDestinoId: z.string().uuid(),
+        cuadranteDestinoNombre: z.string(),
+        cantidadAsignada: z.number().int(),
+        estado: z.string(),
+      })
+    )
+    .optional(),
   creadoPorId: z.string().uuid(),
   creadoEn: z.string(),
   actualizadoEn: z.string(),

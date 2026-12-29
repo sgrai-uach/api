@@ -4,13 +4,17 @@ import { obtenerIncidentesKpisService } from "@/modules/incidentes/incidente-kpi
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import { PERMISO_KANBAN_INCIDENTES } from "@/modules/seguridad/permisos.constants";
+import {
+  debeExcluirIncidentesReportados,
+  resolverCuadranteObligatorio,
+} from "@/modules/seguridad/alcance-territorial.service";
 import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/auth.errors";
 
 export async function GET(req: NextRequest) {
   try {
     // 1. Validar autenticación y permisos RBAC
     const usuarioId = await extraerUsuarioId(req);
-    await verificarPermiso(usuarioId, PERMISO_KANBAN_INCIDENTES);
+    const actor = await verificarPermiso(usuarioId, PERMISO_KANBAN_INCIDENTES);
 
     // 2. Extraer parámetros de consulta
     const { searchParams } = new URL(req.url);
@@ -38,8 +42,22 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    // 4. Invocar servicio
-    const respuesta = await obtenerIncidentesKpisService(resultadoValidacion.data);
+    // 4. Imponer alcance territorial estricto y exclusión de REPORTADO para roles por cuadrante
+    const cuadranteEfectivo = await resolverCuadranteObligatorio(
+      actor,
+      resultadoValidacion.data.cuadranteId,
+      { ruta: "/api/incidentes/kpis", metodo: "GET" }
+    );
+    const excluirReportados = debeExcluirIncidentesReportados(actor);
+
+    // 5. Invocar servicio
+    const respuesta = await obtenerIncidentesKpisService(
+      {
+        ...resultadoValidacion.data,
+        ...(cuadranteEfectivo ? { cuadranteId: cuadranteEfectivo } : {}),
+      },
+      { excluirReportados }
+    );
 
     return NextResponse.json(respuesta, { status: 200 });
   } catch (error) {

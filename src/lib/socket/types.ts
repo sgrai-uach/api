@@ -203,6 +203,9 @@ export interface ServerToClientEvents {
     cuadranteId: string;
     actualizadoEn: string;
   }) => void;
+  "solicitud_apoyo:creada": (payload: unknown) => void;
+  "solicitud_apoyo:actualizada": (payload: unknown) => void;
+  "notificacion:nueva": (payload: unknown) => void;
 }
 
 export interface ClientToServerEvents {

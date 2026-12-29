@@ -6,6 +6,12 @@ import {
   PERMISO_ELIMINAR_RECURSO,
 } from "@/modules/seguridad/permisos.constants";
 import {
+  esActorRestringidoACuadrante,
+  resolverCuadranteObligatorio,
+  validarPertenenciaCuadrante,
+} from "@/modules/seguridad/alcance-territorial.service";
+import { db } from "@/lib/db";
+import {
   BadRequestError,
   NotFoundError,
   ConflictError,
@@ -28,6 +34,7 @@ import {
   contarRecursos,
   verificarAsignacionesActivasRecurso,
   marcarRecursoEliminado,
+  obtenerPrestamosTemporalesDeRecursosRepo,
   type DatosInsertarRecurso,
   type DatosActualizarRecurso,
   type FiltrosListarRecursos,
@@ -57,7 +64,12 @@ export async function listarRecursos(
   usuarioId?: string | null
 ): Promise<ListarRecursosPaginadosResponse> {
   // 1. Validar autorización RBAC (requiere permiso recursos:leer)
-  await seguridadService.validarAccesoAdministrador(usuarioId, [PERMISO_LEER_RECURSO]);
+  const actor = await seguridadService.validarAccesoAdministrador(usuarioId, [PERMISO_LEER_RECURSO]);
+  const restringido = esActorRestringidoACuadrante(actor);
+  const cuadranteEfectivo = await resolverCuadranteObligatorio(actor, query.cuadranteId, {
+    ruta: "/api/recursos",
+    metodo: "GET",
+  });
 
   const pagina = Number(query.page ?? query.pagina ?? 1) || 1;
   const limite = Number(query.limit ?? query.limite ?? 10) || 10;
@@ -72,7 +84,8 @@ export async function listarRecursos(
       : undefined;
 
   const filtros: FiltrosListarRecursos = {
-    cuadranteId: query.cuadranteId,
+    cuadranteId: cuadranteEfectivo,
+    incluirPrestamosTemporales: restringido,
     estado: query.estado,
     esIndividual,
     clase: query.clase,
@@ -86,6 +99,67 @@ export async function listarRecursos(
     listarRecursosPaginados(filtros, { pagina, limite }),
     contarRecursos(filtros),
   ]);
+
+  // 2.1 Enriquecer con trazabilidad de asignaciones temporales activas (entrantes y salientes)
+  const recursoIds = filas.map((f) => f.id);
+  const prestamosEntrantesMap = new Map<
+    string,
+    NonNullable<RecursoItemResponse["asignacionTemporal"]>
+  >();
+  const prestamosSalientesMap = new Map<
+    string,
+    NonNullable<RecursoItemResponse["prestamosSalientes"]>
+  >();
+
+  if (recursoIds.length > 0 && typeof obtenerPrestamosTemporalesDeRecursosRepo === "function") {
+    const asigs = (await obtenerPrestamosTemporalesDeRecursosRepo(recursoIds)) ?? [];
+
+    for (const a of asigs) {
+      if (cuadranteEfectivo && a.cuadrante_destino_id === cuadranteEfectivo) {
+        if (!prestamosEntrantesMap.has(a.recurso_id)) {
+          prestamosEntrantesMap.set(a.recurso_id, {
+            id: a.id,
+            solicitudApoyoId: a.solicitud_apoyo_id,
+            solicitudCodigo: a.solicitud_codigo,
+            incidenteId: a.incidente_id,
+            incidenteCodigo: a.incidente_codigo ?? null,
+            cuadranteOrigenId: a.cuadrante_origen_id ?? null,
+            cuadranteOrigenNombre: a.cuadrante_origen_nombre ?? "Bodega Central",
+            cuadranteDestinoId: a.cuadrante_destino_id,
+            cuadranteDestinoNombre: a.cuadrante_destino_nombre,
+            esConsumible: Boolean(a.es_consumible),
+            cantidadAsignada: Number(a.cantidad_asignada),
+            cantidadEnCuadrilla: Number(a.cantidad_en_cuadrilla),
+            cantidadConsumida: Number(a.cantidad_consumida),
+            cantidadDisponiblePrestamo: Math.max(
+              0,
+              Number(a.cantidad_asignada) -
+                Number(a.cantidad_en_cuadrilla) -
+                Number(a.cantidad_consumida)
+            ),
+            estado: a.estado,
+            fechaEstimadaRetorno: a.fecha_estimada_retorno
+              ? typeof a.fecha_estimada_retorno === "string"
+                ? a.fecha_estimada_retorno
+                : a.fecha_estimada_retorno.toISOString()
+              : null,
+          });
+        }
+      } else {
+        const lista = prestamosSalientesMap.get(a.recurso_id) ?? [];
+        lista.push({
+          id: a.id,
+          solicitudApoyoId: a.solicitud_apoyo_id,
+          solicitudCodigo: a.solicitud_codigo,
+          cuadranteDestinoId: a.cuadrante_destino_id,
+          cuadranteDestinoNombre: a.cuadrante_destino_nombre,
+          cantidadAsignada: Number(a.cantidad_asignada),
+          estado: a.estado,
+        });
+        prestamosSalientesMap.set(a.recurso_id, lista);
+      }
+    }
+  }
 
   // 3. Mapear cada registro aplicando cálculo de disponibilidad operativa y relación territorial
   const data: RecursoItemResponse[] = filas.map((fila) => {
@@ -124,6 +198,8 @@ export async function listarRecursos(
             nombre: fila.cuadrante_nombre || "",
           }
         : null,
+      asignacionTemporal: prestamosEntrantesMap.get(fila.id) ?? null,
+      prestamosSalientes: prestamosSalientesMap.get(fila.id) ?? [],
       creadoPorId: fila.creado_por_id,
       creadoEn:
         typeof fila.creado_en === "string"
@@ -246,12 +322,34 @@ export async function obtenerRecursoDetalle(
   usuarioId?: string | null
 ): Promise<RecursoDetalleResponse> {
   // 1. Validar autorización RBAC (requiere permiso recursos:leer)
-  await seguridadService.validarAccesoAdministrador(usuarioId, [PERMISO_LEER_RECURSO]);
+  const actor = await seguridadService.validarAccesoAdministrador(usuarioId, [PERMISO_LEER_RECURSO]);
 
   // 2. Obtener recurso desde BD
   const fila = await obtenerRecursoPorId(id);
   if (!fila) {
     throw new NotFoundError(`Recurso con ID '${id}' no encontrado.`);
+  }
+
+  if (esActorRestringidoACuadrante(actor)) {
+    const esPropio = Boolean(actor.cuadranteId && fila.cuadrante_id === actor.cuadranteId);
+    if (!esPropio) {
+      const prestamo = actor.cuadranteId
+        ? await db
+            .selectFrom("asignacion_temporal_recurso")
+            .select("id")
+            .where("recurso_id", "=", id)
+            .where("cuadrante_destino_id", "=", actor.cuadranteId)
+            .where("estado", "in", ["ACTIVA", "EN_CUADRILLA"])
+            .executeTakeFirst()
+        : null;
+      if (!prestamo) {
+        await validarPertenenciaCuadrante(actor, fila.cuadrante_id ?? null, "el recurso", {
+          ruta: `/api/recursos/${id}`,
+          metodo: "GET",
+          entidadId: id,
+        });
+      }
+    }
   }
 
   const cantidadInventario = Number(fila.cantidad_inventario);

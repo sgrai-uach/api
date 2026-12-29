@@ -93,7 +93,11 @@ export async function listarIncidentesKanbanService(
   filtros: ListarIncidentesQuery,
   opciones: ObtenerDetalleIncidenteOpciones = {}
 ): Promise<ListarIncidentesResponse> {
-  const { filas, total } = await listarIncidentesPaginadosRepo(filtros);
+  const { filas, total } = opciones.excluirReportados
+    ? await listarIncidentesPaginadosRepo(filtros, undefined, {
+        excluirReportados: true,
+      })
+    : await listarIncidentesPaginadosRepo(filtros);
   const meta = buildPaginationMeta(total, filtros.page, filtros.limit);
   const enmascarar = opciones.enmascararPii === true;
 
@@ -193,6 +197,11 @@ export interface ObtenerDetalleIncidenteOpciones {
    * enmascara el RUT y teléfono del informante y omite metadatos telefónicos de Asterisk (H47).
    */
   enmascararPii?: boolean;
+  /**
+   * Cuando es true (roles restringidos por cuadrante sin permiso de derivación),
+   * excluye los incidentes en estado REPORTADO pendientes de derivación.
+   */
+  excluirReportados?: boolean;
 }
 
 /**

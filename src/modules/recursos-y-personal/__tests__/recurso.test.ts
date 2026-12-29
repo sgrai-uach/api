@@ -33,6 +33,7 @@ import {
 describe("Módulo Recursos y Personal - Pruebas Unitarias", () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.spyOn(recursoRepository, "obtenerPrestamosTemporalesDeRecursosRepo").mockResolvedValue([]);
   });
 
   describe("1. Reglas de Cálculo de Estado y Disponibilidad Operativa", () => {

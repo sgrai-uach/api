@@ -55,12 +55,19 @@ const TODOS_ESTADOS_ACTIVOS_SQL = [
  */
 export async function listarIncidentesMapaRepo(
   filtros: ListarIncidentesMapaQuery,
-  executor: Kysely<Database> = db
+  executor: Kysely<Database> = db,
+  opciones?: { excluirReportados?: boolean }
 ): Promise<{ filas: FilaIncidenteMapa[]; total: number }> {
   const bbox = parsearBbox(filtros.bbox);
-  const estadosPermitidos = filtros.estado
+  const estadosBase = filtros.estado
     ? ESTADOS_SQL_POR_FILTRO[filtros.estado] ?? [filtros.estado]
     : TODOS_ESTADOS_ACTIVOS_SQL;
+  const estadosPermitidos = opciones?.excluirReportados
+    ? estadosBase.filter((e) => e.toUpperCase() !== "REPORTADO")
+    : estadosBase;
+  if (estadosPermitidos.length === 0) {
+    return { filas: [], total: 0 };
+  }
 
   const aplicarFiltros = <T extends ReturnType<typeof executor.selectFrom<"incidente">>>(
     q: T

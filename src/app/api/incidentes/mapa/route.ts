@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { manejarGetCapaMapa } from "@/modules/geolocalizacion/mapa.route-helper";
 import { ListarIncidentesMapaQuerySchema } from "@/modules/incidentes/incidente-mapa.schema";
 import { listarIncidentesMapaService } from "@/modules/incidentes/incidente-mapa.service";
+import { debeExcluirIncidentesReportados } from "@/modules/seguridad/alcance-territorial.service";
 import {
   PERMISO_KANBAN_INCIDENTES,
   PERMISO_VER_MAPA,
@@ -24,6 +25,9 @@ export async function GET(req: NextRequest) {
     logContext: "GET /api/incidentes/mapa",
     mensajeErrorInterno:
       "Error interno al obtener la capa cartográfica de incidentes activos.",
-    handler: (query) => listarIncidentesMapaService(query),
+    handler: (query, _usuarioId, actor) =>
+      debeExcluirIncidentesReportados(actor)
+        ? listarIncidentesMapaService(query, { excluirReportados: true })
+        : listarIncidentesMapaService(query),
   });
 }

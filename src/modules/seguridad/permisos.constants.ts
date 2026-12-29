@@ -43,6 +43,9 @@ export const PERMISO_CREAR_CUADRILLA = "cuadrillas:crear";
 export const PERMISO_EDITAR_CUADRILLA = "cuadrillas:editar";
 export const PERMISO_LEER_CUADRILLA = "cuadrillas:leer";
 export const PERMISO_DERIVAR_CUADRANTE = "incidentes:derivar_cuadrante";
+export const PERMISO_SOLICITUDES_APOYO_LEER = "solicitudes_apoyo:leer";
+export const PERMISO_SOLICITUDES_APOYO_CREAR = "solicitudes_apoyo:crear";
+export const PERMISO_SOLICITUDES_APOYO_GESTIONAR = "solicitudes_apoyo:gestionar";
 export const PERMISO_VERIFICAR_MISION_TERRENO = "misiones:terreno:verificar";
 export const PERMISO_EJECUTAR_MISION_TERRENO = "misiones:terreno:ejecutar";
 export const PERMISO_CREAR_REPORTES = "reportes:crear";
@@ -129,6 +132,9 @@ export const PERMISOS_PORTAL_WEB = new Set<string>([
   PERMISO_CREAR_CUADRILLA,
   PERMISO_EDITAR_CUADRILLA,
   PERMISO_LEER_CUADRILLA,
+  PERMISO_SOLICITUDES_APOYO_LEER,
+  PERMISO_SOLICITUDES_APOYO_CREAR,
+  PERMISO_SOLICITUDES_APOYO_GESTIONAR,
   PERMISO_VER_MAPA,
   PERMISO_DASHBOARD_ESTADISTICAS_LEER,
   PERMISO_REPORTES_SENAPRED_EXPORTAR,

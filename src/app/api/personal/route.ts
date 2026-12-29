@@ -19,6 +19,7 @@ import {
   PERMISO_ASISTENCIA_SOCIAL_ASIGNABLE,
   PERMISO_LEER_ASISTENCIA_SOCIAL,
 } from "@/modules/seguridad/permisos.constants";
+import { resolverCuadranteObligatorio } from "@/modules/seguridad/alcance-territorial.service";
 import { ForbiddenError, UnauthorizedError } from "@/modules/seguridad/errors";
 
 /**
@@ -44,7 +45,7 @@ import { ForbiddenError, UnauthorizedError } from "@/modules/seguridad/errors";
  */
 export async function GET(request: NextRequest) {
   try {
-    await verificarAccesoPersonal(request);
+    const actor = await verificarAccesoPersonal(request);
 
     const { searchParams } = new URL(request.url);
     const queryRaw = Object.fromEntries(searchParams.entries());
@@ -84,7 +85,20 @@ export async function GET(request: NextRequest) {
       await verificarPermiso(usuarioId, PERMISO_LEER_ASISTENCIA_SOCIAL);
     }
 
-    const resultado = await listarPersonalService(validacion.data);
+    const cuadranteSolicitado =
+      validacion.data.cuadranteId ?? validacion.data.cuadrante_id;
+    const cuadranteEfectivo = await resolverCuadranteObligatorio(
+      actor,
+      cuadranteSolicitado,
+      { ruta: "/api/personal", metodo: "GET" }
+    );
+
+    const resultado = await listarPersonalService({
+      ...validacion.data,
+      ...(cuadranteEfectivo
+        ? { cuadranteId: cuadranteEfectivo, cuadrante_id: cuadranteEfectivo }
+        : {}),
+    });
     return NextResponse.json(resultado, { status: 200 });
   } catch (error: unknown) {
     if (error instanceof UnauthorizedError) {

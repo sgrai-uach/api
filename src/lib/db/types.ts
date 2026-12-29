@@ -463,6 +463,7 @@ export interface CuadrillaRecursoTable {
   cuadrilla_id: string;
   recurso_id: string;
   cantidad_asignada: number;
+  asignacion_temporal_id?: string | null;
   asignado_en: Generated<Date>;
   activo?: ColumnType<boolean, boolean | undefined, boolean>;
   desvinculado_en?: Date | null;
@@ -862,6 +863,87 @@ export interface IncidenteRelacionTable {
   creado_en: Generated<Date>;
 }
 
+export type UrgenciaSolicitudApoyo = "BAJA" | "MEDIA" | "ALTA" | "CRITICA";
+
+export type EstadoSolicitudApoyo =
+  | "PENDIENTE"
+  | "APROBADA"
+  | "RECHAZADA"
+  | "COMPLETADA"
+  | "CANCELADA";
+
+export type EstadoAsignacionTemporal =
+  | "ACTIVA"
+  | "EN_CUADRILLA"
+  | "DEVUELTA"
+  | "DEVUELTA_PARCIAL"
+  | "CONSUMIDA";
+
+export interface SolicitudApoyoRecursoTable {
+  id: Generated<string>;
+  codigo: string;
+  incidente_id: string;
+  cuadrante_solicitante_id: string;
+  solicitado_por_id: string;
+  clase_recurso: string;
+  tipo_recurso: string;
+  cantidad_solicitada: number;
+  urgencia: UrgenciaSolicitudApoyo;
+  duracion_estimada_horas: ColumnType<number | string | null, number | string | null | undefined, number | string | null>;
+  justificacion: string | null;
+  estado: ColumnType<EstadoSolicitudApoyo, EstadoSolicitudApoyo | undefined, EstadoSolicitudApoyo>;
+  resuelto_por_id: string | null;
+  resuelto_en: Date | string | null;
+  motivo_rechazo: string | null;
+  cerrado_por_id: string | null;
+  cerrado_en: Date | string | null;
+  motivo_cierre: string | null;
+  creado_en: Generated<Date>;
+  actualizado_en: Generated<Date>;
+}
+
+export interface AsignacionTemporalRecursoTable {
+  id: Generated<string>;
+  solicitud_apoyo_id: string;
+  recurso_id: string;
+  incidente_id: string;
+  cuadrante_origen_id: string | null;
+  cuadrante_destino_id: string;
+  es_consumible: ColumnType<boolean, boolean | undefined, boolean>;
+  cantidad_asignada: number;
+  cantidad_en_cuadrilla: ColumnType<number, number | undefined, number>;
+  cantidad_consumida: ColumnType<number, number | undefined, number>;
+  cantidad_devuelta: ColumnType<number, number | undefined, number>;
+  cuadrilla_id: string | null;
+  mision_id: string | null;
+  estado: ColumnType<EstadoAsignacionTemporal, EstadoAsignacionTemporal | undefined, EstadoAsignacionTemporal>;
+  asignado_por_id: string;
+  asignado_en: Generated<Date>;
+  fecha_estimada_retorno: Date | string | null;
+  devuelto_en: Date | string | null;
+  devuelto_por_id: string | null;
+  observacion_retorno: string | null;
+}
+
+export interface NotificacionOperativaTable {
+  id: Generated<string>;
+  usuario_destino_id: string;
+  cuadrante_id: string | null;
+  tipo: string;
+  titulo: string;
+  mensaje: string;
+  entidad_tipo: string | null;
+  entidad_id: string | null;
+  metadatos: ColumnType<
+    Record<string, unknown>,
+    Record<string, unknown> | string | undefined,
+    Record<string, unknown> | string
+  >;
+  leida: ColumnType<boolean, boolean | undefined, boolean>;
+  leida_en: Date | string | null;
+  creado_en: Generated<Date>;
+}
+
 export interface Database {
   // Entidades principales (nombres singulares de Kysely)
   recurso: RecursoTable;
@@ -889,6 +971,9 @@ export interface Database {
   mision_hito: MisionHitoTable;
   notificaciones_mision: NotificacionesMisionTable;
   notificacion_mision: NotificacionesMisionTable;
+  notificacion_operativa: NotificacionOperativaTable;
+  solicitud_apoyo_recurso: SolicitudApoyoRecursoTable;
+  asignacion_temporal_recurso: AsignacionTemporalRecursoTable;
   aviso_incidente: AvisoIncidenteTable;
   adjunto: AdjuntoTable;
   reporte_terreno: ReporteTerrenoTable;

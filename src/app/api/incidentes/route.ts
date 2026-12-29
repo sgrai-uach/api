@@ -8,6 +8,10 @@ import {
   PERMISO_KANBAN_INCIDENTES,
   PERMISO_LEER_INCIDENTES,
 } from "@/modules/seguridad/permisos.constants";
+import {
+  debeExcluirIncidentesReportados,
+  resolverCuadranteObligatorio,
+} from "@/modules/seguridad/alcance-territorial.service";
 import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/auth.errors";
 
 const QUERY_KEYS_INCIDENTES = [
@@ -59,10 +63,25 @@ export async function GET(req: NextRequest) {
       );
     }
 
-    // 4. Invocar servicio de negocio
-    const respuesta = await listarIncidentesKanbanService(resultadoValidacion.data, {
-      enmascararPii,
-    });
+    // 4. Imponer alcance territorial estricto para roles por cuadrante (Anti-IDOR)
+    const cuadranteEfectivo = await resolverCuadranteObligatorio(
+      actor,
+      resultadoValidacion.data.cuadranteId,
+      { ruta: "/api/incidentes", metodo: "GET" }
+    );
+    const excluirReportados = debeExcluirIncidentesReportados(actor);
+
+    // 5. Invocar servicio de negocio
+    const respuesta = await listarIncidentesKanbanService(
+      {
+        ...resultadoValidacion.data,
+        ...(cuadranteEfectivo ? { cuadranteId: cuadranteEfectivo } : {}),
+      },
+      {
+        enmascararPii,
+        ...(excluirReportados ? { excluirReportados: true } : {}),
+      }
+    );
 
     return NextResponse.json(respuesta, { status: 200 });
   } catch (error) {

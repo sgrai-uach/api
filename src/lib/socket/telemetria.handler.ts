@@ -15,6 +15,7 @@ import {
 } from "@/modules/seguridad/terreno-scope.service";
 import { verificarPermiso, verificarAlgunPermiso } from "@/modules/seguridad/auth.service";
 import { ForbiddenError, UnauthorizedError } from "@/modules/seguridad/errors";
+import { db } from "@/lib/db";
 import {
   PERMISO_ASIGNAR_MISION,
   PERMISO_CREAR_ASISTENCIA_SOCIAL,
@@ -31,9 +32,11 @@ import {
   PERMISO_LEER_MISION,
   PERMISO_LEER_ROLES,
   PERMISO_LISTAR_AVISOS,
+  PERMISO_SOLICITUDES_APOYO_GESTIONAR,
   PERMISO_VER_MAPA,
   evaluarCapacidadesTerreno,
 } from "@/modules/seguridad/permisos.constants";
+import { esActorRestringidoACuadrante } from "@/modules/seguridad/alcance-territorial.service";
 import {
   procesarTelemetriaPosicionService,
   procesarDetencionTelemetriaClienteService,
@@ -67,7 +70,15 @@ const SALAS_OPERATIVAS_EXACTAS = new Set([
   "administrador",
 ]);
 
-const PREFIJOS_SALAS_OPERATIVAS = ["patrulla:", "cuadrilla:", "mision:", "sala:"];
+const PREFIJOS_SALAS_OPERATIVAS = [
+  "patrulla:",
+  "cuadrilla:",
+  "mision:",
+  "cuadrante:",
+  "usuario:",
+  "solicitudes_apoyo:",
+  "sala:",
+];
 
 /**
  * Determina si una sala de Socket.io corresponde a información operativa restringida
@@ -124,6 +135,54 @@ export async function verificarAutorizacionSala(
     }
   };
 
+  if (normalizada.startsWith("usuario:")) {
+    const targetUserId = room.trim().slice("usuario:".length).trim();
+    if (!z.string().uuid().safeParse(targetUserId).success) {
+      return { ok: false, error: "Identificador de usuario inválido para sala." };
+    }
+    return socketData.userId === targetUserId
+      ? { ok: true }
+      : { ok: false, error: "No está autorizado para suscribirse a la sala de otro usuario." };
+  }
+
+  if (normalizada === "solicitudes_apoyo:bandeja") {
+    const res = await validarPermisosSala(
+      [PERMISO_SOLICITUDES_APOYO_GESTIONAR],
+      "No cuenta con permiso para recibir la bandeja de solicitudes de apoyo."
+    );
+    return res.ok ? { ok: true } : { ok: false, error: res.error };
+  }
+
+  if (normalizada.startsWith("cuadrante:")) {
+    const targetCuadranteId = room.trim().slice("cuadrante:".length).trim();
+    if (!z.string().uuid().safeParse(targetCuadranteId).success) {
+      return { ok: false, error: "Identificador de cuadrante inválido para sala." };
+    }
+    const res = await validarPermisosSala(
+      [
+        PERMISO_KANBAN_INCIDENTES,
+        PERMISO_ASIGNAR_MISION,
+        PERMISO_LEER_INCIDENTES,
+        PERMISO_LEER_MISION,
+        PERMISO_VER_MAPA,
+        PERMISO_SOLICITUDES_APOYO_GESTIONAR,
+        "solicitudes_apoyo:leer",
+      ],
+      "No cuenta con permisos para suscribirse a la sala territorial."
+    );
+    if (!res.ok) return { ok: false, error: res.error };
+
+    if (esActorRestringidoACuadrante(res.actor)) {
+      if (!res.actor.cuadranteId || res.actor.cuadranteId !== targetCuadranteId) {
+        return {
+          ok: false,
+          error: "No está autorizado para suscribirse a eventos de otro cuadrante.",
+        };
+      }
+    }
+    return { ok: true };
+  }
+
   if (normalizada === "admin" || normalizada === "administrador") {
     const res = await validarPermisosSala(
       [
@@ -160,10 +219,10 @@ export async function verificarAutorizacionSala(
       res.actor.permisos,
       Boolean(res.actor.esAdmin)
     );
-    if (soloTerreno) {
+    if (soloTerreno || esActorRestringidoACuadrante(res.actor)) {
       return {
         ok: false,
-        error: `No cuenta con permisos del Centro de Mando para suscribirse a '${room}'.`,
+        error: `Suscripción denegada: los roles de alcance por cuadrante deben usar la sala de su cuadrante asignado.`,
       };
     }
     return { ok: true };
@@ -199,13 +258,31 @@ export async function verificarAutorizacionSala(
       [PERMISO_VER_MAPA, PERMISO_KANBAN_INCIDENTES],
       "No cuenta con permisos para ver el mapa."
     );
-    return res.ok ? { ok: true } : { ok: false, error: res.error };
+    if (!res.ok) return { ok: false, error: res.error };
+    if (esActorRestringidoACuadrante(res.actor)) {
+      return {
+        ok: false,
+        error: "Los roles por cuadrante deben suscribirse a la sala de su cuadrante asignado.",
+      };
+    }
+    return { ok: true };
   }
 
-  const esActorMandoGlobal = (actor: { esAdmin?: boolean; permisos: string[] }) => {
+  const esActorMandoGlobal = (actor: {
+    id?: string;
+    esAdmin?: boolean;
+    esGlobal?: boolean;
+    cuadranteId?: string | null;
+    permisos: string[];
+  }) => {
     if (actor.esAdmin) return true;
     const { soloTerreno } = evaluarCapacidadesTerreno(actor.permisos, false);
-    if (soloTerreno) return false;
+    if (
+      soloTerreno ||
+      esActorRestringidoACuadrante({ ...actor, id: actor.id ?? socketData.userId ?? "" })
+    ) {
+      return false;
+    }
     return (
       actor.permisos.includes(PERMISO_KANBAN_INCIDENTES) ||
       actor.permisos.includes(PERMISO_ASIGNAR_MISION) ||
@@ -222,6 +299,17 @@ export async function verificarAutorizacionSala(
       const actor = await verificarAlgunPermiso(socketData.userId, []);
       if (esActorMandoGlobal(actor)) {
         return { ok: true };
+      }
+      if (esActorRestringidoACuadrante(actor) && actor.cuadranteId) {
+        const patrulla = await db
+          .selectFrom("patrulla_verificadora")
+          .select("cuadrante_id")
+          .where("id", "=", patrullaId)
+          .executeTakeFirst();
+        if (patrulla && patrulla.cuadrante_id === actor.cuadranteId) {
+          return { ok: true };
+        }
+        return { ok: false, error: "La patrulla solicitada no pertenece a su cuadrante." };
       }
     } catch {
       // Continuar a validación de pertenencia directa en patrulla
@@ -246,6 +334,17 @@ export async function verificarAutorizacionSala(
       if (esActorMandoGlobal(actor)) {
         return { ok: true };
       }
+      if (esActorRestringidoACuadrante(actor) && actor.cuadranteId) {
+        const cuadrilla = await db
+          .selectFrom("cuadrilla")
+          .select("cuadrante_id")
+          .where("id", "=", cuadrillaId)
+          .executeTakeFirst();
+        if (cuadrilla && cuadrilla.cuadrante_id === actor.cuadranteId) {
+          return { ok: true };
+        }
+        return { ok: false, error: "La cuadrilla solicitada no pertenece a su cuadrante." };
+      }
     } catch {
       // Continuar a validación de pertenencia directa en cuadrilla
     }
@@ -266,6 +365,29 @@ export async function verificarAutorizacionSala(
       "No fue posible validar permisos para suscribirse a la sala de misión."
     );
     if (!res.ok) return { ok: false, error: res.error };
+
+    if (esActorRestringidoACuadrante(res.actor)) {
+      if (!z.string().uuid().safeParse(misionId).success || !res.actor.cuadranteId) {
+        return { ok: false, error: "No está autorizado para suscribirse a esta misión." };
+      }
+      const mision = await db
+        .selectFrom("mision")
+        .leftJoin("incidente", "incidente.id", "mision.incidente_id")
+        .leftJoin("cuadrilla", "cuadrilla.id", "mision.cuadrilla_id")
+        .leftJoin("patrulla_verificadora", "patrulla_verificadora.id", "mision.patrulla_id")
+        .select([
+          "incidente.cuadrante_id as inc_cid",
+          "cuadrilla.cuadrante_id as cua_cid",
+          "patrulla_verificadora.cuadrante_id as pat_cid",
+        ])
+        .where("mision.id", "=", misionId)
+        .executeTakeFirst();
+      const cuad = mision?.inc_cid ?? mision?.cua_cid ?? mision?.pat_cid ?? null;
+      if (cuad !== res.actor.cuadranteId) {
+        return { ok: false, error: "La misión solicitada no pertenece a su cuadrante." };
+      }
+      return { ok: true };
+    }
 
     if (!esActorMandoGlobal(res.actor) && z.string().uuid().safeParse(misionId).success) {
       const autorizado = await usuarioAutorizadoEnMision(socketData.userId, misionId);

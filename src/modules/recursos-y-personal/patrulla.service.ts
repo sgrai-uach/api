@@ -14,6 +14,10 @@ import {
   usuarioPerteneceAPatrulla,
 } from "@/modules/seguridad/terreno-scope.service";
 import {
+  resolverCuadranteObligatorio,
+  validarPertenenciaCuadrante,
+} from "@/modules/seguridad/alcance-territorial.service";
+import {
   ConflictError,
   ForbiddenError,
   NotFoundError,
@@ -325,11 +329,19 @@ export async function listarPatrullasService(
   filtros: ListarPatrullasQuery,
   usuarioId?: string | null
 ): Promise<ListarPatrullasResponseDTO> {
-  // 1. Validar autorización RBAC
-  await verificarPermiso(usuarioId, PERMISO_LEER_MISION);
+  // 1. Validar autorización RBAC e imponer alcance territorial
+  const actor = await verificarPermiso(usuarioId, PERMISO_LEER_MISION);
+  const cuadranteEfectivo = await resolverCuadranteObligatorio(
+    actor,
+    filtros.cuadranteId,
+    { ruta: "/api/patrullas", metodo: "GET" }
+  );
 
   // 2. Consultar repositorio
-  const { total, filas, integrantesMap } = await listarPatrullasRepo(filtros);
+  const { total, filas, integrantesMap } = await listarPatrullasRepo({
+    ...filtros,
+    ...(cuadranteEfectivo ? { cuadranteId: cuadranteEfectivo } : {}),
+  });
 
   // 3. Mapear entidades al contrato de presentación
   const data: PatrullaItemResponseDTO[] = filas.map((fila) => {
@@ -355,12 +367,19 @@ export async function obtenerDetallePatrullaService(
   id: string,
   usuarioId?: string | null
 ): Promise<PatrullaDetalleResponseDTO | null> {
-  await verificarPermiso(usuarioId, PERMISO_LEER_MISION);
+  const actor = await verificarPermiso(usuarioId, PERMISO_LEER_MISION);
 
   const resultado = await obtenerPatrullaPorIdRepo(id);
   if (!resultado) {
     return null;
   }
+
+  await validarPertenenciaCuadrante(
+    actor,
+    resultado.fila.cuadrante_id ?? null,
+    "la patrulla verificadora",
+    { ruta: `/api/patrullas/${id}`, metodo: "GET", entidadId: id }
+  );
 
   const data = mapearFilaAPatrullaDTO(resultado.fila, resultado.integrantes);
 

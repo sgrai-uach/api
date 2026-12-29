@@ -99,6 +99,17 @@ describe("Mision Repository - crearReporteVerificacionYCerrarMisionRepo (HU-39 /
           );
           return chain;
         }
+        if (table.startsWith("asignacion_temporal_recurso")) {
+          const chain: Record<string, unknown> = {};
+          chain.innerJoin = vi.fn(() => chain);
+          chain.leftJoin = vi.fn(() => chain);
+          chain.select = vi.fn(() => chain);
+          chain.where = vi.fn(() => chain);
+          chain.orderBy = vi.fn(() => chain);
+          chain.forUpdate = vi.fn(() => chain);
+          chain.execute = vi.fn(async () => []);
+          return chain;
+        }
         return {};
       }),
       insertInto: vi.fn((table: string) => {
@@ -137,6 +148,7 @@ describe("Mision Repository - crearReporteVerificacionYCerrarMisionRepo (HU-39 /
           updatedTables.push({ table, values: vals });
           const chain: Record<string, unknown> = {};
           chain.where = vi.fn(() => chain);
+          chain.returning = vi.fn(() => chain);
           chain.returningAll = vi.fn(() => chain);
           chain.execute = vi.fn(async () =>
             table === "adjunto" ? config.adjuntosVinculados ?? [] : []

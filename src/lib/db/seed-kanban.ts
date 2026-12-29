@@ -94,11 +94,11 @@ export async function sembrarDatosKanban() {
     ON CONFLICT (id) DO NOTHING;
   `.execute(db);
 
-  // 6. Inventario Logístico de Recursos
+  // 6. Inventario Logístico de Recursos (distribuidos por cuadrante para trazabilidad y apoyo inter-cuadrante)
   await sql`
     INSERT INTO recurso (
       id, nombre, clase, tipo_recurso, es_individual, estado, cantidad_inventario, cantidad_en_uso, cantidad_minima,
-      latitud, longitud, ubicacion, descripcion, creado_por_id
+      latitud, longitud, ubicacion, descripcion, cuadrante_id, creado_por_id
     )
     VALUES
       (
@@ -111,10 +111,11 @@ export async function sembrarDatosKanban() {
         3,
         1,
         1,
-        -39.8142,
-        -73.2459,
-        ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326),
+        -39.8050,
+        -73.2400,
+        ST_SetSRID(ST_MakePoint(-73.2400, -39.8050), 4326),
         'Motobomba diésel de alta succión para anegamientos urbanos',
+        ${delNorte ?? null},
         ${adminId}
       ),
       (
@@ -127,10 +128,11 @@ export async function sembrarDatosKanban() {
         4,
         2,
         1,
-        -39.8142,
-        -73.2459,
-        ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326),
+        -39.8300,
+        -73.2350,
+        ST_SetSRID(ST_MakePoint(-73.2350, -39.8300), 4326),
         'Vehículo de tracción para traslado de cuadrillas y equipos pesados',
+        ${delSur ?? null},
         ${adminId}
       ),
       (
@@ -143,10 +145,11 @@ export async function sembrarDatosKanban() {
         6,
         2,
         2,
-        -39.8142,
-        -73.2459,
-        ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326),
+        -39.8650,
+        -73.3950,
+        ST_SetSRID(ST_MakePoint(-73.3950, -39.8650), 4326),
         'Herramienta de poda y trozado de árboles caídos en calzadas',
+        ${delCosta ?? null},
         ${adminId}
       ),
       (
@@ -159,15 +162,17 @@ export async function sembrarDatosKanban() {
         250,
         50,
         50,
-        -39.8142,
-        -73.2459,
-        ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326),
+        -39.8120,
+        -73.2150,
+        ST_SetSRID(ST_MakePoint(-73.2150, -39.8120), 4326),
         'Sacos para diques provisionales de desborde y protección domiciliaria',
+        ${delCalleCalle ?? null},
         ${adminId}
       )
     ON CONFLICT (id) DO UPDATE SET
       clase = EXCLUDED.clase,
-      tipo_recurso = EXCLUDED.tipo_recurso;
+      tipo_recurso = EXCLUDED.tipo_recurso,
+      cuadrante_id = COALESCE(recurso.cuadrante_id, EXCLUDED.cuadrante_id);
   `.execute(db);
 
   // 7. Usuarios Operativos de Terreno y Equipos Operativos (Patrullas Verificadoras, Cuadrillas y Asistencia Social)

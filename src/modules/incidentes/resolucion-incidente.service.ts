@@ -1,4 +1,7 @@
 import { notificarIncidenteActualizado } from "@/lib/socket";
+import type { ActorAlcanceTerritorial } from "@/modules/seguridad/alcance-territorial.service";
+import type { DevolucionRecursoInput } from "@/modules/solicitudes-apoyo/solicitud-apoyo.schema";
+import { emitirPostDevolucionTemporales } from "@/modules/solicitudes-apoyo/solicitud-apoyo.service";
 import { emitirActualizacionSeguimientoCiudadano } from "./aviso-incidente.service";
 import {
   resolverIncidenteRepo,
@@ -7,21 +10,32 @@ import {
 import type { ResolverIncidenteResponse } from "./resolucion-incidente.schema";
 
 export type ResolverIncidenteRepoFn = (
-  incidenteId: string
+  incidenteId: string,
+  opciones?: {
+    actor?: ActorAlcanceTerritorial;
+    devolucionesRecursos?: DevolucionRecursoInput[];
+  }
 ) => Promise<ResolverIncidenteRepoResult>;
 
 /**
  * HU-86 - Servicio de dominio para declarar formalmente un incidente como RESUELTO.
  *
- * 1. Ejecuta la validación y persistencia atómica en el repositorio.
- * 2. Emite `incidente:actualizado` hacia las salas operativas del Centro de Mando.
- *    El fallo de Socket.io/Redis es no bloqueante para la transacción ya confirmada.
+ * 1. Ejecuta la validación y persistencia atómica en el repositorio (incluye devolución
+ *    automática de asignaciones temporales de recursos).
+ * 2. Emite `incidente:actualizado` hacia las salas operativas del Centro de Mando y
+ *    los eventos/notificaciones de retorno temporal.
  */
 export class ResolucionIncidenteService {
   constructor(private repo: ResolverIncidenteRepoFn = resolverIncidenteRepo) {}
 
-  async resolver(incidenteId: string): Promise<ResolverIncidenteResponse> {
-    const resultado = await this.repo(incidenteId);
+  async resolver(
+    incidenteId: string,
+    opciones?: {
+      actor?: ActorAlcanceTerritorial;
+      devolucionesRecursos?: DevolucionRecursoInput[];
+    }
+  ): Promise<ResolverIncidenteResponse> {
+    const resultado = opciones ? await this.repo(incidenteId, opciones) : await this.repo(incidenteId);
 
     try {
       notificarIncidenteActualizado(
@@ -35,6 +49,10 @@ export class ResolucionIncidenteService {
         },
         resultado.salasUnidad
       );
+
+      if (resultado.devolucionTemporales) {
+        emitirPostDevolucionTemporales(resultado.devolucionTemporales);
+      }
 
       emitirActualizacionSeguimientoCiudadano({
         codigoSeguimiento: resultado.codigoSeguimiento,

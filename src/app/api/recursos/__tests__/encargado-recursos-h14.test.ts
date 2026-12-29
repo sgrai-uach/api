@@ -11,6 +11,7 @@ describe("HU-14: Visualización de Recursos Disponibles y Asignados (Encargado A
 
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.spyOn(recursoRepository, "obtenerPrestamosTemporalesDeRecursosRepo").mockResolvedValue([]);
   });
 
   describe("CA-1: Presentación de listado o tabla centralizada de recursos en inventario", () => {

@@ -21,14 +21,19 @@ export function obtenerFechaActualChile(): string {
  * Servicio de negocio para obtener los KPIs y contadores de incidentes del día.
  */
 export async function obtenerIncidentesKpisService(
-  filtros: IncidentesKpisQuery
+  filtros: IncidentesKpisQuery,
+  opciones?: { excluirReportados?: boolean }
 ): Promise<IncidentesKpisResponse> {
   const fecha = filtros.fecha ?? obtenerFechaActualChile();
 
-  const contadores = await obtenerContadoresIncidentesDiaRepo(
-    fecha,
-    filtros.cuadranteId
-  );
+  const contadores = opciones?.excluirReportados
+    ? await obtenerContadoresIncidentesDiaRepo(
+        fecha,
+        filtros.cuadranteId,
+        undefined,
+        opciones
+      )
+    : await obtenerContadoresIncidentesDiaRepo(fecha, filtros.cuadranteId);
 
   return {
     message: "Contadores de incidentes del día obtenidos exitosamente.",

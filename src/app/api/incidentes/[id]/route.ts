@@ -10,6 +10,10 @@ import {
   PERMISO_LEER_INCIDENTES,
 } from "@/modules/seguridad/permisos.constants";
 import {
+  debeExcluirIncidentesReportados,
+  validarPertenenciaCuadrante,
+} from "@/modules/seguridad/alcance-territorial.service";
+import {
   UnauthorizedError,
   ForbiddenError,
   NotFoundError,
@@ -61,6 +65,22 @@ export async function GET(req: NextRequest, props: RouteContext) {
       );
     }
 
+    // 4.1 Aislamiento territorial estricto y exclusión de REPORTADO para roles por cuadrante
+    await validarPertenenciaCuadrante(
+      usuarioAutenticado,
+      detalle.cuadrante?.id ?? null,
+      "el incidente",
+      { ruta: `/api/incidentes/${id}`, metodo: "GET", entidadId: id }
+    );
+    if (
+      debeExcluirIncidentesReportados(usuarioAutenticado) &&
+      String(detalle.estado).toUpperCase() === "REPORTADO"
+    ) {
+      throw new ForbiddenError(
+        "No tiene autorización para consultar incidentes pendientes de derivación."
+      );
+    }
+
     return NextResponse.json(
       {
         message: "Detalle de incidente obtenido exitosamente.",
@@ -102,7 +122,7 @@ export async function PATCH(req: NextRequest, props: RouteContext) {
   try {
     // 1. Autenticación y permiso de tablero Kanban
     const usuarioId = await extraerUsuarioId(req);
-    await verificarPermiso(usuarioId, PERMISO_KANBAN_INCIDENTES);
+    const actor = await verificarPermiso(usuarioId, PERMISO_KANBAN_INCIDENTES);
 
     // 2. Validación del UUID de ruta
     const { id } = await props.params;
@@ -139,8 +159,11 @@ export async function PATCH(req: NextRequest, props: RouteContext) {
       );
     }
 
-    // 4. Resolución formal y emisión WebSocket
-    const resultado = await resolucionIncidenteService.resolver(validacionId.data);
+    // 4. Resolución formal y emisión WebSocket (incluye liquidación de préstamos temporales)
+    const resultado = await resolucionIncidenteService.resolver(validacionId.data, {
+      actor,
+      devolucionesRecursos: validacionBody.data.devolucionesRecursos,
+    });
 
     return NextResponse.json(resultado, { status: 200 });
   } catch (error: unknown) {

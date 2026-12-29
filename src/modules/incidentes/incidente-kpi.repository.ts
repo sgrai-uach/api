@@ -18,7 +18,8 @@ export interface FilaContadoresKpi {
 export async function obtenerContadoresIncidentesDiaRepo(
   fechaYmd: string,
   cuadranteId?: string,
-  dbInstancia = db
+  dbInstancia = db,
+  opciones?: { excluirReportados?: boolean }
 ): Promise<FilaContadoresKpi> {
   let consulta = dbInstancia
     .selectFrom("incidente")
@@ -35,6 +36,10 @@ export async function obtenerContadoresIncidentesDiaRepo(
 
   if (cuadranteId) {
     consulta = consulta.where("incidente.cuadrante_id", "=", cuadranteId);
+  }
+
+  if (opciones?.excluirReportados) {
+    consulta = consulta.where(sql<boolean>`upper(incidente.estado) <> 'REPORTADO'`);
   }
 
   const resultado = await consulta

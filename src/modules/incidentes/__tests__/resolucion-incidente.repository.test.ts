@@ -6,8 +6,11 @@ import { ConflictError, NotFoundError } from "@/modules/seguridad/errors";
 
 const mockTrx: any = {
   selectFrom: vi.fn(),
+  innerJoin: vi.fn(),
+  leftJoin: vi.fn(),
   select: vi.fn(),
   where: vi.fn(),
+  orderBy: vi.fn(),
   forUpdate: vi.fn(),
   updateTable: vi.fn(),
   set: vi.fn(),
@@ -55,8 +58,11 @@ describe("HU-86: resolucion-incidente.repository - resolverIncidenteRepo", () =>
     vi.clearAllMocks();
 
     mockTrx.selectFrom.mockReturnValue(mockTrx);
+    mockTrx.innerJoin.mockReturnValue(mockTrx);
+    mockTrx.leftJoin.mockReturnValue(mockTrx);
     mockTrx.select.mockReturnValue(mockTrx);
     mockTrx.where.mockReturnValue(mockTrx);
+    mockTrx.orderBy.mockReturnValue(mockTrx);
     mockTrx.forUpdate.mockReturnValue(mockTrx);
     mockTrx.updateTable.mockReturnValue(mockTrx);
     mockTrx.set.mockReturnValue(mockTrx);
@@ -169,12 +175,20 @@ describe("HU-86: resolucion-incidente.repository - resolverIncidenteRepo", () =>
       codigo: "INC-EST-0004",
       estado: "RESUELTO",
       prioridad: "ALTA",
+      cuadranteId: null,
       fechaCierre: "2026-12-01T17:25:00.000Z",
       actualizadoEn: "2026-12-01T17:25:00.000Z",
       salasUnidad: [
         "cuadrilla:50000000-0000-4000-8000-000000000001",
         "patrulla:40000000-0000-4000-8000-000000000001",
       ],
+      devolucionTemporales: {
+        asignacionesActualizadas: [],
+        cuadranteIdsAfectados: [],
+        notificaciones: [],
+        recursosModificados: [],
+        solicitudesCerradasIds: [],
+      },
     });
 
     expect(mockTrx.set).toHaveBeenCalledWith(
