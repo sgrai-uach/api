@@ -310,6 +310,45 @@ describe("Repositorio listarIncidentesPaginadosRepo (H47 y regresión Kanban)", 
     const fragmento = consultaFilas.sql.slice(posicionCaso, posicionCaso + 220);
     expect(fragmento).toContain("asc");
   });
+
+  it("en vista=kanban ordena primariamente por prioridad (CRITICA -> ALTA -> MEDIA -> BAJA) y aplica rango fechaDesde/fechaHasta", async () => {
+    const { db, queries } = crearDbDePruebas();
+
+    await listarIncidentesPaginadosRepo(
+      {
+        page: 1,
+        limit: 20,
+        vista: "kanban",
+        estado: "REPORTADO",
+        ordenarPor: "prioridad",
+        fechaDesde: "2026-10-01",
+        fechaHasta: "2026-10-15",
+      },
+      db
+    );
+
+    const consultaFilas = queries[1];
+    const idxOrderBy = consultaFilas.sql.toLowerCase().lastIndexOf("order by");
+    const clausulaOrderBy = consultaFilas.sql.slice(idxOrderBy);
+
+    expect(clausulaOrderBy).toContain("CASE upper(incidente.prioridad)");
+    expect(clausulaOrderBy).toContain("WHEN 'CRITICA' THEN 4");
+    expect(clausulaOrderBy).toContain("WHEN 'ALTA' THEN 3");
+    expect(clausulaOrderBy).toContain("WHEN 'MEDIA' THEN 2");
+    expect(clausulaOrderBy).toContain("WHEN 'BAJA' THEN 1");
+    expect(clausulaOrderBy).toContain("desc");
+
+    const idxPrioridad = clausulaOrderBy.indexOf("CASE upper(incidente.prioridad)");
+    const idxCreadoEn = clausulaOrderBy.indexOf('"incidente"."creado_en" desc');
+    const idxId = clausulaOrderBy.indexOf('"incidente"."id" desc');
+    expect(idxPrioridad).toBeGreaterThan(-1);
+    expect(idxCreadoEn).toBeGreaterThan(idxPrioridad);
+    expect(idxId).toBeGreaterThan(idxCreadoEn);
+
+    expect(consultaFilas.sql).toContain("::timestamp AT TIME ZONE 'America/Santiago'");
+    expect(consultaFilas.parameters).toContain("2026-10-01");
+    expect(consultaFilas.parameters).toContain("2026-10-15");
+  });
 });
 
 describe("incidente-kanban.repository (trazabilidad activa)", () => {
