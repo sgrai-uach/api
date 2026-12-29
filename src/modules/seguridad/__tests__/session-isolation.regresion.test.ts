@@ -79,6 +79,8 @@ describe("Regresión Aislamiento de Sesiones Web/PWA, CSRF, CORS y Socket.IO", (
           rolEsGlobal: true,
           cuadranteId: null,
           permisos: [],
+          puedeAccederTerreno: false,
+          soloTerreno: false,
         },
       },
     });
@@ -115,7 +117,9 @@ describe("Regresión Aislamiento de Sesiones Web/PWA, CSRF, CORS y Socket.IO", (
           rolCodigo: "PATRULLA_VERIFICADORA",
           rolEsGlobal: false,
           cuadranteId: null,
-          permisos: [],
+          permisos: ["terreno:app:acceder", "terreno:patrulla:asignable"],
+          puedeAccederTerreno: true,
+          soloTerreno: true,
         },
       },
     });

@@ -389,6 +389,13 @@ describe("Socket.io Telemetría — Unitarias Broker Redis e Integración Real (
         nombre: "Encargado",
         rol: "Encargado",
       });
+      vi.spyOn(authService, "verificarAlgunPermiso").mockResolvedValue({
+        id: "00000000-0000-4000-8000-000000000003",
+        nombre: "Encargado",
+        rol: "Encargado",
+        esAdmin: false,
+        permisos: ["mapa:ver"],
+      });
       vi.spyOn(telemetriaRepo, "verificarHabilitacionTelemetriaUnidadRepo").mockResolvedValue({
         habilitada: true,
         misionActivaId: "60000000-0000-4000-8000-000000000001",

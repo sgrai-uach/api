@@ -1,10 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { esRolTerreno, resolverEstadoOperativo } from "../estado-operativo";
+import { tienePermisoFichaTerreno, resolverEstadoOperativo } from "../estado-operativo";
+import { PERMISO_ASISTENCIA_SOCIAL_ASIGNABLE } from "@/modules/seguridad/permisos.constants";
 
-describe("Estado operativo - rol ASISTENTE_SOCIAL (H31)", () => {
-  it("debe considerar al asistente social como perfil de terreno", () => {
-    expect(esRolTerreno("ASISTENTE_SOCIAL")).toBe(true);
-    expect(esRolTerreno("asistente_social")).toBe(true);
+describe("Estado operativo - permiso asistencia_social:asignable (H31)", () => {
+  it("debe considerar al perfil con asistencia_social:asignable como ficha de terreno", () => {
+    expect(tienePermisoFichaTerreno([PERMISO_ASISTENCIA_SOCIAL_ASIGNABLE])).toBe(true);
+    expect(tienePermisoFichaTerreno(["incidentes:leer"])).toBe(false);
   });
 
   it("debe permitir el estado en_mision para un asistente social activo", () => {

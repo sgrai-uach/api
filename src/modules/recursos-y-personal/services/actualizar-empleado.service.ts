@@ -10,8 +10,8 @@ import type { EstadoOperativo } from "@/lib/db/types";
 import type { ModificarEmpleadoDTO } from "../schemas/modificar-empleado.schema";
 import {
   esEstadoOperativoDeTerreno,
-  esRolTerreno,
   resolverEstadoOperativo,
+  tienePermisoFichaTerreno,
 } from "../estado-operativo";
 
 export class EmpleadoNotFoundError extends Error {
@@ -112,8 +112,8 @@ export async function actualizarEmpleado(
     const estadoOperativoActual = (usuarioActual.estado_operativo ??
       "disponible") as EstadoOperativo;
 
-    // 3. Validar que el rol exista si se intenta actualizar y obtener su código y alcance global
-    let rolCodigoDestino: string | undefined;
+    // 3. Validar que el rol exista si se intenta actualizar y obtener su ID y alcance global
+    let rolIdDestino: string;
     let esRolGlobalDestino = false;
     if (dto.rol_id) {
       const rol = await trx
@@ -124,20 +124,32 @@ export async function actualizarEmpleado(
       if (!rol) {
         throw new RolNotFoundError();
       }
-      rolCodigoDestino = rol.codigo;
+      rolIdDestino = rol.id;
       esRolGlobalDestino = Boolean(rol.es_global);
     } else {
       const userActual = await trx
         .selectFrom("usuario")
         .innerJoin("rol", "rol.id", "usuario.rol_id")
-        .select(["rol.codigo as rol_codigo", "rol.es_global as rol_es_global"])
+        .select(["rol.id as rol_id", "rol.es_global as rol_es_global"])
         .where("usuario.id", "=", usuarioId)
         .executeTakeFirst();
-      rolCodigoDestino = userActual?.rol_codigo;
-      esRolGlobalDestino = Boolean(userActual?.rol_es_global);
+      if (!userActual) {
+        throw new RolNotFoundError();
+      }
+      rolIdDestino = userActual.rol_id;
+      esRolGlobalDestino = Boolean(userActual.rol_es_global);
     }
 
-    const esRolTerrenoDestino = esRolTerreno(rolCodigoDestino);
+    const permisosDestino = await trx
+      .selectFrom("rol_permiso")
+      .innerJoin("permiso", "permiso.id", "rol_permiso.permiso_id")
+      .select("permiso.codigo")
+      .where("rol_permiso.rol_id", "=", rolIdDestino)
+      .execute();
+
+    const esRolTerrenoDestino = tienePermisoFichaTerreno(
+      permisosDestino.map((p) => p.codigo)
+    );
 
     // 4. Validar cuadrante según alcance territorial (es_global) del rol destino
     let cuadranteIdNormalizado: string | null | undefined = dto.cuadrante_id;

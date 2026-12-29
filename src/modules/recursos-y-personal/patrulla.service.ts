@@ -210,13 +210,13 @@ export async function crearPatrullaService(
     );
   }
 
-  // Validar que tengan rol PATRULLA_VERIFICADORA
+  // Validar que tengan permiso terreno:patrulla:asignable
   const personalSinRol = personalFilas.filter(
-    (p) => p.rol_codigo !== "PATRULLA_VERIFICADORA"
+    (p) => !Boolean((p as { tiene_permiso_patrulla?: boolean }).tiene_permiso_patrulla)
   );
   if (personalSinRol.length > 0) {
     throw new BadRequestError(
-      `Los siguientes funcionarios no cuentan con el rol operativo 'PATRULLA_VERIFICADORA': ${personalSinRol
+      `Los siguientes funcionarios no cuentan con el permiso 'terreno:patrulla:asignable': ${personalSinRol
         .map((p) => p.nombre)
         .join(", ")}.`
     );
@@ -562,13 +562,13 @@ export async function modificarPatrullaService(
     );
   }
 
-  // Validar rol PATRULLA_VERIFICADORA
+  // Validar permiso terreno:patrulla:asignable
   const personalSinRol = personalFilas.filter(
-    (p) => p.rol_codigo !== "PATRULLA_VERIFICADORA"
+    (p) => !Boolean((p as { tiene_permiso_patrulla?: boolean }).tiene_permiso_patrulla)
   );
   if (personalSinRol.length > 0) {
     throw new BadRequestError(
-      `Los siguientes funcionarios no cuentan con el rol operativo 'PATRULLA_VERIFICADORA': ${personalSinRol
+      `Los siguientes funcionarios no cuentan con el permiso 'terreno:patrulla:asignable': ${personalSinRol
         .map((p) => p.nombre)
         .join(", ")}.`
     );

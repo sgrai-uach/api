@@ -28,6 +28,8 @@ export interface TokenPayload {
   rolCodigo: string;
   rolNombre: string;
   cuadranteId: string | null;
+  puedeAccederTerreno?: boolean;
+  soloTerreno?: boolean;
   jti?: string;
   ver?: number;
   exp?: number;
@@ -122,6 +124,8 @@ export async function generarTokenJwt(
     rolCodigo: payload.rolCodigo,
     rolNombre: payload.rolNombre,
     cuadranteId: payload.cuadranteId,
+    puedeAccederTerreno: Boolean(payload.puedeAccederTerreno),
+    soloTerreno: Boolean(payload.soloTerreno),
     ver: typeof payload.ver === "number" ? payload.ver : 1,
   };
 
@@ -173,6 +177,8 @@ export async function verificarTokenJwt(token: string): Promise<TokenPayload> {
     rolCodigo: (payload.rolCodigo as string) ?? "",
     rolNombre: (payload.rolNombre as string) ?? "",
     cuadranteId: (payload.cuadranteId as string | null) ?? null,
+    puedeAccederTerreno: Boolean(payload.puedeAccederTerreno),
+    soloTerreno: Boolean(payload.soloTerreno),
     jti: typeof payload.jti === "string" ? payload.jti : undefined,
     ver: typeof payload.ver === "number" ? payload.ver : undefined,
     exp: typeof payload.exp === "number" ? payload.exp : undefined,

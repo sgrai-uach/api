@@ -57,6 +57,8 @@ describe("HU-72 asistencia-social.service - Cierre de caso social", () => {
       id: usuarioAsistenteId,
       nombre: "Asistente Social",
       rol: "Asistente Social",
+      esAdmin: false,
+      permisos: [],
     });
   });
 
@@ -102,7 +104,7 @@ describe("HU-72 asistencia-social.service - Cierre de caso social", () => {
     expect(repository.finalizarCasoSocialRepo).toHaveBeenCalledWith(
       casoId,
       "Evaluación FIBE completada en terreno.",
-      { id: usuarioAsistenteId, rol: "Asistente Social" }
+      { id: usuarioAsistenteId, rol: "Asistente Social", esAlcanceGlobal: false }
     );
     expect(resultado.estado).toBe("FINALIZADO");
     expect(resultado.fechaCierre).toBe("2026-11-20T15:30:00.000Z");
@@ -125,6 +127,7 @@ describe("HU-72 asistencia-social.service - Cierre de caso social", () => {
     expect(repository.finalizarCasoSocialRepo).toHaveBeenCalledWith(casoId, null, {
       id: usuarioAsistenteId,
       rol: "Asistente Social",
+      esAlcanceGlobal: false,
     });
   });
 

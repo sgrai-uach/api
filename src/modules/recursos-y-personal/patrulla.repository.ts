@@ -409,6 +409,13 @@ export async function obtenerPersonalParaPatrullaRepo(personalIds: string[]) {
       "u.activo",
       "r.codigo as rol_codigo",
       "u.estado_operativo",
+      sql<boolean>`EXISTS (
+        SELECT 1
+        FROM rol_permiso rp
+        INNER JOIN permiso perm ON perm.id = rp.permiso_id
+        WHERE rp.rol_id = u.rol_id
+          AND perm.codigo = 'terreno:patrulla:asignable'
+      )`.as("tiene_permiso_patrulla"),
     ])
     .execute();
 }

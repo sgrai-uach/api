@@ -40,6 +40,11 @@ export const ListarPersonalQuerySchema = PaginationQuerySchema.extend({
     example: "ASISTENTE_SOCIAL",
   }),
   rol_codigo: z.string().trim().optional(),
+  permiso: z.string().trim().optional().openapi({
+    description:
+      "Filtrar por uno o más códigos de permiso RBAC separados por coma (ej. terreno:patrulla:asignable)",
+    example: "terreno:patrulla:asignable",
+  }),
   estadoOperativo: EstadoOperativoEnum.optional().openapi({
     description: "Filtrar por estado operativo (disponibilidad actual) del funcionario",
     example: "disponible",

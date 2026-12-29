@@ -64,6 +64,11 @@ import {
   emitirMisionHitoRegistrado,
   formatearFechaHoraChile,
 } from "./mision-hito.service";
+import { emitirActualizacionSeguimientoCiudadano } from "@/modules/incidentes/aviso-incidente.service";
+import {
+  DETALLE_ESTADOS_SEGUIMIENTO,
+  type EstadoSeguimientoCiudadano,
+} from "@/modules/incidentes/aviso-incidente.schema";
 
 function formatearFechaIso(fecha: Date | string | null | undefined): string | null {
   if (!fecha) return null;
@@ -768,6 +773,7 @@ export async function asignarCuadrillaMisionService(
 
     // c) Notificar actualización de estado del incidente al Centro de Mando
     const estadoIncidente = resultado.estadoOperativoIncidente;
+    const actualizadoEnCuadrilla = new Date().toISOString();
     notificarIncidenteActualizado({
       id: resultado.incidente.id,
       codigo: resultado.incidente.codigo,
@@ -779,7 +785,13 @@ export async function asignarCuadrillaMisionService(
       apoyoSolicitado: estadoIncidente?.apoyoSolicitado ?? false,
       requiereCuadrillaAdicional: estadoIncidente?.requiereCuadrillaAdicional ?? false,
       detalleApoyoRequerido: estadoIncidente?.detalleApoyoRequerido ?? null,
-      actualizadoEn: new Date().toISOString(),
+      actualizadoEn: actualizadoEnCuadrilla,
+    });
+
+    emitirActualizacionSeguimientoCiudadano({
+      codigoSeguimiento: resultado.incidente.codigoSeguimiento,
+      estado: "EN_ATENCION",
+      actualizadoEn: actualizadoEnCuadrilla,
     });
 
     // d) Emitir hitos cronológicos en tiempo real para timeline (HU-23)
@@ -893,12 +905,19 @@ export async function asignarPatrullaVerificacionService(
       });
     }
 
+    const actualizadoEnPatrulla = new Date().toISOString();
     notificarIncidenteActualizado({
       id: resultado.incidente.id,
       codigo: resultado.incidente.codigo,
       nuevoEstado: resultado.incidente.estado,
       prioridad: resultado.incidente.prioridad,
-      actualizadoEn: new Date().toISOString(),
+      actualizadoEn: actualizadoEnPatrulla,
+    });
+
+    emitirActualizacionSeguimientoCiudadano({
+      codigoSeguimiento: resultado.incidente.codigoSeguimiento,
+      estado: "VERIFICANDO",
+      actualizadoEn: actualizadoEnPatrulla,
     });
 
     notificarPatrullaActualizada({
@@ -1251,6 +1270,15 @@ export async function enviarReporteVerificacionService(
         reporteTerreno: reporteTerrenoDto as unknown as Record<string, unknown>,
         actualizadoEn: resultado.mision.actualizadoEn,
       });
+
+      if (resultado.incidente.estado === "NO_ABORDABLE") {
+        emitirActualizacionSeguimientoCiudadano({
+          codigoSeguimiento: resultado.incidente.codigoSeguimiento,
+          estado: "NO_ABORDABLE",
+          actualizadoEn: resultado.mision.actualizadoEn,
+          motivoNoAbordable: resultado.incidente.motivoNoAbordable,
+        });
+      }
     }
 
     if (resultado.patrulla && resultado.patrulla.estado === "DISPONIBLE") {
@@ -1391,6 +1419,14 @@ export async function rechazarMisionService(
           : {}),
         actualizadoEn: resultado.mision.actualizadoEn,
       });
+
+      if (resultado.incidente.estado in DETALLE_ESTADOS_SEGUIMIENTO) {
+        emitirActualizacionSeguimientoCiudadano({
+          codigoSeguimiento: resultado.incidente.codigoSeguimiento,
+          estado: resultado.incidente.estado as EstadoSeguimientoCiudadano,
+          actualizadoEn: resultado.mision.actualizadoEn,
+        });
+      }
     }
 
     if (cuadrillaRes) {

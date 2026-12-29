@@ -29,7 +29,6 @@ import {
   buscarCuadrillaPorNombreExcluyendoId,
   obtenerCuadrantePorId,
   obtenerUsuarioPorId,
-  obtenerRolPorCodigo,
   obtenerPersonalParaAsignacion,
   obtenerRecursosParaAsignacion,
   obtenerRecursosIndividualesAsignadosAOtrasCuadrillas,
@@ -50,22 +49,12 @@ import type {
 const PERMISOS_LECTURA = [PERMISO_LEER_RECURSO, PERMISO_LEER_CUADRILLA, "recursos:gestionar"];
 
 /**
- * Roles institucionales aptos para la cuadrante de una cuadrilla operativa.
- * - BRIGADISTA: se promueve automáticamente a DELEGADO_CUADRILLA al crear la cuadrilla.
- * - DELEGADO_CUADRILLA: conserva su rol y asume el liderazgo de la nueva unidad.
+ * Valida que el funcionario seleccionado como delegado posea el permiso `terreno:cuadrilla:delegable`.
  */
-const ROLES_APTOS_PARA_DELEGADO = ["BRIGADISTA", "DELEGADO_CUADRILLA"] as const;
-
-/**
- * Valida que el funcionario seleccionado como delegado tenga un rol institucional apto.
- * Evita promover roles ajenos (por ejemplo ENCARGADO o SUPERVISOR) por invocación directa de la API.
- */
-function validarRolAptoParaDelegado(rolCodigo: string | null | undefined): void {
-  const rol = (rolCodigo ?? "").trim().toUpperCase();
-  if (!rol) return;
-  if (!(ROLES_APTOS_PARA_DELEGADO as readonly string[]).includes(rol)) {
+function validarPermisoDelegado(usuario: { puede_ser_delegado?: boolean; rol_codigo?: string | null }): void {
+  if (!usuario.puede_ser_delegado) {
     throw new BadRequestError(
-      `El funcionario designado como delegado debe tener rol 'BRIGADISTA' o 'DELEGADO_CUADRILLA' (rol actual: '${rol}').`
+      `El funcionario designado como delegado no posee el permiso 'terreno:cuadrilla:delegable' (rol actual: '${usuario.rol_codigo ?? "desconocido"}').`
     );
   }
 }
@@ -365,7 +354,7 @@ export async function crearCuadrilla(
   if (usuarioDelegado.activo === false) {
     throw new BadRequestError("El usuario designado como delegado de cuadrilla se encuentra inactivo.");
   }
-  validarRolAptoParaDelegado(usuarioDelegado.rol_codigo);
+  validarPermisoDelegado(usuarioDelegado);
 
   // 4.1. Regla ICS: el delegado no puede liderar ni integrar otra cuadrilla operativa activa
   const estadoDelegadoAlCrear = await verificarDelegadoAsignadoAOtraCuadrilla(
@@ -378,23 +367,13 @@ export async function crearCuadrilla(
     );
   }
 
-  // 5. Obtener el rol institucional DELEGADO_CUADRILLA para asignación
-  const rolDelegado = await obtenerRolPorCodigo("DELEGADO_CUADRILLA");
-  if (!rolDelegado) {
-    throw new BadRequestError("El rol de sistema 'DELEGADO_CUADRILLA' no se encuentra configurado.");
-  }
-
-  // 6. Insertar cuadrilla y promover delegado atómicamente
-  const resultado = await insertarCuadrillaConDelegado(
-    {
-      nombre: input.nombre,
-      cuadranteId: input.cuadranteId,
-      usuarioDelegadoId: input.usuarioDelegadoId,
-      creadoPorId: usuarioAutenticado.id,
-    },
-    rolDelegado.id,
-    usuarioDelegado.rol_codigo ?? undefined
-  );
+  // 5. Insertar cuadrilla y actualizar token_version del delegado atómicamente (sin mutar rol_id)
+  const resultado = await insertarCuadrillaConDelegado({
+    nombre: input.nombre,
+    cuadranteId: input.cuadranteId,
+    usuarioDelegadoId: input.usuarioDelegadoId,
+    creadoPorId: usuarioAutenticado.id,
+  });
 
   // 7. Mapear a la respuesta estructurada de dominio
   const respuesta: CuadrillaResponse = {
@@ -524,15 +503,7 @@ export async function editarCuadrilla(
   if (usuarioDelegado.activo === false) {
     throw new BadRequestError("El usuario designado como delegado de cuadrilla se encuentra inactivo.");
   }
-  validarRolAptoParaDelegado(usuarioDelegado.rol_codigo);
-
-  // 7. Roles del sistema para gestión de delegados y brigadistas
-  const rolDelegado = await obtenerRolPorCodigo("DELEGADO_CUADRILLA");
-  if (!rolDelegado) {
-    throw new BadRequestError("El rol de sistema 'DELEGADO_CUADRILLA' no se encuentra configurado.");
-  }
-
-  const rolBrigadista = await obtenerRolPorCodigo("BRIGADISTA");
+  validarPermisoDelegado(usuarioDelegado);
 
   // 8. Validaciones ICS de Dotación y Personal (BUG-H81-API-03)
   // 8.1 Verificar asignación multicuadrilla del Delegado
@@ -574,6 +545,11 @@ export async function editarCuadrilla(
       }
       if (!p.disponible_terreno) {
         throw new BadRequestError(`El funcionario '${p.nombre}' no se encuentra habilitado para labores en terreno.`);
+      }
+      if (!(p as { puede_integrar_cuadrilla?: boolean }).puede_integrar_cuadrilla) {
+        throw new BadRequestError(
+          `El funcionario '${p.nombre}' no cuenta con el permiso 'terreno:cuadrilla:asignable' para integrar la dotación de la cuadrilla.`
+        );
       }
       if (p.estado_operativo !== "disponible") {
         throw new BadRequestError(
@@ -650,25 +626,21 @@ export async function editarCuadrilla(
   }
 
   // 10. Persistencia atómica de datos y dotación en Kysely
-  const resultado = await actualizarCuadrillaConDotacionTransaccional(
-    {
-      id,
-      nombre: nombreLimpio,
-      cuadranteId: input.cuadranteId,
-      usuarioDelegadoId: input.usuarioDelegadoId,
-      delegadoAnteriorId: cuadrillaActual.usuario_delegado_id,
-      actualizadoPorId: usuarioAutenticado.id,
-      recursos: input.recursos.map((r) => ({
-        recursoId: r.recursoId,
-        cantidad: r.cantidad,
-      })),
-      trabajadores: input.trabajadores.map((t) => ({
-        personalId: t.personalId,
-      })),
-    },
-    rolDelegado.id,
-    rolBrigadista?.id ?? null
-  );
+  const resultado = await actualizarCuadrillaConDotacionTransaccional({
+    id,
+    nombre: nombreLimpio,
+    cuadranteId: input.cuadranteId,
+    usuarioDelegadoId: input.usuarioDelegadoId,
+    delegadoAnteriorId: cuadrillaActual.usuario_delegado_id,
+    actualizadoPorId: usuarioAutenticado.id,
+    recursos: input.recursos.map((r) => ({
+      recursoId: r.recursoId,
+      cantidad: r.cantidad,
+    })),
+    trabajadores: input.trabajadores.map((t) => ({
+      personalId: t.personalId,
+    })),
+  });
 
   // 11. Mapear a formato estandarizado de respuesta
   const respuesta: CuadrillaResponse = {
@@ -806,16 +778,12 @@ export async function desactivarCuadrilla(
     );
   }
 
-  // 4. Obtener rol BRIGADISTA para eventual reversión de rol del delegado
-  const rolBrigadista = await obtenerRolPorCodigo("BRIGADISTA");
-
-  // 5. Ejecutar desactivación transaccional con desvinculación histórica y bloqueo atómico (BUG-H82-API-05)
+  // 4. Ejecutar desactivación transaccional con desvinculación histórica y bloqueo atómico (BUG-H82-API-05)
   let resultado;
   try {
     resultado = await desactivarCuadrillaTransaccional(
       id,
-      usuarioAutenticado.id,
-      rolBrigadista ? rolBrigadista.id : null
+      usuarioAutenticado.id
     );
   } catch (error: unknown) {
     if (error instanceof ConflictError || error instanceof NotFoundError) {
@@ -846,7 +814,7 @@ export async function desactivarCuadrilla(
       estado: resultado.estado,
       recursosDesvinculados: resultado.recursosDesvinculados,
       trabajadoresDesvinculados: resultado.trabajadoresDesvinculados,
-      delegadoRevertido: resultado.delegadoRevertido,
+      delegadoLiberado: resultado.delegadoLiberado,
       eliminadoEn: eliminadoEnStr,
       eliminadoPorId: resultado.eliminadoPorId,
     },

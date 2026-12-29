@@ -4,7 +4,10 @@ import { ReclasificarTipologiaInputSchema } from "@/modules/incidentes/tipologia
 import { tipologiaService } from "@/modules/incidentes/tipologia.service";
 import { exigirUsuarioId } from "@/modules/seguridad/auth.guard";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
-import { PERMISO_VERIFICAR_MISION_TERRENO } from "@/modules/seguridad/permisos.constants";
+import {
+  esRolAdministrador,
+  PERMISO_VERIFICAR_MISION_TERRENO,
+} from "@/modules/seguridad/permisos.constants";
 import {
   UnauthorizedError,
   ForbiddenError,
@@ -87,7 +90,8 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     }
 
     const esAdmin =
-      usuarioAutenticado.rol === "Administrador" || usuarioAutenticado.rol === "ADMIN";
+      Boolean(usuarioAutenticado.esAdmin) ||
+      esRolAdministrador(undefined, usuarioAutenticado.rol);
 
     // 4. Ejecutar servicio de dominio con transacción y notificación WebSocket
     const resultado = await tipologiaService.reclasificarTipologia(

@@ -146,6 +146,12 @@ export const PermisoCatalogoItemSchema = z
       description: "Módulo funcional al que pertenece el permiso",
       example: "Recursos y Personal",
     }),
+    subpermisosIds: z.array(z.string().uuid()).optional().default([]).openapi({
+      description: "UUIDs de los subpermisos entregados automáticamente por implicación transitiva",
+    }),
+    subpermisosCodigos: z.array(z.string()).optional().default([]).openapi({
+      description: "Códigos de los subpermisos entregados automáticamente por implicación transitiva",
+    }),
   })
   .openapi("PermisoCatalogoItem");
 
@@ -379,6 +385,14 @@ export const UsuarioActivoItemSchema = z
       description: "Lista de códigos de permisos asignados en tiempo real al usuario",
       example: ["seguridad:roles:leer", "seguridad:roles:gestionar"],
     }),
+    puedeAccederTerreno: z.boolean().optional().default(false).openapi({
+      description: "Indica si el usuario tiene acceso a la aplicación de terreno (terreno:app:acceder)",
+      example: false,
+    }),
+    soloTerreno: z.boolean().optional().default(false).openapi({
+      description: "Indica si el usuario opera exclusivamente en la aplicación de terreno (sin acceso web de gestión)",
+      example: false,
+    }),
     unidadId: z.string().uuid().nullable().optional().openapi({
       description: "UUID de la unidad táctica u operativa asignada (patrulla o cuadrilla)",
       example: "40000000-0000-4000-8000-000000000001",
@@ -387,8 +401,16 @@ export const UsuarioActivoItemSchema = z
       description: "Nombre de la unidad táctica u operativa asignada",
       example: "Patrulla Verificadora Alfa",
     }),
+    unidadTipo: z.enum(["PATRULLA", "CUADRILLA"]).nullable().optional().openapi({
+      description: "Tipo de unidad operativa asignada al usuario en terreno",
+      example: "PATRULLA",
+    }),
     unidadActiva: z.boolean().optional().openapi({
       description: "Indica si la unidad operativa se encuentra activa (false si fue dada de baja mediante baja lógica)",
+      example: true,
+    }),
+    esLiderUnidad: z.boolean().optional().openapi({
+      description: "Indica si el usuario es líder o delegado titular de la unidad operativa asignada",
       example: true,
     }),
   })
@@ -483,6 +505,14 @@ export const UsuarioPerfilSesionSchema = z
       description: "Lista de códigos de permisos activos del usuario",
       example: ["seguridad:roles:leer", "seguridad:roles:gestionar"],
     }),
+    puedeAccederTerreno: z.boolean().optional().default(false).openapi({
+      description: "Indica si el usuario tiene acceso a la aplicación de terreno (terreno:app:acceder)",
+      example: false,
+    }),
+    soloTerreno: z.boolean().optional().default(false).openapi({
+      description: "Indica si el usuario opera exclusivamente en la aplicación de terreno (sin acceso web de gestión)",
+      example: false,
+    }),
     unidadId: z.string().uuid().nullable().optional().openapi({
       description: "UUID de la unidad táctica u operativa asignada (patrulla o cuadrilla)",
       example: "40000000-0000-4000-8000-000000000001",
@@ -491,8 +521,16 @@ export const UsuarioPerfilSesionSchema = z
       description: "Nombre de la unidad táctica u operativa asignada",
       example: "Patrulla Verificadora Alfa",
     }),
+    unidadTipo: z.enum(["PATRULLA", "CUADRILLA"]).nullable().optional().openapi({
+      description: "Tipo de unidad operativa asignada al usuario en terreno",
+      example: "PATRULLA",
+    }),
     unidadActiva: z.boolean().optional().openapi({
       description: "Indica si la unidad operativa se encuentra activa (false si fue dada de baja mediante baja lógica)",
+      example: true,
+    }),
+    esLiderUnidad: z.boolean().optional().openapi({
+      description: "Indica si el usuario es líder o delegado titular de la unidad operativa asignada",
       example: true,
     }),
   })

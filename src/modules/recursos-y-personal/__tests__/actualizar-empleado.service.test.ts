@@ -27,11 +27,13 @@ describe("Servicio actualizarEmpleado (H11 - disponibilidad en usuario)", () => 
     builder.innerJoin = chain;
     builder.executeTakeFirst = vi.fn(async () => filasPorTabla.__actual ?? null);
     builder.executeTakeFirstOrThrow = vi.fn(async () => filasPorTabla.__actual ?? {});
+    builder.execute = vi.fn(async () => []);
 
     const mockTrx = {
       selectFrom: vi.fn((tabla: string) => {
         builder.executeTakeFirst = vi.fn(async () => filasPorTabla[tabla] ?? null);
         builder.executeTakeFirstOrThrow = vi.fn(async () => filasPorTabla[tabla] ?? {});
+        builder.execute = vi.fn(async () => (filasPorTabla[tabla] as unknown[]) ?? []);
         return builder;
       }),
       insertInto: vi.fn(() => ({
@@ -135,6 +137,7 @@ describe("Servicio actualizarEmpleado (H11 - disponibilidad en usuario)", () => 
         cuadrante_id: "cuadrante-1",
         rol_codigo: "BRIGADISTA",
       },
+      rol_permiso: [{ codigo: "terreno:patrulla:asignable" }],
     });
 
     mockTransaction(mockTrx);

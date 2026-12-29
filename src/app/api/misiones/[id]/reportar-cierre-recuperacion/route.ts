@@ -6,7 +6,10 @@ import {
 import { reportarCierreRecuperacionService } from "@/modules/misiones/mision.service";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
-import { PERMISO_CREAR_REPORTE } from "@/modules/seguridad/permisos.constants";
+import {
+  esRolAdministrador,
+  PERMISO_CREAR_REPORTE,
+} from "@/modules/seguridad/permisos.constants";
 import {
   UnauthorizedError,
   ForbiddenError,
@@ -33,8 +36,8 @@ export async function POST(req: NextRequest, context: RouteContext) {
       PERMISO_CREAR_REPORTE
     );
     const esAdmin =
-      usuarioAutenticado.rol === "Administrador" ||
-      usuarioAutenticado.rol === "ADMIN";
+      Boolean(usuarioAutenticado.esAdmin) ||
+      esRolAdministrador(undefined, usuarioAutenticado.rol);
 
     const { id } = await context.params;
     const validacionId = MisionIdParamSchema.safeParse(id);

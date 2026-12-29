@@ -6,6 +6,7 @@ import type { MisionResolucionEstado } from "./resolucion-incidente.schema";
 export interface ResolverIncidenteRepoResult {
   id: string;
   codigo: string;
+  codigoSeguimiento?: string | null;
   estado: "RESUELTO";
   prioridad: string;
   fechaCierre: string;
@@ -152,7 +153,14 @@ export async function resolverIncidenteRepo(
       })
       .where("id", "=", incidenteId)
       .where("estado", "=", incidente.estado)
-      .returning(["id", "codigo", "estado", "fecha_cierre", "actualizado_en"])
+      .returning([
+        "id",
+        "codigo",
+        "codigo_seguimiento",
+        "estado",
+        "fecha_cierre",
+        "actualizado_en",
+      ])
       .executeTakeFirst();
 
     if (!incidenteActualizado) {
@@ -165,6 +173,9 @@ export async function resolverIncidenteRepo(
     return {
       id: incidenteActualizado.id,
       codigo: incidenteActualizado.codigo,
+      ...(incidenteActualizado.codigo_seguimiento != null
+        ? { codigoSeguimiento: incidenteActualizado.codigo_seguimiento }
+        : {}),
       estado: "RESUELTO",
       prioridad: incidente.prioridad,
       fechaCierre: aIso(incidenteActualizado.fecha_cierre),

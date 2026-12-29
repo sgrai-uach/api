@@ -18,6 +18,9 @@ import {
   PERMISO_ELIMINAR_ROLES,
   PERMISO_GESTIONAR_ROLES,
   PERMISO_LEER_ROLES,
+  PERMISOS_EXCLUSIVOS_TERRENO_Y_ELEGIBILIDAD,
+  esRolAdministrador,
+  evaluarCapacidadesTerreno,
 } from "./permisos.constants";
 import { seguridadRepository, SeguridadRepository } from "./repository";
 import type {
@@ -75,11 +78,16 @@ export class SeguridadService {
       );
     }
 
-    if (usuario.rolNombre === "Administrador") {
-      return usuario;
+    const esAdmin = esRolAdministrador(undefined, usuario.rolNombre);
+    if (esAdmin) {
+      return { ...usuario, esAdmin: true, permisos: [] };
     }
 
-    const permisosDelRol = (await this.repo.obtenerPermisosDeRol?.(usuario.rolId)) ?? [];
+    const permisosDelRol =
+      typeof this.repo.obtenerPermisosEfectivosDeUsuario === "function"
+        ? await this.repo.obtenerPermisosEfectivosDeUsuario(usuario.id, usuario.rolId, false)
+        : (await this.repo.obtenerPermisosDeRol?.(usuario.rolId)) ?? [];
+
     const tienePermiso = permisosDelRol.some((p) => permisosRequeridos.includes(p));
 
     if (!tienePermiso) {
@@ -96,7 +104,7 @@ export class SeguridadService {
       );
     }
 
-    return usuario;
+    return { ...usuario, esAdmin: false, permisos: permisosDelRol };
   }
 
   /**
@@ -152,7 +160,7 @@ export class SeguridadService {
     usuarioAutenticado: UsuarioAutenticado,
     meta?: { ip?: string | null; userAgent?: string | null }
   ): Promise<CrearRolResponse> {
-    if (usuarioAutenticado.rolNombre !== "Administrador") {
+    if (!esRolAdministrador(undefined, usuarioAutenticado.rolNombre)) {
       const permisosDelOperador =
         (await this.repo.obtenerPermisosDeRol?.(usuarioAutenticado.rolId)) ?? [];
       if (!permisosDelOperador.includes(PERMISO_CREAR_ROLES)) {
@@ -233,7 +241,7 @@ export class SeguridadService {
     usuarioAutenticado: UsuarioAutenticado,
     meta?: { ip?: string | null; userAgent?: string | null }
   ): Promise<EliminarRolResponse> {
-    if (usuarioAutenticado.rolNombre !== "Administrador") {
+    if (!esRolAdministrador(undefined, usuarioAutenticado.rolNombre)) {
       const permisosDelOperador =
         (await this.repo.obtenerPermisosDeRol?.(usuarioAutenticado.rolId)) ?? [];
       if (!permisosDelOperador.includes(PERMISO_ELIMINAR_ROLES)) {
@@ -281,10 +289,14 @@ export class SeguridadService {
     usuarioAutenticado: UsuarioAutenticado,
     meta?: { ip?: string | null; userAgent?: string | null }
   ): Promise<ActualizarRolResponse> {
-    if (usuarioAutenticado.rolNombre !== "Administrador") {
-      throw new ForbiddenError(
-        "Acceso denegado. Solo un Administrador puede modificar el alcance territorial de un rol."
-      );
+    if (!esRolAdministrador(undefined, usuarioAutenticado.rolNombre)) {
+      const permisosDelOperador =
+        (await this.repo.obtenerPermisosDeRol?.(usuarioAutenticado.rolId)) ?? [];
+      if (!permisosDelOperador.includes(PERMISO_GESTIONAR_ROLES)) {
+        throw new ForbiddenError(
+          "Acceso denegado. Se requiere el permiso 'seguridad:roles:gestionar' para modificar el alcance territorial de un rol."
+        );
+      }
     }
 
     const resultado = await this.repo.actualizarAlcanceRol(rolId, {
@@ -380,7 +392,7 @@ export class SeguridadService {
     meta?: { ip?: string | null; userAgent?: string | null }
   ): Promise<ActualizarPermisosRolResponseDTO> {
     // 0. Validar que el operador posea permiso para gestionar roles
-    if (usuarioAutenticado.rolNombre !== "Administrador") {
+    if (!esRolAdministrador(undefined, usuarioAutenticado.rolNombre)) {
       const permisosDelOperador =
         (await this.repo.obtenerPermisosDeRol?.(usuarioAutenticado.rolId)) ?? [];
       if (!permisosDelOperador.includes(PERMISO_GESTIONAR_ROLES)) {
@@ -653,16 +665,27 @@ export class SeguridadService {
       codigoHttp: 200,
     });
 
-    // 5. Cargar lista de permisos asignados
+    // 5. Cargar lista de permisos efectivos asignados
+    const esAdmin = esRolAdministrador(usuario.rol_codigo, usuario.rol_nombre);
     let permisos: string[] = [];
-    if (usuario.rol_nombre === "Administrador") {
+    if (typeof this.repo.obtenerPermisosEfectivosDeUsuario === "function") {
+      permisos = await this.repo.obtenerPermisosEfectivosDeUsuario(
+        usuario.id,
+        usuario.rol_id,
+        esAdmin
+      );
+    } else if (esAdmin) {
       const todos = await this.repo.obtenerTodosLosPermisos();
-      permisos = todos.map((p) => p.codigo);
+      permisos = todos
+        .map((p) => p.codigo)
+        .filter((c) => !PERMISOS_EXCLUSIVOS_TERRENO_Y_ELEGIBILIDAD.has(c));
     } else {
       permisos = await this.repo.obtenerPermisosDeRol(usuario.rol_id);
     }
 
-    // 6. Generar JWT firmado con token_version
+    const capacidades = evaluarCapacidadesTerreno(permisos, esAdmin);
+
+    // 6. Generar JWT firmado con token_version y capacidades de acceso
     const tokenPayload: TokenPayload = {
       sub: usuario.id,
       rut: usuario.rut,
@@ -671,15 +694,17 @@ export class SeguridadService {
       rolCodigo: usuario.rol_codigo,
       rolNombre: usuario.rol_nombre,
       cuadranteId: usuario.cuadrante_id,
+      puedeAccederTerreno: capacidades.puedeAccederTerreno,
+      soloTerreno: capacidades.soloTerreno,
       ver: usuario.token_version ?? 1,
     };
 
     const { token, expiraEn } = await generarTokenJwt(tokenPayload);
 
-    // Consultar estado de unidad operativa para roles de terreno (HU-82 Cuadrilla, HU-85 Patrulla)
+    // Consultar estado de unidad operativa según permisos efectivos
     const unidad = await this.repo.obtenerUnidadOperativaDeUsuario(
       usuario.id,
-      usuario.rol_codigo
+      permisos as unknown as string & string[]
     );
 
     return {
@@ -699,9 +724,13 @@ export class SeguridadService {
           cuadranteId: usuario.cuadrante_id,
           cuadranteNombre: usuario.cuadrante_nombre ?? null,
           permisos,
+          puedeAccederTerreno: capacidades.puedeAccederTerreno,
+          soloTerreno: capacidades.soloTerreno,
           unidadId: unidad.unidadId,
           unidadNombre: unidad.unidadNombre,
+          unidadTipo: unidad.unidadTipo,
           unidadActiva: unidad.unidadActiva,
+          esLiderUnidad: unidad.esLiderUnidad,
         },
       },
     };

@@ -111,6 +111,8 @@ export const CatalogosResponseSchema = z.object({
         codigo: z.string(),
         nombre: z.string(),
         esGlobal: z.boolean().optional(),
+        esTerreno: z.boolean().optional(),
+        puedeAccederTerreno: z.boolean().optional(),
       })
     ),
     cuadrantes: z.array(

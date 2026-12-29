@@ -50,4 +50,55 @@ describe("Endpoint GET /api/incidentes/avisos/seguimiento/[codigo]", () => {
     expect(body.data.estadoDescripcion).toContain("cuadrilla operativa municipal");
     expect(body.data.tipoAfectacion).toBe("Anegamiento");
   });
+
+  it("debe responder 200 para un aviso pendiente de revisión por Call Center", async () => {
+    vi.spyOn(service, "consultarAvisoPorSeguimiento").mockResolvedValue({
+      codigoSeguimiento: "12345678",
+      estado: "PENDIENTE_VERIFICACION",
+      estadoEtiqueta: "Pendiente de Revisión (Call Center)",
+      estadoDescripcion:
+        "Hemos recibido tu reporte ciudadano. Actualmente está pendiente de revisión y validación por parte del Call Center municipal.",
+      tipoAfectacion: "Anegamiento",
+      direccionAproximada: "Av. Simpson 1200",
+      descripcion: "Agua en vereda",
+      motivoNoAbordable: null,
+      creadoEn: "2026-09-07T15:00:00.000Z",
+      actualizadoEn: "2026-09-07T15:00:00.000Z",
+      esDuplicado: false,
+    });
+
+    const req = new NextRequest("http://localhost:3000/api/incidentes/avisos/seguimiento/12345678");
+    const res = await GET(req, { params: Promise.resolve({ codigo: "12345678" }) });
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data.estado).toBe("PENDIENTE_VERIFICACION");
+    expect(body.data.estadoEtiqueta).toBe("Pendiente de Revisión (Call Center)");
+    expect(body.data.motivoNoAbordable).toBeNull();
+  });
+
+  it("debe responder 200 con motivoNoAbordable cuando el reporte fue cerrado como NO_ABORDABLE", async () => {
+    vi.spyOn(service, "consultarAvisoPorSeguimiento").mockResolvedValue({
+      codigoSeguimiento: "87654321",
+      estado: "NO_ABORDABLE",
+      estadoEtiqueta: "No Abordable",
+      estadoDescripcion:
+        "El caso fue evaluado por el equipo municipal, pero no corresponde al ámbito de acción municipal o fue cerrado sin intervención en terreno. Revisa la justificación entregada más abajo.",
+      tipoAfectacion: "Corte de energía",
+      direccionAproximada: "Los Robles 200",
+      descripcion: "Sin luz interior",
+      motivoNoAbordable: "Falla eléctrica interior en propiedad privada.",
+      creadoEn: "2026-09-07T15:00:00.000Z",
+      actualizadoEn: "2026-09-07T16:30:00.000Z",
+      esDuplicado: false,
+    });
+
+    const req = new NextRequest("http://localhost:3000/api/incidentes/avisos/seguimiento/87654321");
+    const res = await GET(req, { params: Promise.resolve({ codigo: "87654321" }) });
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data.estado).toBe("NO_ABORDABLE");
+    expect(body.data.motivoNoAbordable).toBe("Falla eléctrica interior en propiedad privada.");
+  });
 });

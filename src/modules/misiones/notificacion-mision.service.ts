@@ -10,6 +10,13 @@ import type {
 } from "./notificacion-mision.schema";
 import { notificarTrazabilidadActualizada } from "@/lib/socket";
 import { ForbiddenError } from "@/modules/seguridad/errors";
+import {
+  PERMISO_EJECUTAR_MISION_TERRENO,
+  PERMISO_TERRENO_CUADRILLA_ASIGNABLE,
+  PERMISO_TERRENO_CUADRILLA_DELEGABLE,
+  PERMISO_TERRENO_PATRULLA_ASIGNABLE,
+  PERMISO_VERIFICAR_MISION_TERRENO,
+} from "@/modules/seguridad/permisos.constants";
 
 /**
  * Servicio para procesar el acuse de recibo o lectura de una notificación de misión de terreno.
@@ -64,14 +71,20 @@ export async function listarMisionesPendientesTerrenoService(
   esAdmin = false,
   patrullaIdQuery?: string | null,
   cuadrillaIdQuery?: string | null,
-  rolUsuario?: string | null
+  permisosUsuario: string[] = []
 ): Promise<ListarMisionesPendientesResponse> {
   let destino: { patrullaId?: string; cuadrillaId?: string } | null = null;
-  const rolNormalizado = rolUsuario?.toUpperCase() ?? "";
+  const permisosSet = new Set(permisosUsuario);
+  const tieneCuadrilla =
+    permisosSet.has(PERMISO_TERRENO_CUADRILLA_ASIGNABLE) ||
+    permisosSet.has(PERMISO_TERRENO_CUADRILLA_DELEGABLE) ||
+    permisosSet.has(PERMISO_EJECUTAR_MISION_TERRENO);
+  const tienePatrulla =
+    permisosSet.has(PERMISO_TERRENO_PATRULLA_ASIGNABLE) ||
+    permisosSet.has(PERMISO_VERIFICAR_MISION_TERRENO);
   const priorizarCuadrilla =
-    rolNormalizado === "DELEGADO_CUADRILLA" ||
-    rolNormalizado.includes("CUADRILLA") ||
-    Boolean(cuadrillaIdQuery && !patrullaIdQuery);
+    Boolean(cuadrillaIdQuery && !patrullaIdQuery) ||
+    (tieneCuadrilla && !tienePatrulla);
 
   if (esAdmin && patrullaIdQuery) {
     destino = { patrullaId: patrullaIdQuery };

@@ -36,6 +36,7 @@ export interface SeguimientoEstadoPayload {
   estadoEtiqueta: string;
   estadoDescripcion: string;
   actualizadoEn: string;
+  motivoNoAbordable?: string | null;
 }
 
 export interface IncidenteActualizadoPayload {

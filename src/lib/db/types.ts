@@ -92,6 +92,12 @@ export interface PermisoTable {
   created_at?: Generated<Date>;
 }
 
+export interface PermisoImplicacionTable {
+  permiso_padre_id: string;
+  permiso_hijo_id: string;
+  creado_en: Generated<Date>;
+}
+
 export interface RolPermisoTable {
   rol_id: string;
   permiso_id: string;
@@ -860,6 +866,7 @@ export interface Database {
   // Entidades principales (nombres singulares de Kysely)
   recurso: RecursoTable;
   permiso: PermisoTable;
+  permiso_implicacion: PermisoImplicacionTable;
   rol: RolTable;
   rol_permiso: RolPermisoTable;
   usuario: UsuarioTable;

@@ -670,10 +670,12 @@ export async function listarEventosAsistenciaSocialService(
 
   const queryValidada = ListarEventosAsistenciaSocialQuerySchema.parse(query);
   const { pagina, limite, ...filtrosBase } = queryValidada;
-  const filtros =
-    actor.rol === "Asistente Social"
-      ? { ...filtrosBase, asistenteSocialId: actor.id }
-      : filtrosBase;
+  const tieneAlcanceGlobal =
+    Boolean(actor.esAdmin) ||
+    (actor.permisos ?? []).includes(PERMISO_CREAR_ASISTENCIA_SOCIAL);
+  const filtros = !tieneAlcanceGlobal
+    ? { ...filtrosBase, asistenteSocialId: actor.id }
+    : filtrosBase;
 
   // 2. Consultar registros y totalizador en paralelo
   const [filas, total] = await Promise.all([
@@ -714,9 +716,13 @@ export async function finalizarCasoSocialService(
       ? datosValidados.observacionesCierre
       : null;
 
+  const tieneAlcanceGlobal =
+    Boolean(actor.esAdmin) ||
+    (actor.permisos ?? []).includes(PERMISO_CREAR_ASISTENCIA_SOCIAL);
   const filaActualizada = await finalizarCasoSocialRepo(idValidado, observaciones, {
     id: actor.id,
     rol: actor.rol,
+    esAlcanceGlobal: tieneAlcanceGlobal,
   });
   const respuesta = mapearFilaEventoAsistenciaSocial(filaActualizada);
 
@@ -1018,8 +1024,11 @@ export async function exportarFichaFibePdfService(
     throw new EventoAsistenciaSocialNotFoundError();
   }
 
+  const tieneAlcanceGlobal =
+    Boolean(actor.esAdmin) ||
+    (actor.permisos ?? []).includes(PERMISO_CREAR_ASISTENCIA_SOCIAL);
   if (
-    actor.rol === "Asistente Social" &&
+    !tieneAlcanceGlobal &&
     fila.asistente_social_id !== actor.id
   ) {
     throw new ForbiddenError(

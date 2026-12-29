@@ -16,6 +16,7 @@ import {
   registrarAvisoDesdeChatbot,
   consultarAvisoPorSeguimiento,
   cambiarEstadoIncidente,
+  emitirActualizacionSeguimientoCiudadano,
 } from "../aviso-incidente.service";
 
 describe("Módulo Incidentes - Avisos e Incidentes (ERD Alignment)", () => {
@@ -374,7 +375,7 @@ describe("Módulo Incidentes - Avisos e Incidentes (ERD Alignment)", () => {
       expect(resultado?.informanteTelefono).toBeUndefined();
     });
 
-    it("debe retornar la descripción ciudadana correcta para el estado NO_ABORDABLE", async () => {
+    it("debe retornar la descripción ciudadana correcta para el estado NO_ABORDABLE incluyendo motivoNoAbordable", async () => {
       vi.spyOn(repository, "buscarIncidentePorCodigoSeguimiento").mockResolvedValue({
         id: "00000000-0000-0000-0000-000000000002",
         codigo: "INC-11223344",
@@ -387,6 +388,7 @@ describe("Módulo Incidentes - Avisos e Incidentes (ERD Alignment)", () => {
         ubicacion: null,
         descripcion: "Falla eléctrica domiciliaria",
         estado: "NO_ABORDABLE",
+        motivo_no_abordable: "Corresponde a instalación eléctrica interior privada, fuera del ámbito municipal.",
         prioridad: "BAJA",
         requiere_asistencia_social: false,
         fuente_origen: "CHATBOT",
@@ -408,6 +410,133 @@ describe("Módulo Incidentes - Avisos e Incidentes (ERD Alignment)", () => {
       expect(resultado?.estadoDescripcion).toBe(
         DETALLE_ESTADOS_SEGUIMIENTO.NO_ABORDABLE.descripcion
       );
+      expect(resultado?.motivoNoAbordable).toBe(
+        "Corresponde a instalación eléctrica interior privada, fuera del ámbito municipal."
+      );
+      // @ts-expect-error verificación de campo confidencial ausente
+      expect(resultado?.informanteRut).toBeUndefined();
+      // @ts-expect-error verificación de campo confidencial ausente
+      expect(resultado?.informanteTelefono).toBeUndefined();
+    });
+
+    it("debe retornar estado PENDIENTE_VERIFICACION para un aviso pendiente de revisión por Call Center", async () => {
+      vi.spyOn(repository, "buscarIncidentePorCodigoSeguimiento").mockResolvedValue({
+        id: "00000000-0000-0000-0000-000000000010",
+        codigo: "AVISO-12345678",
+        codigo_seguimiento: "12345678",
+        tipo_afectacion: "Anegamiento",
+        direccion_texto: "Av. Simpson 1200",
+        latitud: -39.83,
+        longitud: -73.24,
+        ubicacion: null,
+        descripcion: "Agua acumulada en esquina",
+        informante_nombre: "Vecino",
+        informante_rut: "12345678-5",
+        informante_telefono: "+56912345678",
+        origen_reporte: "CHATBOT",
+        estado: "PENDIENTE_VERIFICACION",
+        motivo_no_abordable: null,
+        es_duplicado: false,
+        creado_en: new Date("2026-09-07T10:00:00Z"),
+        actualizado_en: new Date("2026-09-07T10:00:00Z"),
+      } as unknown as Awaited<ReturnType<typeof repository.buscarIncidentePorCodigoSeguimiento>>);
+
+      const resultado = await consultarAvisoPorSeguimiento("12345678");
+      expect(resultado).not.toBeNull();
+      expect(resultado?.estado).toBe("PENDIENTE_VERIFICACION");
+      expect(resultado?.estadoEtiqueta).toBe("Pendiente de Revisión (Call Center)");
+      expect(resultado?.motivoNoAbordable).toBeNull();
+      // @ts-expect-error verificación de campo confidencial ausente
+      expect(resultado?.informanteRut).toBeUndefined();
+    });
+
+    it("debe retornar etiqueta 'Pendiente de Derivación' para estado REPORTADO y soportar DERIVADO_CUADRANTE", async () => {
+      vi.spyOn(repository, "buscarIncidentePorCodigoSeguimiento").mockResolvedValueOnce({
+        id: "00000000-0000-0000-0000-000000000011",
+        codigo: "INC-22334455",
+        codigo_seguimiento: "22334455",
+        tipo_afectacion: "Caída de árbol",
+        direccion_texto: "Picarte 1000",
+        latitud: -39.82,
+        longitud: -73.23,
+        ubicacion: null,
+        descripcion: "Rama en calzada",
+        estado: "REPORTADO",
+        motivo_no_abordable: null,
+        creado_en: new Date("2026-09-07T10:00:00Z"),
+        actualizado_en: new Date("2026-09-07T10:05:00Z"),
+      } as unknown as Awaited<ReturnType<typeof repository.buscarIncidentePorCodigoSeguimiento>>);
+
+      const resReportado = await consultarAvisoPorSeguimiento("22334455");
+      expect(resReportado?.estado).toBe("REPORTADO");
+      expect(resReportado?.estadoEtiqueta).toBe("Pendiente de Derivación");
+      expect(resReportado?.motivoNoAbordable).toBeNull();
+
+      vi.spyOn(repository, "buscarIncidentePorCodigoSeguimiento").mockResolvedValueOnce({
+        id: "00000000-0000-0000-0000-000000000012",
+        codigo: "INC-33445566",
+        codigo_seguimiento: "33445566",
+        tipo_afectacion: "Caída de árbol",
+        direccion_texto: "Picarte 1000",
+        latitud: -39.82,
+        longitud: -73.23,
+        ubicacion: null,
+        descripcion: "Rama en calzada",
+        estado: "DERIVADO_CUADRANTE",
+        motivo_no_abordable: null,
+        creado_en: new Date("2026-09-07T10:00:00Z"),
+        actualizado_en: new Date("2026-09-07T10:15:00Z"),
+      } as unknown as Awaited<ReturnType<typeof repository.buscarIncidentePorCodigoSeguimiento>>);
+
+      const resDerivado = await consultarAvisoPorSeguimiento("33445566");
+      expect(resDerivado?.estado).toBe("DERIVADO_CUADRANTE");
+      expect(resDerivado?.estadoEtiqueta).toBe("Derivado a Cuadrante");
+      expect(resDerivado?.motivoNoAbordable).toBeNull();
+    });
+
+    it("debe exponer motivo_descarte como motivoNoAbordable cuando un aviso fue descartado en Call Center", async () => {
+      vi.spyOn(repository, "buscarIncidentePorCodigoSeguimiento").mockResolvedValue({
+        id: "00000000-0000-0000-0000-000000000013",
+        codigo: "AVISO-44556677",
+        codigo_seguimiento: "44556677",
+        tipo_afectacion: "Otro",
+        direccion_texto: "Calle falsa 123",
+        latitud: -39.82,
+        longitud: -73.24,
+        ubicacion: null,
+        descripcion: "Reporte de prueba",
+        estado: "NO_ABORDABLE",
+        motivo_no_abordable: "Dirección inexistente y sin respuesta al contacto telefónico.",
+        es_duplicado: false,
+        creado_en: new Date("2026-09-07T10:00:00Z"),
+        actualizado_en: new Date("2026-09-07T10:20:00Z"),
+      } as unknown as Awaited<ReturnType<typeof repository.buscarIncidentePorCodigoSeguimiento>>);
+
+      const resDescartado = await consultarAvisoPorSeguimiento("44556677");
+      expect(resDescartado?.estado).toBe("NO_ABORDABLE");
+      expect(resDescartado?.motivoNoAbordable).toBe(
+        "Dirección inexistente y sin respuesta al contacto telefónico."
+      );
+    });
+
+    it("debe emitir motivoNoAbordable mediante emitirActualizacionSeguimientoCiudadano solo cuando el estado es NO_ABORDABLE", () => {
+      const socketSpy = vi.spyOn(socket, "notificarActualizacionSeguimiento").mockReturnValue(true);
+
+      emitirActualizacionSeguimientoCiudadano({
+        codigoSeguimiento: "77889900",
+        estado: "NO_ABORDABLE",
+        actualizadoEn: "2026-09-07T12:00:00.000Z",
+        motivoNoAbordable: "  Situación corresponde a empresa sanitaria.  ",
+      });
+
+      expect(socketSpy).toHaveBeenCalledWith({
+        codigoSeguimiento: "77889900",
+        estado: "NO_ABORDABLE",
+        estadoEtiqueta: "No Abordable",
+        estadoDescripcion: DETALLE_ESTADOS_SEGUIMIENTO.NO_ABORDABLE.descripcion,
+        actualizadoEn: "2026-09-07T12:00:00.000Z",
+        motivoNoAbordable: "Situación corresponde a empresa sanitaria.",
+      });
     });
 
     it("debe retornar null si el código numérico no existe", async () => {

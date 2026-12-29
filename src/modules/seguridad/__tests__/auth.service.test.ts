@@ -86,6 +86,8 @@ describe("auth.service - verificarPermiso", () => {
       id: usuarioIdValido,
       nombre: "Administrador Central",
       rol: "Administrador",
+      esAdmin: true,
+      permisos: [],
     });
   });
 
@@ -149,6 +151,8 @@ describe("auth.service - verificarPermiso", () => {
       id: usuarioIdValido,
       nombre: "Patrullero Juan",
       rol: "PATRULLA_VERIFICADORA",
+      esAdmin: false,
+      permisos: ["misiones:terreno:verificar"],
     });
   });
 });

@@ -499,6 +499,7 @@ export async function buscarIncidentePorCodigoSeguimiento(codigoSeguimiento: str
       "incidente.asterisk_caller_phone",
       "incidente.operador_id",
       "incidente.estado",
+      "incidente.motivo_no_abordable",
       "incidente.creado_en",
       "incidente.actualizado_en",
     ])
@@ -508,8 +509,33 @@ export async function buscarIncidentePorCodigoSeguimiento(codigoSeguimiento: str
     .executeTakeFirst();
 
   if (aviso) {
+    let motivoNoAbordable =
+      typeof aviso.motivo_no_abordable === "string" && aviso.motivo_no_abordable.trim() !== ""
+        ? aviso.motivo_no_abordable.trim()
+        : null;
+
+    if (aviso.estado === "NO_ABORDABLE" && !motivoNoAbordable) {
+      const reporteRespaldo = await db
+        .selectFrom("reporte_terreno")
+        .innerJoin("mision", "mision.id", "reporte_terreno.mision_id")
+        .select("reporte_terreno.motivo_no_abordable")
+        .where("mision.incidente_id", "=", aviso.id)
+        .where("reporte_terreno.motivo_no_abordable", "is not", null)
+        .orderBy("reporte_terreno.creado_en", "desc")
+        .limit(1)
+        .executeTakeFirst();
+
+      if (
+        reporteRespaldo?.motivo_no_abordable &&
+        reporteRespaldo.motivo_no_abordable.trim() !== ""
+      ) {
+        motivoNoAbordable = reporteRespaldo.motivo_no_abordable.trim();
+      }
+    }
+
     return {
       ...aviso,
+      motivo_no_abordable: motivoNoAbordable,
       es_duplicado: false,
       aviso_original_id: null as string | null,
       incidente_id: aviso.id as string | null,
@@ -533,6 +559,7 @@ export async function buscarIncidentePorCodigoSeguimiento(codigoSeguimiento: str
       "informante_telefono",
       "origen_reporte",
       "estado",
+      "motivo_descarte",
       "es_duplicado",
       "aviso_original_id",
       "incidente_id",
@@ -547,6 +574,20 @@ export async function buscarIncidentePorCodigoSeguimiento(codigoSeguimiento: str
   if (!avisoPendiente) {
     return undefined;
   }
+
+  const estadoSeguimiento =
+    avisoPendiente.estado === "DESCARTADO"
+      ? "NO_ABORDABLE"
+      : avisoPendiente.estado === "VERIFICADO"
+        ? "REPORTADO"
+        : "PENDIENTE_VERIFICACION";
+
+  const motivoNoAbordableAviso =
+    avisoPendiente.estado === "DESCARTADO" &&
+    typeof avisoPendiente.motivo_descarte === "string" &&
+    avisoPendiente.motivo_descarte.trim() !== ""
+      ? avisoPendiente.motivo_descarte.trim()
+      : null;
 
   return {
     id: avisoPendiente.id,
@@ -565,7 +606,8 @@ export async function buscarIncidentePorCodigoSeguimiento(codigoSeguimiento: str
     asterisk_call_id: null,
     asterisk_caller_phone: null,
     operador_id: null,
-    estado: avisoPendiente.estado === "DESCARTADO" ? "NO_ABORDABLE" : "REPORTADO",
+    estado: estadoSeguimiento,
+    motivo_no_abordable: motivoNoAbordableAviso,
     creado_en: avisoPendiente.creado_en,
     actualizado_en: avisoPendiente.actualizado_en,
     es_duplicado: avisoPendiente.es_duplicado,

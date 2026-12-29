@@ -86,23 +86,41 @@ export const ESTADOS_INCIDENTE = [
 export const EstadoIncidenteEnum = z.enum(ESTADOS_INCIDENTE);
 export type EstadoIncidente = z.infer<typeof EstadoIncidenteEnum>;
 
+export const ESTADOS_SEGUIMIENTO_CIUDADANO = [
+  "PENDIENTE_VERIFICACION",
+  "REPORTADO",
+  "DERIVADO_CUADRANTE",
+  "VERIFICANDO",
+  "EN_ATENCION",
+  "NO_ABORDABLE",
+  "RESUELTO",
+] as const;
+
+export const EstadoSeguimientoCiudadanoEnum = z.enum(ESTADOS_SEGUIMIENTO_CIUDADANO);
+export type EstadoSeguimientoCiudadano = z.infer<typeof EstadoSeguimientoCiudadanoEnum>;
+
 /**
  * Catálogo de estados con títulos y explicaciones en lenguaje claro,
  * sin jerga técnica, para que cualquier ciudadano comprenda la atención de su emergencia.
  */
 export const DETALLE_ESTADOS_SEGUIMIENTO: Record<
-  EstadoIncidente,
+  EstadoSeguimientoCiudadano,
   { etiqueta: string; descripcion: string }
 > = {
-  REPORTADO: {
-    etiqueta: "Reportado",
+  PENDIENTE_VERIFICACION: {
+    etiqueta: "Pendiente de Revisión (Call Center)",
     descripcion:
-      "Hemos recibido tu reporte de emergencia en nuestra central. Pronto será evaluado por el equipo de operaciones.",
+      "Hemos recibido tu reporte ciudadano. Actualmente está pendiente de revisión y validación por parte del Call Center municipal.",
+  },
+  REPORTADO: {
+    etiqueta: "Pendiente de Derivación",
+    descripcion:
+      "Tu reporte fue validado por el Call Center y se encuentra pendiente de derivación al cuadrante territorial correspondiente.",
   },
   DERIVADO_CUADRANTE: {
     etiqueta: "Derivado a Cuadrante",
     descripcion:
-      "Tu reporte fue asignado al cuadrante territorial correspondiente y está siendo revisado para despachar una patrulla de evaluación.",
+      "Tu reporte fue derivado al cuadrante territorial correspondiente y está siendo revisado para despachar una patrulla de evaluación.",
   },
   VERIFICANDO: {
     etiqueta: "En Verificación",
@@ -117,7 +135,7 @@ export const DETALLE_ESTADOS_SEGUIMIENTO: Record<
   NO_ABORDABLE: {
     etiqueta: "No Abordable",
     descripcion:
-      "El caso fue evaluado por el equipo pero no corresponde al ámbito de acción municipal, o bien no se constató afectación en el lugar.",
+      "El caso fue evaluado por el equipo municipal, pero no corresponde al ámbito de acción municipal o fue cerrado sin intervención en terreno. Revisa la justificación entregada más abajo.",
   },
   RESUELTO: {
     etiqueta: "Resuelto",
@@ -188,12 +206,19 @@ export type AvisoIncidenteResponse = z.infer<typeof AvisoIncidenteResponseSchema
 
 export const ConsultaSeguimientoResponseSchema = z.object({
   codigoSeguimiento: z.string().describe("Código numérico de 8 dígitos entregado al informante"),
-  estado: EstadoIncidenteEnum.describe("Estado del incidente en el ciclo de vida ICS"),
+  estado: EstadoSeguimientoCiudadanoEnum.describe(
+    "Estado del reporte o incidente en el flujo de seguimiento ciudadano"
+  ),
   estadoEtiqueta: z.string().describe("Nombre comprensible para el ciudadano: ej. 'En Atención'"),
   estadoDescripcion: z.string().describe("Explicación amigable y clara del estado actual sin jerga técnica"),
   tipoAfectacion: z.string().describe("Categoría de afectación reportada"),
   direccionAproximada: z.string().describe("Ubicación referencial de la emergencia"),
   descripcion: z.string().nullable().describe("Detalle o notas proporcionadas por el informante"),
+  motivoNoAbordable: z
+    .string()
+    .nullable()
+    .optional()
+    .describe("Justificación oficial entregada cuando el reporte o incidente fue cerrado como No Abordable"),
   creadoEn: z.string().describe("Fecha y hora en que se ingresó el reporte"),
   actualizadoEn: z.string().describe("Fecha y hora de la última actualización de estado"),
   esDuplicado: z.boolean().default(false).describe("Indica si el reporte fue asociado a otro existente en la zona"),

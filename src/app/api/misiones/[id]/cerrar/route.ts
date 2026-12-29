@@ -6,7 +6,10 @@ import {
 import { cerrarMisionCuadrillaService } from "@/modules/misiones/mision.service";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
-import { PERMISO_EJECUTAR_MISION_TERRENO } from "@/modules/seguridad/permisos.constants";
+import {
+  esRolAdministrador,
+  PERMISO_EJECUTAR_MISION_TERRENO,
+} from "@/modules/seguridad/permisos.constants";
 import {
   UnauthorizedError,
   ForbiddenError,
@@ -93,8 +96,8 @@ export async function POST(request: NextRequest, context: RouteContext) {
     }
 
     const esAdmin =
-      usuarioAutenticado.rol === "Administrador" ||
-      usuarioAutenticado.rol === "ADMIN";
+      Boolean(usuarioAutenticado.esAdmin) ||
+      esRolAdministrador(undefined, usuarioAutenticado.rol);
 
     // 4. Ejecutar servicio transaccional y notificaciones WebSocket
     const resultado = await cerrarMisionCuadrillaService(
