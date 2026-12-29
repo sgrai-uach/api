@@ -6,6 +6,13 @@ y los mensajes de commit siguen [Conventional Commits](https://www.conventionalc
 
 ## [Unreleased]
 
+### Añadido — Ordenamiento por prioridad en vista Kanban de incidentes
+
+- `GET /api/incidentes` con `vista=kanban` y `ordenarPor=prioridad` ordena por rango `CRITICA > ALTA > MEDIA > BAJA` antes de los desempates operativos.
+- El orden operativo histórico se mantiene intacto cuando no se envía `ordenarPor`.
+- Descripción OpenAPI actualizada para el ordenamiento explícito en Kanban.
+- Pruebas de repositorio para orden descendente, ascendente y compatibilidad del orden por defecto.
+
 ### Añadido — H64: Editar Evento ATP
 
 - Migración `104_evento_atp_edicion.ts`:

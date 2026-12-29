@@ -272,9 +272,8 @@ export async function listarIncidentesPaginadosRepo(
   }
 
   // Obtener filas paginadas (vista Kanban por defecto, comportamiento operativo intacto)
-  const ejecutarConsultaFilas = () =>
-    consultaBase
-      .select([
+  const ejecutarConsultaFilas = () => {
+    let queryKanban = consultaBase.select([
         "incidente.id",
         "incidente.codigo",
         "incidente.codigo_seguimiento",
@@ -642,7 +641,24 @@ export async function listarIncidentesPaginadosRepo(
             LIMIT 1
           )
         END`.as("detalle_apoyo_requerido"),
-      ])
+      ]);
+
+    // Orden explícito por nivel de amenaza para el tablero Kanban (prioridad como criterio principal).
+    // Sin ordenarPor explícito se conserva intacto el orden operativo histórico.
+    if (filtros.ordenarPor === "prioridad") {
+      queryKanban = queryKanban.orderBy(
+        sql`CASE upper(incidente.prioridad)
+          WHEN 'CRITICA' THEN 4
+          WHEN 'ALTA' THEN 3
+          WHEN 'MEDIA' THEN 2
+          WHEN 'BAJA' THEN 1
+          ELSE 0
+        END`,
+        filtros.orden ?? "desc"
+      );
+    }
+
+    queryKanban = queryKanban
       .orderBy(
         sql`case when exists (
           select 1 from mision m 
@@ -670,10 +686,17 @@ export async function listarIncidentesPaginadosRepo(
         ) then 1 else 0 end`,
         "desc"
       )
-      .orderBy("incidente.creado_en", "desc")
+      .orderBy("incidente.creado_en", "desc");
+
+    if (filtros.ordenarPor === "prioridad") {
+      queryKanban = queryKanban.orderBy("incidente.id", "desc");
+    }
+
+    return queryKanban
       .limit(filtros.limit ?? 20)
       .offset(((filtros.page ?? 1) - 1) * (filtros.limit ?? 20))
       .execute();
+  };
 
   const filas = await ejecutarConsultaFilas();
 

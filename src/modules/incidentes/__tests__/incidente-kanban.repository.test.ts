@@ -256,6 +256,59 @@ describe("Repositorio listarIncidentesPaginadosRepo (H47 y regresión Kanban)", 
     expect(consultaFilas.sql).not.toContain("INTERVAL '30 days'");
     expect(consultaFilas.sql).toContain("faenas_cuadrilla_completadas");
     expect(consultaFilas.sql).toContain("tipo_mision = 'VERIFICACION'");
+    expect(consultaFilas.sql).not.toContain("WHEN 'CRITICA' THEN 4");
+  });
+
+  it("en vista Kanban ordenarPor=prioridad aplica el rango de amenaza antes de los desempates operativos", async () => {
+    const { db, queries } = crearDbDePruebas();
+
+    await listarIncidentesPaginadosRepo(
+      {
+        page: 1,
+        limit: 20,
+        vista: "kanban",
+        estado: "EN_ATENCION",
+        ordenarPor: "prioridad",
+        orden: "desc",
+      },
+      db
+    );
+
+    const consultaFilas = queries[1];
+    expect(consultaFilas.sql).toContain("CASE upper(incidente.prioridad)");
+    expect(consultaFilas.sql).toContain("WHEN 'CRITICA' THEN 4");
+    expect(consultaFilas.sql).toContain("WHEN 'ALTA' THEN 3");
+    expect(consultaFilas.sql).toContain("WHEN 'MEDIA' THEN 2");
+    expect(consultaFilas.sql).toContain("WHEN 'BAJA' THEN 1");
+
+    const posicionPrioridad = consultaFilas.sql.indexOf("CASE upper(incidente.prioridad)");
+    const posicionVerificado = consultaFilas.sql.indexOf("m.tipo_mision = 'VERIFICACION'");
+    const posicionCreacion = consultaFilas.sql.indexOf('"incidente"."creado_en" desc');
+
+    expect(posicionPrioridad).toBeGreaterThanOrEqual(0);
+    expect(posicionVerificado).toBeGreaterThan(posicionPrioridad);
+    expect(posicionCreacion).toBeGreaterThan(posicionVerificado);
+    expect(consultaFilas.sql).toContain('"incidente"."id" desc');
+    expect(consultaFilas.parameters).toContain("EN_ATENCION");
+  });
+
+  it("en vista Kanban ordenarPor=prioridad respeta dirección ascendente cuando se solicita", async () => {
+    const { db, queries } = crearDbDePruebas();
+
+    await listarIncidentesPaginadosRepo(
+      {
+        page: 1,
+        limit: 20,
+        ordenarPor: "prioridad",
+        orden: "asc",
+      },
+      db
+    );
+
+    const consultaFilas = queries[1];
+    const posicionCaso = consultaFilas.sql.indexOf("CASE upper(incidente.prioridad)");
+    const fragmento = consultaFilas.sql.slice(posicionCaso, posicionCaso + 220);
+    expect(fragmento).toContain("asc");
   });
 });
 
