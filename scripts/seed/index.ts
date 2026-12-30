@@ -28,6 +28,7 @@ import { sembrarFixtureH72 } from "./h72";
 import { sembrarUbicacionesMapaH19 } from "../seed-h19-mapa";
 import { sembrarLimitesCuadrantesAproximados } from "./limites-cuadrantes-dev";
 import { sembrarAuditoriaSistema } from "./auditoria-sistema";
+import { sembrarSolicitudesApoyo } from "./solicitudes-apoyo";
 
 interface SeedModule {
   id: string;
@@ -79,6 +80,12 @@ const MODULES: SeedModule[] = [
     tier: "base",
     descripcion: "Incidentes (incluye DERIVADO_CUADRANTE), relaciones y misiones",
     run: () => sembrarEstadosIncidentes(),
+  },
+  {
+    id: "solicitudes-apoyo",
+    tier: "base",
+    descripcion: "Solicitudes de apoyo inter-cuadrante, asignaciones temporales y notificaciones (095)",
+    run: () => sembrarSolicitudesApoyo(),
   },
   {
     id: "callcenter-avisos",

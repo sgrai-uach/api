@@ -401,6 +401,12 @@ export async function preflightSchema(): Promise<void> {
     ["evento_asistencia_social", "datos_fibe"],
     // Migración 093
     ["rol", "es_global"],
+    // Migraciones 094–095
+    ["permiso_implicacion", "permiso_padre_id"],
+    ["cuadrilla_recurso", "asignacion_temporal_id"],
+    ["solicitud_apoyo_recurso", "codigo"],
+    ["asignacion_temporal_recurso", "estado"],
+    ["notificacion_operativa", "tipo"],
   ];
 
   const resultado = await sql<{ table_name: string; column_name: string }>`
@@ -445,6 +451,26 @@ export async function preflightSchema(): Promise<void> {
   if (!permisoAuditoria) {
     throw new Error(
       "Falta el permiso 'sistema:auditoria:leer' en la tabla permiso. Ejecute 'npm run db:migrate' (migración 090+) antes de sembrar."
+    );
+  }
+
+  const permisosRequeridos094a095 = [
+    "terreno:app:acceder",
+    "asistencia_social:asignable",
+    "solicitudes_apoyo:gestionar",
+  ];
+  const permisosEncontrados = await db
+    .selectFrom("permiso")
+    .select("codigo")
+    .where("codigo", "in", permisosRequeridos094a095)
+    .execute();
+  const codigosEncontrados = new Set(permisosEncontrados.map((p) => p.codigo));
+  const permisosFaltantes = permisosRequeridos094a095.filter(
+    (codigo) => !codigosEncontrados.has(codigo)
+  );
+  if (permisosFaltantes.length > 0) {
+    throw new Error(
+      `Faltan permisos requeridos por los seeds: ${permisosFaltantes.join(", ")}. Ejecute 'npm run db:migrate' (migraciones 094–095) antes de sembrar.`
     );
   }
 }
@@ -515,9 +541,52 @@ export async function limpiarReferenciasRecursoSeed(
 ): Promise<void> {
   if (recursoIds.length === 0) return;
   const ids = [...recursoIds];
+  await executor.deleteFrom("asignacion_temporal_recurso").where("recurso_id", "in", ids).execute();
   await executor.deleteFrom("evento_prevencion_recurso").where("recurso_id", "in", ids).execute();
   await executor.deleteFrom("recuperacion_recurso").where("recurso_id", "in", ids).execute();
   await executor.deleteFrom("cuadrilla_recurso").where("recurso_id", "in", ids).execute();
+}
+
+/**
+ * Elimina referencias con ON DELETE RESTRICT o vinculadas sobre incidente(id) antes de borrar incidentes de fixtures.
+ */
+export async function limpiarReferenciasIncidenteSeed(
+  executor: Pick<typeof db, "deleteFrom">,
+  incidenteIds: readonly string[]
+): Promise<void> {
+  if (incidenteIds.length === 0) return;
+  const ids = [...incidenteIds];
+  await executor.deleteFrom("asignacion_temporal_recurso").where("incidente_id", "in", ids).execute();
+  await executor.deleteFrom("solicitud_apoyo_recurso").where("incidente_id", "in", ids).execute();
+  await executor.deleteFrom("incidente_relacion").where("incidente_origen_id", "in", ids).execute();
+  await executor.deleteFrom("incidente_relacion").where("incidente_destino_id", "in", ids).execute();
+  await executor.deleteFrom("evento_asistencia_social").where("incidente_id", "in", ids).execute();
+  await executor.deleteFrom("adjunto").where("incidente_id", "in", ids).execute();
+}
+
+/**
+ * Recalcula el estado operativo de un recurso alineado con `calcularDisponibilidadOperativa`.
+ */
+export function recalcularEstadoRecursoSeed(
+  esIndividual: boolean,
+  cantidadInventario: number,
+  cantidadEnUso: number,
+  cantidadMinima = 0
+): "DISPONIBLE" | "ASIGNADO" | "BAJO_STOCK" | "NO_DISPONIBLE" {
+  if (cantidadInventario <= 0) {
+    return "NO_DISPONIBLE";
+  }
+  if (esIndividual) {
+    return cantidadEnUso >= cantidadInventario ? "ASIGNADO" : "DISPONIBLE";
+  }
+  const disponible = Math.max(0, cantidadInventario - cantidadEnUso);
+  if (disponible <= 0 && cantidadEnUso > 0) {
+    return "ASIGNADO";
+  }
+  if (cantidadMinima > 0 && disponible <= cantidadMinima) {
+    return "BAJO_STOCK";
+  }
+  return "DISPONIBLE";
 }
 
 /** Utilidad para ejecutar SQL con placeholders de listas de UUID. */
