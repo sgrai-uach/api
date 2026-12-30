@@ -35,10 +35,10 @@ const AVISOS_SEED: readonly AvisoSeedDef[] = [
   {
     id: AVISO_ORIGINAL_ID,
     codigoSeguimiento: "AVI-2026-8001",
-    tipoAfectacion: "Inundación de Vivienda",
-    direccionTexto: "Pasaje Los Laureles 418, Población Menzel, Valdivia",
+    tipoAfectacion: "Inundación",
+    direccionTexto: "Pasaje Los Laureles 418, Población Menzel Sur, Valdivia",
     referenciaUbicacion: "Frente a sede vecinal Menzel, portón verde",
-    latitud: -39.8321,
+    latitud: -39.841,
     longitud: -73.2265,
     descripcion: "Ingreso de agua servida y lluvia al primer piso; adultos mayores requieren evaluación.",
     datosGrupoFamiliar: {
@@ -62,7 +62,7 @@ const AVISOS_SEED: readonly AvisoSeedDef[] = [
   {
     id: "a8000000-0000-4000-8000-000000000002",
     codigoSeguimiento: "AVI-2026-8002",
-    tipoAfectacion: "Remoción en Masa / Deslizamiento",
+    tipoAfectacion: "Deslizamiento de tierra",
     direccionTexto: "Camino a Niebla Km 9, Sector Cutipay Bajo",
     referenciaUbicacion: "200 m antes del puente Cutipay, ladera norte junto a paradero",
     latitud: -39.8542,
@@ -89,10 +89,10 @@ const AVISOS_SEED: readonly AvisoSeedDef[] = [
   {
     id: "a8000000-0000-4000-8000-000000000003",
     codigoSeguimiento: "AVI-2026-8003",
-    tipoAfectacion: "Inundación de Vivienda",
-    direccionTexto: "Pasaje Los Laureles 420, Población Menzel, Valdivia",
+    tipoAfectacion: "Inundación",
+    direccionTexto: "Pasaje Los Laureles 420, Población Menzel Sur, Valdivia",
     referenciaUbicacion: "Casa colindante al pasaje inundado",
-    latitud: -39.8322,
+    latitud: -39.8411,
     longitud: -73.2266,
     descripcion: "Vecino reporta la misma anegación en el pasaje Los Laureles.",
     datosGrupoFamiliar: {
@@ -116,7 +116,7 @@ const AVISOS_SEED: readonly AvisoSeedDef[] = [
   {
     id: "a8000000-0000-4000-8000-000000000004",
     codigoSeguimiento: "AVI-2026-8004",
-    tipoAfectacion: "Caída de Árbol o Rama",
+    tipoAfectacion: "Caída de árbol",
     direccionTexto: "Sector Cabo Blanco, Camino Interior Parcela 14",
     referenciaUbicacion: "A 350 m de cruce Cabo Blanco hacia el río",
     latitud: -39.7885,
@@ -143,11 +143,11 @@ const AVISOS_SEED: readonly AvisoSeedDef[] = [
   {
     id: "a8000000-0000-4000-8000-000000000005",
     codigoSeguimiento: "AVI-2026-8005",
-    tipoAfectacion: "Aniegamiento / Inundación Urbana",
-    direccionTexto: "Av. Picarte 2450, Valdivia",
+    tipoAfectacion: "Anegamiento de calzada",
+    direccionTexto: "Av. Picarte Sur 2450, Sector Regional, Valdivia",
     referenciaUbicacion: "Esquina con calle Errázuriz, frente a paradero",
-    latitud: -39.8268,
-    longitud: -73.2145,
+    latitud: -39.843,
+    longitud: -73.232,
     descripcion: "Aviso verificado por Call Center y vinculado a incidente activo en terreno.",
     datosGrupoFamiliar: {
       tamanoGrupoFamiliar: 4,
@@ -172,11 +172,11 @@ const AVISOS_SEED: readonly AvisoSeedDef[] = [
   {
     id: "a8000000-0000-4000-8000-000000000006",
     codigoSeguimiento: "AVI-2026-8006",
-    tipoAfectacion: "Falla Eléctrica / Cableado",
+    tipoAfectacion: "Corte de energía",
     direccionTexto: "Sector Collico, Pasaje El Bosque 88",
     referenciaUbicacion: "Detrás de escuela rural",
-    latitud: -39.8054,
-    longitud: -73.1892,
+    latitud: -39.8185,
+    longitud: -73.213,
     descripcion: "Llamada duplicada de corte sectorial ya atendido por empresa distribuidora.",
     datosGrupoFamiliar: {
       tamanoGrupoFamiliar: 2,
@@ -206,11 +206,19 @@ export async function sembrarAvisosCallcenter(): Promise<void> {
   console.log("📞 Sembrando avisos ciudadanos (Call Center / prioridad base)...");
 
   const operador = await resolverUsuario("callcenter@valdivia.cl");
-  const incidenteExistente = await db
-    .selectFrom("incidente")
-    .select("id")
-    .orderBy("creado_en", "asc")
-    .executeTakeFirst();
+  const cuadranteSur = await resolverCuadrante("CUA_SUR");
+  const incidenteExistente =
+    (await db
+      .selectFrom("incidente")
+      .select("id")
+      .where("id", "=", "a1000000-0000-4000-8000-000000000001")
+      .executeTakeFirst()) ??
+    (await db
+      .selectFrom("incidente")
+      .select("id")
+      .where("cuadrante_id", "=", cuadranteSur.id)
+      .orderBy("creado_en", "asc")
+      .executeTakeFirst());
 
   for (const aviso of AVISOS_SEED) {
     const cuadrante = await resolverCuadrante(aviso.cuadranteCodigo);

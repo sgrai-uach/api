@@ -3,6 +3,7 @@ loadEnvConfig(process.cwd());
 
 import { db } from "../src/lib/db";
 import { sql } from "kysely";
+import { verificarEntornoSeedPermitido } from "./seed/core";
 
 export async function sembrarPuntosCriticos() {
   console.log("Iniciando inserción de puntos críticos de prueba...");
@@ -34,7 +35,7 @@ export async function sembrarPuntosCriticos() {
       codigo: "PC-ANG-01",
       nombre: "Sector Humedal Angachilla - Pasaje Los Robles",
       descripcion: "Zona baja susceptible a inundación fluvial y anegamiento en periodo invernal",
-      tipo_riesgo: "Inundación y anegamiento fluvial",
+      tipo_riesgo: "Inundación y anegamiento",
       prioridad: "ALTA",
       latitud: -39.8456,
       longitud: -73.2389,
@@ -46,7 +47,7 @@ export async function sembrarPuntosCriticos() {
       codigo: "PC-COL-02",
       nombre: "Sector Collico - Borde Río Calle Calle",
       descripcion: "Sector ribereño con riesgo de desborde y anegamiento de calzada por crecida de marea",
-      tipo_riesgo: "Desborde de cauce e inundación de calzada",
+      tipo_riesgo: "Desborde de cauce / humedal",
       prioridad: "MEDIA",
       latitud: -39.8182,
       longitud: -73.2120,
@@ -58,7 +59,7 @@ export async function sembrarPuntosCriticos() {
       codigo: "PC-NIE-03",
       nombre: "Camino a Niebla - Curva Los Pelúes",
       descripcion: "Ladera de cerro con historial de remoción en masa y caída de árboles sobre la ruta T-350",
-      tipo_riesgo: "Remoción en masa y deslizamiento de ladera",
+      tipo_riesgo: "Deslizamiento / Remoción en masa",
       prioridad: "CRITICA",
       latitud: -39.8510,
       longitud: -73.3850,
@@ -70,7 +71,7 @@ export async function sembrarPuntosCriticos() {
       codigo: "PC-ANIM-04",
       nombre: "Las Ánimas - Calle Sedeño con Bombero Schade",
       descripcion: "Intersección urbana con reiterado colapso de sumideros de aguas lluvias",
-      tipo_riesgo: "Colapso de colectores y anegamiento",
+      tipo_riesgo: "Inundación y anegamiento",
       prioridad: "MEDIA",
       latitud: -39.8055,
       longitud: -73.2325,
@@ -82,11 +83,11 @@ export async function sembrarPuntosCriticos() {
       codigo: "PC-ISLA-05",
       nombre: "Isla Teja - Humedal Prochelle / Los Robles",
       descripcion: "Saturación freática con anegamiento de áreas verdes y accesos peatonales",
-      tipo_riesgo: "Anegamiento urbano",
+      tipo_riesgo: "Desborde de cauce / humedal",
       prioridad: "BAJA",
       latitud: -39.8120,
       longitud: -73.2540,
-      cuadrante_id: delNorte,
+      cuadrante_id: delCalleCalle,
       activo: true,
     },
     {
@@ -103,8 +104,9 @@ export async function sembrarPuntosCriticos() {
     },
   ];
 
+  const idsPorCodigo = new Map<string, string>();
   for (const pc of puntosCriticos) {
-    await sql`
+    const res = await sql<{ id: string }>`
       INSERT INTO prevencion (
         id, codigo, nombre, descripcion, tipo_riesgo, prioridad,
         latitud, longitud, ubicacion, cuadrante_id, activo, creado_por_id,
@@ -138,18 +140,47 @@ export async function sembrarPuntosCriticos() {
         activo = true,
         eliminado_en = NULL,
         eliminado_por_id = NULL,
-        actualizado_en = CURRENT_TIMESTAMP;
+        actualizado_en = CURRENT_TIMESTAMP
+      RETURNING id;
     `.execute(db);
+    if (res.rows[0]?.id) {
+      idsPorCodigo.set(pc.codigo, res.rows[0].id);
+    }
   }
 
   console.log(`[OK] ${puntosCriticos.length} puntos críticos insertados/actualizados.`);
 
   // 4. Insertar una misión preventiva activa asociada a PC-COL-02 para probar el bloqueo 409 Conflict
   const misionPreventivaId = "50000000-0000-4000-8000-000000000001";
+  const pcCol02Id = idsPorCodigo.get("PC-COL-02") ?? "40000000-0000-4000-8000-000000000002";
+  const encargadoId = encargado?.id ?? usuarioId;
+  const patrullaCalle = await db
+    .selectFrom("patrulla_verificadora")
+    .select(["id", "usuario_lider_id"])
+    .where("id", "=", "f1000000-0000-4000-8000-000000000040")
+    .where("eliminado_en", "is", null)
+    .executeTakeFirst();
+
+  if (patrullaCalle) {
+    await db
+      .updateTable("patrulla_verificadora")
+      .set({ estado: "EN_PREVENCION", actualizado_en: new Date() })
+      .where("id", "=", patrullaCalle.id)
+      .execute();
+    if (patrullaCalle.usuario_lider_id) {
+      await db
+        .updateTable("usuario")
+        .set({ estado_operativo: "en_mision", actualizado_en: new Date() })
+        .where("id", "=", patrullaCalle.usuario_lider_id)
+        .execute();
+    }
+  }
+
   await sql`
     INSERT INTO mision (
       id, codigo, titulo, descripcion, tipo_mision, estado, prioridad,
-      prevencion_id, creado_por_id, creado_en, actualizado_en
+      prevencion_id, patrulla_id, encargado_id, creado_por_id,
+      fecha_inicio, creado_en, actualizado_en
     )
     VALUES (
       ${misionPreventivaId},
@@ -159,14 +190,21 @@ export async function sembrarPuntosCriticos() {
       'PREVENCION',
       'EN_CURSO',
       'MEDIA',
-      '40000000-0000-4000-8000-000000000002',
+      ${pcCol02Id},
+      ${patrullaCalle?.id ?? null},
+      ${encargadoId},
       ${usuarioId},
-      CURRENT_TIMESTAMP,
+      CURRENT_TIMESTAMP - interval '1 hour',
+      CURRENT_TIMESTAMP - interval '2 hours',
       CURRENT_TIMESTAMP
     )
     ON CONFLICT (codigo) DO UPDATE SET
       estado = 'EN_CURSO',
-      prevencion_id = '40000000-0000-4000-8000-000000000002';
+      prevencion_id = EXCLUDED.prevencion_id,
+      patrulla_id = EXCLUDED.patrulla_id,
+      encargado_id = EXCLUDED.encargado_id,
+      fecha_inicio = EXCLUDED.fecha_inicio,
+      actualizado_en = CURRENT_TIMESTAMP;
   `.execute(db);
 
   console.log("[OK] Misión preventiva activa (MIS-PREV-2026-001 en estado EN_CURSO) vinculada a PC-COL-02.");
@@ -182,10 +220,15 @@ export async function sembrarPuntosCriticos() {
 }
 
 if (process.argv[1]?.includes("seed-puntos-criticos")) {
+  verificarEntornoSeedPermitido(false);
   sembrarPuntosCriticos()
-    .then(() => process.exit(0))
-    .catch((err) => {
+    .then(async () => {
+      await db.destroy();
+      process.exit(0);
+    })
+    .catch(async (err) => {
       console.error("Error al sembrar puntos críticos:", err);
+      await db.destroy();
       process.exit(1);
     });
 }

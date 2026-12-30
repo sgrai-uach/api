@@ -99,6 +99,9 @@ async function upsertEventoAtp(params: {
       fecha_inicio = EXCLUDED.fecha_inicio,
       fecha_termino = EXCLUDED.fecha_termino,
       estado = EXCLUDED.estado,
+      activo = true,
+      eliminado_en = NULL,
+      eliminado_por_id = NULL,
       actualizado_en = CURRENT_TIMESTAMP
     RETURNING id
   `.execute(db);

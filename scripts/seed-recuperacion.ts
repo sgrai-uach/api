@@ -5,6 +5,14 @@ import { db } from "../src/lib/db";
 import { sql } from "kysely";
 import type { PrioridadIncidente, EstadoMision } from "../src/lib/db/types";
 import type { EstadoRecuperacion } from "../src/modules/eventos-atp/recuperacion.schema";
+import {
+  HASH_VALDIVIA_2026,
+  recalcularEstadoRecursoSeed,
+  resolverRol,
+  upsertPersonalSeed,
+  upsertUsuarioSeed,
+  verificarEntornoSeedPermitido,
+} from "./seed/core";
 
 export async function sembrarEventosRecuperacion() {
   console.log("Iniciando siembra de eventos de recuperación georreferenciados para el mapa operativo...");
@@ -26,38 +34,139 @@ export async function sembrarEventosRecuperacion() {
   const delSur = cuadrantes.find((d) => d.codigo === "CUA_SUR")?.id || cuadrantes[1]?.id || null;
   const delCalleCalle = cuadrantes.find((d) => d.codigo === "CUA_CALLE_CALLE")?.id || cuadrantes[3]?.id || null;
 
-  // 3. Obtener o asegurar patrullas verificadoras activas
-  const patrullas = await db
-    .selectFrom("patrulla_verificadora")
-    .selectAll()
-    .where("activo", "=", true)
-    .where("eliminado_en", "is", null)
-    .execute();
-  let patrullaNorte = patrullas.find((p) => p.cuadrante_id === delNorte) || patrullas[0];
-  const patrullaSur = patrullas.find((p) => p.cuadrante_id === delSur) || patrullas[1] || patrullas[0];
-  const patrullaCalle = patrullas.find((p) => p.cuadrante_id === delCalleCalle) || patrullas[2] || patrullas[0];
+  // 3. Crear 4 patrullas verificadoras dedicadas (1 por cada evento de recuperación, sin doble misión activa)
+  const rolPatrullaId = (await resolverRol("PATRULLA_VERIFICADORA")).id;
+  const patrullasRecDef = [
+    {
+      patrullaId: "f7000000-0000-4000-8000-000000000001",
+      codigo: "PV-REC-01",
+      nombre: "Patrulla Recuperación Norte-1",
+      cuadranteId: delNorte,
+      usuarioId: "d7000000-0000-4000-8000-000000000001",
+      personalId: "a7000000-0000-4000-8000-000000000001",
+      rut: "18700001-7",
+      email: "patrulla.rec1@valdivia.cl",
+      telefono: "+56970000101",
+      nombres: "Nicolás",
+      apellidos: "Salgado (Rec. Norte)",
+      latitud: -39.8045,
+      longitud: -73.2285,
+    },
+    {
+      patrullaId: "f7000000-0000-4000-8000-000000000002",
+      codigo: "PV-REC-02",
+      nombre: "Patrulla Recuperación Calle Calle-1",
+      cuadranteId: delCalleCalle,
+      usuarioId: "d7000000-0000-4000-8000-000000000002",
+      personalId: "a7000000-0000-4000-8000-000000000002",
+      rut: "18700002-5",
+      email: "patrulla.rec2@valdivia.cl",
+      telefono: "+56970000102",
+      nombres: "Camila",
+      apellidos: "Vargas (Rec. Calle Calle)",
+      latitud: -39.8174,
+      longitud: -73.2145,
+    },
+    {
+      patrullaId: "f7000000-0000-4000-8000-000000000003",
+      codigo: "PV-REC-03",
+      nombre: "Patrulla Recuperación Calle Calle-2",
+      cuadranteId: delCalleCalle,
+      usuarioId: "d7000000-0000-4000-8000-000000000003",
+      personalId: "a7000000-0000-4000-8000-000000000003",
+      rut: "18700003-3",
+      email: "patrulla.rec3@valdivia.cl",
+      telefono: "+56970000103",
+      nombres: "Sebastián",
+      apellidos: "Mora (Rec. Isla Teja)",
+      latitud: -39.812,
+      longitud: -73.2511,
+    },
+    {
+      patrullaId: "f7000000-0000-4000-8000-000000000004",
+      codigo: "PV-REC-04",
+      nombre: "Patrulla Recuperación Sur-1",
+      cuadranteId: delSur,
+      usuarioId: "d7000000-0000-4000-8000-000000000004",
+      personalId: "a7000000-0000-4000-8000-000000000004",
+      rut: "18700004-1",
+      email: "patrulla.rec4@valdivia.cl",
+      telefono: "+56970000104",
+      nombres: "Daniela",
+      apellidos: "Peña (Rec. Sur)",
+      latitud: -39.845,
+      longitud: -73.235,
+    },
+  ];
 
-  if (!patrullaNorte) {
-    const nueva = await db
-      .insertInto("patrulla_verificadora")
+  for (const p of patrullasRecDef) {
+    const uid = await upsertUsuarioSeed({
+      id: p.usuarioId,
+      rut: p.rut,
+      nombres: p.nombres,
+      apellidos: p.apellidos,
+      email: p.email,
+      telefono: p.telefono,
+      rolId: rolPatrullaId,
+      cuadranteId: p.cuadranteId,
+      passwordHash: HASH_VALDIVIA_2026,
+      activo: true,
+      estadoOperativo: "en_mision",
+    });
+    const pid = await upsertPersonalSeed({
+      id: p.personalId,
+      usuarioId: uid,
+      cuadranteId: p.cuadranteId,
+      cargo: "Inspector de Recuperación",
+      especialidad: "Apoyo logístico y entrega de insumos",
+      disponibleTerreno: true,
+    });
+    await sql`
+      INSERT INTO patrulla_verificadora (
+        id, codigo, nombre, estado, cuadrante_id, usuario_lider_id,
+        latitud, longitud, ubicacion, activo, eliminado_en, creado_en, actualizado_en
+      )
+      VALUES (
+        ${p.patrullaId}::uuid,
+        ${p.codigo},
+        ${p.nombre},
+        'EN_RECUPERACION',
+        ${p.cuadranteId}::uuid,
+        ${uid}::uuid,
+        ${p.latitud},
+        ${p.longitud},
+        ST_SetSRID(ST_MakePoint(${p.longitud}, ${p.latitud}), 4326),
+        true,
+        NULL,
+        CURRENT_TIMESTAMP,
+        CURRENT_TIMESTAMP
+      )
+      ON CONFLICT (id) DO UPDATE SET
+        codigo = EXCLUDED.codigo,
+        nombre = EXCLUDED.nombre,
+        estado = 'EN_RECUPERACION',
+        cuadrante_id = EXCLUDED.cuadrante_id,
+        usuario_lider_id = EXCLUDED.usuario_lider_id,
+        latitud = EXCLUDED.latitud,
+        longitud = EXCLUDED.longitud,
+        ubicacion = EXCLUDED.ubicacion,
+        activo = true,
+        eliminado_en = NULL,
+        actualizado_en = CURRENT_TIMESTAMP;
+    `.execute(db);
+
+    await db.deleteFrom("patrulla_personal").where("patrulla_id", "=", p.patrullaId).execute();
+    await db
+      .insertInto("patrulla_personal")
       .values({
-        id: "50000000-0000-4000-8000-000000000001",
-        codigo: "PAT-REC-01",
-        nombre: "Patrulla Verificadora Las Ánimas",
-        estado: "EN_RECUPERACION",
-        cuadrante_id: delNorte,
-        activo: true,
-        creado_en: new Date(),
-        actualizado_en: new Date(),
+        patrulla_id: p.patrullaId,
+        personal_id: pid,
+        rol_en_patrulla: "LIDER",
       })
-      .returningAll()
-      .executeTakeFirstOrThrow();
-    patrullaNorte = nueva;
+      .execute();
   }
 
-  // 4. Obtener o asegurar recursos con IDs deterministas, clase, tipo_recurso y cuadrante_id
-  const recursosExistentes = await db.selectFrom("recurso").selectAll().execute();
-
+  // 4. Asegurar recursos dedicados con IDs deterministas, cantidad_en_uso exacto y coords en CUA_SUR
   async function asegurarRecurso(
     id: string,
     nombre: string,
@@ -65,26 +174,10 @@ export async function sembrarEventosRecuperacion() {
     tipoRecurso: string,
     esIndividual: boolean,
     inventario: number,
-    enUso: number
+    enUso: number,
+    minimo = 5
   ) {
-    const hallado = recursosExistentes.find(
-      (r) => r.id === id || r.nombre.toLowerCase().includes(nombre.toLowerCase())
-    );
-    if (hallado) {
-      if (!hallado.clase || !hallado.tipo_recurso || !hallado.cuadrante_id) {
-        await db
-          .updateTable("recurso")
-          .set({
-            clase: hallado.clase ?? clase,
-            tipo_recurso: hallado.tipo_recurso ?? tipoRecurso,
-            cuadrante_id: hallado.cuadrante_id ?? delSur,
-          })
-          .where("id", "=", hallado.id)
-          .execute();
-      }
-      return hallado;
-    }
-
+    const estadoCalculado = recalcularEstadoRecursoSeed(esIndividual, inventario, enUso, minimo);
     return await db
       .insertInto("recurso")
       .values({
@@ -96,11 +189,11 @@ export async function sembrarEventosRecuperacion() {
         es_individual: esIndividual,
         cantidad_inventario: inventario,
         cantidad_en_uso: enUso,
-        cantidad_minima: 5,
-        latitud: -39.8142,
-        longitud: -73.2459,
-        ubicacion: sql`ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326)`,
-        estado: "DISPONIBLE",
+        cantidad_minima: minimo,
+        latitud: -39.845,
+        longitud: -73.235,
+        ubicacion: sql`ST_SetSRID(ST_MakePoint(-73.235, -39.845), 4326)`,
+        estado: estadoCalculado,
         cuadrante_id: delSur,
         creado_por_id: usuarioId,
         creado_en: new Date(),
@@ -108,9 +201,20 @@ export async function sembrarEventosRecuperacion() {
       })
       .onConflict((oc) =>
         oc.column("id").doUpdateSet({
+          nombre,
           clase,
           tipo_recurso: tipoRecurso,
+          es_individual: esIndividual,
+          cantidad_inventario: inventario,
+          cantidad_en_uso: enUso,
+          cantidad_minima: minimo,
+          latitud: -39.845,
+          longitud: -73.235,
+          ubicacion: sql`ST_SetSRID(ST_MakePoint(-73.235, -39.845), 4326)`,
+          estado: estadoCalculado,
           cuadrante_id: delSur,
+          eliminado_en: null,
+          actualizado_en: new Date(),
         })
       )
       .returningAll()
@@ -142,15 +246,16 @@ export async function sembrarEventosRecuperacion() {
     "Sacos de Contención",
     false,
     300,
-    60
+    80
   );
   const motobomba = await asegurarRecurso(
     "e7000000-0000-4000-8000-000000000004",
     "Motobomba de achique 3'' Honda",
     "Maquinaria",
     "Motobomba",
-    true,
+    false,
     5,
+    1,
     1
   );
   const frazadas = await asegurarRecurso(
@@ -198,7 +303,7 @@ export async function sembrarEventosRecuperacion() {
       estado: "EN_EJECUCION",
       familias_afectadas: 6,
       cuadrante_id: delNorte,
-      patrulla_id: patrullaNorte.id,
+      patrulla_id: "f7000000-0000-4000-8000-000000000001",
       mision_codigo: "MIS-2026-0101",
       mision_titulo: "Distribución de Techumbre y Calefacción Las Ánimas",
       mision_estado: "EN_CURSO",
@@ -222,7 +327,7 @@ export async function sembrarEventosRecuperacion() {
       estado: "EN_EJECUCION",
       familias_afectadas: 12,
       cuadrante_id: delCalleCalle,
-      patrulla_id: patrullaCalle?.id || patrullaNorte.id,
+      patrulla_id: "f7000000-0000-4000-8000-000000000002",
       mision_codigo: "MIS-2026-0102",
       mision_titulo: "Instalación de Contención Fluvial y Bombeo Collico",
       mision_estado: "EN_CURSO",
@@ -241,14 +346,14 @@ export async function sembrarEventosRecuperacion() {
       prioridad: "MEDIA",
       contacto_nombre: "Raquel Soto",
       contacto_telefono: "+56965432109",
-      latitud: -39.8105,
+      latitud: -39.812,
       longitud: -73.2511,
       estado: "PLANIFICADA",
       familias_afectadas: 3,
-      cuadrante_id: delNorte,
-      patrulla_id: patrullaNorte.id,
+      cuadrante_id: delCalleCalle,
+      patrulla_id: "f7000000-0000-4000-8000-000000000003",
       mision_codigo: "MIS-2026-0103",
-      mision_titulo: "Entrega de Abrigo y Víveres Teja Norte",
+      mision_titulo: "Entrega de Abrigo y Víveres Isla Teja",
       mision_estado: "DESPACHADA",
       recursos_asignados: [
         { recurso_id: frazadas.id, cantidad: 12 },
@@ -270,7 +375,7 @@ export async function sembrarEventosRecuperacion() {
       estado: "EN_EJECUCION",
       familias_afectadas: 8,
       cuadrante_id: delSur,
-      patrulla_id: patrullaSur?.id || patrullaNorte.id,
+      patrulla_id: "f7000000-0000-4000-8000-000000000004",
       mision_codigo: "MIS-2026-0104",
       mision_titulo: "Operativo Protección Impermeable Angachilla",
       mision_estado: "EN_CURSO",
@@ -308,6 +413,7 @@ export async function sembrarEventosRecuperacion() {
           estado: ev.estado as EstadoRecuperacion,
           familias_afectadas: ev.familias_afectadas,
           cuadrante_id: ev.cuadrante_id,
+          eliminado_en: null,
           actualizado_en: new Date(),
         })
         .where("id", "=", recId)
@@ -354,9 +460,13 @@ export async function sembrarEventosRecuperacion() {
         .updateTable("mision")
         .set({
           titulo: ev.mision_titulo,
+          descripcion: ev.descripcion,
           estado: ev.mision_estado as EstadoMision,
+          prioridad: ev.prioridad as PrioridadIncidente,
           recuperacion_id: recId,
           patrulla_id: ev.patrulla_id,
+          fecha_inicio: ev.mision_estado === "DESPACHADA" ? null : new Date(),
+          actualizado_en: new Date(),
         })
         .where("id", "=", misId)
         .execute();
@@ -374,7 +484,7 @@ export async function sembrarEventosRecuperacion() {
           recuperacion_id: recId,
           encargado_id: usuarioId,
           creado_por_id: usuarioId,
-          fecha_inicio: new Date(),
+          fecha_inicio: ev.mision_estado === "DESPACHADA" ? null : new Date(),
           creado_en: new Date(),
           actualizado_en: new Date(),
         })
@@ -383,7 +493,7 @@ export async function sembrarEventosRecuperacion() {
       misId = nuevaMision.id;
     }
 
-    // Vincular recursos asignados
+    // Vincular recursos asignados (descontado_de_uso = true porque el stock se reserva en cantidad_en_uso)
     await db.deleteFrom("recuperacion_recurso").where("recuperacion_id", "=", recId).execute();
     for (const r of ev.recursos_asignados) {
       await db
@@ -392,6 +502,7 @@ export async function sembrarEventosRecuperacion() {
           recuperacion_id: recId,
           recurso_id: r.recurso_id,
           mision_id: misId,
+          descontado_de_uso: true,
           cantidad_asignada: r.cantidad,
           creado_en: new Date(),
         })
@@ -415,5 +526,6 @@ async function main() {
 }
 
 if (require.main === module) {
+  verificarEntornoSeedPermitido(false);
   main();
 }

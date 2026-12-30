@@ -1,8 +1,15 @@
-import { db, sql, resolverUsuario } from "./core";
+import {
+  db,
+  sql,
+  resolverRol,
+  resolverTipoIncidente,
+  resolverUsuario,
+  verificarEntornoSeedPermitido,
+} from "./core";
 
 interface EventoAuditoriaSeed {
   evento: string;
-  severidad: "INFO" | "WARNING" | "HIGH";
+  severidad: "INFO" | "WARN" | "HIGH" | "CRITICAL";
   modulo:
     | "AUTENTICACION"
     | "ROLES_PERMISOS"
@@ -32,10 +39,12 @@ interface EventoAuditoriaSeed {
 export async function sembrarAuditoriaSistema(): Promise<void> {
   console.log("🛡️  Sembrando eventos de auditoría estructurada del sistema (090)...");
 
-  const [admin, encargado, supervisor] = await Promise.all([
+  const [admin, encargado, supervisor, rolLider, tipoInundacion] = await Promise.all([
     resolverUsuario("admin@valdivia.cl"),
     resolverUsuario("encargado@valdivia.cl"),
     resolverUsuario("supervisor@valdivia.cl"),
+    resolverRol("LIDER_CUADRANTE"),
+    resolverTipoIncidente("Inundación"),
   ]);
 
   await sql`
@@ -62,7 +71,7 @@ export async function sembrarAuditoriaSistema(): Promise<void> {
     },
     {
       evento: "LOGIN_FALLIDO",
-      severidad: "WARNING",
+      severidad: "WARN",
       modulo: "AUTENTICACION",
       accion: "LOGIN",
       entidadTipo: "usuario",
@@ -98,7 +107,7 @@ export async function sembrarAuditoriaSistema(): Promise<void> {
       modulo: "ROLES_PERMISOS",
       accion: "CREAR",
       entidadTipo: "rol",
-      entidadId: "20000000-0000-4000-8000-000000000010",
+      entidadId: rolLider.id,
       entidadNombre: "Líder de Cuadrante",
       resumen: "Creación del rol operativo Líder de Cuadrante para gestión territorial.",
       usuarioId: admin.id,
@@ -110,7 +119,7 @@ export async function sembrarAuditoriaSistema(): Promise<void> {
     },
     {
       evento: "PERMISOS_ROL_ACTUALIZADOS",
-      severidad: "WARNING",
+      severidad: "WARN",
       modulo: "ROLES_PERMISOS",
       accion: "CAMBIAR_PERMISOS",
       entidadTipo: "rol",
@@ -129,7 +138,7 @@ export async function sembrarAuditoriaSistema(): Promise<void> {
       severidad: "HIGH",
       modulo: "ROLES_PERMISOS",
       accion: "DENEGADO",
-      entidadTipo: "rol",
+      entidadTipo: "usuario",
       entidadId: encargado.id,
       entidadNombre: "encargado@valdivia.cl",
       resumen: "Acceso denegado a módulo de auditoría del sistema por falta de permiso.",
@@ -162,8 +171,8 @@ export async function sembrarAuditoriaSistema(): Promise<void> {
       modulo: "CONFIGURACION",
       accion: "CREAR",
       entidadTipo: "tipo_afectacion",
-      entidadId: "tipo-inundacion-urbana",
-      entidadNombre: "Inundación Urbana",
+      entidadId: tipoInundacion.id,
+      entidadNombre: tipoInundacion.nombre,
       resumen: "Alta de tipo de afectación en catálogo de configuración del sistema.",
       usuarioId: admin.id,
       ip: "127.0.0.1",
@@ -194,12 +203,12 @@ export async function sembrarAuditoriaSistema(): Promise<void> {
       modulo: "RECURSOS",
       accion: "ACTUALIZAR",
       entidadTipo: "recurso",
-      entidadId: "40000000-0000-4000-8000-000000000001",
-      entidadNombre: "Motobomba Alta Capacidad",
+      entidadId: "e1000000-0000-4000-8000-000000000001",
+      entidadNombre: 'Motobomba Caudal 4"',
       resumen: "Actualización de stock y clasificación COGRID en inventario logístico.",
       usuarioId: encargado.id,
       ip: "127.0.0.1",
-      ruta: "/api/recursos/40000000-0000-4000-8000-000000000001",
+      ruta: "/api/recursos/e1000000-0000-4000-8000-000000000001",
       metodo: "PATCH",
       codigoHttp: 200,
       horasAtras: 12,
@@ -210,12 +219,12 @@ export async function sembrarAuditoriaSistema(): Promise<void> {
       modulo: "UNIDADES",
       accion: "ACTUALIZAR",
       entidadTipo: "cuadrilla",
-      entidadId: "50000000-0000-4000-8000-000000000001",
-      entidadNombre: "Cuadrilla Sur",
-      resumen: "Actualización de dotación operativa de Cuadrilla Sur.",
+      entidadId: "c1000000-0000-4000-8000-000000000001",
+      entidadNombre: "Cuadrilla Aguas Lluvias Alfa",
+      resumen: "Actualización de dotación operativa de Cuadrilla Aguas Lluvias Alfa.",
       usuarioId: encargado.id,
       ip: "127.0.0.1",
-      ruta: "/api/cuadrillas/50000000-0000-4000-8000-000000000001",
+      ruta: "/api/cuadrillas/c1000000-0000-4000-8000-000000000001",
       metodo: "PATCH",
       codigoHttp: 200,
       horasAtras: 6,
@@ -226,8 +235,8 @@ export async function sembrarAuditoriaSistema(): Promise<void> {
       modulo: "OPERACIONES",
       accion: "CREAR",
       entidadTipo: "evento_atp",
-      entidadId: "atp-sistema-frontal",
-      entidadNombre: "ATP-2026-0001",
+      entidadId: "7a620000-0000-4000-8000-000000000001",
+      entidadNombre: "ATP-2026-9001",
       resumen: "Activación de Alerta Temprana Preventiva comunal por sistema frontal.",
       usuarioId: encargado.id,
       ip: "127.0.0.1",
@@ -241,7 +250,7 @@ export async function sembrarAuditoriaSistema(): Promise<void> {
       severidad: "INFO",
       modulo: "REPORTES",
       accion: "EXPORTAR",
-      entidadTipo: "reporte_alfa",
+      entidadTipo: "reporte_senapred",
       entidadId: "alfa-37g-export",
       entidadNombre: "Informe ALFA 37G (PDF)",
       resumen: "Exportación oficial de Informe ALFA 37G hacia SENAPRED.",
@@ -299,6 +308,7 @@ const EJECUTADO_DIRECTAMENTE =
   require.main === module;
 
 if (EJECUTADO_DIRECTAMENTE || process.argv[1]?.includes("auditoria-sistema")) {
+  verificarEntornoSeedPermitido(false);
   sembrarAuditoriaSistema()
     .then(async () => {
       await db.destroy();
