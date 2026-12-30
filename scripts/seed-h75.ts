@@ -76,7 +76,7 @@ export async function sembrarFixtureH75() {
         'Kits de Emergencia Familiar (H75)',
         'Asistencia Social', 'Kit de Emergencia',
         false, 'DISPONIBLE', 40, 0, 10,
-        -39.8142, -73.2459, ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326),
+        -39.8650, -73.3950, ST_SetSRID(ST_MakePoint(-73.3950, -39.8650), 4326),
         'Kits de emergencia básica para entrega en terreno',
         ${IDS.cuadranteCosta}, ${IDS.usuarioEncargado}
       ),
@@ -85,7 +85,7 @@ export async function sembrarFixtureH75() {
         'Frazadas Térmicas (H75)',
         'Asistencia Social', 'Ropa de Cama',
         false, 'BAJO_STOCK', 8, 0, 10,
-        -39.8142, -73.2459, ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326),
+        -39.8650, -73.3950, ST_SetSRID(ST_MakePoint(-73.3950, -39.8650), 4326),
         'Frazadas térmicas para familias damnificadas',
         ${IDS.cuadranteCosta}, ${IDS.usuarioEncargado}
       );
@@ -93,13 +93,14 @@ export async function sembrarFixtureH75() {
 
     await sql`
       INSERT INTO patrulla_verificadora (
-        id, nombre, codigo, estado, cuadrante_id, activo
+        id, nombre, codigo, estado, cuadrante_id, latitud, longitud, ubicacion, activo
       ) VALUES (
         ${IDS.patrullas.enRecuperacion},
         'Patrulla Recuperación H75-Alfa',
         'PAT-H75-01',
         'EN_RECUPERACION',
         ${IDS.cuadranteCosta},
+        -39.8685, -73.3958, ST_SetSRID(ST_MakePoint(-73.3958, -39.8685), 4326),
         true
       );
     `.execute(trx);
@@ -107,7 +108,8 @@ export async function sembrarFixtureH75() {
     await sql`
       INSERT INTO recuperacion (
         id, codigo, nombre, descripcion, sector, direccion_texto, prioridad,
-        latitud, longitud, ubicacion, estado, familias_afectadas, cuadrante_id, creado_por_id
+        latitud, longitud, ubicacion, estado, familias_afectadas, cuadrante_id,
+        fecha_cierre, cerrado_por_id, observaciones_cierre, creado_por_id
       ) VALUES
       (
         ${IDS.operativos.enEjecucion},
@@ -118,7 +120,8 @@ export async function sembrarFixtureH75() {
         'Camino Real 450',
         'ALTA',
         -39.8685, -73.3958, ST_SetSRID(ST_MakePoint(-73.3958, -39.8685), 4326),
-        'EN_EJECUCION', 12, ${IDS.cuadranteCosta}, ${IDS.usuarioEncargado}
+        'EN_EJECUCION', 12, ${IDS.cuadranteCosta},
+        NULL, NULL, NULL, ${IDS.usuarioEncargado}
       ),
       (
         ${IDS.operativos.planificada},
@@ -129,25 +132,23 @@ export async function sembrarFixtureH75() {
         'Sector Playa',
         'MEDIA',
         -39.8490, -73.3980, ST_SetSRID(ST_MakePoint(-73.3980, -39.8490), 4326),
-        'PLANIFICADA', 4, ${IDS.cuadranteCosta}, ${IDS.usuarioEncargado}
+        'PLANIFICADA', 4, ${IDS.cuadranteCosta},
+        NULL, NULL, NULL, ${IDS.usuarioEncargado}
       ),
       (
         ${IDS.operativos.completada},
         'REC-2026-7503',
         'Operativo ya Completado Prueba 409 (H75)',
         'Operativo ya concluido para verificar idempotencia 409.',
-        'Curiñanco',
-        'Ruta T-340 Km 12',
+        'Sector Costa Norte',
+        'Ruta T-340 Km 4',
         'BAJA',
-        -39.7320, -73.4010, ST_SetSRID(ST_MakePoint(-73.4010, -39.7320), 4326),
-        'COMPLETADA', 2, ${IDS.cuadranteCosta}, ${IDS.usuarioEncargado}
+        -39.7950, -73.3800, ST_SetSRID(ST_MakePoint(-73.3800, -39.7950), 4326),
+        'COMPLETADA', 2, ${IDS.cuadranteCosta},
+        NOW() - INTERVAL '1 day', ${IDS.usuarioEncargado},
+        'Operativo concluido y remanentes verificados.',
+        ${IDS.usuarioEncargado}
       );
-    `.execute(trx);
-
-    await sql`
-      INSERT INTO recuperacion_recurso (recuperacion_id, recurso_id, cantidad_asignada) VALUES
-      (${IDS.operativos.enEjecucion}, ${IDS.recursos.kitsEmergencia}, 10),
-      (${IDS.operativos.enEjecucion}, ${IDS.recursos.frazadas}, 12);
     `.execute(trx);
 
     await sql`
@@ -171,8 +172,14 @@ export async function sembrarFixtureH75() {
         'Misión planificada de prueba.',
         'RECUPERACION', 'DESPACHADA', 'MEDIA',
         NULL, ${IDS.operativos.planificada},
-        ${IDS.usuarioEncargado}, ${IDS.usuarioEncargado}, NOW()
+        ${IDS.usuarioEncargado}, ${IDS.usuarioEncargado}, NULL
       );
+    `.execute(trx);
+
+    await sql`
+      INSERT INTO recuperacion_recurso (recuperacion_id, recurso_id, mision_id, cantidad_asignada) VALUES
+      (${IDS.operativos.enEjecucion}, ${IDS.recursos.kitsEmergencia}, ${IDS.misiones.enCurso}, 10),
+      (${IDS.operativos.enEjecucion}, ${IDS.recursos.frazadas}, ${IDS.misiones.enCurso}, 12);
     `.execute(trx);
 
     await sql`
@@ -186,19 +193,25 @@ export async function sembrarFixtureH75() {
         SELECT id INTO v_permiso_id FROM permiso WHERE codigo = 'recuperacion:cerrar';
 
         IF v_permiso_id IS NULL THEN
-          INSERT INTO permiso (id, codigo, nombre, descripcion, modulo)
-          VALUES (
-            v_target_id,
-            'recuperacion:cerrar',
-            'Cerrar Operativo de Recuperación',
-            'Permite decretar la conclusión formal de un operativo de recuperación en ejecución, reintegrar remanentes y liberar patrullas',
-            'Eventos ATP'
-          )
-          ON CONFLICT (codigo) DO NOTHING
-          RETURNING id INTO v_permiso_id;
-
-          IF v_permiso_id IS NULL THEN
-            SELECT id INTO v_permiso_id FROM permiso WHERE codigo = 'recuperacion:cerrar';
+          IF EXISTS (SELECT 1 FROM permiso WHERE id = v_target_id) THEN
+            INSERT INTO permiso (codigo, nombre, descripcion, modulo)
+            VALUES (
+              'recuperacion:cerrar',
+              'Cerrar Operativo de Recuperación',
+              'Permite decretar la conclusión formal de un operativo de recuperación en ejecución, reintegrar remanentes y liberar patrullas',
+              'Eventos ATP'
+            )
+            RETURNING id INTO v_permiso_id;
+          ELSE
+            INSERT INTO permiso (id, codigo, nombre, descripcion, modulo)
+            VALUES (
+              v_target_id,
+              'recuperacion:cerrar',
+              'Cerrar Operativo de Recuperación',
+              'Permite decretar la conclusión formal de un operativo de recuperación en ejecución, reintegrar remanentes y liberar patrullas',
+              'Eventos ATP'
+            )
+            RETURNING id INTO v_permiso_id;
           END IF;
         END IF;
 

@@ -2,18 +2,19 @@
  * Fixture de datos QA para HU-71 — Registro de Ficha Básica de Emergencia (FIBE).
  *
  * Objetivo:
- *   Dejar la base de datos con los usuarios RBAC y 5 casos en `evento_asistencia_social`
+ *   Dejar la base de datos con los usuarios RBAC y 6 casos en `evento_asistencia_social`
  *   necesarios para probar de punta a punta la consola de Asistencia Social en `sgrai-web`:
  *   1. Usuarios RBAC (`asistente.social@valdivia.cl`, `admin@valdivia.cl`, `encargado@valdivia.cl`).
  *   2. AS-H71-0001 (`ASIGNADO` con `detalles_evaluacion` y `nivelCompromisoVivienda: "MODERADO"`).
  *   3. AS-H71-0002 (`ASIGNADO` sin `detalles_evaluacion` ni folio, para probar selector vacío y 409 duplicado).
- *   4. AS-H71-0003 (`EN_EVALUACION_FIBE` con folio `FIBE-2026-0001`, `GRAVE_INHABITABLE` y observaciones).
+ *   4. AS-H71-0003 (`EN_EVALUACION_FIBE` con folio `FIBE-2026-0001`, `MAYOR_NO_HABITABLE` y observaciones).
  *   5. AS-H71-0004 (`PENDIENTE` sin asignar).
- *   6. AS-H71-0005 (`FINALIZADO` con folio cerrado `FIBE-2026-0002`).
+ *   6. AS-H71-0005 (`FINALIZADO` con folio cerrado `FIBE-2026-0002` y fecha de cierre).
+ *   7. AS-H71-0006 (`EN_EVALUACION_FIBE` con folio oficial `01.05.000001` y vivienda `NO_AFECTADA`).
  *
  * Uso:
  *   npm run seed:h71            # Siembra (limpia y recrea el fixture)
- *   npm run seed:h71 -- --clean # Solo elimina los eventos del fixture
+ *   npm run db:seed -- --only=h71 --clean # Limpia y recrea el fixture
  */
 
 import { loadEnvConfig } from "@next/env";
@@ -26,6 +27,7 @@ import {
   resolverCuadrante,
   resolverRol,
   resolverUsuario,
+  upsertPersonalSeed,
   upsertUsuarioSeed,
 } from "./seed/core";
 import { construirDatosFibeSeed } from "./seed/fibe-fixtures";
@@ -59,13 +61,17 @@ export async function sembrarFixtureH71(
 
   await limpiarEventosFixture();
 
-  // 1. Resolver cuadrante y usuarios RBAC sin colisionar con cuentas base
-  const cuadranteDefault = await resolverCuadrante("CUA_SUR");
-  const cuadranteDefaultId = cuadranteDefault.id;
-  const rolAsistenteSocial = await resolverRol("ASISTENTE_SOCIAL");
-
-  const admin = await resolverUsuario("admin@valdivia.cl");
-  const encargado = await resolverUsuario("encargado@valdivia.cl");
+  // 1. Resolver cuadrantes y usuarios RBAC sin colisionar con cuentas base
+  const [cuadranteSur, cuadranteNorte, cuadranteCosta, cuadranteCalle, rolAsistenteSocial, admin, encargado] =
+    await Promise.all([
+      resolverCuadrante("CUA_SUR"),
+      resolverCuadrante("CUA_NORTE"),
+      resolverCuadrante("CUA_COSTA"),
+      resolverCuadrante("CUA_CALLE_CALLE"),
+      resolverRol("ASISTENTE_SOCIAL"),
+      resolverUsuario("admin@valdivia.cl"),
+      resolverUsuario("encargado@valdivia.cl"),
+    ]);
 
   const asistenteSocialId = await upsertUsuarioSeed({
     id: "00000000-0000-4000-8000-000000000019",
@@ -73,20 +79,27 @@ export async function sembrarFixtureH71(
     nombres: "Claudia",
     apellidos: "Rojas Vidal",
     email: "asistente.social@valdivia.cl",
+    telefono: "+56984000001",
     rolId: rolAsistenteSocial.id,
-    cuadranteId: cuadranteDefaultId,
+    cuadranteId: cuadranteSur.id,
     passwordHash: HASH_VALDIVIA_2026,
     activo: true,
-    estadoOperativo: "disponible",
+    estadoOperativo: "en_mision",
+  });
+
+  await upsertPersonalSeed({
+    id: "40000000-0000-4000-8000-000000000019",
+    usuarioId: asistenteSocialId,
+    cuadranteId: cuadranteSur.id,
+    cargo: "Asistente Social",
+    especialidad: "Evaluación Social y Ficha FIBE",
+    disponibleTerreno: true,
   });
 
   const adminId = admin.id;
   const encargadoId = encargado.id;
 
-  // 3. Limpiar registros previos del fixture para asegurar idempotencia
-  await limpiarEventosFixture();
-
-  // 4. Insertar los 5 casos en evento_asistencia_social
+  // 2. Insertar los 6 casos en evento_asistencia_social (coordenadas alineadas a cuadrantes dev)
   const detallesCaso1 = JSON.stringify({
     familias: [
       {
@@ -171,8 +184,10 @@ export async function sembrarFixtureH71(
       direccion_texto, latitud, longitud, ubicacion,
       contacto_nombre, contacto_telefono, contacto_rut,
       prioridad, estado, cuadrante_id, asistente_social_id,
+      asignado_por_id, asignado_en,
       detalles_evaluacion, datos_fibe, folio_fibe, nivel_dano_vivienda, observaciones_fibe,
-      fibe_registrada_en, fibe_registrada_por_id, creado_por_id, actualizado_por_id
+      fibe_registrada_en, fibe_registrada_por_id, fecha_cierre, observaciones_cierre,
+      creado_por_id, actualizado_por_id
     )
     VALUES
       (
@@ -191,9 +206,13 @@ export async function sembrarFixtureH71(
         '12345678-5',
         'ALTA',
         'ASIGNADO',
-        ${cuadranteDefaultId},
+        ${cuadranteCalle.id},
         ${asistenteSocialId},
+        ${encargadoId},
+        CURRENT_TIMESTAMP - interval '3 hours',
         ${detallesCaso1}::jsonb,
+        NULL,
+        NULL,
         NULL,
         NULL,
         NULL,
@@ -219,8 +238,12 @@ export async function sembrarFixtureH71(
         '14222333-3',
         'MEDIA',
         'ASIGNADO',
-        ${cuadranteDefaultId},
+        ${cuadranteCalle.id},
         ${asistenteSocialId},
+        ${encargadoId},
+        CURRENT_TIMESTAMP - interval '2 hours',
+        NULL,
+        NULL,
         NULL,
         NULL,
         NULL,
@@ -247,8 +270,10 @@ export async function sembrarFixtureH71(
         '15444555-2',
         'CRITICA',
         'EN_EVALUACION_FIBE',
-        ${cuadranteDefaultId},
+        ${cuadranteNorte.id},
         ${asistenteSocialId},
+        ${encargadoId},
+        CURRENT_TIMESTAMP - interval '4 hours',
         NULL,
         ${datosFibeCaso3}::jsonb,
         'FIBE-2026-0001',
@@ -256,6 +281,8 @@ export async function sembrarFixtureH71(
         'Grupo familiar evaluado en terreno; vivienda con daño mayor no habitable.',
         CURRENT_TIMESTAMP,
         ${asistenteSocialId},
+        NULL,
+        NULL,
         ${encargadoId},
         ${asistenteSocialId}
       ),
@@ -275,7 +302,11 @@ export async function sembrarFixtureH71(
         '16777888-7',
         'MEDIA',
         'PENDIENTE',
-        ${cuadranteDefaultId},
+        ${cuadranteCalle.id},
+        NULL,
+        NULL,
+        NULL,
+        NULL,
         NULL,
         NULL,
         NULL,
@@ -294,24 +325,28 @@ export async function sembrarFixtureH71(
         'VOLADURA_TECHUMBRE',
         2,
         1,
-        'Camino a Niebla Km 3, Torobayo',
+        'Camino a Niebla Km 3, Sector Costa',
         -39.8451,
-        -73.2812,
-        ST_SetSRID(ST_MakePoint(-73.2812, -39.8451), 4326),
+        -73.3200,
+        ST_SetSRID(ST_MakePoint(-73.3200, -39.8451), 4326),
         'Javiera Morales',
         '+56977773333',
         '18111222-0',
         'BAJA',
         'FINALIZADO',
-        ${cuadranteDefaultId},
+        ${cuadranteCosta.id},
         ${asistenteSocialId},
+        ${encargadoId},
+        CURRENT_TIMESTAMP - interval '2 days',
         NULL,
         ${datosFibeCaso5}::jsonb,
         'FIBE-2026-0002',
         'LEVE',
         'Caso cerrado tras entrega de ayuda inicial en DGRD.',
-        CURRENT_TIMESTAMP,
+        CURRENT_TIMESTAMP - interval '1 day',
         ${asistenteSocialId},
+        CURRENT_TIMESTAMP - interval '1 day',
+        'Caso social concluido y archivado tras entrega de ayuda inicial en DGRD.',
         ${adminId},
         ${asistenteSocialId}
       ),
@@ -322,17 +357,19 @@ export async function sembrarFixtureH71(
         'VIVIENDA_ANEGADA',
         3,
         1,
-        'Av. Simpson 450, Sector Sur',
-        -39.8321,
+        'Av. Simpson Sur 450, Sector Sur',
+        -39.8421,
         -73.2355,
-        ST_SetSRID(ST_MakePoint(-73.2355, -39.8321), 4326),
+        ST_SetSRID(ST_MakePoint(-73.2355, -39.8421), 4326),
         'Luis Hernández',
         '+56988884444',
         '16222333-K',
         'MEDIA',
         'EN_EVALUACION_FIBE',
-        ${cuadranteDefaultId},
+        ${cuadranteSur.id},
         ${asistenteSocialId},
+        ${encargadoId},
+        CURRENT_TIMESTAMP - interval '5 hours',
         NULL,
         ${datosFibeCaso6}::jsonb,
         '01.05.000001',
@@ -340,6 +377,8 @@ export async function sembrarFixtureH71(
         'Vivienda sin daño estructural; se registra FIBE completa con folio oficial.',
         CURRENT_TIMESTAMP,
         ${asistenteSocialId},
+        NULL,
+        NULL,
         ${encargadoId},
         ${asistenteSocialId}
       );
@@ -349,13 +388,14 @@ export async function sembrarFixtureH71(
   console.log("  - Usuarios (clave dev: Valdivia2026!):");
   console.log(`    * asistente.social@valdivia.cl (${asistenteSocialId}) [con asistencia_social:fibe:gestionar]`);
   console.log(`    * admin@valdivia.cl            (${adminId}) [con asistencia_social:fibe:gestionar]`);
-  console.log(`    * encargado@valdivia.cl        (${encargadoId}) [sin asistencia_social:fibe:gestionar]`);
+  console.log(`    * encargado@valdivia.cl        (${encargadoId}) [con asistencia_social:fibe:gestionar]`);
   console.log("  - Casos en evento_asistencia_social:");
   console.log("    * AS-H71-0001 -> ASIGNADO (con detalles_evaluacion MODERADO, 4 personas)");
   console.log("    * AS-H71-0002 -> ASIGNADO (sin detalles_evaluacion, 2 personas)");
   console.log("    * AS-H71-0003 -> EN_EVALUACION_FIBE (folio FIBE-2026-0001, MAYOR_NO_HABITABLE)");
   console.log("    * AS-H71-0004 -> PENDIENTE (sin asignar)");
   console.log("    * AS-H71-0005 -> FINALIZADO (folio FIBE-2026-0002, LEVE)");
+  console.log("    * AS-H71-0006 -> EN_EVALUACION_FIBE (folio 01.05.000001, NO_AFECTADA)");
 }
 
 if (require.main === module || process.argv[1]?.includes("seed-h71")) {

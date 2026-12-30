@@ -26,7 +26,11 @@ loadEnvConfig(process.cwd());
 
 import { db } from "../src/lib/db";
 import { sql } from "kysely";
-import { HASH_VALDIVIA_2026, limpiarReferenciasRecursoSeed } from "./seed/core";
+import {
+  HASH_VALDIVIA_2026,
+  limpiarReferenciasIncidenteSeed,
+  limpiarReferenciasRecursoSeed,
+} from "./seed/core";
 
 // ---------------------------------------------------------------------------
 // Identificadores fijos del fixture (UUID deterministas para re-ejecuciones)
@@ -148,6 +152,7 @@ async function limpiarFixture(): Promise<void> {
     )
   `.execute(db);
 
+  await limpiarReferenciasIncidenteSeed(db, INCIDENTES_QA);
   await sql`
     DELETE FROM incidente
     WHERE id IN (${sql.join(INCIDENTES_QA)})
@@ -245,16 +250,16 @@ export async function sembrarFixtureH21(
   // 3. Personal operativo: brigadistas, patrulleros y delegado de cuadrilla
   // -------------------------------------------------------------------------
   await sql`
-    INSERT INTO usuario (id, rut, nombres, apellidos, email, password_hash, rol_id, cuadrante_id, activo, estado_operativo)
+    INSERT INTO usuario (id, rut, nombres, apellidos, email, telefono, password_hash, rol_id, cuadrante_id, activo, estado_operativo)
     VALUES
-      (${IDS.usuarios.brigadista1}, '21000001-1', 'Brigadista', 'Uno QA',        'brigadista1.h21@valdivia.cl', ${HASH_VALDIVIA_2026}, ${idRolBrigadista}, ${cuadranteSur.id}, true, 'disponible'),
-      (${IDS.usuarios.brigadista2}, '21000002-K', 'Brigadista', 'Dos QA',         'brigadista2.h21@valdivia.cl', ${HASH_VALDIVIA_2026}, ${idRolBrigadista}, ${cuadranteSur.id}, true, 'disponible'),
-      (${IDS.usuarios.brigadista3}, '21000003-8', 'Brigadista', 'Tres QA',        'brigadista3.h21@valdivia.cl', ${HASH_VALDIVIA_2026}, ${idRolBrigadista}, ${cuadranteSur.id}, true, 'disponible'),
-      (${IDS.usuarios.patrullero1}, '21000004-6', 'Patrullero', 'Uno QA',         'patrullero1.h21@valdivia.cl', ${HASH_VALDIVIA_2026}, ${idRolPatrulla}, ${cuadranteSur.id}, true, 'disponible'),
-      (${IDS.usuarios.patrullero2}, '21000005-4', 'Patrullero', 'Dos QA',         'patrullero2.h21@valdivia.cl', ${HASH_VALDIVIA_2026}, ${idRolPatrulla}, ${cuadranteSur.id}, true, 'disponible'),
-      (${IDS.usuarios.patrullero3}, '21000006-2', 'Patrullero', 'Tres QA',        'patrullero3.h21@valdivia.cl', ${HASH_VALDIVIA_2026}, ${idRolPatrulla}, ${cuadranteSur.id}, true, 'disponible'),
-      (${IDS.usuarios.patrullero4}, '21000007-0', 'Patrullero', 'Cuatro QA',      'patrullero4.h21@valdivia.cl', ${HASH_VALDIVIA_2026}, ${idRolPatrulla}, ${cuadranteSur.id}, true, 'disponible'),
-      (${IDS.usuarios.delegado}, '21000008-9', 'Delegado', 'Cuadrilla QA',       'delegado.h21@valdivia.cl', ${HASH_VALDIVIA_2026}, ${idRolDelegado}, ${cuadranteSur.id}, true, 'disponible')
+      (${IDS.usuarios.brigadista1}, '21000001-1', 'Brigadista', 'Uno QA',        'brigadista1.h21@valdivia.cl', '+56921000001', ${HASH_VALDIVIA_2026}, ${idRolBrigadista}, ${cuadranteSur.id}, true, 'disponible'),
+      (${IDS.usuarios.brigadista2}, '21000002-K', 'Brigadista', 'Dos QA',         'brigadista2.h21@valdivia.cl', '+56921000002', ${HASH_VALDIVIA_2026}, ${idRolBrigadista}, ${cuadranteSur.id}, true, 'disponible'),
+      (${IDS.usuarios.brigadista3}, '21000003-8', 'Brigadista', 'Tres QA',        'brigadista3.h21@valdivia.cl', '+56921000003', ${HASH_VALDIVIA_2026}, ${idRolBrigadista}, ${cuadranteSur.id}, true, 'disponible'),
+      (${IDS.usuarios.patrullero1}, '21000004-6', 'Patrullero', 'Uno QA',         'patrullero1.h21@valdivia.cl', '+56921000004', ${HASH_VALDIVIA_2026}, ${idRolPatrulla}, ${cuadranteSur.id}, true, 'en_patrulla'),
+      (${IDS.usuarios.patrullero2}, '21000005-4', 'Patrullero', 'Dos QA',         'patrullero2.h21@valdivia.cl', '+56921000005', ${HASH_VALDIVIA_2026}, ${idRolPatrulla}, ${cuadranteSur.id}, true, 'en_patrulla'),
+      (${IDS.usuarios.patrullero3}, '21000006-2', 'Patrullero', 'Tres QA',        'patrullero3.h21@valdivia.cl', '+56921000006', ${HASH_VALDIVIA_2026}, ${idRolPatrulla}, ${cuadranteSur.id}, true, 'en_patrulla'),
+      (${IDS.usuarios.patrullero4}, '21000007-0', 'Patrullero', 'Cuatro QA',      'patrullero4.h21@valdivia.cl', '+56921000007', ${HASH_VALDIVIA_2026}, ${idRolPatrulla}, ${cuadranteSur.id}, true, 'en_patrulla'),
+      (${IDS.usuarios.delegado}, '21000008-9', 'Delegado', 'Cuadrilla QA',       'delegado.h21@valdivia.cl', '+56921000008', ${HASH_VALDIVIA_2026}, ${idRolDelegado}, ${cuadranteSur.id}, true, 'disponible')
   `.execute(db);
 
   await sql`
@@ -273,7 +278,7 @@ export async function sembrarFixtureH21(
   console.log("Personal operativo creado (3 brigadistas, 4 patrulleros, 1 delegado).");
 
   // -------------------------------------------------------------------------
-  // 4. Recursos logísticos
+  // 4. Recursos logísticos (cantidad_en_uso y estado sincronizados, coords en CUA_SUR)
   // -------------------------------------------------------------------------
   await sql`
     INSERT INTO recurso (
@@ -285,9 +290,9 @@ export async function sembrarFixtureH21(
         ${IDS.recursos.vehiculoPatrulla1},
         'Camioneta Toyota Hilux 4x4 - Patrulla H21-01 (TH-81-22)',
         'Vehículo', 'Camioneta 4x4',
-        true, 'DISPONIBLE', 1, 0, 0,
-        -39.8142, -73.2459,
-        ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326),
+        true, 'ASIGNADO', 1, 1, 0,
+        -39.8440, -73.2370,
+        ST_SetSRID(ST_MakePoint(-73.2370, -39.8440), 4326),
         'Vehículo de inspección y transporte ágil de patrulla verificadora',
         ${cuadranteSur.id}, ${admin.id}
       ),
@@ -295,9 +300,9 @@ export async function sembrarFixtureH21(
         ${IDS.recursos.vehiculoPatrulla2},
         'Camioneta Nissan Navara 4x4 - Patrulla H21-02 (NN-45-67)',
         'Vehículo', 'Camioneta 4x4',
-        true, 'DISPONIBLE', 1, 0, 0,
-        -39.8310, -73.2289,
-        ST_SetSRID(ST_MakePoint(-73.2289, -39.8310), 4326),
+        true, 'ASIGNADO', 1, 1, 0,
+        -39.8480, -73.2310,
+        ST_SetSRID(ST_MakePoint(-73.2310, -39.8480), 4326),
         'Vehículo de inspección y transporte ágil de patrulla verificadora',
         ${cuadranteSur.id}, ${admin.id}
       ),
@@ -305,9 +310,9 @@ export async function sembrarFixtureH21(
         ${IDS.recursos.vehiculoCuadrilla},
         'Camioneta Cuadrilla Nissan Navara 4x4 (CD-FG-23)',
         'Vehículo', 'Camioneta 4x4',
-        true, 'DISPONIBLE', 1, 0, 0,
-        -39.8170, -73.2420,
-        ST_SetSRID(ST_MakePoint(-73.2420, -39.8170), 4326),
+        true, 'ASIGNADO', 1, 1, 0,
+        -39.8455, -73.2355,
+        ST_SetSRID(ST_MakePoint(-73.2355, -39.8455), 4326),
         'Vehículo de tracción para traslado de cuadrillas y equipos pesados',
         ${cuadranteSur.id}, ${admin.id}
       ),
@@ -315,9 +320,9 @@ export async function sembrarFixtureH21(
         ${IDS.recursos.motobomba},
         'Motobomba Caudal 4 pulgadas',
         'Maquinaria', 'Motobomba',
-        true, 'DISPONIBLE', 1, 0, 0,
-        -39.8142, -73.2459,
-        ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326),
+        true, 'ASIGNADO', 1, 1, 0,
+        -39.8455, -73.2355,
+        ST_SetSRID(ST_MakePoint(-73.2355, -39.8455), 4326),
         'Motobomba diésel de alta succión para anegamientos urbanos',
         ${cuadranteSur.id}, ${admin.id}
       ),
@@ -325,9 +330,9 @@ export async function sembrarFixtureH21(
         ${IDS.recursos.motosierra},
         'Motosierra Stihl MS 382 Profesional',
         'Herramienta', 'Motosierra',
-        true, 'DISPONIBLE', 2, 0, 0,
-        -39.8142, -73.2459,
-        ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326),
+        false, 'DISPONIBLE', 4, 2, 1,
+        -39.8455, -73.2355,
+        ST_SetSRID(ST_MakePoint(-73.2355, -39.8455), 4326),
         'Herramienta de poda y trozado de árboles caídos en calzadas',
         ${cuadranteSur.id}, ${admin.id}
       ),
@@ -335,9 +340,9 @@ export async function sembrarFixtureH21(
         ${IDS.recursos.sacos},
         'Sacos de Arena de Contención Fluvial',
         'Insumo de Emergencia', 'Sacos de Contención',
-        false, 'DISPONIBLE', 100, 0, 0,
-        -39.8142, -73.2459,
-        ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326),
+        false, 'DISPONIBLE', 100, 50, 10,
+        -39.8455, -73.2355,
+        ST_SetSRID(ST_MakePoint(-73.2355, -39.8455), 4326),
         'Sacos para diques provisionales de desborde y protección domiciliaria',
         ${cuadranteSur.id}, ${admin.id}
       )
@@ -346,7 +351,7 @@ export async function sembrarFixtureH21(
   console.log("Recursos logísticos creados (vehículos, motobomba, motosierra y sacos).");
 
   // -------------------------------------------------------------------------
-  // 5. Patrullas verificadoras (2, ambas DISPONIBLES)
+  // 5. Patrullas verificadoras (2, ambas DISPONIBLES, coords en CUA_SUR)
   // -------------------------------------------------------------------------
   await sql`
     INSERT INTO patrulla_verificadora (
@@ -362,8 +367,8 @@ export async function sembrarFixtureH21(
         ${cuadranteSur.id},
         ${IDS.usuarios.patrullero1},
         ${IDS.recursos.vehiculoPatrulla1},
-        -39.8142, -73.2459,
-        ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326),
+        -39.8440, -73.2370,
+        ST_SetSRID(ST_MakePoint(-73.2370, -39.8440), 4326),
         true, NULL
       ),
       (
@@ -374,8 +379,8 @@ export async function sembrarFixtureH21(
         ${cuadranteSur.id},
         ${IDS.usuarios.patrullero3},
         ${IDS.recursos.vehiculoPatrulla2},
-        -39.8310, -73.2289,
-        ST_SetSRID(ST_MakePoint(-73.2289, -39.8310), 4326),
+        -39.8480, -73.2310,
+        ST_SetSRID(ST_MakePoint(-73.2310, -39.8480), 4326),
         true, NULL
       )
   `.execute(db);
@@ -397,6 +402,7 @@ export async function sembrarFixtureH21(
   await sql`
     INSERT INTO cuadrilla (
       id, nombre, estado, cuadrante_id, usuario_delegado_id,
+      latitud, longitud, ubicacion,
       creado_por_id, creado_en, actualizado_en, eliminado_en, activo
     )
     VALUES (
@@ -405,6 +411,8 @@ export async function sembrarFixtureH21(
       'DISPONIBLE',
       ${cuadranteSur.id},
       ${IDS.usuarios.delegado},
+      -39.8455, -73.2355,
+      ST_SetSRID(ST_MakePoint(-73.2355, -39.8455), 4326),
       ${admin.id},
       CURRENT_TIMESTAMP - interval '3 days',
       CURRENT_TIMESTAMP,
@@ -446,14 +454,14 @@ export async function sembrarFixtureH21(
   `.execute(db);
 
   // -------------------------------------------------------------------------
-  // 8. Incidente A — REPORTADO (practicar verificación + asignación de patrulla)
+  // 8. Incidente A — DERIVADO_CUADRANTE (listo para asignar patrulla verificadora HU-20)
   // -------------------------------------------------------------------------
   await sql`
     INSERT INTO incidente (
       id, codigo, codigo_seguimiento, folio, informante_id, tipo_incidente_id, cuadrante_id,
       fuente_incidente_id, tipo_afectacion, descripcion, direccion_texto, latitud, longitud,
       ubicacion, estado, prioridad, requiere_asistencia_social, fuente_origen,
-      creado_por_id, encargado_id, creado_en, actualizado_en
+      creado_por_id, encargado_id, derivado_cuadrante_en, derivado_por_id, creado_en, actualizado_en
     )
     VALUES (
       ${IDS.incidentes.reportado},
@@ -465,19 +473,21 @@ export async function sembrarFixtureH21(
       ${cuadranteSur.id},
       ${fuenteChatbot.id},
       'Anegamiento',
-      'Reporte ciudadano QA: acumulación de aguas en calzada con sumideros colapsados. Pendiente de verificación en terreno.',
-      'Av. Ramón Picarte 1850, Sector Regional, Valdivia',
-      -39.8245,
+      'Reporte ciudadano QA derivado a Cuadrante Sur: acumulación de aguas en calzada con sumideros colapsados. Listo para despacho de patrulla verificadora.',
+      'Av. Ramón Picarte Sur 1850, Sector Regional, Valdivia',
+      -39.8425,
       -73.2356,
-      ST_SetSRID(ST_MakePoint(-73.2356, -39.8245), 4326),
-      'REPORTADO',
+      ST_SetSRID(ST_MakePoint(-73.2356, -39.8425), 4326),
+      'DERIVADO_CUADRANTE',
       'ALTA',
       false,
       'CHATBOT',
       ${admin.id},
       ${encargado.id},
+      CURRENT_TIMESTAMP - interval '25 minutes',
+      ${encargado.id},
       CURRENT_TIMESTAMP - interval '45 minutes',
-      CURRENT_TIMESTAMP - interval '45 minutes'
+      CURRENT_TIMESTAMP - interval '25 minutes'
     )
   `.execute(db);
 
@@ -488,8 +498,8 @@ export async function sembrarFixtureH21(
     INSERT INTO incidente (
       id, codigo, codigo_seguimiento, folio, informante_id, tipo_incidente_id, cuadrante_id,
       fuente_incidente_id, tipo_afectacion, descripcion, direccion_texto, latitud, longitud,
-      ubicacion, estado, prioridad, requiere_asistencia_social, fuente_origen,
-      creado_por_id, encargado_id, creado_en, actualizado_en
+      ubicacion, estado, prioridad, prioridad_sugerida, requiere_asistencia_social, fuente_origen,
+      creado_por_id, encargado_id, derivado_cuadrante_en, derivado_por_id, creado_en, actualizado_en
     )
     VALUES (
       ${IDS.incidentes.verificado},
@@ -503,14 +513,17 @@ export async function sembrarFixtureH21(
       'Anegamiento',
       'Anegamiento verificado por patrulla: sumideros colapsados con riesgo de ingreso de agua a viviendas. Requiere despliegue de cuadrilla con motobomba.',
       'Av. Francia con San Jorge 450, Valdivia',
-      -39.8362,
+      -39.8390,
       -73.2351,
-      ST_SetSRID(ST_MakePoint(-73.2351, -39.8362), 4326),
+      ST_SetSRID(ST_MakePoint(-73.2351, -39.8390), 4326),
       'VERIFICANDO',
+      'ALTA',
       'ALTA',
       false,
       'CHATBOT',
       ${admin.id},
+      ${encargado.id},
+      CURRENT_TIMESTAMP - interval '60 minutes',
       ${encargado.id},
       CURRENT_TIMESTAMP - interval '90 minutes',
       CURRENT_TIMESTAMP - interval '10 minutes'
@@ -548,7 +561,8 @@ export async function sembrarFixtureH21(
 
   await sql`
     INSERT INTO reporte_terreno (
-      id, mision_id, evaluador_id, resumen_tecnico, acciones_realizadas,
+      id, mision_id, evaluador_id, tipo_reporte, dictamen,
+      resumen_tecnico, acciones_realizadas,
       requiere_apoyo_adicional, danos_estimados, observaciones, personas_afectadas,
       estado_terreno, creado_en, actualizado_en
     )
@@ -556,6 +570,8 @@ export async function sembrarFixtureH21(
       ${IDS.reporteTerreno},
       ${IDS.misionVerificacion},
       ${IDS.usuarios.patrullero3},
+      'VERIFICACION_CIERRE',
+      'REQUIERE_CUADRILLA',
       'Evaluación técnica concluida: anegamiento de 45 cm sobre calzada por colapso de sumidero pluvial. Existe riesgo inminente de ingreso de agua en tres viviendas particulares.',
       'Perímetro asegurado con conos y cinta reflectante. Tránsito peatonal desviado por vereda alterna.',
       true,
@@ -576,13 +592,13 @@ export async function sembrarFixtureH21(
       'EVALUACION_COMPLETADA',
       'Reporte de terreno registrado. La patrulla confirma la necesidad de escalamiento a cuadrilla operativa.',
       ${IDS.usuarios.patrullero3},
-      -39.8362,
+      -39.8390,
       -73.2351,
       CURRENT_TIMESTAMP - interval '12 minutes'
     )
   `.execute(db);
 
-  console.log("Incidentes creados (uno REPORTADO y otro VERIFICANDO con reporte de terreno).");
+  console.log("Incidentes creados (uno DERIVADO_CUADRANTE y otro VERIFICANDO con reporte de terreno).");
 
   // -------------------------------------------------------------------------
   // 10.1. Incidente C — VERIFICANDO con evaluación cerrada (para probar el rechazo
@@ -592,8 +608,8 @@ export async function sembrarFixtureH21(
     INSERT INTO incidente (
       id, codigo, codigo_seguimiento, folio, informante_id, tipo_incidente_id, cuadrante_id,
       fuente_incidente_id, tipo_afectacion, descripcion, direccion_texto, latitud, longitud,
-      ubicacion, estado, prioridad, requiere_asistencia_social, fuente_origen,
-      creado_por_id, encargado_id, creado_en, actualizado_en
+      ubicacion, estado, prioridad, prioridad_sugerida, requiere_asistencia_social, fuente_origen,
+      creado_por_id, encargado_id, derivado_cuadrante_en, derivado_por_id, creado_en, actualizado_en
     )
     VALUES (
       ${IDS.incidentes.verificado2},
@@ -606,15 +622,18 @@ export async function sembrarFixtureH21(
       ${fuenteChatbot.id},
       'Anegamiento',
       'Segundo incidente verificado para QA: sirve para comprobar que una cuadrilla ya despachada no puede volver a asignarse.',
-      'Av. Alemania 780, Sector Centro-Norte, Valdivia',
-      -39.8170,
-      -73.2420,
-      ST_SetSRID(ST_MakePoint(-73.2420, -39.8170), 4326),
+      'Av. Angachilla 780, Sector Sur, Valdivia',
+      -39.8440,
+      -73.2370,
+      ST_SetSRID(ST_MakePoint(-73.2370, -39.8440), 4326),
       'VERIFICANDO',
+      'ALTA',
       'ALTA',
       false,
       'CHATBOT',
       ${admin.id},
+      ${encargado.id},
+      CURRENT_TIMESTAMP - interval '28 minutes',
       ${encargado.id},
       CURRENT_TIMESTAMP - interval '30 minutes',
       CURRENT_TIMESTAMP - interval '5 minutes'
@@ -630,7 +649,7 @@ export async function sembrarFixtureH21(
     VALUES (
       ${IDS.misionVerificacion2},
       'MIS-H21-2026-002',
-      'Verificación técnica de anegamiento en Av. Alemania',
+      'Verificación técnica de anegamiento en Av. Angachilla',
       'Evaluar el anegamiento y dejarlo escalado para el despacho de una cuadrilla operativa.',
       'VERIFICACION',
       'COMPLETADA',
@@ -649,14 +668,17 @@ export async function sembrarFixtureH21(
 
   await sql`
     INSERT INTO reporte_terreno (
-      id, mision_id, evaluador_id, resumen_tecnico, acciones_realizadas,
+      id, mision_id, evaluador_id, tipo_reporte, dictamen,
+      resumen_tecnico, acciones_realizadas,
       requiere_apoyo_adicional, danos_estimados, observaciones, personas_afectadas,
       estado_terreno, creado_en, actualizado_en
     )
     VALUES (
       ${IDS.reporteTerreno2},
       ${IDS.misionVerificacion2},
-      ${IDS.usuarios.patrullero3},
+      ${IDS.usuarios.patrullero1},
+      'VERIFICACION_CIERRE',
+      'REQUIERE_CUADRILLA',
       'Evaluación técnica del segundo incidente QA: anegamiento verificado y listo para escalamiento a cuadrilla operativa.',
       'Perímetro delimitado y evaluación de daños realizada.',
       true,
@@ -676,9 +698,9 @@ export async function sembrarFixtureH21(
       ${IDS.misionVerificacion2},
       'EVALUACION_COMPLETADA',
       'Reporte de terreno registrado para el segundo incidente QA.',
-      ${IDS.usuarios.patrullero3},
-      -39.8170,
-      -73.2420,
+      ${IDS.usuarios.patrullero1},
+      -39.8440,
+      -73.2370,
       CURRENT_TIMESTAMP - interval '8 minutes'
     )
   `.execute(db);

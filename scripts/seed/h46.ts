@@ -1,12 +1,15 @@
 import {
   HASH_VALDIVIA_2026,
   db,
+  limpiarReferenciasIncidenteSeed,
+  limpiarReferenciasRecursoSeed,
   sql,
   resolverCuadrante,
   resolverFuenteIncidente,
   resolverRol,
   resolverTipoIncidente,
   resolverUsuario,
+  upsertPersonalSeed,
   upsertUsuarioSeed,
 } from "./core";
 import { construirDatosFibeSeed } from "./fibe-fixtures";
@@ -55,6 +58,7 @@ const IDS = {
     c4: "46020000-0000-4000-8000-000000000008",
     v5: "46020000-0000-4000-8000-000000000009",
     v6: "46020000-0000-4000-8000-000000000010",
+    c6: "46020000-0000-4000-8000-000000000011",
   },
   asistencia: {
     as1: "46030000-0000-4000-8000-000000000001",
@@ -68,6 +72,41 @@ const IDS = {
   },
   recuperacion: {
     rec1: "46050000-0000-4000-8000-000000000001",
+  },
+  usuarios: {
+    asistente2: "46060000-0000-4000-8000-000000000001",
+    patSur: "46060000-0000-4000-8000-000000000002",
+    patNorte: "46060000-0000-4000-8000-000000000003",
+    patCalle: "46060000-0000-4000-8000-000000000004",
+    patCosta: "46060000-0000-4000-8000-000000000005",
+    delSur: "46060000-0000-4000-8000-000000000006",
+    delNorte: "46060000-0000-4000-8000-000000000007",
+    delCalle: "46060000-0000-4000-8000-000000000008",
+    delCosta: "46060000-0000-4000-8000-000000000009",
+  },
+  personal: {
+    asistente1: "46061000-0000-4000-8000-000000000001",
+    asistente2: "46061000-0000-4000-8000-000000000002",
+    patSur: "46061000-0000-4000-8000-000000000003",
+    patNorte: "46061000-0000-4000-8000-000000000004",
+    patCalle: "46061000-0000-4000-8000-000000000005",
+    patCosta: "46061000-0000-4000-8000-000000000006",
+  },
+  patrullas: {
+    sur: "46070000-0000-4000-8000-000000000001",
+    norte: "46070000-0000-4000-8000-000000000002",
+    calle: "46070000-0000-4000-8000-000000000003",
+    costa: "46070000-0000-4000-8000-000000000004",
+  },
+  cuadrillas: {
+    sur: "46080000-0000-4000-8000-000000000001",
+    norte: "46080000-0000-4000-8000-000000000002",
+    calle: "46080000-0000-4000-8000-000000000003",
+    costa: "46080000-0000-4000-8000-000000000004",
+  },
+  recursos: {
+    motobomba: "46090000-0000-4000-8000-000000000001",
+    generador: "46090000-0000-4000-8000-000000000002",
   },
 } as const;
 
@@ -367,9 +406,48 @@ async function limpiarRegistrosOperacionalesFixture(): Promise<void> {
     WHERE codigo LIKE 'REC-ALFA-%'
   `.execute(db);
 
+  const incidentesExistentes = await db
+    .selectFrom("incidente")
+    .select("id")
+    .where("codigo", "like", "INC-ALFA-%")
+    .execute();
+  await limpiarReferenciasIncidenteSeed(
+    db,
+    incidentesExistentes.map((i) => i.id)
+  );
+
   await sql`
     DELETE FROM incidente
     WHERE codigo LIKE 'INC-ALFA-%'
+  `.execute(db);
+
+  await limpiarReferenciasRecursoSeed(db, Object.values(IDS.recursos));
+  await sql`
+    DELETE FROM patrulla_personal
+    WHERE patrulla_id IN (
+      ${IDS.patrullas.sur}::uuid,
+      ${IDS.patrullas.norte}::uuid,
+      ${IDS.patrullas.calle}::uuid,
+      ${IDS.patrullas.costa}::uuid
+    )
+  `.execute(db);
+  await sql`
+    DELETE FROM patrulla_verificadora
+    WHERE id IN (
+      ${IDS.patrullas.sur}::uuid,
+      ${IDS.patrullas.norte}::uuid,
+      ${IDS.patrullas.calle}::uuid,
+      ${IDS.patrullas.costa}::uuid
+    )
+  `.execute(db);
+  await sql`
+    DELETE FROM cuadrilla
+    WHERE id IN (
+      ${IDS.cuadrillas.sur}::uuid,
+      ${IDS.cuadrillas.norte}::uuid,
+      ${IDS.cuadrillas.calle}::uuid,
+      ${IDS.cuadrillas.costa}::uuid
+    )
   `.execute(db);
 }
 
@@ -454,10 +532,12 @@ export async function sembrarFixtureH46(): Promise<void> {
     resolverCuadrante("CUA_CALLE_CALLE"),
   ]);
 
-  const [admin, encargado, rolAsistente] = await Promise.all([
+  const [admin, encargado, rolAsistente, rolPatrulla, rolDelegado] = await Promise.all([
     resolverUsuario("admin@valdivia.cl"),
     resolverUsuario("encargado@valdivia.cl"),
     resolverRol("ASISTENTE_SOCIAL"),
+    resolverRol("PATRULLA_VERIFICADORA"),
+    resolverRol("DELEGADO_CUADRILLA"),
   ]);
 
   const asistenteSocial1Id = await upsertUsuarioSeed({
@@ -471,15 +551,191 @@ export async function sembrarFixtureH46(): Promise<void> {
     passwordHash: HASH_VALDIVIA_2026,
     telefono: "+56984000001",
     activo: true,
-    estadoOperativo: "disponible",
+    estadoOperativo: "en_mision",
   });
 
-  const asistente2 = await db
-    .selectFrom("usuario")
-    .select(["id"])
-    .where("email", "=", "asistente.social2@valdivia.cl")
-    .executeTakeFirst();
-  const asistenteSocial2Id = asistente2?.id ?? asistenteSocial1Id;
+  await upsertPersonalSeed({
+    id: IDS.personal.asistente1,
+    usuarioId: asistenteSocial1Id,
+    cuadranteId: delSur.id,
+    cargo: "Asistente Social",
+    especialidad: "Evaluación FIBE y coordinación familiar",
+    disponibleTerreno: true,
+  });
+
+  const asistenteSocial2Id = await upsertUsuarioSeed({
+    id: IDS.usuarios.asistente2,
+    rut: "17444556-7",
+    nombres: "Marcela",
+    apellidos: "Soto Vidal",
+    email: "asistente.social2@valdivia.cl",
+    rolId: rolAsistente.id,
+    cuadranteId: delNorte.id,
+    passwordHash: HASH_VALDIVIA_2026,
+    telefono: "+56984000002",
+    activo: true,
+    estadoOperativo: "en_mision",
+  });
+
+  await upsertPersonalSeed({
+    id: IDS.personal.asistente2,
+    usuarioId: asistenteSocial2Id,
+    cuadranteId: delNorte.id,
+    cargo: "Asistente Social",
+    especialidad: "Evaluación FIBE y soporte de emergencia",
+    disponibleTerreno: true,
+  });
+
+  const [
+    patUserSurId,
+    patUserNorteId,
+    patUserCalleId,
+    patUserCostaId,
+    delUserSurId,
+    delUserNorteId,
+    delUserCalleId,
+    delUserCostaId,
+  ] = await Promise.all([
+    upsertUsuarioSeed({
+      id: IDS.usuarios.patSur,
+      rut: "21460001-3",
+      nombres: "Patrulla",
+      apellidos: "H46 Sur",
+      email: "patrulla.sur.h46@valdivia.cl",
+      rolId: rolPatrulla.id,
+      cuadranteId: delSur.id,
+      passwordHash: HASH_VALDIVIA_2026,
+      telefono: "+56946000001",
+      activo: true,
+      estadoOperativo: "en_patrulla",
+    }),
+    upsertUsuarioSeed({
+      id: IDS.usuarios.patNorte,
+      rut: "21460002-1",
+      nombres: "Patrulla",
+      apellidos: "H46 Norte",
+      email: "patrulla.norte.h46@valdivia.cl",
+      rolId: rolPatrulla.id,
+      cuadranteId: delNorte.id,
+      passwordHash: HASH_VALDIVIA_2026,
+      telefono: "+56946000002",
+      activo: true,
+      estadoOperativo: "disponible",
+    }),
+    upsertUsuarioSeed({
+      id: IDS.usuarios.patCalle,
+      rut: "21460003-K",
+      nombres: "Patrulla",
+      apellidos: "H46 Calle Calle",
+      email: "patrulla.calle.h46@valdivia.cl",
+      rolId: rolPatrulla.id,
+      cuadranteId: delCalleCalle.id,
+      passwordHash: HASH_VALDIVIA_2026,
+      telefono: "+56946000003",
+      activo: true,
+      estadoOperativo: "disponible",
+    }),
+    upsertUsuarioSeed({
+      id: IDS.usuarios.patCosta,
+      rut: "21460004-8",
+      nombres: "Patrulla",
+      apellidos: "H46 Costa",
+      email: "patrulla.costa.h46@valdivia.cl",
+      rolId: rolPatrulla.id,
+      cuadranteId: delCosta.id,
+      passwordHash: HASH_VALDIVIA_2026,
+      telefono: "+56946000004",
+      activo: true,
+      estadoOperativo: "disponible",
+    }),
+    upsertUsuarioSeed({
+      id: IDS.usuarios.delSur,
+      rut: "21460005-6",
+      nombres: "Delegado",
+      apellidos: "H46 Sur",
+      email: "delegado.sur.h46@valdivia.cl",
+      rolId: rolDelegado.id,
+      cuadranteId: delSur.id,
+      passwordHash: HASH_VALDIVIA_2026,
+      telefono: "+56946000005",
+      activo: true,
+      estadoOperativo: "disponible",
+    }),
+    upsertUsuarioSeed({
+      id: IDS.usuarios.delNorte,
+      rut: "21460006-4",
+      nombres: "Delegado",
+      apellidos: "H46 Norte",
+      email: "delegado.norte.h46@valdivia.cl",
+      rolId: rolDelegado.id,
+      cuadranteId: delNorte.id,
+      passwordHash: HASH_VALDIVIA_2026,
+      telefono: "+56946000006",
+      activo: true,
+      estadoOperativo: "en_mision",
+    }),
+    upsertUsuarioSeed({
+      id: IDS.usuarios.delCalle,
+      rut: "21460007-2",
+      nombres: "Delegado",
+      apellidos: "H46 Calle Calle",
+      email: "delegado.calle.h46@valdivia.cl",
+      rolId: rolDelegado.id,
+      cuadranteId: delCalleCalle.id,
+      passwordHash: HASH_VALDIVIA_2026,
+      telefono: "+56946000007",
+      activo: true,
+      estadoOperativo: "disponible",
+    }),
+    upsertUsuarioSeed({
+      id: IDS.usuarios.delCosta,
+      rut: "21460008-0",
+      nombres: "Delegado",
+      apellidos: "H46 Costa",
+      email: "delegado.costa.h46@valdivia.cl",
+      rolId: rolDelegado.id,
+      cuadranteId: delCosta.id,
+      passwordHash: HASH_VALDIVIA_2026,
+      telefono: "+56946000008",
+      activo: true,
+      estadoOperativo: "en_mision",
+    }),
+  ]);
+
+  const [patPerSurId, patPerNorteId, patPerCalleId, patPerCostaId] = await Promise.all([
+    upsertPersonalSeed({
+      id: IDS.personal.patSur,
+      usuarioId: patUserSurId,
+      cuadranteId: delSur.id,
+      cargo: "Inspector Técnico de Terreno",
+      especialidad: "Verificación rápida H46",
+      disponibleTerreno: true,
+    }),
+    upsertPersonalSeed({
+      id: IDS.personal.patNorte,
+      usuarioId: patUserNorteId,
+      cuadranteId: delNorte.id,
+      cargo: "Inspector Técnico de Terreno",
+      especialidad: "Verificación rápida H46",
+      disponibleTerreno: true,
+    }),
+    upsertPersonalSeed({
+      id: IDS.personal.patCalle,
+      usuarioId: patUserCalleId,
+      cuadranteId: delCalleCalle.id,
+      cargo: "Inspector Técnico de Terreno",
+      especialidad: "Verificación rápida H46",
+      disponibleTerreno: true,
+    }),
+    upsertPersonalSeed({
+      id: IDS.personal.patCosta,
+      usuarioId: patUserCostaId,
+      cuadranteId: delCosta.id,
+      cargo: "Inspector Técnico de Terreno",
+      especialidad: "Verificación rápida H46",
+      disponibleTerreno: true,
+    }),
+  ]);
 
   const [
     tipoInundacion,
@@ -499,50 +755,97 @@ export async function sembrarFixtureH46(): Promise<void> {
     resolverFuenteIncidente("FUNCIONARIO_TERRENO"),
   ]);
 
-  // 3. Resolver patrullas, cuadrillas y recursos existentes (con fallback seguro)
-  const [patrullas, cuadrillas, recursos] = await Promise.all([
-    db
-      .selectFrom("patrulla_verificadora")
-      .select(["id", "codigo", "cuadrante_id", "usuario_lider_id"])
-      .where("eliminado_en", "is", null)
-      .execute(),
-    db
-      .selectFrom("cuadrilla")
-      .select(["id", "nombre", "cuadrante_id"])
-      .where("eliminado_en", "is", null)
-      .execute(),
-    db
-      .selectFrom("recurso")
-      .select(["id", "nombre"])
-      .where("eliminado_en", "is", null)
-      .execute(),
-  ]);
-
-  const patrullaPorDel = (delId: string) =>
-    patrullas.find((p) => p.cuadrante_id === delId) ?? patrullas[0] ?? null;
-  const cuadrillaPorDel = (delId: string) =>
-    cuadrillas.find((c) => c.cuadrante_id === delId) ?? cuadrillas[0] ?? null;
-
-  const patSur = patrullaPorDel(delSur.id);
-  const patNorte = patrullaPorDel(delNorte.id);
-  const patCalle = patrullaPorDel(delCalleCalle.id);
-  const patCosta = patrullaPorDel(delCosta.id);
-
-  const cuadSur = cuadrillaPorDel(delSur.id);
-  const cuadNorte = cuadrillaPorDel(delNorte.id);
-  const cuadCalle = cuadrillaPorDel(delCalleCalle.id);
-  const cuadCosta = cuadrillaPorDel(delCosta.id);
-
-  const recursoMotobomba =
-    recursos.find((r) => r.nombre.toLowerCase().includes("motobomba")) ?? recursos[0] ?? null;
-  const recursoGenerador =
-    recursos.find((r) => r.nombre.toLowerCase().includes("generador")) ??
-    recursos[1] ??
-    recursos[0] ??
-    null;
-
-  // 4. Limpiar datos operacionales previos del fixture H46
+  // 3. Limpiar datos operacionales y unidades previas del fixture H46
   await limpiarRegistrosOperacionalesFixture();
+
+  // 4. Unidades y recursos propios del fixture H46 (evita pisar/duplicar unidades de otros seeds)
+  await sql`
+    INSERT INTO patrulla_verificadora (
+      id, codigo, nombre, estado, cuadrante_id, usuario_lider_id, vehiculo_id,
+      latitud, longitud, ubicacion, activo, eliminado_en, creado_en, actualizado_en
+    )
+    VALUES
+      (${IDS.patrullas.sur}::uuid,   'PV-ALFA-SUR',   'Patrulla Verificadora H46 Sur',   'EN_VERIFICACION', ${delSur.id}::uuid,        ${patUserSurId}::uuid,   NULL, -39.8492, -73.2318, ST_SetSRID(ST_MakePoint(-73.2318, -39.8492), 4326), true, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+      (${IDS.patrullas.norte}::uuid, 'PV-ALFA-NORTE', 'Patrulla Verificadora H46 Norte', 'DISPONIBLE',      ${delNorte.id}::uuid,      ${patUserNorteId}::uuid, NULL, -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326), true, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+      (${IDS.patrullas.calle}::uuid, 'PV-ALFA-CALLE', 'Patrulla Verificadora H46 Calle', 'DISPONIBLE',      ${delCalleCalle.id}::uuid, ${patUserCalleId}::uuid, NULL, -39.8174, -73.2145, ST_SetSRID(ST_MakePoint(-73.2145, -39.8174), 4326), true, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+      (${IDS.patrullas.costa}::uuid, 'PV-ALFA-COSTA', 'Patrulla Verificadora H46 Costa', 'DISPONIBLE',      ${delCosta.id}::uuid,      ${patUserCostaId}::uuid, NULL, -39.8520, -73.3250, ST_SetSRID(ST_MakePoint(-73.3250, -39.8520), 4326), true, NULL, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+    ON CONFLICT (id) DO UPDATE SET
+      estado = EXCLUDED.estado,
+      cuadrante_id = EXCLUDED.cuadrante_id,
+      usuario_lider_id = EXCLUDED.usuario_lider_id,
+      latitud = EXCLUDED.latitud,
+      longitud = EXCLUDED.longitud,
+      ubicacion = EXCLUDED.ubicacion,
+      activo = true,
+      eliminado_en = NULL,
+      actualizado_en = CURRENT_TIMESTAMP
+  `.execute(db);
+
+  await sql`
+    INSERT INTO patrulla_personal (patrulla_id, personal_id, rol_en_patrulla)
+    VALUES
+      (${IDS.patrullas.sur}::uuid,   ${patPerSurId}::uuid,   'LIDER'),
+      (${IDS.patrullas.norte}::uuid, ${patPerNorteId}::uuid, 'LIDER'),
+      (${IDS.patrullas.calle}::uuid, ${patPerCalleId}::uuid, 'LIDER'),
+      (${IDS.patrullas.costa}::uuid, ${patPerCostaId}::uuid, 'LIDER')
+    ON CONFLICT (patrulla_id, personal_id) DO UPDATE SET rol_en_patrulla = 'LIDER'
+  `.execute(db);
+
+  await sql`
+    INSERT INTO cuadrilla (
+      id, nombre, estado, cuadrante_id, usuario_delegado_id,
+      latitud, longitud, ubicacion, creado_por_id, creado_en, actualizado_en, activo, eliminado_en
+    )
+    VALUES
+      (${IDS.cuadrillas.sur}::uuid,   'Cuadrilla H46 Sur',         'DISPONIBLE', ${delSur.id}::uuid,        ${delUserSurId}::uuid,   -39.8456, -73.2389, ST_SetSRID(ST_MakePoint(-73.2389, -39.8456), 4326), ${admin.id}::uuid, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, true, NULL),
+      (${IDS.cuadrillas.norte}::uuid, 'Cuadrilla H46 Norte',       'EN_MISION',  ${delNorte.id}::uuid,      ${delUserNorteId}::uuid, -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326), ${admin.id}::uuid, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, true, NULL),
+      (${IDS.cuadrillas.calle}::uuid, 'Cuadrilla H46 Calle Calle', 'DISPONIBLE', ${delCalleCalle.id}::uuid, ${delUserCalleId}::uuid, -39.8174, -73.2145, ST_SetSRID(ST_MakePoint(-73.2145, -39.8174), 4326), ${admin.id}::uuid, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, true, NULL),
+      (${IDS.cuadrillas.costa}::uuid, 'Cuadrilla H46 Costa',       'EN_MISION',  ${delCosta.id}::uuid,      ${delUserCostaId}::uuid, -39.8520, -73.3250, ST_SetSRID(ST_MakePoint(-73.3250, -39.8520), 4326), ${admin.id}::uuid, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, true, NULL)
+    ON CONFLICT (id) DO UPDATE SET
+      estado = EXCLUDED.estado,
+      cuadrante_id = EXCLUDED.cuadrante_id,
+      usuario_delegado_id = EXCLUDED.usuario_delegado_id,
+      latitud = EXCLUDED.latitud,
+      longitud = EXCLUDED.longitud,
+      ubicacion = EXCLUDED.ubicacion,
+      activo = true,
+      eliminado_en = NULL,
+      actualizado_en = CURRENT_TIMESTAMP
+  `.execute(db);
+
+  await sql`
+    INSERT INTO recurso (
+      id, nombre, clase, tipo_recurso, es_individual, estado, cantidad_inventario, cantidad_en_uso, cantidad_minima,
+      latitud, longitud, ubicacion, descripcion, cuadrante_id, creado_por_id, creado_en, actualizado_en, eliminado_en
+    )
+    VALUES
+      (${IDS.recursos.motobomba}::uuid, 'Motobombas H46 Prevención Angachilla', 'Maquinaria', 'Motobomba',           false, 'DISPONIBLE', 4, 1, 1, -39.8450, -73.2380, ST_SetSRID(ST_MakePoint(-73.2380, -39.8450), 4326), 'Motobombas asignadas a prevención en Angachilla (HU-46)', ${delSur.id}::uuid,   ${admin.id}::uuid, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL),
+      (${IDS.recursos.generador}::uuid, 'Generadores H46 Recuperación Las Ánimas', 'Maquinaria', 'Generador Eléctrico', false, 'DISPONIBLE', 4, 1, 1, -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326), 'Generadores de soporte temporal en recuperación (HU-46)',  ${delNorte.id}::uuid, ${admin.id}::uuid, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, NULL)
+    ON CONFLICT (id) DO UPDATE SET
+      estado = EXCLUDED.estado,
+      cantidad_inventario = EXCLUDED.cantidad_inventario,
+      cantidad_en_uso = EXCLUDED.cantidad_en_uso,
+      cantidad_minima = EXCLUDED.cantidad_minima,
+      latitud = EXCLUDED.latitud,
+      longitud = EXCLUDED.longitud,
+      ubicacion = EXCLUDED.ubicacion,
+      cuadrante_id = EXCLUDED.cuadrante_id,
+      eliminado_en = NULL,
+      actualizado_en = CURRENT_TIMESTAMP
+  `.execute(db);
+
+  const patSur = { id: IDS.patrullas.sur, usuario_lider_id: patUserSurId };
+  const patNorte = { id: IDS.patrullas.norte, usuario_lider_id: patUserNorteId };
+  const patCalle = { id: IDS.patrullas.calle, usuario_lider_id: patUserCalleId };
+  const patCosta = { id: IDS.patrullas.costa, usuario_lider_id: patUserCostaId };
+
+  const cuadSur = { id: IDS.cuadrillas.sur };
+  const cuadNorte = { id: IDS.cuadrillas.norte };
+  const cuadCalle = { id: IDS.cuadrillas.calle };
+  const cuadCosta = { id: IDS.cuadrillas.costa };
+
+  const recursoMotobomba = { id: IDS.recursos.motobomba };
+  const recursoGenerador = { id: IDS.recursos.generador };
 
   // 5. Upsert de los 2 Eventos ATP
   // Hace 2 días a las 05:00 hora local Chile (aprox 08:00 UTC en verano CLST / 09:00 UTC en invierno CLT)
@@ -591,6 +894,7 @@ export async function sembrarFixtureH46(): Promise<void> {
       fuente_incidente_id, tipo_afectacion, descripcion, direccion_texto,
       latitud, longitud, ubicacion, estado, prioridad, prioridad_sugerida,
       requiere_asistencia_social, fuente_origen, creado_por_id, encargado_id,
+      derivado_cuadrante_en, derivado_por_id, fecha_cierre,
       evento_atp_id, creado_en, actualizado_en
     )
     VALUES
@@ -602,8 +906,9 @@ export async function sembrarFixtureH46(): Promise<void> {
         'Pasaje Los Robles 240, Sector Angachilla, Valdivia',
         -39.8456, -73.2389, ST_SetSRID(ST_MakePoint(-73.2389, -39.8456), 4326),
         'RESUELTO', 'ALTA', 'ALTA', true, 'LLAMADA_TELEFONICA',
-        ${admin.id}::uuid, ${encargado.id}::uuid, ${atp1Id}::uuid,
-        ${hace2Dias}, ${hace1Dia}
+        ${admin.id}::uuid, ${encargado.id}::uuid,
+        ${hace2Dias}, ${encargado.id}::uuid, ${hace1Dia},
+        ${atp1Id}::uuid, ${hace2Dias}, ${hace1Dia}
       ),
       (
         ${IDS.incidentes.inc2}::uuid, 'INC-ALFA-02', 'ALFA0002', 'FOL-ALFA-02',
@@ -613,8 +918,9 @@ export async function sembrarFixtureH46(): Promise<void> {
         'Av. Pedro Aguirre Cerda 1420, Las Ánimas, Valdivia',
         -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326),
         'EN_ATENCION', 'CRITICA', 'CRITICA', true, 'CHATBOT',
-        ${admin.id}::uuid, ${encargado.id}::uuid, ${atp1Id}::uuid,
-        ${hace1Dia}, ${hoy}
+        ${admin.id}::uuid, ${encargado.id}::uuid,
+        ${hace1Dia}, ${encargado.id}::uuid, NULL,
+        ${atp1Id}::uuid, ${hace1Dia}, ${hoy}
       ),
       (
         ${IDS.incidentes.inc3}::uuid, 'INC-ALFA-03', 'ALFA0003', 'FOL-ALFA-03',
@@ -624,19 +930,21 @@ export async function sembrarFixtureH46(): Promise<void> {
         'Calle Los Alerces 1420, Sector Collico, Valdivia',
         -39.8174, -73.2145, ST_SetSRID(ST_MakePoint(-73.2145, -39.8174), 4326),
         'RESUELTO', 'ALTA', 'ALTA', true, 'FUNCIONARIO_TERRENO',
-        ${admin.id}::uuid, ${encargado.id}::uuid, ${atp1Id}::uuid,
-        ${hace1Dia}, ${hoy}
+        ${admin.id}::uuid, ${encargado.id}::uuid,
+        ${hace1Dia}, ${encargado.id}::uuid, ${hoy},
+        ${atp1Id}::uuid, ${hace1Dia}, ${hoy}
       ),
       (
         ${IDS.incidentes.inc4}::uuid, 'INC-ALFA-04', 'ALFA0004', 'FOL-ALFA-04',
         ${tipoAnegamiento.id}::uuid, ${delCosta.id}::uuid, ${fuenteLlamada.id}::uuid,
         'Anegamiento de calzada y acceso domiciliario',
         'Agua acumulada en acceso a viviendas sector costero sin daño estructural mayor.',
-        'Camino a Niebla Km 4, Sector Torobayo, Valdivia',
-        -39.8451, -73.2812, ST_SetSRID(ST_MakePoint(-73.2812, -39.8451), 4326),
+        'Camino a Niebla Km 7, Sector Costero, Valdivia',
+        -39.8520, -73.3250, ST_SetSRID(ST_MakePoint(-73.3250, -39.8520), 4326),
         'EN_ATENCION', 'MEDIA', 'MEDIA', false, 'LLAMADA_TELEFONICA',
-        ${admin.id}::uuid, ${encargado.id}::uuid, ${atp1Id}::uuid,
-        ${hace1Dia}, ${hoy}
+        ${admin.id}::uuid, ${encargado.id}::uuid,
+        ${hace1Dia}, ${encargado.id}::uuid, NULL,
+        ${atp1Id}::uuid, ${hace1Dia}, ${hoy}
       ),
       (
         ${IDS.incidentes.inc5}::uuid, 'INC-ALFA-05', 'ALFA0005', 'FOL-ALFA-05',
@@ -646,8 +954,9 @@ export async function sembrarFixtureH46(): Promise<void> {
         'Av. Circunvalación Sur 1850, Valdivia',
         -39.8492, -73.2318, ST_SetSRID(ST_MakePoint(-73.2318, -39.8492), 4326),
         'VERIFICANDO', 'MEDIA', NULL, false, 'CHATBOT',
-        ${admin.id}::uuid, ${encargado.id}::uuid, ${atp1Id}::uuid,
-        ${hoy}, ${hoy}
+        ${admin.id}::uuid, ${encargado.id}::uuid,
+        ${hoy}, ${encargado.id}::uuid, NULL,
+        ${atp1Id}::uuid, ${hoy}, ${hoy}
       ),
       (
         ${IDS.incidentes.inc6}::uuid, 'INC-ALFA-06', 'ALFA0006', 'FOL-ALFA-06',
@@ -657,8 +966,9 @@ export async function sembrarFixtureH46(): Promise<void> {
         'Ruta T-350 Km 11, Sector Cutipay, Valdivia',
         -39.8562, -73.3321, ST_SetSRID(ST_MakePoint(-73.3321, -39.8562), 4326),
         'RESUELTO', 'CRITICA', 'CRITICA', true, 'FUNCIONARIO_TERRENO',
-        ${admin.id}::uuid, ${encargado.id}::uuid, ${atp2Id}::uuid,
-        ${hace19Dias}, ${hace19Dias}
+        ${admin.id}::uuid, ${encargado.id}::uuid,
+        ${hace19Dias}, ${encargado.id}::uuid, ${hace19Dias},
+        ${atp2Id}::uuid, ${hace19Dias}, ${hace19Dias}
       )
   `.execute(db);
 
@@ -728,19 +1038,28 @@ export async function sembrarFixtureH46(): Promise<void> {
       (
         ${IDS.misiones.v6}::uuid, 'MIS-ALFA-V6', 'Verificación remoción en masa Cutipay',
         'Verificación en terreno INC-ALFA-06', 'VERIFICACION', 'COMPLETADA', 'CRITICA',
-        ${IDS.incidentes.inc6}::uuid, ${patCosta?.id ?? null}::uuid, NULL,
+        ${IDS.incidentes.inc6}::uuid, ${patCosta.id}::uuid, NULL,
+        ${encargado.id}::uuid, ${encargado.id}::uuid, ${hace19Dias}, ${hace19Dias}, ${hace19Dias}, ${hace19Dias}
+      ),
+      (
+        ${IDS.misiones.c6}::uuid, 'MIS-ALFA-C6', 'Despeje de material Cutipay',
+        'Retiro de deslizamiento y aseguramiento perimetral INC-ALFA-06', 'ATENCION_CUADRILLA', 'COMPLETADA', 'CRITICA',
+        ${IDS.incidentes.inc6}::uuid, NULL, ${cuadCosta.id}::uuid,
         ${encargado.id}::uuid, ${encargado.id}::uuid, ${hace19Dias}, ${hace19Dias}, ${hace19Dias}, ${hace19Dias}
       )
   `.execute(db);
 
   // 8. Reportes de terreno (con detalles_evaluacion, narrativas y horas_hombre)
-  const detallesRt1 = JSON.stringify(DETALLES_EVALUACION_SEED_H46.rt1);
   const detallesRt4 = JSON.stringify(DETALLES_EVALUACION_SEED_H46.rt4);
+  const detallesV1 = JSON.stringify(DETALLES_EVALUACION_SEED_H46.as1);
+  const detallesV2 = JSON.stringify(DETALLES_EVALUACION_SEED_H46.as2);
+  const detallesV3 = JSON.stringify(DETALLES_EVALUACION_SEED_H46.as3);
+  const detallesV6 = JSON.stringify(DETALLES_EVALUACION_SEED_H46.as5);
 
-  const evalSurId = patSur?.usuario_lider_id ?? encargado.id;
-  const evalNorteId = patNorte?.usuario_lider_id ?? encargado.id;
-  const evalCalleId = patCalle?.usuario_lider_id ?? encargado.id;
-  const evalCostaId = patCosta?.usuario_lider_id ?? encargado.id;
+  const evalSurId = patSur.usuario_lider_id;
+  const evalNorteId = patNorte.usuario_lider_id;
+  const evalCalleId = patCalle.usuario_lider_id;
+  const evalCostaId = patCosta.usuario_lider_id;
 
   await sql`
     INSERT INTO reporte_terreno (
@@ -753,47 +1072,47 @@ export async function sembrarFixtureH46(): Promise<void> {
     )
     VALUES
       (
-        ${IDS.misiones.v1}::uuid, ${evalSurId}::uuid, 'EVALUACION_PRIORIDAD', 'REQUIERE_CUADRILLA', true,
+        ${IDS.misiones.v1}::uuid, ${evalSurId}::uuid, 'VERIFICACION_CIERRE', 'REQUIERE_CUADRILLA', true,
         'Anegamiento de patio y primer nivel por obstrucción de cámara de aguas lluvias.',
         'Evacuación de aguas lluvias de viviendas afectadas mediante motobombas',
         true, '12 kit de aseo y desinfección - 12 cajas de alimento',
         'Humedad en pisos y zócalos de 3 viviendas', 'Derivado a Asistencia Social para FIBE.',
-        11, 'CRITICO', 1, false, 'ALTA', 'ALTA', ${detallesRt1}::jsonb, 6,
+        11, 'CRITICO', 1, false, 'ALTA', 'ALTA', ${detallesV1}::jsonb, 6,
         ${hace2Dias}, ${hace2Dias}
       ),
       (
-        ${IDS.misiones.v2}::uuid, ${evalNorteId}::uuid, 'EVALUACION_PRIORIDAD', 'REQUIERE_CUADRILLA', true,
+        ${IDS.misiones.v2}::uuid, ${evalNorteId}::uuid, 'VERIFICACION_CIERRE', 'REQUIERE_CUADRILLA', true,
         'Desborde de canal interior con ingreso de agua servida y lluvia a 2 viviendas.',
         'Despeje de colectores y aseguramiento perimetral de viviendas',
         true, '5 kit de habitabilidad - 8 cajas de alimento',
         'Daño mayor en tabiquería y enseres', 'Familias requieren ficha FIBE prioritaria.',
-        7, 'CRITICO', 1, false, 'CRITICA', 'CRITICA', '{}'::jsonb, 8,
+        7, 'CRITICO', 1, false, 'CRITICA', 'CRITICA', ${detallesV2}::jsonb, 8,
         ${hace1Dia}, ${hace1Dia}
       ),
       (
-        ${IDS.misiones.v3}::uuid, ${evalCalleId}::uuid, 'EVALUACION_PRIORIDAD', 'REQUIERE_CUADRILLA', true,
+        ${IDS.misiones.v3}::uuid, ${evalCalleId}::uuid, 'VERIFICACION_CIERRE', 'REQUIERE_CUADRILLA', true,
         'Caída de pino sobre cubierta de vivienda provocando colapso parcial de techumbre.',
         'Trozado y retiro de árbol sobre techumbre e instalación de polietileno de emergencia',
         true, '10 kit hombre - 12 kit mujer - 8 kit infantil',
         'Destrucción total de techumbre y daño estructural en vivienda', 'Vivienda inhabitable.',
-        4, 'CRITICO', 1, false, 'ALTA', 'ALTA', '{}'::jsonb, 5,
+        4, 'CRITICO', 1, false, 'ALTA', 'ALTA', ${detallesV3}::jsonb, 5,
         ${hace1Dia}, ${hace1Dia}
       ),
       (
-        ${IDS.misiones.v4}::uuid, ${evalCostaId}::uuid, 'EVALUACION_PRIORIDAD', 'REQUIERE_CUADRILLA', false,
-        'Anegamiento leve en acceso a dos viviendas en Torobayo.',
+        ${IDS.misiones.v4}::uuid, ${evalCostaId}::uuid, 'VERIFICACION_CIERRE', 'REQUIERE_CUADRILLA', false,
+        'Anegamiento leve en acceso a dos viviendas en sector costero.',
         'Habilitación de zanja de drenaje superficial',
         false, NULL, 'Sin daño estructural en viviendas', 'Monitoreo durante marea alta.',
         7, 'ESTABLE', 1, false, 'MEDIA', 'MEDIA', ${detallesRt4}::jsonb, 4,
         ${hace1Dia}, ${hace1Dia}
       ),
       (
-        ${IDS.misiones.v6}::uuid, ${evalCostaId}::uuid, 'EVALUACION_PRIORIDAD', 'REQUIERE_CUADRILLA', true,
+        ${IDS.misiones.v6}::uuid, ${evalCostaId}::uuid, 'VERIFICACION_CIERRE', 'REQUIERE_CUADRILLA', true,
         'Deslizamiento de tierra sobre patio trasero y muro de contención.',
         'Aislamiento preventivo del perímetro y retiro de material desplazado',
         true, '6 cajas de alimento - 2 kit de habitabilidad',
         'Compromiso moderado en muro posterior de dos viviendas', 'Evento cerrado tras evaluación.',
-        6, 'CONTROLADO', 1, false, 'CRITICA', 'CRITICA', '{}'::jsonb, 10,
+        6, 'CONTROLADO', 1, false, 'CRITICA', 'CRITICA', ${detallesV6}::jsonb, 10,
         ${hace19Dias}, ${hace19Dias}
       )
   `.execute(db);
@@ -805,9 +1124,17 @@ export async function sembrarFixtureH46(): Promise<void> {
   const detallesAs4 = JSON.stringify(DETALLES_EVALUACION_SEED_H46.as4);
   const detallesAs5 = JSON.stringify(DETALLES_EVALUACION_SEED_H46.as5);
 
+  const fechaAtp1Evento = fechaInicioAtp1.toISOString().slice(0, 10);
+  const fechaAtp1Encuestaje = hace1Dia.toISOString().slice(0, 10);
+  const fechaHoyIso = hoy.toISOString().slice(0, 10);
+  const fechaAtp2Evento = hace19Dias.toISOString().slice(0, 10);
+
   const datosFibeAs1 = JSON.stringify(
     construirDatosFibeSeed({
       nombreEmergencia: "Sistema Frontal Otoño-Invierno Valdivia 2026",
+      fechaEvento: fechaAtp1Evento,
+      fechaEncuestaje: fechaAtp1Encuestaje,
+      fechaDigitacion: fechaAtp1Encuestaje,
       calle: "Pasaje Los Robles",
       numero: "240",
       poblacionSectorVilla: "Sector Angachilla",
@@ -817,13 +1144,16 @@ export async function sembrarFixtureH46(): Promise<void> {
       encuestadorNombre: "Claudia Rojas Vidal",
       encuestadorRut: "17444555-9",
       afectacionVivienda: "POCO_AFECTADA",
-      cantidadIntegrantes: 4,
+      cantidadIntegrantes: 11,
       observaciones: "Fichas FIBE levantadas en terreno; se entregan kits de aseo y cajas de alimento.",
     })
   );
   const datosFibeAs2 = JSON.stringify(
     construirDatosFibeSeed({
       nombreEmergencia: "Sistema Frontal Otoño-Invierno Valdivia 2026",
+      fechaEvento: fechaAtp1Evento,
+      fechaEncuestaje: fechaAtp1Encuestaje,
+      fechaDigitacion: fechaHoyIso,
       calle: "Av. Pedro Aguirre Cerda",
       numero: "1420",
       poblacionSectorVilla: "Las Ánimas",
@@ -833,21 +1163,24 @@ export async function sembrarFixtureH46(): Promise<void> {
       encuestadorNombre: "Claudia Rojas Vidal",
       encuestadorRut: "17444555-9",
       afectacionVivienda: "MUY_AFECTADA",
-      cantidadIntegrantes: 4,
+      cantidadIntegrantes: 7,
       observaciones: "Viviendas con daño mayor no habitable; familias acogidas en red de apoyo familiar.",
     })
   );
   const datosFibeAs3 = JSON.stringify(
     construirDatosFibeSeed({
       nombreEmergencia: "Sistema Frontal Otoño-Invierno Valdivia 2026",
+      fechaEvento: fechaAtp1Evento,
+      fechaEncuestaje: fechaAtp1Encuestaje,
+      fechaDigitacion: fechaHoyIso,
       calle: "Calle Los Alerces",
       numero: "1420",
       poblacionSectorVilla: "Sector Collico",
       telefono1: "+56933330003",
       encuestadoNombre: "Daniela Ríos",
       encuestadoRut: "17888999-0",
-      encuestadorNombre: "Claudia Rojas Vidal",
-      encuestadorRut: "17444555-9",
+      encuestadorNombre: "Marcela Soto Vidal",
+      encuestadorRut: "17444556-7",
       afectacionVivienda: "DESTRUIDA",
       cantidadIntegrantes: 4,
       observaciones: "Vivienda destruida por caída de árbol; ficha FIBE cerrada y remitida a DGRD.",
@@ -856,6 +1189,9 @@ export async function sembrarFixtureH46(): Promise<void> {
   const datosFibeAs5 = JSON.stringify(
     construirDatosFibeSeed({
       nombreEmergencia: "Remoción en Masa Sector Costero",
+      fechaEvento: fechaAtp2Evento,
+      fechaEncuestaje: fechaAtp2Evento,
+      fechaDigitacion: fechaAtp2Evento,
       calle: "Ruta T-350",
       numero: "Km 11",
       poblacionSectorVilla: "Sector Cutipay",
@@ -866,7 +1202,7 @@ export async function sembrarFixtureH46(): Promise<void> {
       encuestadorNombre: "Claudia Rojas Vidal",
       encuestadorRut: "17444555-9",
       afectacionVivienda: "MEDIANAMENTE_AFECTADA",
-      cantidadIntegrantes: 3,
+      cantidadIntegrantes: 6,
       observaciones: "Evaluación FIBE cerrada para remoción en masa sector costero.",
     })
   );
@@ -876,10 +1212,11 @@ export async function sembrarFixtureH46(): Promise<void> {
       id, codigo, descripcion, tipo_afectacion, personas_afectadas, familias_afectadas,
       direccion_texto, latitud, longitud, ubicacion,
       contacto_nombre, contacto_telefono, contacto_rut,
-      prioridad, estado, incidente_id, cuadrante_id, asistente_social_id, evento_atp_id,
+      prioridad, estado, incidente_id, cuadrante_id, asistente_social_id,
+      asignado_por_id, asignado_en, evento_atp_id,
       detalles_evaluacion, datos_fibe, folio_fibe, nivel_dano_vivienda, observaciones_fibe,
-      fibe_registrada_en, fibe_registrada_por_id, creado_por_id, actualizado_por_id,
-      creado_en, actualizado_en
+      fibe_registrada_en, fibe_registrada_por_id, fecha_cierre, observaciones_cierre,
+      creado_por_id, actualizado_por_id, creado_en, actualizado_en
     )
     VALUES
       (
@@ -890,11 +1227,11 @@ export async function sembrarFixtureH46(): Promise<void> {
         -39.8456, -73.2389, ST_SetSRID(ST_MakePoint(-73.2389, -39.8456), 4326),
         'Rosa Cárcamo', '+56911110001', '14555111-0',
         'ALTA', 'EN_EVALUACION_FIBE', ${IDS.incidentes.inc1}::uuid, ${delSur.id}::uuid,
-        ${asistenteSocial1Id}::uuid, ${atp1Id}::uuid,
+        ${asistenteSocial1Id}::uuid, ${encargado.id}::uuid, ${hace2Dias}, ${atp1Id}::uuid,
         ${detallesAs1}::jsonb, ${datosFibeAs1}::jsonb, 'FIBE-ALFA-2026-001', 'LEVE',
         'Fichas FIBE levantadas en terreno; se entregan kits de aseo y cajas de alimento.',
-        ${hace1Dia}, ${asistenteSocial1Id}::uuid, ${encargado.id}::uuid, ${asistenteSocial1Id}::uuid,
-        ${hace2Dias}, ${hace1Dia}
+        ${hace1Dia}, ${asistenteSocial1Id}::uuid, NULL, NULL,
+        ${encargado.id}::uuid, ${asistenteSocial1Id}::uuid, ${hace2Dias}, ${hace1Dia}
       ),
       (
         ${IDS.asistencia.as2}::uuid, 'AS-ALFA-02',
@@ -904,11 +1241,11 @@ export async function sembrarFixtureH46(): Promise<void> {
         -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326),
         'Sergio Huenchullán', '+56922220002', '15333222-3',
         'CRITICA', 'EN_EVALUACION_FIBE', ${IDS.incidentes.inc2}::uuid, ${delNorte.id}::uuid,
-        ${asistenteSocial1Id}::uuid, ${atp1Id}::uuid,
+        ${asistenteSocial1Id}::uuid, ${encargado.id}::uuid, ${hace1Dia}, ${atp1Id}::uuid,
         ${detallesAs2}::jsonb, ${datosFibeAs2}::jsonb, 'FIBE-ALFA-2026-002', 'MAYOR_NO_HABITABLE',
         'Viviendas con daño mayor no habitable; familias acogidas en red de apoyo familiar.',
-        ${hace1Dia}, ${asistenteSocial1Id}::uuid, ${encargado.id}::uuid, ${asistenteSocial1Id}::uuid,
-        ${hace1Dia}, ${hoy}
+        ${hace1Dia}, ${asistenteSocial1Id}::uuid, NULL, NULL,
+        ${encargado.id}::uuid, ${asistenteSocial1Id}::uuid, ${hace1Dia}, ${hoy}
       ),
       (
         ${IDS.asistencia.as3}::uuid, 'AS-ALFA-03',
@@ -918,11 +1255,11 @@ export async function sembrarFixtureH46(): Promise<void> {
         -39.8174, -73.2145, ST_SetSRID(ST_MakePoint(-73.2145, -39.8174), 4326),
         'Daniela Ríos', '+56933330003', '17888999-0',
         'ALTA', 'FINALIZADO', ${IDS.incidentes.inc3}::uuid, ${delCalleCalle.id}::uuid,
-        ${asistenteSocial2Id}::uuid, ${atp1Id}::uuid,
+        ${asistenteSocial2Id}::uuid, ${encargado.id}::uuid, ${hace1Dia}, ${atp1Id}::uuid,
         ${detallesAs3}::jsonb, ${datosFibeAs3}::jsonb, 'FIBE-ALFA-2026-003', 'DESTRUCCION_TOTAL',
         'Vivienda destruida por caída de árbol; ficha FIBE cerrada y remitida a DGRD.',
-        ${hoy}, ${asistenteSocial2Id}::uuid, ${encargado.id}::uuid, ${asistenteSocial2Id}::uuid,
-        ${hace1Dia}, ${hoy}
+        ${hoy}, ${asistenteSocial2Id}::uuid, ${hoy}, 'Caso cerrado con entrega de ficha FIBE y derivación a DGRD.',
+        ${encargado.id}::uuid, ${asistenteSocial2Id}::uuid, ${hace1Dia}, ${hoy}
       ),
       (
         ${IDS.asistencia.as4}::uuid, 'AS-ALFA-04',
@@ -932,10 +1269,10 @@ export async function sembrarFixtureH46(): Promise<void> {
         -39.8065, -73.2261, ST_SetSRID(ST_MakePoint(-73.2261, -39.8065), 4326),
         'Héctor Navarro', '+56944440004', '13444555-6',
         'MEDIA', 'ASIGNADO', NULL, ${delNorte.id}::uuid,
-        ${asistenteSocial1Id}::uuid, ${atp1Id}::uuid,
+        ${asistenteSocial1Id}::uuid, ${encargado.id}::uuid, ${hoy}, ${atp1Id}::uuid,
         ${detallesAs4}::jsonb, NULL, NULL, NULL, NULL,
-        NULL, NULL, ${encargado.id}::uuid, NULL,
-        ${hoy}, ${hoy}
+        NULL, NULL, NULL, NULL,
+        ${encargado.id}::uuid, NULL, ${hoy}, ${hoy}
       ),
       (
         ${IDS.asistencia.as5}::uuid, 'AS-ALFA-05',
@@ -945,11 +1282,11 @@ export async function sembrarFixtureH46(): Promise<void> {
         -39.8562, -73.3321, ST_SetSRID(ST_MakePoint(-73.3321, -39.8562), 4326),
         'Marta Gómez', '+56955550005', '12999888-1',
         'CRITICA', 'FINALIZADO', ${IDS.incidentes.inc6}::uuid, ${delCosta.id}::uuid,
-        ${asistenteSocial1Id}::uuid, ${atp2Id}::uuid,
+        ${asistenteSocial1Id}::uuid, ${encargado.id}::uuid, ${hace19Dias}, ${atp2Id}::uuid,
         ${detallesAs5}::jsonb, ${datosFibeAs5}::jsonb, 'FIBE-ALFA-2026-005', 'MODERADO',
         'Evaluación FIBE cerrada para remoción en masa sector costero.',
-        ${hace19Dias}, ${asistenteSocial1Id}::uuid, ${encargado.id}::uuid, ${asistenteSocial1Id}::uuid,
-        ${hace19Dias}, ${hace19Dias}
+        ${hace19Dias}, ${asistenteSocial1Id}::uuid, ${hace19Dias}, 'Cierre administrativo post evaluación FIBE en sector Cutipay.',
+        ${encargado.id}::uuid, ${asistenteSocial1Id}::uuid, ${hace19Dias}, ${hace19Dias}
       )
   `.execute(db);
 
@@ -1001,8 +1338,8 @@ export async function sembrarFixtureH46(): Promise<void> {
 
   if (recursoGenerador) {
     await sql`
-      INSERT INTO recuperacion_recurso (recuperacion_id, recurso_id, cantidad_asignada, cantidad_consumida)
-      VALUES (${IDS.recuperacion.rec1}::uuid, ${recursoGenerador.id}::uuid, 1, 0)
+      INSERT INTO recuperacion_recurso (recuperacion_id, recurso_id, cantidad_asignada, cantidad_consumida, descontado_de_uso)
+      VALUES (${IDS.recuperacion.rec1}::uuid, ${recursoGenerador.id}::uuid, 1, 0, true)
     `.execute(db);
   }
 
@@ -1011,5 +1348,5 @@ export async function sembrarFixtureH46(): Promise<void> {
   console.log("  - Evento ATP 2 (FINALIZADO, REMOCION):   ATP-2026-ALFA-02");
   console.log("  - Incidentes: 6 (INC-ALFA-01 .. INC-ALFA-06)");
   console.log("  - Casos FIBE/Social: 5 (AS-ALFA-01 .. AS-ALFA-05)");
-  console.log("  - Misión PWA abierta: MIS-ALFA-V5 (patrulla.sur@valdivia.cl)");
+  console.log("  - Misión PWA abierta: MIS-ALFA-V5 (patrulla.sur.h46@valdivia.cl)");
 }

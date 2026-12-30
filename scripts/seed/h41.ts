@@ -1,6 +1,7 @@
 import {
   HASH_VALDIVIA_2026,
   db,
+  limpiarReferenciasIncidenteSeed,
   limpiarReferenciasRecursoSeed,
   listaUuids,
   resolverCuadrante,
@@ -148,6 +149,7 @@ async function limpiarFixtureH41(): Promise<void> {
        OR patrulla_id = ${IDS.patrulla}::uuid
   `.execute(db);
 
+  await limpiarReferenciasIncidenteSeed(db, INCIDENTES_IDS);
   await sql`DELETE FROM incidente WHERE id IN (${listaUuids(INCIDENTES_IDS)})`.execute(db);
 
   await sql`DELETE FROM cuadrilla_recurso WHERE cuadrilla_id IN (${listaUuids(CUADRILLAS_IDS)})`.execute(db);
@@ -225,7 +227,7 @@ export async function sembrarFixtureH41(
       (${IDS.usuarios.brigadistaDelta1}::uuid,'21410014-2','Brigadista', 'Delta Uno',  'brigadista1.delta.h41qa@valdivia.cl','+56941000014', ${HASH_VALDIVIA_2026}, ${rolBrigadista.id}::uuid, ${delCalleCalle.id}::uuid, true, 'disponible', CURRENT_DATE - interval '20 days'),
       (${IDS.usuarios.brigadistaDelta2}::uuid,'21410015-0','Brigadista', 'Delta Dos',  'brigadista2.delta.h41qa@valdivia.cl','+56941000015', ${HASH_VALDIVIA_2026}, ${rolBrigadista.id}::uuid, ${delCalleCalle.id}::uuid, true, 'disponible', CURRENT_DATE - interval '20 days'),
       (${IDS.usuarios.brigadistaDelta3}::uuid,'21410016-9','Brigadista', 'Delta Tres', 'brigadista3.delta.h41qa@valdivia.cl','+56941000016', ${HASH_VALDIVIA_2026}, ${rolBrigadista.id}::uuid, ${delCalleCalle.id}::uuid, true, 'disponible', CURRENT_DATE - interval '20 days'),
-      (${IDS.usuarios.patrulla}::uuid,        '21410017-7', 'Paula',      'H41 Patrulla','patrulla.h41qa@valdivia.cl',         '+56941000017', ${HASH_VALDIVIA_2026}, ${rolPatrulla.id}::uuid,  ${delNorte.id}::uuid,      true, 'disponible', CURRENT_DATE - interval '40 days')
+      (${IDS.usuarios.patrulla}::uuid,        '21410017-7', 'Paula',      'H41 Patrulla','patrulla.h41qa@valdivia.cl',         '+56941000017', ${HASH_VALDIVIA_2026}, ${rolPatrulla.id}::uuid,  ${delNorte.id}::uuid,      true, 'en_patrulla', CURRENT_DATE - interval '40 days')
     ON CONFLICT (id) DO UPDATE SET
       nombres = EXCLUDED.nombres,
       apellidos = EXCLUDED.apellidos,
@@ -269,18 +271,22 @@ export async function sembrarFixtureH41(
   await sql`
     INSERT INTO cuadrilla (
       id, nombre, estado, cuadrante_id, usuario_delegado_id,
+      latitud, longitud, ubicacion,
       creado_por_id, creado_en, actualizado_por_id, actualizado_en, eliminado_en, activo
     )
     VALUES
-      (${IDS.cuadrillas.alfa}::uuid,  'Cuadrilla H41 Alfa',  'DISPONIBLE', ${delSur.id}::uuid,        ${IDS.usuarios.delegadoAlfa}::uuid,  ${admin.id}::uuid, CURRENT_TIMESTAMP - interval '10 days', ${admin.id}::uuid, CURRENT_TIMESTAMP, NULL, true),
-      (${IDS.cuadrillas.beta}::uuid,  'Cuadrilla H41 Beta',  'EN_MISION',  ${delNorte.id}::uuid,      ${IDS.usuarios.delegadoBeta}::uuid,  ${admin.id}::uuid, CURRENT_TIMESTAMP - interval '10 days', ${admin.id}::uuid, CURRENT_TIMESTAMP, NULL, true),
-      (${IDS.cuadrillas.gamma}::uuid, 'Cuadrilla H41 Gamma', 'DISPONIBLE', ${delCosta.id}::uuid,      ${IDS.usuarios.delegadoGamma}::uuid, ${admin.id}::uuid, CURRENT_TIMESTAMP - interval '9 days',  ${admin.id}::uuid, CURRENT_TIMESTAMP, NULL, true),
-      (${IDS.cuadrillas.delta}::uuid, 'Cuadrilla H41 Delta', 'DISPONIBLE', ${delCalleCalle.id}::uuid, ${IDS.usuarios.delegadoDelta}::uuid, ${admin.id}::uuid, CURRENT_TIMESTAMP - interval '8 days',  ${admin.id}::uuid, CURRENT_TIMESTAMP, NULL, true)
+      (${IDS.cuadrillas.alfa}::uuid,  'Cuadrilla H41 Alfa',  'DISPONIBLE', ${delSur.id}::uuid,        ${IDS.usuarios.delegadoAlfa}::uuid,  -39.8456, -73.2389, ST_SetSRID(ST_MakePoint(-73.2389, -39.8456), 4326), ${admin.id}::uuid, CURRENT_TIMESTAMP - interval '10 days', ${admin.id}::uuid, CURRENT_TIMESTAMP, NULL, true),
+      (${IDS.cuadrillas.beta}::uuid,  'Cuadrilla H41 Beta',  'EN_MISION',  ${delNorte.id}::uuid,      ${IDS.usuarios.delegadoBeta}::uuid,  -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326), ${admin.id}::uuid, CURRENT_TIMESTAMP - interval '10 days', ${admin.id}::uuid, CURRENT_TIMESTAMP, NULL, true),
+      (${IDS.cuadrillas.gamma}::uuid, 'Cuadrilla H41 Gamma', 'DISPONIBLE', ${delCosta.id}::uuid,      ${IDS.usuarios.delegadoGamma}::uuid, -39.8550, -73.3550, ST_SetSRID(ST_MakePoint(-73.3550, -39.8550), 4326), ${admin.id}::uuid, CURRENT_TIMESTAMP - interval '9 days',  ${admin.id}::uuid, CURRENT_TIMESTAMP, NULL, true),
+      (${IDS.cuadrillas.delta}::uuid, 'Cuadrilla H41 Delta', 'DISPONIBLE', ${delCalleCalle.id}::uuid, ${IDS.usuarios.delegadoDelta}::uuid, -39.8174, -73.2145, ST_SetSRID(ST_MakePoint(-73.2145, -39.8174), 4326), ${admin.id}::uuid, CURRENT_TIMESTAMP - interval '8 days',  ${admin.id}::uuid, CURRENT_TIMESTAMP, NULL, true)
     ON CONFLICT (id) DO UPDATE SET
       nombre = EXCLUDED.nombre,
       estado = EXCLUDED.estado,
       cuadrante_id = EXCLUDED.cuadrante_id,
       usuario_delegado_id = EXCLUDED.usuario_delegado_id,
+      latitud = EXCLUDED.latitud,
+      longitud = EXCLUDED.longitud,
+      ubicacion = EXCLUDED.ubicacion,
       actualizado_por_id = EXCLUDED.actualizado_por_id,
       actualizado_en = CURRENT_TIMESTAMP,
       eliminado_en = NULL,
@@ -306,32 +312,37 @@ export async function sembrarFixtureH41(
       activo = true;
   `.execute(db);
 
-  // 3. Recursos logísticos y equipamiento de cada cuadrilla.
+  // 3. Recursos logísticos y equipamiento de cada cuadrilla (inventario y estado sincronizados).
   await sql`
     INSERT INTO recurso (
       id, nombre, clase, tipo_recurso, es_individual, estado, cantidad_inventario, cantidad_en_uso, cantidad_minima,
       latitud, longitud, ubicacion, descripcion, cuadrante_id, creado_por_id
     )
     VALUES
-      (${IDS.recursos.vehiculoAlfa}::uuid,   'Camioneta Cuadrilla H41 Alfa (Patente: H41-A1)',   'Vehículo', 'Camioneta 4x4', true,  'DISPONIBLE', 1,   0, 0, -39.8245, -73.2312, ST_SetSRID(ST_MakePoint(-73.2312, -39.8245), 4326), 'Vehículo de traslado de cuadrilla operativa', ${delSur.id}::uuid,        ${admin.id}::uuid),
-      (${IDS.recursos.motobombaAlfa}::uuid,  'Motobomba H41 Alfa 4 pulgadas',                   'Maquinaria', 'Motobomba',   true,  'DISPONIBLE', 1,   0, 0, -39.8245, -73.2312, ST_SetSRID(ST_MakePoint(-73.2312, -39.8245), 4326), 'Motobomba para desagüe y achique',             ${delSur.id}::uuid,        ${admin.id}::uuid),
-      (${IDS.recursos.vehiculoBeta}::uuid,   'Camioneta Cuadrilla H41 Beta (Patente: H41-B1)',   'Vehículo', 'Camioneta 4x4', true,  'DISPONIBLE', 1,   0, 0, -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326), 'Vehículo de traslado de cuadrilla operativa', ${delNorte.id}::uuid,      ${admin.id}::uuid),
-      (${IDS.recursos.motosierraBeta}::uuid, 'Motosierra H41 Beta',                             'Herramienta', 'Motosierra', true,  'DISPONIBLE', 1,   0, 0, -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326), 'Motosierra para trozado de árboles caídos',    ${delNorte.id}::uuid,      ${admin.id}::uuid),
-      (${IDS.recursos.vehiculoGamma}::uuid,  'Camioneta Cuadrilla H41 Gamma (Patente: H41-G1)',  'Vehículo', 'Camioneta 4x4', true,  'DISPONIBLE', 1,   0, 0, -39.8451, -73.2812, ST_SetSRID(ST_MakePoint(-73.2812, -39.8451), 4326), 'Vehículo de traslado de cuadrilla operativa', ${delCosta.id}::uuid,      ${admin.id}::uuid),
-      (${IDS.recursos.motobombaGamma}::uuid, 'Motobomba H41 Gamma 4 pulgadas',                  'Maquinaria', 'Motobomba',   true,  'DISPONIBLE', 1,   0, 0, -39.8451, -73.2812, ST_SetSRID(ST_MakePoint(-73.2812, -39.8451), 4326), 'Motobomba para desagüe y achique',             ${delCosta.id}::uuid,      ${admin.id}::uuid),
-      (${IDS.recursos.vehiculoDelta}::uuid,  'Camioneta Cuadrilla H41 Delta (Patente: H41-D1)',  'Vehículo', 'Camioneta 4x4', true,  'DISPONIBLE', 1,   0, 0, -39.8174, -73.2145, ST_SetSRID(ST_MakePoint(-73.2145, -39.8174), 4326), 'Vehículo de traslado de cuadrilla operativa', ${delCalleCalle.id}::uuid, ${admin.id}::uuid),
-      (${IDS.recursos.motosierrasDelta}::uuid,'Motosierras de despeje H41',                     'Herramienta', 'Motosierra', false, 'DISPONIBLE', 6,   0, 2, -39.8174, -73.2145, ST_SetSRID(ST_MakePoint(-73.2145, -39.8174), 4326), 'Motosierras para despeje de vías',             ${delCalleCalle.id}::uuid, ${admin.id}::uuid),
-      (${IDS.recursos.sacos}::uuid,          'Sacos de Arena H41',                              'Insumo de Emergencia', 'Sacos de Contención', false, 'DISPONIBLE', 300, 0, 50, -39.8142, -73.2459, ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326), 'Sacos para contención fluvial y protección domiciliaria', NULL, ${admin.id}::uuid),
-      (${IDS.recursos.vehiculoPatrulla}::uuid,'Camioneta Patrulla H41 (Patente: H41-P1)',       'Vehículo', 'Camioneta 4x4', true,  'DISPONIBLE', 1,   0, 0, -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326), 'Vehículo de inspección de patrulla verificadora', ${delNorte.id}::uuid,   ${admin.id}::uuid)
+      (${IDS.recursos.vehiculoAlfa}::uuid,   'Camioneta Cuadrilla H41 Alfa (Patente: H41-A1)',   'Vehículo', 'Camioneta 4x4', true,  'ASIGNADO',   1,   1,   0, -39.8456, -73.2389, ST_SetSRID(ST_MakePoint(-73.2389, -39.8456), 4326), 'Vehículo de traslado de cuadrilla operativa', ${delSur.id}::uuid,        ${admin.id}::uuid),
+      (${IDS.recursos.motobombaAlfa}::uuid,  'Motobomba H41 Alfa 4 pulgadas',                   'Maquinaria', 'Motobomba',   true,  'ASIGNADO',   1,   1,   0, -39.8456, -73.2389, ST_SetSRID(ST_MakePoint(-73.2389, -39.8456), 4326), 'Motobomba para desagüe y achique',             ${delSur.id}::uuid,        ${admin.id}::uuid),
+      (${IDS.recursos.vehiculoBeta}::uuid,   'Camioneta Cuadrilla H41 Beta (Patente: H41-B1)',   'Vehículo', 'Camioneta 4x4', true,  'ASIGNADO',   1,   1,   0, -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326), 'Vehículo de traslado de cuadrilla operativa', ${delNorte.id}::uuid,      ${admin.id}::uuid),
+      (${IDS.recursos.motosierraBeta}::uuid, 'Motosierra H41 Beta',                             'Herramienta', 'Motosierra', true,  'ASIGNADO',   1,   1,   0, -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326), 'Motosierra para trozado de árboles caídos',    ${delNorte.id}::uuid,      ${admin.id}::uuid),
+      (${IDS.recursos.vehiculoGamma}::uuid,  'Camioneta Cuadrilla H41 Gamma (Patente: H41-G1)',  'Vehículo', 'Camioneta 4x4', true,  'ASIGNADO',   1,   1,   0, -39.8550, -73.3550, ST_SetSRID(ST_MakePoint(-73.3550, -39.8550), 4326), 'Vehículo de traslado de cuadrilla operativa', ${delCosta.id}::uuid,      ${admin.id}::uuid),
+      (${IDS.recursos.motobombaGamma}::uuid, 'Motobomba H41 Gamma 4 pulgadas',                  'Maquinaria', 'Motobomba',   true,  'ASIGNADO',   1,   1,   0, -39.8550, -73.3550, ST_SetSRID(ST_MakePoint(-73.3550, -39.8550), 4326), 'Motobomba para desagüe y achique',             ${delCosta.id}::uuid,      ${admin.id}::uuid),
+      (${IDS.recursos.vehiculoDelta}::uuid,  'Camioneta Cuadrilla H41 Delta (Patente: H41-D1)',  'Vehículo', 'Camioneta 4x4', true,  'ASIGNADO',   1,   1,   0, -39.8174, -73.2145, ST_SetSRID(ST_MakePoint(-73.2145, -39.8174), 4326), 'Vehículo de traslado de cuadrilla operativa', ${delCalleCalle.id}::uuid, ${admin.id}::uuid),
+      (${IDS.recursos.motosierrasDelta}::uuid,'Motosierras de despeje H41',                     'Herramienta', 'Motosierra', false, 'DISPONIBLE', 6,   2,   2, -39.8174, -73.2145, ST_SetSRID(ST_MakePoint(-73.2145, -39.8174), 4326), 'Motosierras para despeje de vías',             ${delCalleCalle.id}::uuid, ${admin.id}::uuid),
+      (${IDS.recursos.sacos}::uuid,          'Sacos de Arena H41',                              'Insumo de Emergencia', 'Sacos de Contención', false, 'DISPONIBLE', 300, 120, 50, -39.8142, -73.2459, ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326), 'Sacos para contención fluvial y protección domiciliaria', NULL, ${admin.id}::uuid),
+      (${IDS.recursos.vehiculoPatrulla}::uuid,'Camioneta Patrulla H41 (Patente: H41-P1)',       'Vehículo', 'Camioneta 4x4', true,  'ASIGNADO',   1,   1,   0, -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326), 'Vehículo de inspección de patrulla verificadora', ${delNorte.id}::uuid,   ${admin.id}::uuid)
     ON CONFLICT (id) DO UPDATE SET
       nombre = EXCLUDED.nombre,
       clase = EXCLUDED.clase,
       tipo_recurso = EXCLUDED.tipo_recurso,
+      es_individual = EXCLUDED.es_individual,
       estado = EXCLUDED.estado,
       cantidad_inventario = EXCLUDED.cantidad_inventario,
       cantidad_en_uso = EXCLUDED.cantidad_en_uso,
       cantidad_minima = EXCLUDED.cantidad_minima,
-      cuadrante_id = EXCLUDED.cuadrante_id;
+      latitud = EXCLUDED.latitud,
+      longitud = EXCLUDED.longitud,
+      ubicacion = EXCLUDED.ubicacion,
+      cuadrante_id = EXCLUDED.cuadrante_id,
+      eliminado_en = NULL;
   `.execute(db);
 
   await sql`
@@ -406,7 +417,7 @@ export async function sembrarFixtureH41(
       cuadrante_id, fuente_incidente_id, tipo_afectacion, descripcion,
       direccion_texto, latitud, longitud, ubicacion, estado, prioridad,
       requiere_asistencia_social, fuente_origen, creado_por_id, encargado_id,
-      creado_en, actualizado_en
+      derivado_cuadrante_en, derivado_por_id, creado_en, actualizado_en
     )
     VALUES
       (
@@ -430,6 +441,8 @@ export async function sembrarFixtureH41(
         'FUNCIONARIO_TERRENO',
         ${admin.id}::uuid,
         ${encargado.id}::uuid,
+        CURRENT_TIMESTAMP - interval '150 minutes',
+        ${encargado.id}::uuid,
         CURRENT_TIMESTAMP - interval '3 hours',
         CURRENT_TIMESTAMP - interval '30 minutes'
       ),
@@ -444,16 +457,18 @@ export async function sembrarFixtureH41(
         ${fuenteTerreno.id}::uuid,
         ${tipoIncidente.nombre},
         'Acumulación de aguas lluvias en calzada y vereda. Disponible para asignación manual de cuadrilla desde el Centro de Mando.',
-        'Av. Ramón Picarte 1850, Sector Regional, Valdivia',
-        -39.8245,
-        -73.2356,
-        ST_SetSRID(ST_MakePoint(-73.2356, -39.8245), 4326),
+        'Av. Simpson 1850, Sector Regional Sur, Valdivia',
+        -39.8450,
+        -73.2360,
+        ST_SetSRID(ST_MakePoint(-73.2360, -39.8450), 4326),
         'REPORTADO',
         'ALTA',
         false,
         'FUNCIONARIO_TERRENO',
         ${admin.id}::uuid,
         ${encargado.id}::uuid,
+        NULL,
+        NULL,
         CURRENT_TIMESTAMP - interval '20 minutes',
         CURRENT_TIMESTAMP - interval '20 minutes'
       ),
@@ -478,6 +493,8 @@ export async function sembrarFixtureH41(
         'FUNCIONARIO_TERRENO',
         ${admin.id}::uuid,
         ${encargado.id}::uuid,
+        NULL,
+        NULL,
         CURRENT_TIMESTAMP - interval '10 minutes',
         CURRENT_TIMESTAMP - interval '10 minutes'
       )
@@ -485,6 +502,12 @@ export async function sembrarFixtureH41(
       estado = EXCLUDED.estado,
       prioridad = EXCLUDED.prioridad,
       descripcion = EXCLUDED.descripcion,
+      direccion_texto = EXCLUDED.direccion_texto,
+      latitud = EXCLUDED.latitud,
+      longitud = EXCLUDED.longitud,
+      ubicacion = EXCLUDED.ubicacion,
+      derivado_cuadrante_en = EXCLUDED.derivado_cuadrante_en,
+      derivado_por_id = EXCLUDED.derivado_por_id,
       actualizado_en = EXCLUDED.actualizado_en;
   `.execute(db);
 
@@ -545,7 +568,8 @@ export async function sembrarFixtureH41(
 
   await sql`
     INSERT INTO reporte_terreno (
-      id, mision_id, evaluador_id, resumen_tecnico, acciones_realizadas,
+      id, mision_id, evaluador_id, tipo_reporte, dictamen, requiere_asistencia_social,
+      resumen_tecnico, acciones_realizadas,
       requiere_apoyo_adicional, danos_estimados, observaciones, personas_afectadas,
       estado_terreno, version_reporte, es_rectificacion, prioridad_sugerida,
       prioridad_asignada, justificacion_prioridad, detalles_evaluacion,
@@ -555,13 +579,16 @@ export async function sembrarFixtureH41(
       ${IDS.reporteTerreno}::uuid,
       ${IDS.misiones.verificacionCompletada}::uuid,
       ${IDS.usuarios.patrulla}::uuid,
+      'VERIFICACION_CIERRE',
+      'REQUIERE_CUADRILLA',
+      true,
       'Anegamiento severo con riesgo de ingreso de agua a dormitorios. Se confirma necesidad de cuadrilla operativa con motobomba.',
       'Perímetro delimitado, verificación de niveles de agua y coordinación con encargado de turno.',
       true,
       'Ingreso de agua en dos viviendas y deterioro de acceso peatonal.',
       'Se recomienda despacho inmediato de cuadrilla con equipamiento de achique.',
-      4,
-      'EN_VERIFICACION',
+      6,
+      'FINALIZADO',
       1,
       false,
       'CRITICA',
@@ -577,7 +604,12 @@ export async function sembrarFixtureH41(
       CURRENT_TIMESTAMP - interval '90 minutes'
     )
     ON CONFLICT (id) DO UPDATE SET
+      tipo_reporte = EXCLUDED.tipo_reporte,
+      dictamen = EXCLUDED.dictamen,
+      requiere_asistencia_social = EXCLUDED.requiere_asistencia_social,
       resumen_tecnico = EXCLUDED.resumen_tecnico,
+      personas_afectadas = EXCLUDED.personas_afectadas,
+      estado_terreno = EXCLUDED.estado_terreno,
       prioridad_asignada = EXCLUDED.prioridad_asignada,
       actualizado_en = CURRENT_TIMESTAMP;
   `.execute(db);
@@ -609,6 +641,20 @@ export async function sembrarFixtureH41(
       )
     ON CONFLICT (id) DO NOTHING;
   `.execute(db);
+
+  await db
+    .insertInto("notificaciones_mision")
+    .values({
+      mision_id: IDS.misiones.cuadrillaDespachada,
+      patrulla_id: null,
+      cuadrilla_id: IDS.cuadrillas.beta,
+      estado: "ENVIADA",
+      intentos_envio: 1,
+      enviada_at: new Date(Date.now() - 30 * 60 * 1000),
+      recibida_at: null,
+      leida_at: null,
+    })
+    .execute();
 
   console.log("");
   console.log("Fixture HU-41 sembrado correctamente.");
