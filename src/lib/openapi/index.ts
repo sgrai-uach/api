@@ -373,6 +373,13 @@ import {
   ListarLimitesCuadrantesResponseSchema,
 } from "@/modules/geolocalizacion/cuadrante.schema";
 
+import {
+  GeocodificarDireccionQuerySchema,
+  GeocodificarDireccionResponseSchema,
+  GeocodificarInversaQuerySchema,
+  GeocodificarInversaResponseSchema,
+} from "@/modules/geolocalizacion/geocoding.schema";
+
 extendZodWithOpenApi(z);
 
 export const registry = new OpenAPIRegistry();
@@ -5163,6 +5170,70 @@ registry.registerPath({
     },
     500: {
       description: "Error interno del servidor al consultar posiciones activas",
+    },
+  },
+});
+
+// GET /api/geolocalizacion/geocodificar (Geocodificación directa acotada a Valdivia)
+registry.registerPath({
+  method: "get",
+  path: "/api/geolocalizacion/geocodificar",
+  summary: "Geocodificar dirección en Valdivia",
+  description:
+    "Resuelve una dirección textual dentro de la comuna de Valdivia a coordenadas WGS84 usando OpenStreetMap Nominatim (con caché Redis y respaldo controlado por sectores). Endpoint público con rate limit por IP.",
+  tags: ["Geolocalizacion"],
+  request: {
+    query: GeocodificarDireccionQuerySchema,
+  },
+  responses: {
+    200: {
+      description: "Resultado de geocodificación obtenido exitosamente",
+      content: {
+        "application/json": {
+          schema: GeocodificarDireccionResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Parámetro de dirección inválido",
+    },
+    429: {
+      description: "Límite de consultas por IP excedido",
+    },
+    500: {
+      description: "Error interno al geocodificar la dirección",
+    },
+  },
+});
+
+// GET /api/geolocalizacion/geocodificar-inversa (Geocodificación inversa acotada a Valdivia)
+registry.registerPath({
+  method: "get",
+  path: "/api/geolocalizacion/geocodificar-inversa",
+  summary: "Geocodificación inversa en Valdivia",
+  description:
+    "Resuelve coordenadas WGS84 a una dirección legible en Valdivia usando OpenStreetMap Nominatim (con caché Redis y respaldo por sector cercano). Endpoint público con rate limit por IP.",
+  tags: ["Geolocalizacion"],
+  request: {
+    query: GeocodificarInversaQuerySchema,
+  },
+  responses: {
+    200: {
+      description: "Dirección resuelta exitosamente",
+      content: {
+        "application/json": {
+          schema: GeocodificarInversaResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Coordenadas inválidas",
+    },
+    429: {
+      description: "Límite de consultas por IP excedido",
+    },
+    500: {
+      description: "Error interno al resolver la dirección",
     },
   },
 });

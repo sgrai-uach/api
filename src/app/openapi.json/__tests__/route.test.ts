@@ -129,6 +129,8 @@ describe("Endpoint GET /openapi.json", () => {
       "GET /api/incidentes/tipos",
       "GET /api/catalogos",
       "GET /api/cuadrantes/limites",
+      "GET /api/geolocalizacion/geocodificar",
+      "GET /api/geolocalizacion/geocodificar-inversa",
     ]);
     const esquemasDefinidos = new Set(Object.keys(spec.components.securitySchemes));
     for (const [pathKey, methods] of Object.entries(spec.paths) as Array<
