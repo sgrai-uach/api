@@ -159,7 +159,11 @@ export async function crearPatrullaService(
   usuarioId?: string | null
 ): Promise<CrearPatrullaResponseDTO> {
   // 1. Validar autorización RBAC (requiere permiso recursos:crear)
-  await verificarPermiso(usuarioId, PERMISO_CREAR_RECURSO);
+  const actor = await verificarPermiso(usuarioId, PERMISO_CREAR_RECURSO);
+  await resolverCuadranteObligatorio(actor, input.cuadranteId, {
+    ruta: "/api/patrullas",
+    metodo: "POST",
+  });
 
   // 2. Validar unicidad del código identificador
   const patrullaExistente = await buscarPatrullaPorCodigoRepo(input.codigo);
@@ -419,6 +423,13 @@ export async function actualizarEstadoPatrullaService(
     return null;
   }
 
+  await validarPertenenciaCuadrante(
+    actor,
+    existe.fila.cuadrante_id ?? null,
+    "la patrulla verificadora",
+    { ruta: `/api/patrullas/${id}/estado`, metodo: "PATCH", entidadId: id }
+  );
+
   const actualizada = await actualizarEstadoPatrullaRepo(
     id,
     input.estado,
@@ -496,7 +507,7 @@ export async function modificarPatrullaService(
   usuarioId?: string | null
 ): Promise<ModificarPatrullaResponseDTO> {
   // 1. Validar autorización RBAC (requiere permiso recursos:editar o perfil Administrador)
-  await verificarPermiso(usuarioId, PERMISO_EDITAR_RECURSO);
+  const actor = await verificarPermiso(usuarioId, PERMISO_EDITAR_RECURSO);
 
   // 2. Validar existencia de la patrulla
   const patrullaExistente = await obtenerPatrullaPorIdRepo(id);
@@ -509,6 +520,17 @@ export async function modificarPatrullaService(
       `La patrulla verificadora con ID '${id}' no existe o ha sido eliminada.`
     );
   }
+
+  await validarPertenenciaCuadrante(
+    actor,
+    patrullaExistente.fila.cuadrante_id ?? null,
+    "la patrulla verificadora",
+    { ruta: `/api/patrullas/${id}`, metodo: "PATCH", entidadId: id }
+  );
+  await resolverCuadranteObligatorio(actor, input.cuadranteId, {
+    ruta: `/api/patrullas/${id}`,
+    metodo: "PATCH",
+  });
 
   // 3. Regla crítica de conflicto: si la patrulla se encuentra en EN_VERIFICACION o tiene misión activa
   if (
@@ -716,6 +738,13 @@ export async function desactivarPatrullaService(
       `La patrulla verificadora con ID '${id}' no existe o ya ha sido desactivada.`
     );
   }
+
+  await validarPertenenciaCuadrante(
+    usuario,
+    patrullaExistente.fila.cuadrante_id ?? null,
+    "la patrulla verificadora",
+    { ruta: `/api/patrullas/${id}`, metodo: "DELETE", entidadId: id }
+  );
 
   // 3. Regla crítica de conflicto: estados en terreno (BUG-H85-API-01)
   const ESTADOS_PATRULLA_EN_TERRENO = [

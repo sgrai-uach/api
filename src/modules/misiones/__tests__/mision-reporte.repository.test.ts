@@ -557,5 +557,8 @@ describe("Mision Repository - crearReporteVerificacionYCerrarMisionRepo (HU-39 /
     expect(res.incidente?.motivoNoAbordable).toContain("faja fiscal concesionada");
     const updateInc = updatedTables.find((u) => u.table === "incidente");
     expect(updateInc?.values.estado).toBe("NO_ABORDABLE");
+    expect(res.devolucionTemporales).toBeDefined();
+    expect(res.devolucionTemporales?.recursosModificados).toEqual([]);
+    expect(res.devolucionTemporales?.solicitudesCerradasIds).toEqual([]);
   });
 });

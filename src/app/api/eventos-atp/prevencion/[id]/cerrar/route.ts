@@ -12,6 +12,10 @@ import { ConsumoInvalidoError } from "@/modules/eventos-atp/recuperacion.service
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
 import { PERMISO_CERRAR_EVENTO_PREVENCION } from "@/modules/seguridad/permisos.constants";
+import {
+  esActorRestringidoACuadrante,
+  validarPertenenciaCuadrante,
+} from "@/modules/seguridad/alcance-territorial.service";
 import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/auth.errors";
 
 interface RouteContext {
@@ -71,6 +75,27 @@ export async function POST(req: NextRequest, context: RouteContext) {
         },
         { status: 400 }
       );
+    }
+
+    if (esActorRestringidoACuadrante(usuarioAutenticado)) {
+      const { db } = await import("@/lib/db");
+      const ev = await db
+        .selectFrom("evento_prevencion")
+        .select("cuadrante_id")
+        .where("id", "=", validacionId.data.id)
+        .executeTakeFirst();
+      if (ev) {
+        await validarPertenenciaCuadrante(
+          usuarioAutenticado,
+          ev.cuadrante_id ?? null,
+          "el evento de prevención",
+          {
+            ruta: `/api/eventos-atp/prevencion/${validacionId.data.id}/cerrar`,
+            metodo: "POST",
+            entidadId: validacionId.data.id,
+          }
+        );
+      }
     }
 
     // 4. Ejecutar servicio transaccional de cierre

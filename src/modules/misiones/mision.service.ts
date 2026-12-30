@@ -65,6 +65,7 @@ import {
   formatearFechaHoraChile,
 } from "./mision-hito.service";
 import { emitirActualizacionSeguimientoCiudadano } from "@/modules/incidentes/aviso-incidente.service";
+import { emitirPostDevolucionTemporales } from "@/modules/solicitudes-apoyo/solicitud-apoyo.service";
 import {
   DETALLE_ESTADOS_SEGUIMIENTO,
   type EstadoSeguimientoCiudadano,
@@ -1279,6 +1280,10 @@ export async function enviarReporteVerificacionService(
           motivoNoAbordable: resultado.incidente.motivoNoAbordable,
         });
       }
+    }
+
+    if (resultado.devolucionTemporales) {
+      emitirPostDevolucionTemporales(resultado.devolucionTemporales);
     }
 
     if (resultado.patrulla && resultado.patrulla.estado === "DISPONIBLE") {

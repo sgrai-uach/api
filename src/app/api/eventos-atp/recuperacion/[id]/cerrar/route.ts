@@ -12,6 +12,10 @@ import {
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
 import { PERMISO_CERRAR_RECUPERACION } from "@/modules/seguridad/permisos.constants";
+import {
+  esActorRestringidoACuadrante,
+  validarPertenenciaCuadrante,
+} from "@/modules/seguridad/alcance-territorial.service";
 import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/auth.errors";
 
 interface RouteContext {
@@ -67,6 +71,27 @@ export async function POST(req: NextRequest, context: RouteContext) {
         },
         { status: 400 }
       );
+    }
+
+    if (esActorRestringidoACuadrante(usuarioAutenticado)) {
+      const { db } = await import("@/lib/db");
+      const ev = await db
+        .selectFrom("recuperacion")
+        .select("cuadrante_id")
+        .where("id", "=", validacionId.data)
+        .executeTakeFirst();
+      if (ev) {
+        await validarPertenenciaCuadrante(
+          usuarioAutenticado,
+          ev.cuadrante_id ?? null,
+          "el operativo de recuperación",
+          {
+            ruta: `/api/eventos-atp/recuperacion/${validacionId.data}/cerrar`,
+            metodo: "POST",
+            entidadId: validacionId.data,
+          }
+        );
+      }
     }
 
     // 4. Ejecutar servicio transaccional de cierre

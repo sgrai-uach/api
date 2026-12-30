@@ -5,6 +5,7 @@ import {
   PERMISO_VINCULAR_EVENTO_ATP,
 } from "@/modules/seguridad/permisos.constants";
 import { buildPaginationMeta } from "@/lib/shared/pagination.schema";
+import { resolverCuadranteObligatorio } from "@/modules/seguridad/alcance-territorial.service";
 import type {
   AsignarRecursosPrevencionInput,
   AsignarRecursosPrevencionResponseData,
@@ -657,14 +658,26 @@ export async function listarEventosPrevencionService(
   filtros: ListarEventosPrevencionQuery,
   usuarioId: string
 ): Promise<ListarEventosPrevencionResponse> {
-  await seguridadService.validarAccesoRoles(
+  const actor = await seguridadService.validarAccesoRoles(
     usuarioId,
     [PERMISO_LEER_EVENTOS_PREVENCION, PERMISO_VINCULAR_EVENTO_ATP],
     "Acceso denegado. Se requiere el permiso 'prevencion:eventos:leer' o 'eventos_atp:vincular' para consultar eventos de prevención."
   );
 
+  const cuadranteEfectivo = actor
+    ? await resolverCuadranteObligatorio(actor, filtros.cuadranteId, {
+        ruta: "/api/eventos-atp/prevencion",
+        metodo: "GET",
+      })
+    : filtros.cuadranteId;
+
+  const filtrosFinal: ListarEventosPrevencionQuery = {
+    ...filtros,
+    ...(cuadranteEfectivo ? { cuadranteId: cuadranteEfectivo } : {}),
+  };
+
   const { total, eventos, misionesPorEvento, recursosPorEvento } =
-    await repo.listarEventosPrevencionPaginados(filtros);
+    await repo.listarEventosPrevencionPaginados(filtrosFinal);
 
   const data: EventoPrevencionListadoItem[] = eventos.map((row) => {
     const misionRow = misionesPorEvento.get(row.ep_id);

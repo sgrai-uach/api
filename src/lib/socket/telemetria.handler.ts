@@ -13,7 +13,7 @@ import {
   usuarioPerteneceACuadrilla,
   usuarioPerteneceAPatrulla,
 } from "@/modules/seguridad/terreno-scope.service";
-import { verificarPermiso, verificarAlgunPermiso } from "@/modules/seguridad/auth.service";
+import { verificarAlgunPermiso } from "@/modules/seguridad/auth.service";
 import { ForbiddenError, UnauthorizedError } from "@/modules/seguridad/errors";
 import { db } from "@/lib/db";
 import {

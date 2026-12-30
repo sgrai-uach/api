@@ -15,6 +15,10 @@ import {
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import { seguridadService } from "@/modules/seguridad/service";
 import {
+  esActorRestringidoACuadrante,
+  validarPertenenciaCuadrante,
+} from "@/modules/seguridad/alcance-territorial.service";
+import {
   PERMISO_CREAR_RECUPERACION,
   PERMISO_EDITAR_RECUPERACION,
 } from "@/modules/seguridad/permisos.constants";
@@ -94,7 +98,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
   try {
     // 1. Extraer usuario autenticado por JWT y verificar permiso RBAC (CA-5 / BUG-H74-API-03)
     const usuarioId = await extraerUsuarioId(req);
-    await seguridadService.validarAccesoRoles(
+    const actor = await seguridadService.validarAccesoRoles(
       usuarioId,
       [PERMISO_CREAR_RECUPERACION, PERMISO_EDITAR_RECUPERACION],
       "Acceso denegado. Se requiere permiso 'recuperacion:crear', 'recuperacion:editar' o rol Encargado."
@@ -137,6 +141,22 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
         },
         { status: 400 }
       );
+    }
+
+    if (actor && esActorRestringidoACuadrante(actor)) {
+      const { db } = await import("@/lib/db");
+      const ev = await db
+        .selectFrom("recuperacion")
+        .select("cuadrante_id")
+        .where("id", "=", validacionId.data)
+        .executeTakeFirst();
+      if (ev) {
+        await validarPertenenciaCuadrante(actor, ev.cuadrante_id ?? null, "el operativo de recuperación", {
+          ruta: `/api/eventos-atp/recuperacion/${validacionId.data}`,
+          metodo: "PATCH",
+          entidadId: validacionId.data,
+        });
+      }
     }
 
     // 4. Ejecutar servicio de negocio

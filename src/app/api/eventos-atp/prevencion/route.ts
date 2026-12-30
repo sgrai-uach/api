@@ -19,6 +19,7 @@ import {
 } from "@/modules/seguridad/errors";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import { seguridadService } from "@/modules/seguridad/service";
+import { resolverCuadranteObligatorio } from "@/modules/seguridad/alcance-territorial.service";
 import {
   PERMISO_CREAR_EVENTO_PREVENCION,
   PERMISO_LEER_EVENTOS_PREVENCION,
@@ -105,7 +106,7 @@ export async function POST(req: NextRequest) {
     const usuarioId = await extraerUsuarioId(req);
 
     // Validar autorización RBAC (requiere permiso prevencion:eventos:crear o rol Administrador/Encargado)
-    await seguridadService.validarAccesoRoles(usuarioId, [
+    const actor = await seguridadService.validarAccesoRoles(usuarioId, [
       PERMISO_CREAR_EVENTO_PREVENCION,
     ]);
 
@@ -131,6 +132,13 @@ export async function POST(req: NextRequest) {
         },
         { status: 400 }
       );
+    }
+
+    if (actor) {
+      await resolverCuadranteObligatorio(actor, resultadoValidacion.data.cuadranteId, {
+        ruta: "/api/eventos-atp/prevencion",
+        metodo: "POST",
+      });
     }
 
     const nuevoEvento = await crearEventoPrevencionService(

@@ -294,6 +294,91 @@ describe("HU-41: mision.repository - rechazarMisionCuadrillaRepo", () => {
     expect(resultado.cuadrilla.estado).toBe("DISPONIBLE");
   });
 
+  it("debe desvincular cuadrilla_recurso y revertir asignacion_temporal_recurso a ACTIVA al rechazar misión con préstamo temporal", async () => {
+    const ahora = new Date("2026-11-16T23:15:00.000Z");
+    const prestamoId = "90000000-0000-4000-8000-000000000001";
+
+    mockTrx.executeTakeFirst
+      .mockResolvedValueOnce({
+        id: misionId,
+        codigo: "MIS-2026-0009",
+        estado: "DESPACHADA",
+        tipo_mision: "ATENCION_CUADRILLA",
+        cuadrilla_id: cuadrillaId,
+        incidente_id: incidenteId,
+        cuadrilla_nombre: "Cuadrilla Norte",
+        cuadrilla_estado: "EN_MISION",
+        cuadrilla_activo: true,
+        cuadrilla_eliminado_en: null,
+        cuadrilla_cuadrante_id: cuadranteId,
+        cuadrilla_delegado_id: delegadoId,
+        incidente_codigo: "INC-2026-0009",
+        incidente_estado: "EN_ATENCION",
+        incidente_prioridad: "ALTA",
+      })
+      .mockResolvedValueOnce({
+        id: misionId,
+        codigo: "MIS-2026-0009",
+        tipo_mision: "ATENCION_CUADRILLA",
+        estado: "RECHAZADA",
+        justificacion_rechazo: "Vehículo con falla mecánica",
+        fecha_cierre: ahora,
+        actualizado_en: ahora,
+      })
+      .mockResolvedValueOnce(undefined) // otra misión activa cuadrilla
+      .mockResolvedValueOnce({
+        id: cuadrillaId,
+        nombre: "Cuadrilla Norte",
+        estado: "DISPONIBLE",
+        cuadrante_id: cuadranteId,
+        usuario_delegado_id: delegadoId,
+      })
+      .mockResolvedValueOnce(undefined) // otra misión activa incidente
+      .mockResolvedValueOnce(undefined) // verificación completada
+      .mockResolvedValueOnce({
+        id: incidenteId,
+        codigo: "INC-2026-0009",
+        estado: "REPORTADO",
+        prioridad: "ALTA",
+      });
+
+    mockTrx.execute
+      .mockResolvedValueOnce([{ id: prestamoId, cantidad_en_cuadrilla: 1 }]) // SELECT asignacion_temporal_recurso
+      .mockResolvedValueOnce([{ cantidad_asignada: 1 }]) // UPDATE cuadrilla_recurso returning
+      .mockResolvedValueOnce([]); // UPDATE asignacion_temporal_recurso
+
+    mockTrx.executeTakeFirstOrThrow.mockResolvedValueOnce({
+      id: "80000000-0000-4000-8000-000000000098",
+      mision_id: misionId,
+      hito: "RECHAZADA",
+      descripcion: "Misión rechazada por cuadrilla: Vehículo con falla mecánica",
+      registrado_por_id: delegadoId,
+      latitud: null,
+      longitud: null,
+      creado_en: ahora,
+    });
+
+    const resultado = await rechazarMisionCuadrillaRepo(
+      misionId,
+      delegadoId,
+      "Vehículo con falla mecánica",
+      false
+    );
+
+    expect(resultado.mision.estado).toBe("RECHAZADA");
+    expect(mockTrx.selectFrom).toHaveBeenCalledWith("asignacion_temporal_recurso");
+    expect(mockTrx.updateTable).toHaveBeenCalledWith("cuadrilla_recurso");
+    expect(mockTrx.updateTable).toHaveBeenCalledWith("asignacion_temporal_recurso");
+    expect(mockTrx.set).toHaveBeenCalledWith(
+      expect.objectContaining({
+        cantidad_en_cuadrilla: 0,
+        cuadrilla_id: null,
+        mision_id: null,
+        estado: "ACTIVA",
+      })
+    );
+  });
+
   it("debe permitir rechazo por ADMIN aunque no sea delegado ni integrante de la cuadrilla (BUG-H41-API-05)", async () => {
     const ahora = new Date("2026-11-16T23:15:00.000Z");
 

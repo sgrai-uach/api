@@ -1,5 +1,9 @@
 import { seguridadService } from "@/modules/seguridad/service";
 import {
+  resolverCuadranteObligatorio,
+  validarPertenenciaCuadrante,
+} from "@/modules/seguridad/alcance-territorial.service";
+import {
   PERMISO_LISTAR_PUNTOS_CRITICOS,
   PERMISO_CREAR_PUNTO_CRITICO,
   PERMISO_EDITAR_PUNTO_CRITICO,
@@ -107,9 +111,16 @@ export async function listarPuntosCriticos(
   usuarioId?: string | null
 ): Promise<ListarPuntosCriticosResponse> {
   // 1. Control de Acceso RBAC: Requiere rol Administrador o permiso explícito puntos_criticos:leer
-  await seguridadService.validarAccesoAdministrador(usuarioId, [
+  const actor = await seguridadService.validarAccesoAdministrador(usuarioId, [
     PERMISO_LISTAR_PUNTOS_CRITICOS,
   ]);
+
+  const cuadranteEfectivo = actor
+    ? await resolverCuadranteObligatorio(actor, query.cuadranteId, {
+        ruta: "/api/puntos-criticos",
+        metodo: "GET",
+      })
+    : query.cuadranteId;
 
   const pagina = Number(query.pagina ?? 1) || 1;
   const limite = Number(query.limite ?? 10) || 10;
@@ -124,7 +135,7 @@ export async function listarPuntosCriticos(
       : undefined;
 
   const filtros: FiltrosListarPuntosCriticos = {
-    cuadranteId: query.cuadranteId,
+    cuadranteId: cuadranteEfectivo,
     activo,
     prioridad: query.prioridad,
     busqueda: query.busqueda,
@@ -170,6 +181,12 @@ export async function crearPuntoCritico(
 
   // Validar y normalizar datos de entrada con el esquema Zod
   const datosValidados = CrearPuntoCriticoBodySchema.parse(input);
+  if (usuario) {
+    await resolverCuadranteObligatorio(usuario, datosValidados.cuadranteId ?? null, {
+      ruta: "/api/puntos-criticos",
+      metodo: "POST",
+    });
+  }
 
   // 2. Validar existencia de la cuadrante territorial si se proporciona y obtener su código
   let prefijo = "PC-VAL";
@@ -237,13 +254,21 @@ export async function obtenerDetallePuntoCritico(
   usuarioId?: string | null
 ): Promise<PuntoCriticoDetalleResponse> {
   // Control de Acceso RBAC: Requiere rol Administrador o permiso de lectura
-  await seguridadService.validarAccesoAdministrador(usuarioId, [
+  const actor = await seguridadService.validarAccesoAdministrador(usuarioId, [
     PERMISO_LISTAR_PUNTOS_CRITICOS,
   ]);
 
   const fila = await obtenerPuntoCriticoDetallePorId(id);
   if (!fila) {
     throw new NotFoundError(`Punto crítico con ID '${id}' no encontrado.`);
+  }
+
+  if (actor) {
+    await validarPertenenciaCuadrante(actor, fila.cuadrante_id ?? null, "el punto crítico", {
+      ruta: `/api/puntos-criticos/${id}`,
+      metodo: "GET",
+      entidadId: id,
+    });
   }
 
   return mapearFilaPuntoCriticoDetalle(fila);
@@ -269,6 +294,20 @@ export async function editarPuntoCritico(
   const puntoExistente = await obtenerPuntoCriticoDetallePorId(id);
   if (!puntoExistente) {
     throw new NotFoundError(`Punto crítico con ID '${id}' no encontrado.`);
+  }
+
+  if (usuario) {
+    await validarPertenenciaCuadrante(usuario, puntoExistente.cuadrante_id ?? null, "el punto crítico", {
+      ruta: `/api/puntos-criticos/${id}`,
+      metodo: "PATCH",
+      entidadId: id,
+    });
+    if (input.cuadranteId) {
+      await resolverCuadranteObligatorio(usuario, input.cuadranteId, {
+        ruta: `/api/puntos-criticos/${id}`,
+        metodo: "PATCH",
+      });
+    }
   }
 
   // 3. Validar estado operativo (no se permite editar puntos inactivos)
@@ -355,6 +394,14 @@ export async function eliminarPuntoCritico(
   const puntoExistente = await obtenerPuntoCriticoPorId(id);
   if (!puntoExistente) {
     throw new NotFoundError(`Punto crítico con ID '${id}' no encontrado.`);
+  }
+
+  if (usuario) {
+    await validarPertenenciaCuadrante(usuario, puntoExistente.cuadrante_id ?? null, "el punto crítico", {
+      ruta: `/api/puntos-criticos/${id}`,
+      metodo: "DELETE",
+      entidadId: id,
+    });
   }
 
   // 3. Si ya se encuentra inactivo / eliminado lógicamente

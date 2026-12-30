@@ -34,7 +34,10 @@ import {
   PERMISO_EJECUTAR_MISION_TERRENO,
   PERMISO_VERIFICAR_MISION_TERRENO,
 } from "@/modules/seguridad/permisos.constants";
-import { devolverAsignacionesTemporalesTx } from "@/modules/solicitudes-apoyo/solicitud-apoyo.repository";
+import {
+  devolverAsignacionesTemporalesTx,
+  type ResultadoDevolucionTemporales,
+} from "@/modules/solicitudes-apoyo/solicitud-apoyo.repository";
 
 export type MisionTrx = Transaction<Database>;
 
@@ -1578,8 +1581,12 @@ export async function asignarCuadrillaIncidenteRepo(
               "cantidad_consumida",
             ])
             .where("recurso_id", "=", item.recursoId)
+            .where("incidente_id", "=", input.incidenteId)
             .where("cuadrante_destino_id", "=", incidente.cuadrante_id)
             .where("estado", "in", ["ACTIVA", "EN_CUADRILLA"])
+            .where(
+              sql<boolean>`(cantidad_asignada - cantidad_en_cuadrilla - cantidad_consumida) > 0`
+            )
             .orderBy("asignado_en", "asc")
             .forUpdate()
             .executeTakeFirst();
@@ -1988,6 +1995,7 @@ export interface CrearReporteVerificacionResult {
     creadoEn: string;
   };
   estadoOperativoIncidente?: EstadoOperativoIncidenteResult;
+  devolucionTemporales?: ResultadoDevolucionTemporales;
 }
 
 function normalizarTextoOpcional(valor: string | null | undefined): string | null {
@@ -2477,6 +2485,7 @@ export async function crearReporteVerificacionYCerrarMisionRepo(
 
       // 10. Actualizar incidente asociado
       let incidenteResultado: CrearReporteVerificacionResult["incidente"] = null;
+      let devolucionTemporales: ResultadoDevolucionTemporales | undefined;
       if (misionExistente.incidente_id) {
         const requiereAsistenciaSocialFinal = requiereAsistenciaSocialReportada
           ? true
@@ -2520,7 +2529,7 @@ export async function crearReporteVerificacionYCerrarMisionRepo(
         };
 
         if (dictamen === "NO_ABORDABLE") {
-          await devolverAsignacionesTemporalesTx(trx, {
+          devolucionTemporales = await devolverAsignacionesTemporalesTx(trx, {
             incidenteId: misionExistente.incidente_id,
             motivoCierre: "CIERRE_INCIDENTE_NO_ABORDABLE",
             usuarioId,
@@ -2669,6 +2678,7 @@ export async function crearReporteVerificacionYCerrarMisionRepo(
           metadatos: metadatosHito,
           creadoEn: hitoCreadoEnIso,
         },
+        ...(devolucionTemporales ? { devolucionTemporales } : {}),
       };
     });
   };
@@ -3862,6 +3872,52 @@ async function ejecutarRechazoCuadrillaEnTrx(
     throw new ConflictError(
       "La misión ya no se encuentra en estado 'DESPACHADA' debido a una actualización concurrente."
     );
+  }
+
+  // Liberar préstamos temporales vinculados a la misión rechazada para que puedan reasignarse
+  // a otra cuadrilla (sin decrementar recurso.cantidad_en_uso, ya que el préstamo sigue activo).
+  const prestamosMisionRaw = await trx
+    .selectFrom("asignacion_temporal_recurso")
+    .select(["id", "cantidad_en_cuadrilla"])
+    .where("mision_id", "=", misionId)
+    .where("estado", "=", "EN_CUADRILLA")
+    .forUpdate()
+    .execute();
+  const prestamosMision = Array.isArray(prestamosMisionRaw) ? prestamosMisionRaw : [];
+
+  for (const prestamo of prestamosMision) {
+    const desvinculadosRaw = await trx
+      .updateTable("cuadrilla_recurso")
+      .set({
+        activo: false,
+        desvinculado_en: sql`CURRENT_TIMESTAMP`,
+      })
+      .where("cuadrilla_id", "=", misionExistente.cuadrilla_id)
+      .where("asignacion_temporal_id", "=", prestamo.id)
+      .where("activo", "=", true)
+      .returning(["cantidad_asignada"])
+      .execute();
+    const desvinculados = Array.isArray(desvinculadosRaw) ? desvinculadosRaw : [];
+
+    const cantidadLiberada =
+      desvinculados.length > 0
+        ? desvinculados.reduce((acc, row) => acc + Number(row.cantidad_asignada ?? 0), 0)
+        : Number(prestamo.cantidad_en_cuadrilla ?? 0);
+    const nuevaEnCuadrilla = Math.max(
+      0,
+      Number(prestamo.cantidad_en_cuadrilla ?? 0) - cantidadLiberada
+    );
+
+    await trx
+      .updateTable("asignacion_temporal_recurso")
+      .set({
+        cantidad_en_cuadrilla: nuevaEnCuadrilla,
+        cuadrilla_id: null,
+        mision_id: null,
+        estado: nuevaEnCuadrilla === 0 ? "ACTIVA" : "EN_CUADRILLA",
+      })
+      .where("id", "=", prestamo.id)
+      .execute();
   }
 
   let cuadrillaNombre = misionExistente.cuadrilla_nombre ?? "Cuadrilla Operativa";

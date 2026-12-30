@@ -19,6 +19,10 @@ import {
 } from "@/modules/seguridad/errors";
 import { PERMISO_ASIGNAR_MISION } from "@/modules/seguridad/permisos.constants";
 import { seguridadService } from "@/modules/seguridad/service";
+import {
+  esActorRestringidoACuadrante,
+  validarPertenenciaCuadrante,
+} from "@/modules/seguridad/alcance-territorial.service";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -89,6 +93,27 @@ export async function POST(req: NextRequest, context: RouteContext) {
         },
         { status: 400 }
       );
+    }
+
+    if (usuarioAutenticado && esActorRestringidoACuadrante(usuarioAutenticado)) {
+      const { db } = await import("@/lib/db");
+      const ev = await db
+        .selectFrom("evento_prevencion")
+        .select("cuadrante_id")
+        .where("id", "=", paramValidacion.data.id)
+        .executeTakeFirst();
+      if (ev) {
+        await validarPertenenciaCuadrante(
+          usuarioAutenticado,
+          ev.cuadrante_id ?? null,
+          "el evento de prevención",
+          {
+            ruta: `/api/eventos-atp/prevencion/${paramValidacion.data.id}/recursos`,
+            metodo: "POST",
+            entidadId: paramValidacion.data.id,
+          }
+        );
+      }
     }
 
     // 4. Ejecutar servicio de negocio transaccional FOR UPDATE (§3.6)

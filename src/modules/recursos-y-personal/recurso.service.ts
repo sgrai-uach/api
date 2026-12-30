@@ -241,6 +241,11 @@ export async function crearRecurso(
   const usuario = await seguridadService.validarAccesoAdministrador(usuarioId, [PERMISO_CREAR_RECURSO]);
 
   // 2. Determinar estado inicial según stock e inventario
+  const cuadranteEfectivo = await resolverCuadranteObligatorio(
+    usuario,
+    input.cuadranteId,
+    { ruta: "/api/recursos", metodo: "POST" }
+  );
   const estado = determinarEstadoRecurso(input.cantidadInventario, input.cantidadMinima);
 
   // 3. Preparar entidad a insertar
@@ -257,7 +262,7 @@ export async function crearRecurso(
     clase: input.clase ?? null,
     tipo_recurso: input.tipoRecurso ?? null,
     detalles: (input.detalles ?? {}) as Record<string, unknown>,
-    cuadrante_id: input.cuadranteId ?? null,
+    cuadrante_id: cuadranteEfectivo ?? null,
     creado_por_id: usuario.id,
   };
 
@@ -418,6 +423,22 @@ export async function editarRecurso(
     throw new NotFoundError(`Recurso con ID '${id}' no encontrado.`);
   }
 
+  await validarPertenenciaCuadrante(
+    usuario,
+    recursoExistente.cuadrante_id ?? null,
+    "el recurso",
+    { ruta: `/api/recursos/${id}`, metodo: "PATCH", entidadId: id }
+  );
+  const cuadranteDestino =
+    input.cuadranteId !== undefined && input.cuadranteId !== null
+      ? await resolverCuadranteObligatorio(usuario, input.cuadranteId, {
+          ruta: `/api/recursos/${id}`,
+          metodo: "PATCH",
+        })
+      : esActorRestringidoACuadrante(usuario)
+        ? recursoExistente.cuadrante_id
+        : null;
+
   const cantidadEnUso = Number(recursoExistente.cantidad_en_uso);
 
   // 3. Validar consistencia operativa: el inventario físico no puede ser menor a lo actualmente desplegado
@@ -461,7 +482,7 @@ export async function editarRecurso(
     clase: input.clase ?? null,
     tipo_recurso: input.tipoRecurso ?? null,
     detalles: (input.detalles ?? {}) as Record<string, unknown>,
-    cuadrante_id: input.cuadranteId ?? null,
+    cuadrante_id: cuadranteDestino ?? null,
     actualizado_por_id: usuario.id,
   };
 
@@ -553,6 +574,13 @@ export async function eliminarRecurso(
   if (!recursoExistente) {
     throw new NotFoundError(`Recurso con ID '${id}' no encontrado.`);
   }
+
+  await validarPertenenciaCuadrante(
+    usuario,
+    recursoExistente.cuadrante_id ?? null,
+    "el recurso",
+    { ruta: `/api/recursos/${id}`, metodo: "DELETE", entidadId: id }
+  );
 
   // 3. Validar dependencias operativas activas (unidades en uso o asignado a misiones en curso)
   const verificacionUso = await verificarAsignacionesActivasRecurso(id);

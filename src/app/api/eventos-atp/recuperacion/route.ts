@@ -14,6 +14,7 @@ import {
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
 import { PERMISO_CREAR_RECUPERACION } from "@/modules/seguridad/permisos.constants";
+import { resolverCuadranteObligatorio } from "@/modules/seguridad/alcance-territorial.service";
 import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/auth.errors";
 
 /**
@@ -112,6 +113,12 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
+
+    await resolverCuadranteObligatorio(
+      usuarioAutenticado,
+      resultadoValidacion.data.cuadranteId,
+      { ruta: "/api/eventos-atp/recuperacion", metodo: "POST" }
+    );
 
     // 3. Ejecutar servicio de negocio
     const eventoCreado = await crearEventoRecuperacionService(

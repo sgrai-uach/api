@@ -239,6 +239,48 @@ export async function POST(request: NextRequest) {
             entidadId: validacion.data.cuadrillaId,
           });
         }
+        if (validacion.data.recursosAdicionales && validacion.data.recursosAdicionales.length > 0) {
+          for (const itemRec of validacion.data.recursosAdicionales) {
+            const rec = await db
+              .selectFrom("recurso")
+              .select(["id", "cuadrante_id"])
+              .where("id", "=", itemRec.recursoId)
+              .executeTakeFirst();
+            if (!rec) continue;
+            const esPropio =
+              Boolean(usuarioAutenticado.cuadranteId) &&
+              rec.cuadrante_id === usuarioAutenticado.cuadranteId;
+            if (esPropio && !itemRec.asignacionTemporalId) continue;
+
+            let prestamoValido = null as { id: string } | undefined | null;
+            if (usuarioAutenticado.cuadranteId) {
+              let qPrestamo = db
+                .selectFrom("asignacion_temporal_recurso")
+                .select("id")
+                .where("recurso_id", "=", itemRec.recursoId)
+                .where("cuadrante_destino_id", "=", usuarioAutenticado.cuadranteId)
+                .where("estado", "in", ["ACTIVA", "EN_CUADRILLA"]);
+              if (itemRec.asignacionTemporalId) {
+                qPrestamo = qPrestamo.where("id", "=", itemRec.asignacionTemporalId);
+              } else {
+                qPrestamo = qPrestamo.where("incidente_id", "=", validacion.data.incidenteId);
+              }
+              prestamoValido = await qPrestamo.executeTakeFirst();
+            }
+            if (!prestamoValido) {
+              await validarPertenenciaCuadrante(
+                usuarioAutenticado,
+                rec.cuadrante_id ?? null,
+                "el recurso adicional",
+                {
+                  ruta: "/api/misiones",
+                  metodo: "POST",
+                  entidadId: itemRec.recursoId,
+                }
+              );
+            }
+          }
+        }
       }
 
       const resultado = await asignarCuadrillaMisionService(
@@ -266,7 +308,7 @@ export async function POST(request: NextRequest) {
         const { db } = await import("@/lib/db");
         const inc = await db
           .selectFrom("incidente")
-          .select("cuadrante_id")
+          .select(["cuadrante_id", "estado"])
           .where("id", "=", validacion.data.incidenteId)
           .executeTakeFirst();
         if (inc) {
@@ -275,6 +317,11 @@ export async function POST(request: NextRequest) {
             metodo: "POST",
             entidadId: validacion.data.incidenteId,
           });
+          if (String(inc.estado).toUpperCase() === "REPORTADO") {
+            throw new ForbiddenError(
+              "No puede despachar patrullas a un incidente aún no derivado por el Encargado de Operaciones."
+            );
+          }
         }
         const pat = await db
           .selectFrom("patrulla_verificadora")

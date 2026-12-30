@@ -25,6 +25,10 @@ import {
   PERMISO_VERIFICAR_MISION_TERRENO,
 } from "@/modules/seguridad/permisos.constants";
 import { seguridadService } from "@/modules/seguridad/service";
+import {
+  esActorRestringidoACuadrante,
+  validarPertenenciaCuadrante,
+} from "@/modules/seguridad/alcance-territorial.service";
 
 interface RouteContext {
   params: Promise<{ id: string }>;
@@ -40,7 +44,7 @@ export async function GET(req: NextRequest, context: RouteContext) {
     const usuarioId = await extraerUsuarioId(req);
 
     // Permitir lectura a usuarios con permisos de prevención o misiones
-    await seguridadService.validarAccesoRoles(
+    const actor = await seguridadService.validarAccesoRoles(
       usuarioId,
       [
         PERMISO_LEER_EVENTOS_PREVENCION,
@@ -68,6 +72,15 @@ export async function GET(req: NextRequest, context: RouteContext) {
     }
 
     const detalle = await obtenerDetalleEventoPrevencionService(paramValidacion.data.id);
+
+    if (actor) {
+      await validarPertenenciaCuadrante(
+        actor,
+        detalle.cuadrante?.id ?? null,
+        "el evento de prevención",
+        { ruta: `/api/eventos-atp/prevencion/${paramValidacion.data.id}`, metodo: "GET", entidadId: paramValidacion.data.id }
+      );
+    }
 
     return NextResponse.json(
       {
@@ -110,7 +123,7 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
     const usuarioId = await extraerUsuarioId(req);
 
     // Validar autorización RBAC (requiere permiso prevencion:eventos:crear)
-    await seguridadService.validarAccesoRoles(
+    const actor = await seguridadService.validarAccesoRoles(
       usuarioId,
       [PERMISO_CREAR_EVENTO_PREVENCION],
       "Acceso denegado. Se requiere el permiso 'prevencion:eventos:crear'."
@@ -153,6 +166,22 @@ export async function PATCH(req: NextRequest, context: RouteContext) {
         },
         { status: 400 }
       );
+    }
+
+    if (actor && esActorRestringidoACuadrante(actor)) {
+      const { db } = await import("@/lib/db");
+      const ev = await db
+        .selectFrom("evento_prevencion")
+        .select("cuadrante_id")
+        .where("id", "=", paramValidacion.data.id)
+        .executeTakeFirst();
+      if (ev) {
+        await validarPertenenciaCuadrante(actor, ev.cuadrante_id ?? null, "el evento de prevención", {
+          ruta: `/api/eventos-atp/prevencion/${paramValidacion.data.id}`,
+          metodo: "PATCH",
+          entidadId: paramValidacion.data.id,
+        });
+      }
     }
 
     const eventoActualizado = await editarEventoPrevencionService(

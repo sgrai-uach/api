@@ -31,7 +31,11 @@ import {
   emitirPatrullaActualizada,
 } from "@/lib/socket";
 import { buildPaginationMeta } from "@/lib/shared/pagination.schema";
-import { verificarPermiso } from "@/modules/seguridad/auth.service";
+import { verificarPermiso, type UsuarioAutenticado } from "@/modules/seguridad/auth.service";
+import {
+  resolverCuadranteObligatorio,
+  validarPertenenciaCuadrante,
+} from "@/modules/seguridad/alcance-territorial.service";
 import {
   PERMISO_LEER_RECUPERACION,
   PERMISO_LEER_MISION,
@@ -669,11 +673,12 @@ const PERMISOS_LECTURA_RECUPERACION = [
  * Helper para verificar autorización en lectura y listado de recuperación.
  * Acepta 'recuperacion:leer', 'misiones:leer', 'recuperacion:crear', 'misiones:asignar' o 'eventos_atp:vincular'.
  */
-export async function verificarAutorizacionLecturaRecuperacion(usuarioId?: string | null) {
+export async function verificarAutorizacionLecturaRecuperacion(
+  usuarioId?: string | null
+): Promise<UsuarioAutenticado | undefined> {
   for (const permiso of PERMISOS_LECTURA_RECUPERACION) {
     try {
-      await verificarPermiso(usuarioId, permiso);
-      return;
+      return await verificarPermiso(usuarioId, permiso);
     } catch (err) {
       if (!(err instanceof ForbiddenError)) {
         throw err;
@@ -695,13 +700,24 @@ export async function listarRecuperacionesService(
   usuarioId?: string | null
 ): Promise<ListarRecuperacionesResponse> {
   // 1. Control de Acceso RBAC alineado con listado/detalle y módulo Eventos ATP
-  await verificarAutorizacionLecturaRecuperacion(usuarioId);
+  const actor = await verificarAutorizacionLecturaRecuperacion(usuarioId);
 
   // 2. Validar y normalizar parámetros
   const queryValidada = ListarRecuperacionesQuerySchema.parse(filtros ?? {});
 
+  const cuadranteEfectivo = actor
+    ? await resolverCuadranteObligatorio(actor, queryValidada.cuadranteId, {
+        ruta: "/api/eventos-atp/recuperacion",
+        metodo: "GET",
+      })
+    : queryValidada.cuadranteId;
+
+  const queryFinal = cuadranteEfectivo
+    ? { ...queryValidada, cuadranteId: cuadranteEfectivo }
+    : queryValidada;
+
   // 3. Consulta paginada y conteo en repositorio
-  const { filas, total } = await repo.listarRecuperacionesPaginadoRepo(queryValidada);
+  const { filas, total } = await repo.listarRecuperacionesPaginadoRepo(queryFinal);
 
   // 4. Metadatos bajo estándar H34 (soporte para aliases pagina y limite)
   const page = queryValidada.page ?? queryValidada.pagina ?? 1;
@@ -725,8 +741,9 @@ export async function obtenerDetalleRecuperacionService(
   usuarioId?: string | null
 ): Promise<RecuperacionDetalleResponseData> {
   // 1. Control de Acceso RBAC
+  let actorLectura: UsuarioAutenticado | undefined;
   if (usuarioId !== undefined) {
-    await verificarAutorizacionLecturaRecuperacion(usuarioId);
+    actorLectura = await verificarAutorizacionLecturaRecuperacion(usuarioId);
   }
 
   // 2. Si buscarRecuperacionPorId está mockeado o no encuentra el registro, verificar si es inexistente
@@ -734,9 +751,26 @@ export async function obtenerDetalleRecuperacionService(
   if (eventoExistente === undefined || eventoExistente === null) {
     const detalleDirecto = await repo.obtenerRecuperacionDetallePorIdRepo(id).catch(() => null);
     if (detalleDirecto) {
+      if (actorLectura) {
+        await validarPertenenciaCuadrante(
+          actorLectura,
+          detalleDirecto.cuadrante?.id ?? null,
+          "el operativo de recuperación",
+          { ruta: `/api/eventos-atp/recuperacion/${id}`, metodo: "GET", entidadId: id }
+        );
+      }
       return detalleDirecto;
     }
     throw new NotFoundError(`El evento de recuperación con ID '${id}' no fue encontrado.`);
+  }
+
+  if (actorLectura) {
+    await validarPertenenciaCuadrante(
+      actorLectura,
+      eventoExistente.cuadrante_id ?? null,
+      "el operativo de recuperación",
+      { ruta: `/api/eventos-atp/recuperacion/${id}`, metodo: "GET", entidadId: id }
+    );
   }
 
   // 3. Consulta estructurada para drawer / vista táctica
