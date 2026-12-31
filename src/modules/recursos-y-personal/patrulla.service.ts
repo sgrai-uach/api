@@ -8,6 +8,7 @@ import {
   PERMISO_ELIMINAR_RECURSO,
   PERMISO_LEER_MISION,
   PERMISO_VERIFICAR_MISION_TERRENO,
+  evaluarCapacidadesTerreno,
 } from "@/modules/seguridad/permisos.constants";
 import {
   esUsuarioSoloTerreno,
@@ -333,8 +334,33 @@ export async function listarPatrullasService(
   filtros: ListarPatrullasQuery,
   usuarioId?: string | null
 ): Promise<ListarPatrullasResponseDTO> {
-  // 1. Validar autorización RBAC e imponer alcance territorial
+  // 1. Validar autorización RBAC e imponer alcance territorial o de unidad propia
   const actor = await verificarPermiso(usuarioId, PERMISO_LEER_MISION);
+  const { soloTerreno } = evaluarCapacidadesTerreno(actor.permisos ?? []);
+
+  if (soloTerreno) {
+    const { total, filas, integrantesMap } = await listarPatrullasRepo({
+      ...filtros,
+    });
+    const propias = [];
+    for (const fila of filas) {
+      if (await usuarioPerteneceAPatrulla(actor.id, fila.patrulla_id)) {
+        propias.push(fila);
+      }
+    }
+    const data: PatrullaItemResponseDTO[] = propias.map((fila) => {
+      const integrantes = integrantesMap.get(fila.patrulla_id) || [];
+      return mapearFilaAPatrullaDTO(fila, integrantes);
+    });
+    const page = filtros.page || 1;
+    const limit = filtros.limit || 20;
+    return {
+      message: "Listado de patrullas verificadoras obtenido exitosamente.",
+      data,
+      meta: buildPaginationMeta(propias.length, page, limit),
+    };
+  }
+
   const cuadranteEfectivo = await resolverCuadranteObligatorio(
     actor,
     filtros.cuadranteId,
@@ -376,6 +402,27 @@ export async function obtenerDetallePatrullaService(
   const resultado = await obtenerPatrullaPorIdRepo(id);
   if (!resultado) {
     return null;
+  }
+
+  const { soloTerreno } = evaluarCapacidadesTerreno(actor.permisos ?? []);
+  if (soloTerreno) {
+    const pertenece = await usuarioPerteneceAPatrulla(actor.id, id);
+    if (!pertenece) {
+      await registrarAuditoriaSeguridad({
+        evento: "ACCESO_DENEGADO_EXPEDIENTE",
+        severidad: "WARN",
+        usuarioId: actor.id,
+        entidadTipo: "patrulla",
+        entidadId: id,
+        ruta: `/api/patrullas/${id}`,
+        metodo: "GET",
+        codigoHttp: 403,
+        resumen: "Intento de acceso a detalle de patrulla ajena",
+      });
+      throw new ForbiddenError(
+        "No tiene autorización para consultar el detalle de otra patrulla verificadora."
+      );
+    }
   }
 
   await validarPertenenciaCuadrante(

@@ -234,6 +234,8 @@ export interface InterServerEvents {
 export interface SocketData {
   userId?: string;
   role?: string;
+  jti?: string;
+  exp?: number;
 }
 
 export interface RedisSocketMessage {

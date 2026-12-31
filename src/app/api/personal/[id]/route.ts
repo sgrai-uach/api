@@ -17,6 +17,7 @@ import {
 } from "@/modules/recursos-y-personal/services/eliminar-empleado.service";
 import { EstadoOperativoInvalidoError } from "@/modules/recursos-y-personal/estado-operativo";
 import { verificarGestionarPersonal, verificarAccesoPersonal } from "@/modules/seguridad/auth.guard";
+import { validarPertenenciaCuadrante } from "@/modules/seguridad/alcance-territorial.service";
 import { obtenerIpCliente } from "@/lib/security/rate-limit";
 import { ForbiddenError, UnauthorizedError } from "@/modules/seguridad/errors";
 
@@ -33,7 +34,7 @@ interface RouteParams {
  */
 export async function GET(request: NextRequest, { params }: RouteParams) {
   try {
-    await verificarAccesoPersonal(request);
+    const actor = await verificarAccesoPersonal(request);
 
     const { id } = await params;
 
@@ -86,6 +87,17 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         { status: 404 }
       );
     }
+
+    await validarPertenenciaCuadrante(
+      actor,
+      empleado.cuadrante_id ?? null,
+      "la ficha del funcionario",
+      {
+        ruta: `/api/personal/${id}`,
+        metodo: "GET",
+        entidadId: empleado.usuario_id,
+      }
+    );
 
     return NextResponse.json({
       data: {

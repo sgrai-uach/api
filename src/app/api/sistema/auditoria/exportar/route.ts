@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { obtenerIpCliente } from "@/lib/security/rate-limit";
+import { obtenerIpCliente, verificarRateLimit } from "@/lib/security/rate-limit";
 import { normalizarQueryParams } from "@/lib/shared/supervisor-filters.schema";
 import { verificarLeerAuditoriaSistema } from "@/modules/seguridad/auth.guard";
 import { ForbiddenError, UnauthorizedError } from "@/modules/seguridad/errors";
@@ -15,6 +15,18 @@ import { auditoriaService } from "@/modules/sistema/auditoria.service";
 export async function GET(request: NextRequest) {
   try {
     const usuario = await verificarLeerAuditoriaSistema(request);
+    const ip = obtenerIpCliente(request);
+    const rl = await verificarRateLimit({
+      clave: `audit-export:${usuario.id}:${ip}`,
+      limite: 5,
+      ventanaSegundos: 300,
+    });
+    if (!rl.permitido) {
+      return NextResponse.json(
+        { error: "Límite de exportaciones de auditoría excedido. Intente más tarde." },
+        { status: 429, headers: { "Retry-After": String(rl.reintentarEnSegundos) } }
+      );
+    }
 
     const queryRaw = normalizarQueryParams(request.nextUrl.searchParams);
     const validacion = ExportarAuditoriaQuerySchema.safeParse(queryRaw);

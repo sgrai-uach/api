@@ -1,6 +1,8 @@
 import bcrypt from "bcryptjs";
+import { z } from "zod";
 import { db } from "@/lib/db";
 import { registrarAuditoriaSeguridad } from "@/lib/logging/security-logger";
+import { ForbiddenError } from "@/modules/seguridad/errors";
 import {
   normalizarRutChileno,
   normalizarTelefonoSiValido,
@@ -124,10 +126,38 @@ export async function registrarEmpleado(
       .select("permiso.codigo")
       .where("rol_permiso.rol_id", "=", rol.id)
       .execute();
+    const codigosRolDestino = permisosDelRol.map((p) => p.codigo);
 
-    const esRolTerrenoUsuario = tienePermisoFichaTerreno(
-      permisosDelRol.map((p) => p.codigo)
-    );
+    if (modificadoPorId && z.string().uuid().safeParse(modificadoPorId).success) {
+      const actor = await trx
+        .selectFrom("usuario")
+        .select(["rol_id"])
+        .where("id", "=", modificadoPorId)
+        .executeTakeFirst();
+      if (actor?.rol_id) {
+        const actorPermsRows = await trx
+          .selectFrom("rol_permiso")
+          .innerJoin("permiso", "permiso.id", "rol_permiso.permiso_id")
+          .select("permiso.codigo")
+          .where("rol_permiso.rol_id", "=", actor.rol_id)
+          .execute();
+        const actorPermsSet = new Set(actorPermsRows.map((p) => p.codigo));
+        const puedeGestionarRoles = actorPermsSet.has("seguridad:roles:gestionar");
+        if (!puedeGestionarRoles && actorPermsSet.size > 0) {
+          const esRolAdminDestino =
+            rol.codigo === "ADMIN" ||
+            codigosRolDestino.includes("seguridad:roles:gestionar") ||
+            codigosRolDestino.some((c) => !actorPermsSet.has(c));
+          if (esRolAdminDestino) {
+            throw new ForbiddenError(
+              "No tiene autorización para asignar un rol administrativo o con privilegios superiores a los suyos."
+            );
+          }
+        }
+      }
+    }
+
+    const esRolTerrenoUsuario = tienePermisoFichaTerreno(codigosRolDestino);
     const estadoOperativo = resolverEstadoOperativo({
       estadoSolicitado: dto.estado_operativo,
       esRolTerreno: esRolTerrenoUsuario,
@@ -180,7 +210,7 @@ export async function registrarEmpleado(
       personalId = nuevoPersonal.id;
     }
 
-    // 7. Registro inmutable en log_cambios_usuarios
+    // 7. Registro inmutable en log_cambios_usuarios (sin PII en claro)
     await trx
       .insertInto("log_cambios_usuarios")
       .values({
@@ -190,13 +220,20 @@ export async function registrarEmpleado(
           evento: "ALTA_FUNCIONARIO",
           fecha: new Date().toISOString(),
           datos_creados: {
-            rut: rutNormalizado,
-            email: emailNormalizado,
             rol_id: dto.rol_id,
             cuadrante_id: cuadranteIdFinal,
             es_terreno: esRolTerrenoUsuario || Boolean(personalId),
             estado_operativo: estadoOperativo,
           },
+          campos: [
+            "rut",
+            "nombres",
+            "apellidos",
+            "email",
+            "telefono",
+            "rol_id",
+            "cuadrante_id",
+          ],
         }),
       })
       .execute();

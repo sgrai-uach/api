@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { obtenerIpCliente, verificarRateLimit } from "@/lib/security/rate-limit";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import { UnauthorizedError } from "@/modules/seguridad/errors";
 import {
@@ -15,6 +16,19 @@ export async function GET(req: NextRequest) {
     const usuarioId = await extraerUsuarioId(req);
     if (!usuarioId) {
       return NextResponse.json({ message: "No autenticado." }, { status: 401 });
+    }
+
+    const ip = obtenerIpCliente(req);
+    const rl = await verificarRateLimit({
+      clave: `notif-create:${usuarioId}:${ip}`,
+      limite: 30,
+      ventanaSegundos: 60,
+    });
+    if (!rl.permitido) {
+      return NextResponse.json(
+        { message: "Límite de creación de notificaciones excedido." },
+        { status: 429, headers: { "Retry-After": String(rl.reintentarEnSegundos) } }
+      );
     }
 
     const searchParams = req.nextUrl.searchParams;
@@ -46,6 +60,19 @@ export async function POST(req: NextRequest) {
     const usuarioId = await extraerUsuarioId(req);
     if (!usuarioId) {
       return NextResponse.json({ message: "No autenticado." }, { status: 401 });
+    }
+
+    const ip = obtenerIpCliente(req);
+    const rl = await verificarRateLimit({
+      clave: `notif-create:${usuarioId}:${ip}`,
+      limite: 30,
+      ventanaSegundos: 60,
+    });
+    if (!rl.permitido) {
+      return NextResponse.json(
+        { message: "Límite de creación de notificaciones excedido." },
+        { status: 429, headers: { "Retry-After": String(rl.reintentarEnSegundos) } }
+      );
     }
 
     let body: unknown;

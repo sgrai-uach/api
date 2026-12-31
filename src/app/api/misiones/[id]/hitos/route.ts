@@ -3,10 +3,7 @@ import { MisionIdParamSchema } from "@/modules/misiones/mision.schema";
 import { listarHitosMisionService } from "@/modules/misiones/mision-hito.service";
 import { exigirUsuarioId } from "@/modules/seguridad/auth.guard";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
-import {
-  esUsuarioSoloTerreno,
-  usuarioAutorizadoEnMision,
-} from "@/modules/seguridad/terreno-scope.service";
+import { autorizarAccesoMision } from "@/modules/seguridad/expediente-auth.service";
 import { PERMISO_LEER_MISION } from "@/modules/seguridad/permisos.constants";
 import {
   BadRequestError,
@@ -33,7 +30,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
   try {
     // 1. Validar autenticación JWT Bearer estricta y permiso RBAC `misiones:leer`
     const usuarioId = await exigirUsuarioId(request);
-    await verificarPermiso(usuarioId, PERMISO_LEER_MISION);
+    const actor = await verificarPermiso(usuarioId, PERMISO_LEER_MISION);
 
     // 2. Validar parámetro de ruta UUID
     const { id } = await context.params;
@@ -60,15 +57,10 @@ export async function GET(request: NextRequest, context: RouteContext) {
       );
     }
 
-    const { soloTerreno } = await esUsuarioSoloTerreno(usuarioId);
-    if (soloTerreno) {
-      const autorizado = await usuarioAutorizadoEnMision(usuarioId, validacionId.data);
-      if (!autorizado) {
-        throw new ForbiddenError(
-          "No tiene autorización para consultar hitos de una misión asignada a otra unidad."
-        );
-      }
-    }
+    await autorizarAccesoMision(actor, validacionId.data, {
+      ruta: `/api/misiones/${validacionId.data}/hitos`,
+      metodo: "GET",
+    });
 
     return NextResponse.json(
       {

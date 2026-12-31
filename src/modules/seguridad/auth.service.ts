@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { registrarAuditoriaSeguridad } from "@/lib/logging/security-logger";
+import { registrarEventoAnomalia } from "@/lib/logging/anomaly-detector";
 import { UnauthorizedError, ForbiddenError } from "./auth.errors";
 import {
   PERMISO_TERRENO_UNIDADES_SUPERVISAR,
@@ -22,7 +24,7 @@ export interface UsuarioAutenticadoConPermisos extends UsuarioAutenticado {
   esAdmin?: boolean;
 }
 
-async function obtenerUsuarioActivoYPermisos(
+export async function obtenerUsuarioActivoYPermisos(
   usuarioId: string | null | undefined
 ): Promise<{
   id: string;
@@ -97,6 +99,14 @@ export async function verificarPermiso(
   const usuario = await obtenerUsuarioActivoYPermisos(usuarioId);
 
   if (!usuario.permisos.includes(permisoRequerido)) {
+    void registrarAuditoriaSeguridad({
+      evento: "ACCESO_DENEGADO_RBAC",
+      severidad: "WARN",
+      usuarioId: usuario.id,
+      codigoHttp: 403,
+      detalle: { permisosRequeridos: [permisoRequerido] },
+    });
+    void registrarEventoAnomalia({ tipo: "auth_denied", clave: usuario.id });
     throw new ForbiddenError(`No cuenta con el permiso requerido: ${permisoRequerido}`);
   }
 
@@ -120,6 +130,14 @@ export async function verificarAlgunPermiso(
 
   const tieneAlguno = permisosRequeridos.some((p) => usuario.permisos.includes(p));
   if (!tieneAlguno) {
+    void registrarAuditoriaSeguridad({
+      evento: "ACCESO_DENEGADO_RBAC",
+      severidad: "WARN",
+      usuarioId: usuario.id,
+      codigoHttp: 403,
+      detalle: { permisosRequeridos },
+    });
+    void registrarEventoAnomalia({ tipo: "auth_denied", clave: usuario.id });
     throw new ForbiddenError(
       `No cuenta con ninguno de los permisos requeridos: ${permisosRequeridos.join(", ")}`
     );

@@ -18,6 +18,7 @@ import {
   PERMISO_VERIFICAR_MISION_TERRENO,
   PERMISO_EJECUTAR_MISION_TERRENO,
   PERMISO_CREAR_REPORTE,
+  evaluarCapacidadesTerreno,
 } from "@/modules/seguridad/permisos.constants";
 import {
   esActorRestringidoACuadrante,
@@ -59,13 +60,19 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    // Perfiles con misiones:leer pueden consultar cualquier listado, incluido el
-    // historial H24. Los perfiles de terreno solo acceden a la sincronización PWA
+    // Perfiles con misiones:leer (no soloTerreno) pueden consultar cualquier listado, incluido el
+    // historial H24. Los perfiles exclusivamente de terreno solo acceden a la sincronización PWA
     // de su propia unidad y nunca al historial de misiones finalizadas.
     let esPerfilSoloTerreno = false;
     let actorLectura = null as Awaited<ReturnType<typeof verificarPermiso>> | null;
     try {
       actorLectura = await verificarPermiso(usuarioId, PERMISO_LEER_MISION);
+      if (
+        actorLectura?.permisos &&
+        evaluarCapacidadesTerreno(actorLectura.permisos).soloTerreno
+      ) {
+        esPerfilSoloTerreno = true;
+      }
     } catch (errorPermiso) {
       if (!(errorPermiso instanceof ForbiddenError)) {
         throw errorPermiso;

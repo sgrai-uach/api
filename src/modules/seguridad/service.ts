@@ -10,9 +10,9 @@ import { generarTokenJwt, type TokenPayload } from "./jwt";
 import { registrarAuditoriaSeguridad } from "@/lib/logging/security-logger";
 import { normalizarRutChileno, validarRutChileno } from "@/lib/shared/chilean-formats";
 
-// Hash dummy precomputado para mitigar canal lateral de tiempo cuando el usuario no existe
+// Hash dummy precomputado (costo 12) para mitigar canal lateral de tiempo cuando el usuario no existe
 const DUMMY_BCRYPT_HASH =
-  "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
+  "$2a$12$R9h/cIPz0gi.URNNX3kh2OPST9/PgBkqquzi.Ss7KIUgO2t0jWMUW";
 import {
   PERMISO_CREAR_ROLES,
   PERMISO_ELIMINAR_ROLES,
@@ -83,8 +83,9 @@ export class SeguridadService {
         : (await this.repo.obtenerPermisosDeRol?.(usuario.rolId)) ?? [];
 
     const tienePermiso =
-      permisosRequeridos.length > 0 &&
-      permisosDelRol.some((p) => permisosRequeridos.includes(p));
+      permisosRequeridos.length === 0
+        ? permisosDelRol.includes(PERMISO_TERRENO_UNIDADES_SUPERVISAR)
+        : permisosDelRol.some((p) => permisosRequeridos.includes(p));
 
     if (!tienePermiso) {
       await registrarAuditoriaSeguridad({
@@ -255,7 +256,7 @@ export class SeguridadService {
 
     await registrarAuditoriaSeguridad({
       evento: "ROL_ELIMINADO",
-      severidad: "WARN",
+      severidad: "HIGH",
       modulo: "ROLES_PERMISOS",
       accion: "ELIMINAR",
       entidadTipo: "rol",
@@ -468,7 +469,7 @@ export class SeguridadService {
 
     await registrarAuditoriaSeguridad({
       evento: "PERMISOS_ROL_ACTUALIZADOS",
-      severidad: "WARN",
+      severidad: "HIGH",
       modulo: "ROLES_PERMISOS",
       accion: "CAMBIAR_PERMISOS",
       entidadTipo: "rol",
@@ -503,7 +504,7 @@ export class SeguridadService {
    */
   async login(
     input: LoginRequestDTO,
-    meta?: { ip?: string | null; userAgent?: string | null }
+    meta?: { ip?: string | null; userAgent?: string | null; ambito?: "web" | "terreno" | null }
   ): Promise<LoginResponseDTO> {
     const identificador = normalizarIdentificador(input.identificador);
     const usuario = await this.repo.obtenerUsuarioParaLogin(identificador);
@@ -536,10 +537,6 @@ export class SeguridadService {
 
       if (tiempoBloqueo > ahora) {
         await bcrypt.compare(input.password, DUMMY_BCRYPT_HASH).catch(() => false);
-        const minutosRestantes = Math.max(
-          1,
-          Math.ceil((tiempoBloqueo - ahora) / (1000 * 60))
-        );
         await registrarAuditoriaSeguridad({
           evento: "LOGIN_BLOQUEADO",
           severidad: "HIGH",
@@ -548,10 +545,10 @@ export class SeguridadService {
           userAgent: meta?.userAgent ?? null,
           ruta: "/api/seguridad/login",
           metodo: "POST",
-          codigoHttp: 403,
+          codigoHttp: 401,
         });
-        throw new ForbiddenError(
-          `Cuenta temporalmente bloqueada por múltiples intentos fallidos. Intente nuevamente en ${minutosRestantes} minuto(s) o contacte al Administrador.`
+        throw new UnauthorizedError(
+          "Credenciales inválidas o acceso temporalmente restringido."
         );
       } else {
         // El periodo de bloqueo finalizó, restablecer contador
@@ -613,11 +610,11 @@ export class SeguridadService {
           userAgent: meta?.userAgent ?? null,
           ruta: "/api/seguridad/login",
           metodo: "POST",
-          codigoHttp: 403,
+          codigoHttp: 401,
           detalle: { intentos: nuevosIntentos },
         });
-        throw new ForbiddenError(
-          `Su cuenta ha sido bloqueada temporalmente tras ${maxIntentos} intentos fallidos. Intente nuevamente en ${bloqueoMinutos} minutos.`
+        throw new UnauthorizedError(
+          "Credenciales inválidas o acceso temporalmente restringido."
         );
       }
 
@@ -656,7 +653,36 @@ export class SeguridadService {
       );
     }
 
-    // 4. Registrar login exitoso (reinicia intentos fallidos y actualiza ultimo_acceso)
+    // 4. Cargar lista de permisos efectivos y validar ámbito antes de registrar LOGIN_EXITOSO
+    let permisos: string[] = [];
+    if (typeof this.repo.obtenerPermisosEfectivosDeUsuario === "function") {
+      permisos = await this.repo.obtenerPermisosEfectivosDeUsuario(
+        usuario.id,
+        usuario.rol_id
+      );
+    } else {
+      permisos = await this.repo.obtenerPermisosDeRol(usuario.rol_id);
+    }
+
+    const capacidades = evaluarCapacidadesTerreno(permisos);
+
+    if (meta?.ambito === "terreno" && !capacidades.puedeAccederTerreno) {
+      await registrarAuditoriaSeguridad({
+        evento: "ACCESO_DENEGADO_TERRENO",
+        severidad: "WARN",
+        usuarioId: usuario.id,
+        ip: meta?.ip ?? null,
+        userAgent: meta?.userAgent ?? null,
+        ruta: "/api/seguridad/login",
+        metodo: "POST",
+        codigoHttp: 403,
+      });
+      throw new ForbiddenError(
+        "Acceso restringido a personal con permiso de acceso a terreno."
+      );
+    }
+
+    // 5. Registrar login exitoso (reinicia intentos fallidos y actualiza ultimo_acceso)
     await this.repo.registrarLoginExitoso(usuario.id);
 
     await registrarAuditoriaSeguridad({
@@ -669,19 +695,6 @@ export class SeguridadService {
       metodo: "POST",
       codigoHttp: 200,
     });
-
-    // 5. Cargar lista de permisos efectivos asignados exclusivamente desde rol_permiso
-    let permisos: string[] = [];
-    if (typeof this.repo.obtenerPermisosEfectivosDeUsuario === "function") {
-      permisos = await this.repo.obtenerPermisosEfectivosDeUsuario(
-        usuario.id,
-        usuario.rol_id
-      );
-    } else {
-      permisos = await this.repo.obtenerPermisosDeRol(usuario.rol_id);
-    }
-
-    const capacidades = evaluarCapacidadesTerreno(permisos);
 
     // 6. Generar JWT firmado con token_version y capacidades de acceso
     const tokenPayload: TokenPayload = {

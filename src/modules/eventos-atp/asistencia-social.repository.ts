@@ -1,6 +1,7 @@
 import { sql, type Kysely, type Transaction } from "kysely";
 import { db } from "@/lib/db";
 import type { Database } from "@/lib/db/types";
+import { cifrarJsonSensible } from "@/lib/security/data-encryption";
 import { ConflictError, ForbiddenError, NotFoundError } from "@/modules/seguridad/errors";
 import type {
   PrioridadEventoAsistenciaSocial,
@@ -2043,7 +2044,14 @@ export async function registrarFichaFibeRepo(
           ...(input.datosFibe !== undefined
             ? {
                 datos_fibe:
-                  input.datosFibe === null ? null : JSON.stringify(input.datosFibe),
+                  input.datosFibe === null
+                    ? null
+                    : JSON.stringify(
+                        cifrarJsonSensible(
+                          input.datosFibe as unknown as Record<string, unknown>,
+                          "evento_asistencia_social:datos_fibe"
+                        )
+                      ),
               }
             : {}),
           ...(detallesEvaluacionActualizado !== undefined

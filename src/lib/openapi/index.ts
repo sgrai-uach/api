@@ -5577,63 +5577,6 @@ registry.registerPath({
 });
 
 registry.registerPath({
-  method: "get",
-  path: "/api/reportes/senapred/alfa37g",
-  summary: "Exportar Informe ALFA oficial SENAPRED vinculado a Evento ATP (H46)",
-  description:
-    "Genera y descarga el Informe ALFA oficial (PDF 1 página horizontal o CSV UTF-8) consolidando automáticamente el Evento ATP especificado. Registra auditoría persistente con correlativo anual. Requiere permiso 'reportes:senapred:exportar'.",
-  tags: ["Reportería y Analítica"],
-  security: [{ BearerAuth: [] }],
-  request: {
-    query: ExportarSenapredAlfa37gQuerySchema,
-  },
-  responses: {
-    200: {
-      description: "Informe ALFA oficial generado y descargado exitosamente",
-      headers: z.object({
-        "Content-Disposition": z.string().openapi({
-          example: 'attachment; filename="informe-alfa-36-a-2026-atp-2026-0001.pdf"',
-        }),
-        "X-Reporte-Auditoria-Id": z.string().uuid().openapi({
-          description: "UUID del registro persistente en auditoria_exportacion_reporte",
-        }),
-        "X-Reporte-Numero-Informe": z.string().openapi({
-          description: "Número oficial correlativo emitido (ej. 36 A/2026)",
-        }),
-      }),
-      content: {
-        "application/pdf": {
-          schema: z.string().openapi({
-            format: "binary",
-            description: "Documento PDF oficial del Informe ALFA (A4 Horizontal, 1 página)",
-          }),
-        },
-        "text/csv": {
-          schema: z.string().openapi({
-            description: "Archivo CSV UTF-8 con BOM delimitado por punto y coma",
-          }),
-        },
-      },
-    },
-    400: {
-      description: "Parámetros inválidos (eventoAtpId ausente, fechas inválidas o formato inválido)",
-    },
-    401: {
-      description: "No autenticado / token Bearer ausente o inválido",
-    },
-    403: {
-      description: "Acceso denegado. Se requiere el permiso 'reportes:senapred:exportar'.",
-    },
-    404: {
-      description: "Evento ATP o cuadrante municipal no encontrada",
-    },
-    500: {
-      description: "Error interno del servidor al generar el Informe ALFA oficial",
-    },
-  },
-});
-
-registry.registerPath({
   method: "post",
   path: "/api/reportes/senapred/alfa37g",
   summary: "Emitir y descargar Informe ALFA oficial SENAPRED con datos revisados (H46)",

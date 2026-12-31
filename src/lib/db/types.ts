@@ -839,6 +839,7 @@ export interface AuditoriaSeguridadTable {
   metodo: string | null;
   codigo_http: number | null;
   detalle_json: unknown | null;
+  integrity_hash?: string | null;
   creado_en: Generated<Date>;
 }
 

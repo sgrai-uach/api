@@ -7,6 +7,7 @@ import {
 } from "@/modules/eventos-atp/asistencia-social.service";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import { ForbiddenError, UnauthorizedError } from "@/modules/seguridad/auth.errors";
+import { obtenerIpCliente, verificarRateLimit } from "@/lib/security/rate-limit";
 
 /**
  * GET /api/eventos-atp/asistencia-social/[id]/fibe/pdf
@@ -29,6 +30,19 @@ export async function GET(
       );
     }
 
+    const ip = obtenerIpCliente(req);
+    const rl = await verificarRateLimit({
+      clave: `fibe-pdf:${usuarioId}:${ip}`,
+      limite: 20,
+      ventanaSegundos: 300,
+    });
+    if (!rl.permitido) {
+      return NextResponse.json(
+        { message: "Límite de descargas de Fichas FIBE excedido. Intente más tarde." },
+        { status: 429, headers: { "Retry-After": String(rl.reintentarEnSegundos) } }
+      );
+    }
+
     const params = await context.params;
     const validacionParams = EventoAsistenciaSocialIdParamSchema.safeParse(params);
     if (!validacionParams.success) {
@@ -46,7 +60,8 @@ export async function GET(
 
     const resultado = await exportarFichaFibePdfService(
       validacionParams.data.id,
-      usuarioId
+      usuarioId,
+      { ip, userAgent: req.headers.get("user-agent") }
     );
 
     return new NextResponse(new Uint8Array(resultado.buffer), {

@@ -198,6 +198,12 @@ export function expandirCierreTransitivoPermisos(
   return Array.from(visitados);
 }
 
+const PERMISOS_COMPARTIDOS_TERRENO = new Set<string>([
+  PERMISO_LEER_RECURSO,
+  PERMISO_SOLICITUDES_APOYO_LEER,
+  PERMISO_SOLICITUDES_APOYO_CREAR,
+]);
+
 /**
  * Evalúa las capacidades de acceso web/terreno y ficha operativa a partir
  * de los permisos efectivos del usuario/rol.
@@ -213,8 +219,10 @@ export function evaluarCapacidadesTerreno(
 } {
   const set = new Set(permisos);
   const puedeAccederTerreno = set.has(PERMISO_TERRENO_APP_ACCEDER);
-  const puedeAccederWeb = Array.from(set).some((permiso) =>
-    PERMISOS_PORTAL_WEB.has(permiso)
+  const puedeAccederWeb = Array.from(set).some(
+    (permiso) =>
+      PERMISOS_PORTAL_WEB.has(permiso) &&
+      !(puedeAccederTerreno && PERMISOS_COMPARTIDOS_TERRENO.has(permiso))
   );
   const soloTerreno = puedeAccederTerreno && !puedeAccederWeb;
   const esFichaTerreno = Array.from(set).some((permiso) =>

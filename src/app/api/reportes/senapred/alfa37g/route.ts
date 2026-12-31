@@ -1,11 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import {
-  EmitirInformeAlfaBodySchema,
-  ExportarSenapredAlfa37gQuerySchema,
-} from "@/modules/reporteria-y-analitica/senapred-alfa37g.schema";
+import { EmitirInformeAlfaBodySchema } from "@/modules/reporteria-y-analitica/senapred-alfa37g.schema";
 import {
   emitirInformeAlfaSenapredService,
-  exportarInformeAlfa37gService,
   type ResultadoExportacionAlfa37g,
 } from "@/modules/reporteria-y-analitica/senapred-alfa37g.service";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
@@ -16,6 +12,7 @@ import {
   UnauthorizedError,
 } from "@/modules/seguridad/errors";
 import { PERMISO_REPORTES_SENAPRED_EXPORTAR } from "@/modules/seguridad/permisos.constants";
+import { obtenerIpCliente, verificarRateLimit } from "@/lib/security/rate-limit";
 
 function construirRespuestaArchivo(resultado: ResultadoExportacionAlfa37g) {
   return new NextResponse(new Uint8Array(resultado.buffer), {
@@ -55,45 +52,17 @@ function manejarErrorRuta(error: unknown, metodo: string) {
 /**
  * GET /api/reportes/senapred/alfa37g
  *
- * Genera y descarga directamente el Informe ALFA oficial vinculado a un Evento ATP.
- * Requiere permiso RBAC `reportes:senapred:exportar`.
+ * Deshabilitado (PCG-05): no se permiten mutaciones de correlativo oficial vía GET.
+ * Utilice GET /api/reportes/senapred/alfa37g/borrador para lectura y POST para emitir.
  */
-export async function GET(request: NextRequest) {
-  try {
-    const usuarioId = await extraerUsuarioId(request);
-    if (!usuarioId) {
-      return NextResponse.json(
-        { message: "Se requiere cabecera de autenticación Authorization: Bearer <token>." },
-        { status: 401 }
-      );
-    }
-
-    const usuario = await verificarPermiso(
-      usuarioId,
-      PERMISO_REPORTES_SENAPRED_EXPORTAR
-    );
-
-    const queryRaw = Object.fromEntries(request.nextUrl.searchParams.entries());
-    const validacion = ExportarSenapredAlfa37gQuerySchema.safeParse(queryRaw);
-
-    if (!validacion.success) {
-      return NextResponse.json(
-        {
-          message: "Parámetros de exportación inválidos.",
-          errors: validacion.error.issues.map((issue) => ({
-            campo: issue.path.join("."),
-            mensaje: issue.message,
-          })),
-        },
-        { status: 400 }
-      );
-    }
-
-    const resultado = await exportarInformeAlfa37gService(validacion.data, usuario);
-    return construirRespuestaArchivo(resultado);
-  } catch (error: unknown) {
-    return manejarErrorRuta(error, "GET");
-  }
+export async function GET() {
+  return NextResponse.json(
+    {
+      message:
+        "Método GET no permitido para emisión oficial. Utilice GET /api/reportes/senapred/alfa37g/borrador para vista previa y POST /api/reportes/senapred/alfa37g para emitir.",
+    },
+    { status: 405, headers: { Allow: "POST" } }
+  );
 }
 
 /**
@@ -117,6 +86,19 @@ export async function POST(request: NextRequest) {
       usuarioId,
       PERMISO_REPORTES_SENAPRED_EXPORTAR
     );
+
+    const ip = obtenerIpCliente(request);
+    const rl = await verificarRateLimit({
+      clave: `alfa37g:${usuario.id}:${ip}`,
+      limite: 10,
+      ventanaSegundos: 300,
+    });
+    if (!rl.permitido) {
+      return NextResponse.json(
+        { message: "Límite de emisión de informes ALFA excedido. Intente más tarde." },
+        { status: 429, headers: { "Retry-After": String(rl.reintentarEnSegundos) } }
+      );
+    }
 
     let bodyRaw: unknown;
     try {
@@ -142,7 +124,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const resultado = await emitirInformeAlfaSenapredService(validacion.data, usuario);
+    const resultado = await emitirInformeAlfaSenapredService(validacion.data, usuario, {
+      ip,
+      userAgent: request.headers.get("user-agent"),
+    });
     return construirRespuestaArchivo(resultado);
   } catch (error: unknown) {
     return manejarErrorRuta(error, "POST");

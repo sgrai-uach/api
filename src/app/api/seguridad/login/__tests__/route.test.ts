@@ -402,7 +402,7 @@ describe("SeguridadService.login — Reglas de Negocio y Bloqueo de Cuentas", ()
         identificador: "admin@valdivia.cl",
         password: "PasswordEquivocada",
       })
-    ).rejects.toThrow("Su cuenta ha sido bloqueada temporalmente");
+    ).rejects.toThrow("Credenciales inválidas o acceso temporalmente restringido.");
 
     // Al llegar a 5 intentos se fija fecha de bloqueo
     expect(spyFallido).toHaveBeenCalledWith(
@@ -437,7 +437,7 @@ describe("SeguridadService.login — Reglas de Negocio y Bloqueo de Cuentas", ()
         identificador: "admin@valdivia.cl",
         password: "Valdivia2026!",
       })
-    ).rejects.toThrow("Cuenta temporalmente bloqueada por múltiples intentos fallidos");
+    ).rejects.toThrow("Credenciales inválidas o acceso temporalmente restringido.");
   });
 
   it("debe desbloquear la cuenta si el tiempo de bloqueo ya transcurrió", async () => {

@@ -18,9 +18,11 @@ import {
   UnauthorizedError,
 } from "@/modules/seguridad/errors";
 import {
-  esUsuarioSoloTerreno,
-  usuarioAutorizadoEnAdjunto,
-} from "@/modules/seguridad/terreno-scope.service";
+  autorizarAccesoAdjunto,
+} from "@/modules/seguridad/expediente-auth.service";
+import {
+  registrarAuditoriaSeguridad,
+} from "@/lib/logging/security-logger";
 import {
   ListarAdjuntosQuerySchema,
   MAX_ADJUNTO_SIZE_BYTES,
@@ -73,7 +75,7 @@ function mapearErrorHttpEvidencia(error: unknown, contexto: string): NextRespons
 export async function GET(request: NextRequest) {
   try {
     const usuarioId = await exigirUsuarioId(request);
-    await verificarAlgunPermiso(usuarioId, [
+    const actor = await verificarAlgunPermiso(usuarioId, [
       PERMISO_CREAR_REPORTES,
       PERMISO_LEER_MISION,
       PERMISO_KANBAN_INCIDENTES,
@@ -99,20 +101,33 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const { soloTerreno } = await esUsuarioSoloTerreno(usuarioId);
-    if (soloTerreno) {
-      const autorizado = await usuarioAutorizadoEnAdjunto(usuarioId, {
+    await autorizarAccesoAdjunto(
+      actor,
+      {
         incidenteId: validacion.data.incidente_id ?? null,
         reporteTerrenoId: validacion.data.reporte_terreno_id ?? null,
-      });
-      if (!autorizado) {
-        throw new ForbiddenError(
-          "No tiene autorización para consultar evidencias de un incidente o reporte asignado a otra unidad."
-        );
-      }
-    }
+      },
+      { ruta: "/api/evidencia/adjuntos", metodo: "GET" }
+    );
 
     const data = await listarEvidenciaService(validacion.data);
+
+    await registrarAuditoriaSeguridad({
+      evento: "ADJUNTO_LISTADO",
+      severidad: "INFO",
+      modulo: "OPERACIONES",
+      accion: "EVENTO",
+      entidadTipo: validacion.data.incidente_id ? "incidente" : "reporte_terreno",
+      entidadId: validacion.data.incidente_id ?? validacion.data.reporte_terreno_id ?? null,
+      usuarioId: actor.id,
+      ip: obtenerIpCliente(request),
+      userAgent: request.headers.get("user-agent"),
+      ruta: "/api/evidencia/adjuntos",
+      metodo: "GET",
+      codigoHttp: 200,
+      detalle: { total: data.length },
+    });
+
     return NextResponse.json({ data }, { status: 200 });
   } catch (error: unknown) {
     return mapearErrorHttpEvidencia(error, "GET /api/evidencia/adjuntos");

@@ -1,4 +1,6 @@
 import { db } from "@/lib/db";
+import { descifrarJsonSensible } from "@/lib/security/data-encryption";
+import { registrarAuditoriaSeguridad } from "@/lib/logging/security-logger";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
 import { ForbiddenError } from "@/modules/seguridad/auth.errors";
 import {
@@ -405,15 +407,11 @@ export function parsearDatosFibeFila(
   raw: Record<string, unknown> | string | null | undefined
 ): DatosFichaFibe | null {
   if (!raw) return null;
-  let obj: unknown = raw;
-  if (typeof raw === "string") {
-    const trimmed = raw.trim();
-    if (!trimmed || trimmed === "{}") return null;
-    try {
-      obj = JSON.parse(trimmed);
-    } catch {
-      return null;
-    }
+  let obj: unknown;
+  try {
+    obj = descifrarJsonSensible<unknown>(raw, "evento_asistencia_social:datos_fibe");
+  } catch {
+    return null;
   }
   if (!obj || typeof obj !== "object" || Array.isArray(obj)) {
     return null;
@@ -686,6 +684,19 @@ export async function listarEventosAsistenciaSocialService(
 
   const totalPaginas = Math.ceil(total / limite) || 1;
 
+  await registrarAuditoriaSeguridad({
+    evento: "FIBE_CONSULTADA",
+    severidad: "INFO",
+    modulo: "OPERACIONES",
+    accion: "EVENTO",
+    entidadTipo: "evento_asistencia_social",
+    usuarioId: actor.id,
+    ruta: "/api/eventos-atp/asistencia-social",
+    metodo: "GET",
+    codigoHttp: 200,
+    detalle: { totalResultados: filas.length, pagina },
+  });
+
   return {
     data: filas.map(mapearFilaEventoAsistenciaSocial),
     total,
@@ -726,6 +737,20 @@ export async function finalizarCasoSocialService(
     esAlcanceGlobal: tieneAlcanceGlobal,
   });
   const respuesta = mapearFilaEventoAsistenciaSocial(filaActualizada);
+
+  await registrarAuditoriaSeguridad({
+    evento: "CASO_SOCIAL_FINALIZADO",
+    severidad: "INFO",
+    modulo: "OPERACIONES",
+    accion: "ACTUALIZAR",
+    entidadTipo: "evento_asistencia_social",
+    entidadId: respuesta.id,
+    entidadNombre: respuesta.codigo,
+    usuarioId: actor.id,
+    ruta: `/api/eventos-atp/asistencia-social/${idValidado}/finalizar`,
+    metodo: "POST",
+    codigoHttp: 200,
+  });
 
   try {
     emitirAsistenciaSocialActualizada(respuesta);
@@ -988,6 +1013,21 @@ export async function registrarFichaFibeService(
 
   const respuesta = mapearFilaEventoAsistenciaSocial(resultado.evento);
 
+  await registrarAuditoriaSeguridad({
+    evento: "FIBE_ACTUALIZADA",
+    severidad: "INFO",
+    modulo: "OPERACIONES",
+    accion: "ACTUALIZAR",
+    entidadTipo: "evento_asistencia_social",
+    entidadId: respuesta.id,
+    entidadNombre: respuesta.codigo,
+    usuarioId: usuario.id,
+    ruta: `/api/eventos-atp/asistencia-social/${eventoId}/fibe`,
+    metodo: "PUT",
+    codigoHttp: 200,
+    detalle: { folioFibe: respuesta.folioFibe ?? null },
+  });
+
   // 4. Emitir notificación WebSocket hacia salas correspondientes (resiliente)
   try {
     emitirAsistenciaSocialActualizada(respuesta);
@@ -1016,7 +1056,8 @@ export interface ResultadoExportacionPdfFibe {
  */
 export async function exportarFichaFibePdfService(
   eventoId: string,
-  usuarioId: string
+  usuarioId: string,
+  meta?: { ip?: string | null; userAgent?: string | null }
 ): Promise<ResultadoExportacionPdfFibe> {
   const actor = await verificarPermiso(usuarioId, PERMISO_LEER_ASISTENCIA_SOCIAL);
 
@@ -1068,6 +1109,24 @@ export async function exportarFichaFibePdfService(
     datosFibe,
   });
   const nombreArchivo = construirNombreArchivoFichaFibePdf(folioFibe, eventoDto.codigo);
+
+  await registrarAuditoriaSeguridad({
+    evento: "FIBE_PDF_EXPORTADA",
+    severidad: "INFO",
+    modulo: "REPORTES",
+    accion: "EXPORTAR",
+    entidadTipo: "evento_asistencia_social",
+    entidadId: eventoDto.id,
+    entidadNombre: eventoDto.codigo,
+    resumen: `Descarga PDF oficial de Ficha FIBE (${eventoDto.codigo})`,
+    usuarioId: actor.id,
+    ip: meta?.ip ?? null,
+    userAgent: meta?.userAgent ?? null,
+    ruta: `/api/eventos-atp/asistencia-social/${eventoId}/fibe/pdf`,
+    metodo: "GET",
+    codigoHttp: 200,
+    detalle: { folioFibe, codigo: eventoDto.codigo },
+  });
 
   return {
     buffer,

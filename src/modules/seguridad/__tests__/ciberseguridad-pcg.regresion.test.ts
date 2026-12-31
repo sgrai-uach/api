@@ -61,6 +61,8 @@ describe("Regresión Ciberseguridad PCG-CIB-001 (api)", () => {
 
   it("PCG-01/05/06: validarConfiguracionSeguridad exige ALLOWED_ORIGINS, REDIS_URL con password y SMTP en producción", () => {
     vi.stubEnv("NODE_ENV", "production");
+    delete process.env.COOKIE_SECURE;
+    delete process.env.ANTIVIRUS_FAIL_OPEN;
     process.env.JWT_SECRET = "secreto-produccion-valdivia-muy-largo-y-seguro-2026";
     process.env.DATABASE_URL = "postgresql://app:pass@pg:5432/sgrai";
     process.env.ALLOWED_ORIGINS = "*";
@@ -95,13 +97,13 @@ describe("Regresión Ciberseguridad PCG-CIB-001 (api)", () => {
     expect(headersOk["X-Frame-Options"]).toBe("DENY");
   });
 
-  it("PCG-02: obtenerOpcionesCookieSesion exige Secure en producción por defecto y respeta COOKIE_SECURE explícito", () => {
+  it("PCG-02: obtenerOpcionesCookieSesion exige Secure en producción aunque COOKIE_SECURE=false", () => {
     vi.stubEnv("NODE_ENV", "production");
     delete process.env.COOKIE_SECURE;
     expect(obtenerOpcionesCookieSesion(3600).secure).toBe(true);
 
     process.env.COOKIE_SECURE = "false";
-    expect(obtenerOpcionesCookieSesion(3600).secure).toBe(false);
+    expect(obtenerOpcionesCookieSesion(3600).secure).toBe(true);
 
     vi.stubEnv("NODE_ENV", "development");
     process.env.COOKIE_SECURE = "true";

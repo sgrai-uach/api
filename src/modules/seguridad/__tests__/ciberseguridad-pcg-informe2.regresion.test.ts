@@ -20,6 +20,7 @@ describe("Regresión PCG Informe 2 y Controles PCG-01..PCG-09", () => {
 
   beforeEach(() => {
     vi.restoreAllMocks();
+    delete process.env.REDIS_URL;
     resetRateLimitMemoryForTesting();
     setRateLimitDbExecutorForTesting(null);
     setRedisClientForTesting(null);
@@ -233,8 +234,11 @@ describe("Regresión PCG Informe 2 y Controles PCG-01..PCG-09", () => {
   it("PCG-01/PCG-04: validarConfiguracionSeguridad exige ANTIVIRUS_ENABLED activo en producción", () => {
     vi.stubEnv("NODE_ENV", "production");
     vi.stubEnv("VITEST", "false");
+    delete process.env.COOKIE_SECURE;
+    delete process.env.ANTIVIRUS_FAIL_OPEN;
     process.env.JWT_SECRET = "secreto-largo-valido-de-mas-de-32-caracteres-2026";
     process.env.DATABASE_URL = "postgresql://sgrai_app:clave@postgres:5432/sgrai";
+    process.env.DATA_ENCRYPTION_KEY = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
     process.env.ALLOWED_ORIGINS = "https://mando.valdivia.cl";
     process.env.REDIS_URL = "redis://:clave_segura@redis:6379";
     process.env.MAIL_TRANSPORT = "smtp";

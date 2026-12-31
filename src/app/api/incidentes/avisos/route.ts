@@ -13,6 +13,7 @@ import { verificarPermiso } from "@/modules/seguridad/auth.service";
 import { PERMISO_LISTAR_AVISOS } from "@/modules/seguridad/permisos.constants";
 import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/errors";
 import { obtenerIpCliente, verificarRateLimit } from "@/lib/security/rate-limit";
+import { esOrigenPermitido } from "@/lib/security/cors";
 
 /**
  * GET /api/incidentes/avisos
@@ -129,6 +130,28 @@ export async function POST(req: NextRequest) {
             { message: "Se requiere autenticación para el ingreso directo de avisos Call Center." },
             { status: 401 }
           );
+        }
+        const tieneBearer = Boolean(
+          req.headers.get("authorization")?.toLowerCase().startsWith("bearer ")
+        );
+        if (!tieneBearer) {
+          const origin = req.headers.get("origin");
+          const referer = req.headers.get("referer");
+          let origenRef: string | null = null;
+          if (referer) {
+            try {
+              origenRef = new URL(referer).origin;
+            } catch {
+              origenRef = null;
+            }
+          }
+          const origenVal = origin ?? origenRef;
+          if (!origenVal || (!esOrigenPermitido(origenVal) && process.env.NODE_ENV === "production")) {
+            return NextResponse.json(
+              { message: "Origen de solicitud no autorizado por política CSRF." },
+              { status: 403 }
+            );
+          }
         }
         await verificarPermiso(usuarioId, PERMISO_LISTAR_AVISOS);
       } catch (authError: unknown) {

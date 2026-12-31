@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { db } from "@/lib/db";
 import { registrarAuditoriaSeguridad } from "@/lib/logging/security-logger";
+import { registrarEventoAnomalia } from "@/lib/logging/anomaly-detector";
 import { UnauthorizedError } from "./errors";
 import {
   extraerTokenDesdeRequest,
@@ -98,6 +99,18 @@ export async function extraerUsuarioId(
     await verificarVigenciaTokenEnServidor(payload);
     return payload.sub;
   } catch (err) {
+    void registrarAuditoriaSeguridad({
+      evento: "TOKEN_INVALIDO_O_REVOCADO",
+      severidad: "WARN",
+      ruta: request.nextUrl?.pathname ?? null,
+      metodo: request.method ?? null,
+      codigoHttp: 401,
+      detalle: { motivo: err instanceof Error ? err.message : "token_invalido" },
+    });
+    void registrarEventoAnomalia({
+      tipo: "auth_denied",
+      clave: request.headers.get("x-real-ip") ?? "anon",
+    });
     if (err instanceof UnauthorizedError) throw err;
     throw new UnauthorizedError("Token de sesión inválido o expirado.");
   }

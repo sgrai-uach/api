@@ -66,8 +66,82 @@ export async function migrateToLatest(options: MigrateOptions = {}) {
   }
 }
 
+export async function getMigrationsStatus(options: MigrateOptions = {}) {
+  const migrationFolder = options.migrationFolder ?? path.join(__dirname, "migrations");
+  const destroyPool = options.destroyPool ?? true;
+  try {
+    const migrator = new Migrator({
+      db,
+      provider: new FileMigrationProvider({
+        fs,
+        path,
+        migrationFolder,
+        import: (filePath) => import(pathToFileURL(filePath).href),
+      }),
+      allowUnorderedMigrations: false,
+    });
+    const list = await migrator.getMigrations();
+    for (const item of list) {
+      const estado = item.executedAt ? `APLICADA (${item.executedAt.toISOString()})` : "PENDIENTE";
+      console.log(`- ${item.name}: ${estado}`);
+    }
+    return list;
+  } finally {
+    if (destroyPool) {
+      await db.destroy();
+    }
+  }
+}
+
+export async function migrateDownStep(options: MigrateOptions = {}) {
+  const migrationFolder = options.migrationFolder ?? path.join(__dirname, "migrations");
+  const destroyPool = options.destroyPool ?? true;
+  const exitOnError = options.exitOnError ?? true;
+
+  try {
+    const migrator = new Migrator({
+      db,
+      provider: new FileMigrationProvider({
+        fs,
+        path,
+        migrationFolder,
+        import: (filePath) => import(pathToFileURL(filePath).href),
+      }),
+      allowUnorderedMigrations: false,
+    });
+    const { error, results } = await migrator.migrateDown();
+    results?.forEach((it: MigrationResult) => {
+      if (it.status === "Success") {
+        console.log(`[OK] Migración revertida: "${it.migrationName}"`);
+      } else if (it.status === "Error") {
+        console.error(`[ERROR] Falló reversión de: "${it.migrationName}"`);
+      }
+    });
+    if (error) {
+      if (exitOnError) process.exitCode = 1;
+      throw error;
+    }
+    return results ?? [];
+  } finally {
+    if (destroyPool) {
+      await db.destroy();
+    }
+  }
+}
+
 if (process.argv[1]?.includes("migrator")) {
-  migrateToLatest().catch(() => {
-    process.exit(1);
-  });
+  const arg = process.argv[2];
+  if (arg === "--status") {
+    getMigrationsStatus().catch(() => process.exit(1));
+  } else if (arg === "--down") {
+    if (!process.argv.includes("--confirm")) {
+      console.error("ERROR: Para revertir una migración debe pasar explícitamente --confirm.");
+      process.exit(1);
+    }
+    migrateDownStep().catch(() => process.exit(1));
+  } else {
+    migrateToLatest().catch(() => {
+      process.exit(1);
+    });
+  }
 }
