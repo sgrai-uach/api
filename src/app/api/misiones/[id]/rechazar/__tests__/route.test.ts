@@ -34,7 +34,7 @@ describe("Route Handler POST /api/misiones/[id]/rechazar (HU-41 / HU-69)", () =>
   const delegadoUsuarioMock: authService.UsuarioAutenticadoConPermisos = {
     id: delegadoIdValido,
     nombre: "Delegado Cuadrilla",
-    rol: "DELEGADO_CUADRILLA",
+    rol: "CAPATAZ_CUADRILLA",
     permisos: [PERMISO_EJECUTAR_MISION_TERRENO],
   };
 

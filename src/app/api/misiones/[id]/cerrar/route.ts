@@ -7,8 +7,8 @@ import { cerrarMisionCuadrillaService } from "@/modules/misiones/mision.service"
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
 import {
-  esRolAdministrador,
   PERMISO_EJECUTAR_MISION_TERRENO,
+  puedeSupervisarTerreno,
 } from "@/modules/seguridad/permisos.constants";
 import {
   UnauthorizedError,
@@ -95,9 +95,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       );
     }
 
-    const esAdmin =
-      Boolean(usuarioAutenticado.esAdmin) ||
-      esRolAdministrador(undefined, usuarioAutenticado.rol);
+    const esAdmin = puedeSupervisarTerreno(usuarioAutenticado.permisos);
 
     // 4. Ejecutar servicio transaccional y notificaciones WebSocket
     const resultado = await cerrarMisionCuadrillaService(

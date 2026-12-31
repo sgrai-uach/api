@@ -1,8 +1,5 @@
 import { db } from "@/lib/db";
-import {
-  esRolAdministrador,
-  evaluarCapacidadesTerreno,
-} from "./permisos.constants";
+import { evaluarCapacidadesTerreno } from "./permisos.constants";
 import { seguridadRepository } from "./repository";
 
 /**
@@ -17,7 +14,7 @@ export async function esUsuarioSoloTerreno(usuarioId: string): Promise<{
     const row = await db
       .selectFrom("usuario")
       .innerJoin("rol", "rol.id", "usuario.rol_id")
-      .select(["rol.id as rol_id", "rol.codigo", "rol.nombre"])
+      .select(["rol.id as rol_id", "rol.codigo"])
       .where("usuario.id", "=", usuarioId)
       .executeTakeFirst();
 
@@ -26,13 +23,11 @@ export async function esUsuarioSoloTerreno(usuarioId: string): Promise<{
     }
 
     const codigo = (row.codigo ?? "").trim().toUpperCase();
-    const esAdmin = esRolAdministrador(row.codigo, row.nombre);
     const permisos = await seguridadRepository.obtenerPermisosEfectivosDeUsuario(
       usuarioId,
-      row.rol_id,
-      esAdmin
+      row.rol_id
     );
-    const { soloTerreno } = evaluarCapacidadesTerreno(permisos, esAdmin);
+    const { soloTerreno } = evaluarCapacidadesTerreno(permisos);
 
     return { soloTerreno, rolCodigo: codigo };
   } catch (err) {

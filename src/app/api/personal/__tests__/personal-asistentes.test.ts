@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 import { GET } from "../route";
 import * as personalListadoService from "@/modules/recursos-y-personal/personal-listado.service";
+import * as personalListadoRepo from "@/modules/recursos-y-personal/personal-listado.repository";
 import * as authGuard from "@/modules/seguridad/auth.guard";
 import * as authService from "@/modules/seguridad/auth.service";
 import { ForbiddenError } from "@/modules/seguridad/errors";
@@ -13,6 +14,9 @@ describe("HU-26: Listado de Asistentes Sociales y Disponibilidad (GET /api/perso
 
   beforeEach(() => {
     vi.restoreAllMocks();
+    vi.spyOn(personalListadoRepo, "rolTienePermisoRepo").mockImplementation(
+      async ({ rolCodigo }) => rolCodigo?.toUpperCase() === "ASISTENTE_SOCIAL"
+    );
     vi.spyOn(authGuard, "verificarAccesoPersonal").mockResolvedValue({
       id: usuarioEncargadoId,
       rut: "12.345.678-9",

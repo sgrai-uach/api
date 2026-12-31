@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeAll } from "vitest";
+import { describe, expect, it, vi, beforeAll, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 import { GET as getRolesHandler } from "../../../app/api/seguridad/roles/route";
 import { GET as getRolDetalleHandler } from "../../../app/api/seguridad/roles/[id]/route";
@@ -401,6 +401,7 @@ describe("Módulo de Seguridad — Control de Acceso RBAC y Lógica de Servicio"
 
     const mockRepo = {
       obtenerUsuarioConRolPorId: vi.fn().mockResolvedValue(mockUser),
+      obtenerPermisosDeRol: vi.fn().mockResolvedValue(["seguridad:roles:leer"]),
     } as unknown as SeguridadRepository;
 
     const service = new SeguridadService(mockRepo);
@@ -591,6 +592,7 @@ describe("Módulo de Seguridad — Control de Acceso RBAC y Lógica de Servicio"
         rolId: "20000000-0000-4000-8000-000000000001",
         rolNombre: "Administrador",
         activo: true,
+        permisos: [PERMISO_GESTIONAR_ROLES],
       };
 
       await expect(
@@ -636,6 +638,7 @@ describe("Módulo de Seguridad — Control de Acceso RBAC y Lógica de Servicio"
         rolId: "20000000-0000-4000-8000-000000000001",
         rolNombre: "Administrador",
         activo: true,
+        permisos: [PERMISO_GESTIONAR_ROLES],
       };
 
       // Se intenta asignar sólo un permiso que NO es seguridad:roles:gestionar
@@ -697,6 +700,7 @@ describe("Módulo de Seguridad — Control de Acceso RBAC y Lógica de Servicio"
         rolId: "20000000-0000-4000-8000-000000000001",
         rolNombre: "Administrador",
         activo: true,
+        permisos: [PERMISO_GESTIONAR_ROLES],
       };
 
       const resultado = await service.actualizarPermisosRol(
@@ -735,6 +739,15 @@ describe("Módulo de Seguridad — Route Handlers HTTP", () => {
       email: "inactivo@valdivia.cl",
     });
   });
+
+  beforeEach(() => {
+    vi.spyOn(seguridadRepository, "obtenerPermisosDeRol").mockImplementation(
+      async (rolId) =>
+        rolId === "20000000-0000-4000-8000-000000000001"
+          ? ["seguridad:roles:leer", PERMISO_GESTIONAR_ROLES]
+          : []
+    );
+  });
   it("GET /api/seguridad/roles debe retornar 401 si falta token Bearer", async () => {
     const request = new NextRequest("http://localhost:3000/api/seguridad/roles");
     const response = await getRolesHandler(request);
@@ -765,7 +778,7 @@ describe("Módulo de Seguridad — Route Handlers HTTP", () => {
     const response = await getRolesHandler(request);
     expect(response.status).toBe(403);
     const body = await response.json();
-    expect(body.error).toContain("Se requiere el perfil de Administrador");
+    expect(body.error).toContain("No cuenta con los permisos requeridos");
   });
 
   it("GET /api/seguridad/roles debe retornar 200 con la lista de roles si es Administrador", async () => {
@@ -941,7 +954,7 @@ describe("Módulo de Seguridad — Route Handlers HTTP", () => {
       const response = await getPermisosHandler(request);
       expect(response.status).toBe(403);
       const body = await response.json();
-      expect(body.error).toContain("Se requiere el perfil de Administrador");
+      expect(body.error).toContain("No cuenta con los permisos requeridos");
     });
 
     it("GET /api/seguridad/permisos debe retornar 200 con la lista de permisos clasificados por módulo", async () => {

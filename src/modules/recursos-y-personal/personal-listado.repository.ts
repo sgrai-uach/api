@@ -4,6 +4,37 @@ import { PERMISO_ASISTENCIA_SOCIAL_ASIGNABLE } from "@/modules/seguridad/permiso
 import type { ListarPersonalQuery } from "./personal-listado.schema";
 
 /**
+ * Verifica en base de datos si un rol (identificado por UUID o código)
+ * posee un permiso RBAC específico.
+ */
+export async function rolTienePermisoRepo(params: {
+  rolId?: string;
+  rolCodigo?: string;
+  permisoCodigo: string;
+}): Promise<boolean> {
+  const rolId = params.rolId?.trim();
+  const rolCodigo = params.rolCodigo?.trim().toUpperCase();
+  if (!rolId && !rolCodigo) return false;
+
+  let query = db
+    .selectFrom("rol")
+    .innerJoin("rol_permiso", "rol_permiso.rol_id", "rol.id")
+    .innerJoin("permiso", "permiso.id", "rol_permiso.permiso_id")
+    .select("rol.id")
+    .where("permiso.codigo", "=", params.permisoCodigo);
+
+  if (rolId) {
+    query = query.where("rol.id", "=", rolId);
+  }
+  if (rolCodigo) {
+    query = query.where("rol.codigo", "=", rolCodigo);
+  }
+
+  const row = await query.limit(1).executeTakeFirst();
+  return Boolean(row);
+}
+
+/**
  * Repositorio del listado de personal (H11).
  *
  * La disponibilidad (estado operativo) reside en `usuario.estado_operativo`, por lo que
@@ -116,20 +147,30 @@ export async function listarPersonalPaginadoRepo(filtros: ListarPersonalQuery) {
     query = query.where("usuario.estado_operativo", "=", estadoOperativo);
   }
 
-  // H31: un profesional elegible para asistencia social con un caso activo no debe ofrecerse como disponible
-  // aunque su estado operativo haya quedado rezagado por datos históricos.
+  // H31: un profesional elegible para asistencia social (`asistencia_social:asignable`)
+  // con un caso activo no debe ofrecerse como disponible aunque su estado operativo haya quedado rezagado.
   const filtraAsistenciaSocial =
-    rolCodigo?.toUpperCase() === "ASISTENTE_SOCIAL" ||
-    permisosFiltro.includes(PERMISO_ASISTENCIA_SOCIAL_ASIGNABLE);
+    permisosFiltro.includes(PERMISO_ASISTENCIA_SOCIAL_ASIGNABLE) ||
+    Boolean(rolId) ||
+    Boolean(rolCodigo && rolCodigo !== "");
 
   if (filtraAsistenciaSocial && estadoOperativo === "disponible") {
     query = query.where(sql<boolean>`
-      NOT EXISTS (
-        SELECT 1
-        FROM evento_asistencia_social eas
-        WHERE eas.asistente_social_id = usuario.id
-          AND eas.estado IN ('ASIGNADO', 'EN_EVALUACION_FIBE')
-          AND eas.eliminado_en IS NULL
+      NOT (
+        EXISTS (
+          SELECT 1
+          FROM rol_permiso rp_as
+          INNER JOIN permiso perm_as ON perm_as.id = rp_as.permiso_id
+          WHERE rp_as.rol_id = usuario.rol_id
+            AND perm_as.codigo = ${PERMISO_ASISTENCIA_SOCIAL_ASIGNABLE}
+        )
+        AND EXISTS (
+          SELECT 1
+          FROM evento_asistencia_social eas
+          WHERE eas.asistente_social_id = usuario.id
+            AND eas.estado IN ('ASIGNADO', 'EN_EVALUACION_FIBE')
+            AND eas.eliminado_en IS NULL
+        )
       )
     `);
   }

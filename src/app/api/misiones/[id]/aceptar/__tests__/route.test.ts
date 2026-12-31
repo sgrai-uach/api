@@ -334,7 +334,7 @@ describe("Route Handler POST /api/misiones/[id]/aceptar (HU-36)", () => {
       .mockResolvedValueOnce({
         id: delegadoId,
         nombre: "Delegado Cuadrilla Sur",
-        rol: "DELEGADO_CUADRILLA",
+        rol: "CAPATAZ_CUADRILLA",
       })
       .mockRejectedValueOnce(
         new ForbiddenError(`No cuenta con el permiso requerido: ${PERMISO_VERIFICAR_MISION_TERRENO}`)

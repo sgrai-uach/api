@@ -12,6 +12,7 @@ import {
 import { EstadoOperativoInvalidoError } from "@/modules/recursos-y-personal/estado-operativo";
 import { ListarPersonalQuerySchema } from "@/modules/recursos-y-personal/personal-listado.schema";
 import { listarPersonalService } from "@/modules/recursos-y-personal/personal-listado.service";
+import { rolTienePermisoRepo } from "@/modules/recursos-y-personal/personal-listado.repository";
 import { extraerUsuarioId, verificarCrearPersonal, verificarAccesoPersonal } from "@/modules/seguridad/auth.guard";
 import { obtenerIpCliente } from "@/lib/security/rate-limit";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
@@ -64,15 +65,21 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    const rolId = validacion.data.rolId ?? validacion.data.rol_id;
     const rolCodigo = validacion.data.rolCodigo ?? validacion.data.rol_codigo;
     const permisosSolicitados = (validacion.data.permiso ?? "")
       .split(",")
       .map((p) => p.trim())
       .filter(Boolean);
-    if (
-      rolCodigo?.toUpperCase() === "ASISTENTE_SOCIAL" ||
-      permisosSolicitados.includes(PERMISO_ASISTENCIA_SOCIAL_ASIGNABLE)
-    ) {
+    const consultaAsistenciaSocial =
+      permisosSolicitados.includes(PERMISO_ASISTENCIA_SOCIAL_ASIGNABLE) ||
+      (Boolean(rolId || rolCodigo) &&
+        (await rolTienePermisoRepo({
+          rolId,
+          rolCodigo,
+          permisoCodigo: PERMISO_ASISTENCIA_SOCIAL_ASIGNABLE,
+        })));
+    if (consultaAsistenciaSocial) {
       const usuarioId = await extraerUsuarioId(request);
 
       if (!usuarioId) {

@@ -5,13 +5,12 @@ import { normalizarRutChileno, validarRutChileno } from "@/lib/shared/chilean-fo
 import { BadRequestError, ConflictError, ForbiddenError, NotFoundError } from "./errors";
 import {
   PERMISO_EJECUTAR_MISION_TERRENO,
+  PERMISO_GESTIONAR_ROLES,
   PERMISO_TERRENO_APP_ACCEDER,
   PERMISO_TERRENO_CUADRILLA_ASIGNABLE,
   PERMISO_TERRENO_CUADRILLA_DELEGABLE,
   PERMISO_TERRENO_PATRULLA_ASIGNABLE,
   PERMISO_VERIFICAR_MISION_TERRENO,
-  PERMISOS_EXCLUSIVOS_TERRENO_Y_ELEGIBILIDAD,
-  esRolAdministrador,
   evaluarCapacidadesTerreno,
   expandirCierreTransitivoPermisos,
 } from "./permisos.constants";
@@ -343,29 +342,18 @@ export class SeguridadRepository {
   }
 
   /**
-   * Resuelve los permisos efectivos de un usuario combinando `rol_permiso`
-   * (excluyendo permisos exclusivos de terreno/elegibilidad del wildcard de Administrador)
-   * más permisos contextuales si lidera activamente una cuadrilla operativa.
+   * Resuelve los permisos efectivos de un usuario exclusivamente desde `rol_permiso`.
    */
   async obtenerPermisosEfectivosDeUsuario(
-    usuarioId: string,
+    _usuarioId: string,
     rolId: string,
-    esAdmin = false
+    _esAdmin = false
   ): Promise<string[]> {
     const permisosSet = new Set<string>();
 
     const permisosRol = await this.obtenerPermisosDeRol(rolId);
     for (const p of permisosRol) {
       permisosSet.add(p);
-    }
-
-    if (esAdmin) {
-      const todos = await db.selectFrom("permiso").select("codigo").execute();
-      for (const p of todos) {
-        if (!PERMISOS_EXCLUSIVOS_TERRENO_Y_ELEGIBILIDAD.has(p.codigo)) {
-          permisosSet.add(p.codigo);
-        }
-      }
     }
 
     return Array.from(permisosSet).sort();
@@ -405,13 +393,12 @@ export class SeguridadRepository {
       return null;
     }
 
-    const esAdmin = esRolAdministrador(usuario.rol_codigo, usuario.rol_nombre);
     const codigosPermisos = await this.obtenerPermisosEfectivosDeUsuario(
       usuario.id,
-      usuario.rol_id,
-      esAdmin
+      usuario.rol_id
     );
-    const capacidades = evaluarCapacidadesTerreno(codigosPermisos, esAdmin);
+    const capacidades = evaluarCapacidadesTerreno(codigosPermisos);
+    const esAdmin = codigosPermisos.includes(PERMISO_GESTIONAR_ROLES);
 
     const unidad = await this.obtenerUnidadOperativaDeUsuario(
       usuario.id,
@@ -894,7 +881,7 @@ export class SeguridadRepository {
     return await db.transaction().execute(async (trx) => {
       const rol = await trx
         .selectFrom("rol")
-        .select(["id", "nombre", "codigo"])
+        .select(["id", "nombre", "codigo", "es_sistema"])
         .where("id", "=", rolId)
         .forUpdate()
         .executeTakeFirst();
@@ -903,11 +890,9 @@ export class SeguridadRepository {
         throw new NotFoundError(`Perfil con ID '${rolId}' no encontrado.`);
       }
 
-      const esAdministrador = esRolAdministrador(rol.codigo, rol.nombre);
-
-      if (esAdministrador) {
+      if (rol.es_sistema) {
         throw new ForbiddenError(
-          "No se puede eliminar el perfil de Administrador del sistema."
+          "No se puede eliminar un rol estructural del sistema."
         );
       }
 

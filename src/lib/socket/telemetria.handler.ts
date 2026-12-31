@@ -215,10 +215,7 @@ export async function verificarAutorizacionSala(
       `No cuenta con permisos operativos del Centro de Mando para suscribirse a '${room}'.`
     );
     if (!res.ok) return { ok: false, error: res.error };
-    const { soloTerreno } = evaluarCapacidadesTerreno(
-      res.actor.permisos,
-      Boolean(res.actor.esAdmin)
-    );
+    const { soloTerreno } = evaluarCapacidadesTerreno(res.actor.permisos);
     if (soloTerreno || esActorRestringidoACuadrante(res.actor)) {
       return {
         ok: false,
@@ -275,8 +272,7 @@ export async function verificarAutorizacionSala(
     cuadranteId?: string | null;
     permisos: string[];
   }) => {
-    if (actor.esAdmin) return true;
-    const { soloTerreno } = evaluarCapacidadesTerreno(actor.permisos, false);
+    const { soloTerreno } = evaluarCapacidadesTerreno(actor.permisos);
     if (
       soloTerreno ||
       esActorRestringidoACuadrante({ ...actor, id: actor.id ?? socketData.userId ?? "" })

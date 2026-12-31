@@ -406,7 +406,7 @@ export async function actualizarEstadoPatrullaService(
     PERMISO_EDITAR_RECURSO,
   ]);
 
-  if (!actor.esAdmin && actor.id) {
+  if (actor.id) {
     const { soloTerreno } = await esUsuarioSoloTerreno(actor.id);
     if (soloTerreno) {
       const pertenece = await usuarioPerteneceAPatrulla(actor.id, id);

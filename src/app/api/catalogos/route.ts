@@ -2,10 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { exigirUsuarioId } from "@/modules/seguridad/auth.guard";
 import { UnauthorizedError } from "@/modules/seguridad/errors";
-import {
-  esRolAdministrador,
-  evaluarCapacidadesTerreno,
-} from "@/modules/seguridad/permisos.constants";
+import { evaluarCapacidadesTerreno } from "@/modules/seguridad/permisos.constants";
 
 /**
  * GET /api/catalogos
@@ -38,9 +35,8 @@ export async function GET(request: NextRequest) {
     }
 
     const roles = rolesRaw.map((r) => {
-      const esAdmin = esRolAdministrador(r.codigo, r.nombre);
       const permisos = permisosPorRol.get(r.id) ?? [];
-      const capacidades = evaluarCapacidadesTerreno(permisos, esAdmin);
+      const capacidades = evaluarCapacidadesTerreno(permisos);
       return {
         ...r,
         esTerreno: capacidades.esFichaTerreno,

@@ -1,7 +1,10 @@
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { UnauthorizedError, ForbiddenError } from "./auth.errors";
-import { esRolAdministrador } from "./permisos.constants";
+import {
+  PERMISO_TERRENO_UNIDADES_SUPERVISAR,
+  puedeSupervisarTerreno,
+} from "./permisos.constants";
 
 export interface UsuarioAutenticado {
   id: string;
@@ -63,21 +66,6 @@ async function obtenerUsuarioActivoYPermisos(
     throw new UnauthorizedError("El usuario especificado se encuentra inactivo en la institución.");
   }
 
-  const esAdmin = esRolAdministrador(usuario.rol_codigo, usuario.rol_nombre);
-
-  if (esAdmin) {
-    return {
-      id: usuario.id,
-      nombre: usuario.nombre,
-      rol: usuario.rol_nombre,
-      rolCodigo: usuario.rol_codigo ?? "ADMIN",
-      esAdmin: true,
-      esGlobal: true,
-      cuadranteId: null,
-      permisos: [],
-    };
-  }
-
   const permisos = await db
     .selectFrom("rol_permiso")
     .innerJoin("permiso", "permiso.id", "rol_permiso.permiso_id")
@@ -86,17 +74,19 @@ async function obtenerUsuarioActivoYPermisos(
     .execute();
 
   const permisosSet = new Set(permisos.map((p) => p.codigo));
+  const permisosList = Array.from(permisosSet);
+  const puedeSupervisar = permisosSet.has(PERMISO_TERRENO_UNIDADES_SUPERVISAR);
 
   return {
     id: usuario.id,
     nombre: usuario.nombre,
     rol: usuario.rol_nombre,
     rolCodigo: usuario.rol_codigo ?? "",
-    esAdmin: false,
+    esAdmin: puedeSupervisar,
     esGlobal:
       usuario.rol_es_global !== undefined ? Boolean(usuario.rol_es_global) : true,
     cuadranteId: usuario.cuadrante_id ?? null,
-    permisos: Array.from(permisosSet),
+    permisos: permisosList,
   };
 }
 
@@ -106,7 +96,7 @@ export async function verificarPermiso(
 ): Promise<UsuarioAutenticado> {
   const usuario = await obtenerUsuarioActivoYPermisos(usuarioId);
 
-  if (!usuario.esAdmin && !usuario.permisos.includes(permisoRequerido)) {
+  if (!usuario.permisos.includes(permisoRequerido)) {
     throw new ForbiddenError(`No cuenta con el permiso requerido: ${permisoRequerido}`);
   }
 
@@ -115,7 +105,7 @@ export async function verificarPermiso(
     nombre: usuario.nombre,
     rol: usuario.rol,
     rolCodigo: usuario.rolCodigo,
-    esAdmin: usuario.esAdmin,
+    esAdmin: puedeSupervisarTerreno(usuario.permisos),
     esGlobal: usuario.esGlobal,
     cuadranteId: usuario.cuadranteId,
     permisos: usuario.permisos,
@@ -127,19 +117,6 @@ export async function verificarAlgunPermiso(
   permisosRequeridos: string[]
 ): Promise<UsuarioAutenticadoConPermisos> {
   const usuario = await obtenerUsuarioActivoYPermisos(usuarioId);
-
-  if (usuario.esAdmin) {
-    return {
-      id: usuario.id,
-      nombre: usuario.nombre,
-      rol: usuario.rol,
-      rolCodigo: usuario.rolCodigo,
-      permisos: [...permisosRequeridos],
-      esAdmin: true,
-      esGlobal: true,
-      cuadranteId: null,
-    };
-  }
 
   const tieneAlguno = permisosRequeridos.some((p) => usuario.permisos.includes(p));
   if (!tieneAlguno) {
@@ -154,7 +131,7 @@ export async function verificarAlgunPermiso(
     rol: usuario.rol,
     rolCodigo: usuario.rolCodigo,
     permisos: usuario.permisos,
-    esAdmin: false,
+    esAdmin: puedeSupervisarTerreno(usuario.permisos),
     esGlobal: usuario.esGlobal,
     cuadranteId: usuario.cuadranteId,
   };

@@ -235,9 +235,9 @@ export async function cerrarSolicitudApoyoService(
     throw new NotFoundError("Solicitud de apoyo no encontrada.");
   }
 
-  const esGestor =
-    Boolean(actor.esAdmin) ||
-    (actor.permisos ?? []).includes(PERMISO_SOLICITUDES_APOYO_GESTIONAR);
+  const esGestor = (actor.permisos ?? []).includes(
+    PERMISO_SOLICITUDES_APOYO_GESTIONAR
+  );
 
   if (!esGestor) {
     if (esActorRestringidoACuadrante(actor)) {

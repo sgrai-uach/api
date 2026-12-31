@@ -755,17 +755,6 @@ export async function contarOtrasCuadrillasActivasPorDelegado(
 }
 
 /**
- * Obtiene el rol correspondiente a un código (ej. DELEGADO_CUADRILLA o BRIGADISTA).
- */
-export async function obtenerRolPorCodigo(codigo: string) {
-  return await db
-    .selectFrom("rol")
-    .select(["id", "codigo", "nombre"])
-    .where("codigo", "=", codigo)
-    .executeTakeFirst();
-}
-
-/**
  * Obtiene y valida las fichas de personal solicitadas para verificar su estado operativo.
  */
 export async function obtenerPersonalParaAsignacion(personalIds: string[]) {

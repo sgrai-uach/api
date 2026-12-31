@@ -239,7 +239,7 @@ describe("Route Handler GET /api/misiones/[id] (HU-17)", () => {
     expect(json.data.codigo).toBe("MIS-2026-001");
   });
 
-  it("debe retornar 200 si un DELEGADO_CUADRILLA carece de misiones:leer pero posee misiones:terreno:ejecutar", async () => {
+  it("debe retornar 200 si un CAPATAZ_CUADRILLA carece de misiones:leer pero posee misiones:terreno:ejecutar", async () => {
     vi.mocked(authGuard.extraerUsuarioId).mockResolvedValueOnce("d1000000-0000-4000-8000-000000000005");
     vi.mocked(authService.verificarPermiso)
       .mockRejectedValueOnce(new ForbiddenError("No cuenta con el permiso requerido: misiones:leer"))
@@ -249,7 +249,7 @@ describe("Route Handler GET /api/misiones/[id] (HU-17)", () => {
       .mockResolvedValueOnce({
         id: "d1000000-0000-4000-8000-000000000005",
         nombre: "Delegado Cuadrilla",
-        rol: "DELEGADO_CUADRILLA",
+        rol: "CAPATAZ_CUADRILLA",
       });
 
     vi.mocked(misionService.obtenerDetalleMisionService).mockResolvedValueOnce({

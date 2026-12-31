@@ -121,7 +121,7 @@ export async function crearNotificacionesPorPermisoEnCuadranteTx(
 
 /**
  * Inserta notificaciones persistentes para todos los usuarios activos cuyo rol
- * posea el permiso indicado (incluyendo Administradores de oficina).
+ * posea el permiso indicado en `rol_permiso`.
  * Permite reconfigurar qué roles reciben solicitudes directamente desde Roles y Permisos.
  */
 export async function crearNotificacionesPorPermisoGlobalTx(
@@ -134,19 +134,13 @@ export async function crearNotificacionesPorPermisoGlobalTx(
   let queryUsuarios = trx
     .selectFrom("usuario")
     .innerJoin("rol", "rol.id", "usuario.rol_id")
-    .leftJoin("rol_permiso", "rol_permiso.rol_id", "rol.id")
-    .leftJoin("permiso", "permiso.id", "rol_permiso.permiso_id")
+    .innerJoin("rol_permiso", "rol_permiso.rol_id", "rol.id")
+    .innerJoin("permiso", "permiso.id", "rol_permiso.permiso_id")
     .select("usuario.id")
     .distinct()
     .where("usuario.activo", "=", true)
     .where("rol.activo", "=", true)
-    .where((eb) =>
-      eb.or([
-        eb("permiso.codigo", "=", params.permisoCodigo),
-        eb("rol.codigo", "=", "ADMIN"),
-        eb("rol.codigo", "=", "ADMINISTRADOR"),
-      ])
-    );
+    .where("permiso.codigo", "=", params.permisoCodigo);
 
   if (params.excluirUsuarioId) {
     queryUsuarios = queryUsuarios.where("usuario.id", "!=", params.excluirUsuarioId);

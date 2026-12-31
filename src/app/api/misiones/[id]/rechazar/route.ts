@@ -7,9 +7,9 @@ import { rechazarMisionService } from "@/modules/misiones/mision.service";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import { verificarAlgunPermiso } from "@/modules/seguridad/auth.service";
 import {
-  esRolAdministrador,
   PERMISO_EJECUTAR_MISION_TERRENO,
   PERMISO_VERIFICAR_MISION_TERRENO,
+  puedeSupervisarTerreno,
 } from "@/modules/seguridad/permisos.constants";
 import {
   UnauthorizedError,
@@ -120,9 +120,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       );
     }
 
-    const esAdmin =
-      Boolean(usuarioAutenticado.esAdmin) ||
-      esRolAdministrador(undefined, usuarioAutenticado.rol);
+    const esAdmin = puedeSupervisarTerreno(usuarioAutenticado.permisos);
 
     // 5. Ejecutar transacción atómica y notificaciones WebSocket
     const resultado = await rechazarMisionService(

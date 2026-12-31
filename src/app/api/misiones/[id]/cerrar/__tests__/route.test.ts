@@ -154,7 +154,7 @@ describe("Route Handler POST /api/misiones/[id]/cerrar (HU-68)", () => {
     vi.mocked(authService.verificarPermiso).mockResolvedValue({
       id: delegadoUserId,
       nombre: "Carlos Gómez",
-      rol: "DELEGADO_CUADRILLA",
+      rol: "CAPATAZ_CUADRILLA",
     });
 
     const reqIdInvalido = new NextRequest(
@@ -208,7 +208,7 @@ describe("Route Handler POST /api/misiones/[id]/cerrar (HU-68)", () => {
     vi.mocked(authService.verificarPermiso).mockResolvedValue({
       id: delegadoUserId,
       nombre: "Carlos Gómez",
-      rol: "DELEGADO_CUADRILLA",
+      rol: "CAPATAZ_CUADRILLA",
     });
 
     const construirReq = () =>
@@ -256,7 +256,7 @@ describe("Route Handler POST /api/misiones/[id]/cerrar (HU-68)", () => {
     vi.mocked(authService.verificarPermiso).mockResolvedValue({
       id: delegadoUserId,
       nombre: "Carlos Gómez",
-      rol: "DELEGADO_CUADRILLA",
+      rol: "CAPATAZ_CUADRILLA",
     });
 
     vi.mocked(misionService.cerrarMisionCuadrillaService).mockResolvedValueOnce({
@@ -365,7 +365,7 @@ describe("Route Handler POST /api/misiones/[id]/cerrar (HU-68)", () => {
     vi.mocked(authService.verificarPermiso).mockResolvedValue({
       id: delegadoUserId,
       nombre: "Carlos Gómez",
-      rol: "DELEGADO_CUADRILLA",
+      rol: "CAPATAZ_CUADRILLA",
     });
 
     vi.mocked(misionService.cerrarMisionCuadrillaService).mockResolvedValueOnce({

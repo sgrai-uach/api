@@ -5,6 +5,7 @@ import {
   PERMISO_CREAR_ASISTENCIA_SOCIAL,
   PERMISO_GESTIONAR_FIBE,
   PERMISO_LEER_ASISTENCIA_SOCIAL,
+  puedeSupervisarTerreno,
 } from "@/modules/seguridad/permisos.constants";
 import {
   emitirAsistenciaSocialCreada,
@@ -670,9 +671,9 @@ export async function listarEventosAsistenciaSocialService(
 
   const queryValidada = ListarEventosAsistenciaSocialQuerySchema.parse(query);
   const { pagina, limite, ...filtrosBase } = queryValidada;
-  const tieneAlcanceGlobal =
-    Boolean(actor.esAdmin) ||
-    (actor.permisos ?? []).includes(PERMISO_CREAR_ASISTENCIA_SOCIAL);
+  const tieneAlcanceGlobal = (actor.permisos ?? []).includes(
+    PERMISO_CREAR_ASISTENCIA_SOCIAL
+  );
   const filtros = !tieneAlcanceGlobal
     ? { ...filtrosBase, asistenteSocialId: actor.id }
     : filtrosBase;
@@ -716,9 +717,9 @@ export async function finalizarCasoSocialService(
       ? datosValidados.observacionesCierre
       : null;
 
-  const tieneAlcanceGlobal =
-    Boolean(actor.esAdmin) ||
-    (actor.permisos ?? []).includes(PERMISO_CREAR_ASISTENCIA_SOCIAL);
+  const tieneAlcanceGlobal = (actor.permisos ?? []).includes(
+    PERMISO_CREAR_ASISTENCIA_SOCIAL
+  );
   const filaActualizada = await finalizarCasoSocialRepo(idValidado, observaciones, {
     id: actor.id,
     rol: actor.rol,
@@ -951,7 +952,7 @@ export async function registrarFichaFibeService(
 ): Promise<EventoAsistenciaSocialResponse> {
   // 1. Control de Acceso RBAC: Requiere permiso asistencia_social:fibe:gestionar
   const usuario = await verificarPermiso(usuarioId, PERMISO_GESTIONAR_FIBE);
-  const esAdmin = usuario.rol?.toLowerCase() === "administrador";
+  const esAdmin = puedeSupervisarTerreno(usuario.permisos);
 
   // 2. Validar payload de entrada
   const datosValidados = RegistrarFichaFibeInputSchema.parse(input);
@@ -1024,9 +1025,9 @@ export async function exportarFichaFibePdfService(
     throw new EventoAsistenciaSocialNotFoundError();
   }
 
-  const tieneAlcanceGlobal =
-    Boolean(actor.esAdmin) ||
-    (actor.permisos ?? []).includes(PERMISO_CREAR_ASISTENCIA_SOCIAL);
+  const tieneAlcanceGlobal = (actor.permisos ?? []).includes(
+    PERMISO_CREAR_ASISTENCIA_SOCIAL
+  );
   if (
     !tieneAlcanceGlobal &&
     fila.asistente_social_id !== actor.id

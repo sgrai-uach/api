@@ -238,38 +238,38 @@ describe("Repositorio de listado de personal (H11)", () => {
     });
   });
 
-  it("H31: debe excluir de los disponibles a asistentes sociales con casos activos", async () => {
+  it("H31: debe excluir de los disponibles a profesionales elegibles (asistencia_social:asignable) con casos activos", async () => {
     await listarPersonalPaginadoRepo({
       page: 1,
       limit: 20,
-      rolCodigo: "ASISTENTE_SOCIAL",
+      permiso: "asistencia_social:asignable",
       estadoOperativo: "disponible",
       ordenarPor: "apellidos",
       orden: "asc",
     });
 
-    const expresion = mockBuilder.where.mock.calls
+    const expresionesSql = mockBuilder.where.mock.calls
       .map((c) => c[0])
-      .find(
+      .filter(
         (arg) =>
           arg !== null &&
           typeof arg === "object" &&
           "toOperationNode" in (arg as Record<string, unknown>)
-      ) as { toOperationNode: () => unknown } | undefined;
+      ) as Array<{ toOperationNode: () => unknown }>;
 
-    expect(expresion).toBeDefined();
-    const sqlGenerado = JSON.stringify(expresion?.toOperationNode());
-    expect(sqlGenerado).toContain("NOT EXISTS");
+    const sqlGenerado = expresionesSql
+      .map((e) => JSON.stringify(e.toOperationNode()))
+      .join(" ");
+    expect(sqlGenerado).toContain("asistencia_social:asignable");
     expect(sqlGenerado).toContain("eas.asistente_social_id");
     expect(sqlGenerado).toContain("ASIGNADO");
     expect(sqlGenerado).toContain("EN_EVALUACION_FIBE");
   });
 
-  it("H31: no debe aplicar el filtro de casos activos a otros roles", async () => {
+  it("H31: no debe aplicar el filtro de casos activos cuando no se consulta por rol ni permiso de asistencia social", async () => {
     await listarPersonalPaginadoRepo({
       page: 1,
       limit: 20,
-      rolCodigo: "PATRULLA_VERIFICADORA",
       estadoOperativo: "disponible",
       ordenarPor: "apellidos",
       orden: "asc",

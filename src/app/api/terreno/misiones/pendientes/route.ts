@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verificarTerrenoMisiones } from "@/modules/seguridad/auth.guard";
-import { esRolAdministrador } from "@/modules/seguridad/permisos.constants";
+import { puedeSupervisarTerreno } from "@/modules/seguridad/permisos.constants";
 import {
   UnauthorizedError,
   ForbiddenError,
@@ -26,9 +26,7 @@ export async function GET(request: NextRequest) {
     // 1. Validar autenticación y permiso RBAC 'misiones:terreno:verificar'
     const usuarioAutenticado = await verificarTerrenoMisiones(request);
 
-    const esAdmin =
-      Boolean(usuarioAutenticado.esAdmin) ||
-      esRolAdministrador(undefined, usuarioAutenticado.rolNombre);
+    const esAdmin = puedeSupervisarTerreno(usuarioAutenticado.permisos);
 
     // 2. Parámetros opcionales para filtrado administrativo
     const searchParams = request.nextUrl.searchParams;

@@ -246,6 +246,8 @@ export async function POST(request: NextRequest) {
       usuario: {
         id: usuario.id,
         rol: usuario.rol,
+        permisos: usuario.permisos,
+        esAdmin: usuario.esAdmin,
       },
     });
 

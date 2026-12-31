@@ -172,7 +172,7 @@ describe("Telemetria Service — Reglas ICS, Seguridad y RBAC (HU-70)", () => {
         lng: -73.24,
         timestamp: "2026-11-24T15:00:00.000Z",
       },
-      { usuarioId: liderId, rolCodigo: "DELEGADO_CUADRILLA" }
+      { usuarioId: liderId, rolCodigo: "CAPATAZ_CUADRILLA" }
     );
     const r2 = await procesarTelemetriaPosicionService(
       {
@@ -182,7 +182,7 @@ describe("Telemetria Service — Reglas ICS, Seguridad y RBAC (HU-70)", () => {
         lng: -73.241,
         timestamp: "2026-11-24T15:00:10.000Z",
       },
-      { usuarioId: liderId, rolCodigo: "DELEGADO_CUADRILLA" }
+      { usuarioId: liderId, rolCodigo: "CAPATAZ_CUADRILLA" }
     );
 
     expect(r1.ok).toBe(true);
@@ -203,7 +203,7 @@ describe("Telemetria Service — Reglas ICS, Seguridad y RBAC (HU-70)", () => {
         lng: -73.242,
         timestamp: "2026-11-24T15:02:00.000Z",
       },
-      { usuarioId: liderId, rolCodigo: "DELEGADO_CUADRILLA" }
+      { usuarioId: liderId, rolCodigo: "CAPATAZ_CUADRILLA" }
     );
 
     expect(r3.ok).toBe(true);

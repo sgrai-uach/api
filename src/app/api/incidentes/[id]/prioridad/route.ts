@@ -5,8 +5,8 @@ import { prioridadService } from "@/modules/incidentes/prioridad.service";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
 import {
-  esRolAdministrador,
   PERMISO_VERIFICAR_MISION_TERRENO,
+  puedeSupervisarTerreno,
 } from "@/modules/seguridad/permisos.constants";
 import {
   UnauthorizedError,
@@ -94,9 +94,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       );
     }
 
-    const esAdmin =
-      Boolean(usuarioAutenticado.esAdmin) ||
-      esRolAdministrador(undefined, usuarioAutenticado.rol);
+    const esAdmin = puedeSupervisarTerreno(usuarioAutenticado.permisos);
 
     // 4. Ejecutar servicio de dominio
     const resultado = await prioridadService.actualizarPrioridadIncidente(

@@ -5,7 +5,6 @@ import { ResolverIncidenteInputSchema } from "@/modules/incidentes/resolucion-in
 import { verificarAlgunPermiso, verificarPermiso } from "@/modules/seguridad/auth.service";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import {
-  esRolAdministrador,
   PERMISO_KANBAN_INCIDENTES,
   PERMISO_LEER_INCIDENTES,
 } from "@/modules/seguridad/permisos.constants";
@@ -47,11 +46,10 @@ export async function GET(req: NextRequest, props: RouteContext) {
       );
     }
 
-    // 3. Determinar si el perfil es de solo lectura (sin permiso operativo incidentes:kanban ni Administrador)
-    const esSoloLectura =
-      !usuarioAutenticado.esAdmin &&
-      !esRolAdministrador(undefined, usuarioAutenticado.rol) &&
-      !usuarioAutenticado.permisos.includes(PERMISO_KANBAN_INCIDENTES);
+    // 3. Determinar si el perfil es de solo lectura (sin permiso operativo incidentes:kanban)
+    const esSoloLectura = !usuarioAutenticado.permisos.includes(
+      PERMISO_KANBAN_INCIDENTES
+    );
 
     // 4. Consultar detalle del incidente (enmascarando PII para perfiles de solo lectura)
     const detalle = await obtenerDetalleIncidenteService(

@@ -34,7 +34,7 @@ describe("Servicios de Cuadrillas Operativas (cuadrilla.service.ts)", () => {
     activo: true,
     rol_id: "20000000-0000-4000-8000-000000000005",
     cuadrante_id: cuadranteId,
-    rol_codigo: "DELEGADO_CUADRILLA",
+    rol_codigo: "CAPATAZ_CUADRILLA",
     puede_ser_delegado: true,
   };
 
@@ -419,7 +419,7 @@ describe("Servicios de Cuadrillas Operativas (cuadrilla.service.ts)", () => {
       vi.spyOn(repo, "obtenerCuadrantePorId").mockResolvedValue(cuadranteMock);
       vi.spyOn(repo, "obtenerUsuarioPorId").mockResolvedValue({
         ...delegadoMock,
-        rol_codigo: "DELEGADO_CUADRILLA",
+        rol_codigo: "CAPATAZ_CUADRILLA",
         puede_ser_delegado: true,
       });
       vi.spyOn(repo, "insertarCuadrillaConDelegado").mockResolvedValue({

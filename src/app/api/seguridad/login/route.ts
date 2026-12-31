@@ -13,7 +13,6 @@ import {
   resolverAmbitoCliente,
 } from "@/modules/seguridad/jwt";
 import {
-  esRolAdministrador,
   evaluarCapacidadesTerreno,
 } from "@/modules/seguridad/permisos.constants";
 import {
@@ -175,13 +174,8 @@ export async function POST(request: NextRequest) {
     });
 
     const ambito = resolverAmbitoCliente(request);
-    const esAdmin = esRolAdministrador(
-      response.data.usuario.rolCodigo,
-      response.data.usuario.rolNombre
-    );
     const capacidades = evaluarCapacidadesTerreno(
-      response.data.usuario.permisos ?? [],
-      esAdmin
+      response.data.usuario.permisos ?? []
     );
     const puedeAccederTerreno =
       response.data.usuario.puedeAccederTerreno ?? capacidades.puedeAccederTerreno;

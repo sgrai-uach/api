@@ -7,7 +7,8 @@ import { validarConfiguracionSeguridad } from "./lib/config/env";
 import { ensureRedisReady } from "./lib/redis";
 import { esOrigenPermitido } from "./lib/security/cors";
 import { setSocketServer, REDIS_SOCKET_CHANNEL } from "./lib/socket";
-import { esRolAdministrador } from "./modules/seguridad/permisos.constants";
+import { puedeSupervisarTerreno } from "./modules/seguridad/permisos.constants";
+import { seguridadRepository } from "./modules/seguridad/repository";
 import {
   registrarMiddlewareAuthSocket,
   registrarHandlersBaseYTelemetria,
@@ -142,13 +143,14 @@ async function bootstrap() {
         }
 
         const usuarioId = socket.data.userId;
-        const esAdmin = esRolAdministrador(socket.data.role);
+        const actor = await seguridadRepository.obtenerUsuarioCompletoConPermisos(usuarioId);
+        const esSupervisorTerreno = puedeSupervisarTerreno(actor?.permisos);
 
         const resultado = await actualizarEstadoNotificacionService(
           payload.notificacionId,
           payload.estado,
           usuarioId,
-          esAdmin
+          esSupervisorTerreno
         );
 
         callback?.({ ok: true, message: resultado.message });

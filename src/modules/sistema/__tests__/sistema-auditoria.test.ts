@@ -295,6 +295,7 @@ describe("Módulo Sistema: Auditoría del Sistema", () => {
         rolId: "20000000-0000-4000-8000-000000000001",
         rolNombre: "Administrador",
         activo: true,
+        permisos: ["seguridad:roles:gestionar"],
       },
       { ip: "127.0.0.1", userAgent: "Vitest" }
     );

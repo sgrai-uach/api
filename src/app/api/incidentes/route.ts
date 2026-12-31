@@ -41,8 +41,7 @@ export async function GET(req: NextRequest) {
       PERMISO_KANBAN_INCIDENTES,
       PERMISO_LEER_INCIDENTES,
     ]);
-    const enmascararPii =
-      !actor.esAdmin && !actor.permisos.includes(PERMISO_KANBAN_INCIDENTES);
+    const enmascararPii = !actor.permisos.includes(PERMISO_KANBAN_INCIDENTES);
 
     // 2. Extraer parámetros de búsqueda de la URL ignorando cadenas vacías
     const { searchParams } = new URL(req.url);
