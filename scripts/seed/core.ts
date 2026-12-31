@@ -44,6 +44,7 @@ export const USUARIOS_INSTITUCIONALES = {
 export const ROLES = {
   admin: "20000000-0000-4000-8000-000000000001",
   patrullaVerificadora: "20000000-0000-4000-8000-000000000004",
+  capatazCuadrilla: "20000000-0000-4000-8000-000000000005",
   delegadoCuadrilla: "20000000-0000-4000-8000-000000000005",
   brigadista: "20000000-0000-4000-8000-000000000009",
 } as const;
@@ -191,7 +192,7 @@ export async function resolverUsuario(email: string): Promise<{ id: string }> {
 
   if (!usuario) {
     throw new Error(
-      `No se encontró el usuario '${email}'. Ejecute 'npm run db:migrate' para cargar los usuarios base.`
+      `No se encontró el usuario '${email}'. Ejecute 'npm run db:seed -- --only=usuarios-base' (o 'npm run db:seed') para cargar los usuarios base.`
     );
   }
   return usuario;
@@ -438,7 +439,7 @@ export async function preflightSchema(): Promise<void> {
 
   if (!rolLider) {
     throw new Error(
-      "Falta el rol 'LIDER_CUADRANTE' en la tabla rol. Ejecute 'npm run db:migrate' (migración 085+) antes de sembrar."
+      "Falta el rol 'LIDER_CUADRANTE' en la tabla rol. Ejecute 'npm run db:migrate' antes de sembrar."
     );
   }
 
@@ -450,11 +451,11 @@ export async function preflightSchema(): Promise<void> {
 
   if (!permisoAuditoria) {
     throw new Error(
-      "Falta el permiso 'sistema:auditoria:leer' en la tabla permiso. Ejecute 'npm run db:migrate' (migración 090+) antes de sembrar."
+      "Falta el permiso 'sistema:auditoria:leer' en la tabla permiso. Ejecute 'npm run db:migrate' antes de sembrar."
     );
   }
 
-  const permisosRequeridos094a095 = [
+  const permisosRequeridos = [
     "terreno:app:acceder",
     "asistencia_social:asignable",
     "solicitudes_apoyo:gestionar",
@@ -462,15 +463,15 @@ export async function preflightSchema(): Promise<void> {
   const permisosEncontrados = await db
     .selectFrom("permiso")
     .select("codigo")
-    .where("codigo", "in", permisosRequeridos094a095)
+    .where("codigo", "in", permisosRequeridos)
     .execute();
   const codigosEncontrados = new Set(permisosEncontrados.map((p) => p.codigo));
-  const permisosFaltantes = permisosRequeridos094a095.filter(
+  const permisosFaltantes = permisosRequeridos.filter(
     (codigo) => !codigosEncontrados.has(codigo)
   );
   if (permisosFaltantes.length > 0) {
     throw new Error(
-      `Faltan permisos requeridos por los seeds: ${permisosFaltantes.join(", ")}. Ejecute 'npm run db:migrate' (migraciones 094–095) antes de sembrar.`
+      `Faltan permisos requeridos por los seeds: ${permisosFaltantes.join(", ")}. Ejecute 'npm run db:migrate' antes de sembrar.`
     );
   }
 }
@@ -613,7 +614,7 @@ export async function sincronizarRolesGlobalesBase(): Promise<void> {
     UPDATE rol
     SET es_global = false,
         actualizado_en = NOW()
-    WHERE codigo IN ('LIDER_CUADRANTE', 'PATRULLA_VERIFICADORA', 'DELEGADO_CUADRILLA', 'ASISTENTE_SOCIAL', 'BRIGADISTA')
+    WHERE codigo IN ('LIDER_CUADRANTE', 'PATRULLA_VERIFICADORA', 'CAPATAZ_CUADRILLA', 'ASISTENTE_SOCIAL', 'BRIGADISTA')
       AND es_global IS DISTINCT FROM false
   `.execute(db);
 

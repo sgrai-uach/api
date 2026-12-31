@@ -11,7 +11,7 @@ describe("Secuencia contigua de migraciones Kysely", () => {
       .filter((archivo) => archivo.endsWith(".ts"))
       .sort();
 
-    expect(archivos.length).toBeGreaterThanOrEqual(81);
+    expect(archivos.length).toBeGreaterThanOrEqual(5);
 
     const sufijosVistos = new Set<string>();
 

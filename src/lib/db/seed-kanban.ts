@@ -64,7 +64,7 @@ export async function sembrarDatosKanban() {
   const rolDelegado = await db
     .selectFrom("rol")
     .select("id")
-    .where("codigo", "=", "DELEGADO_CUADRILLA")
+    .where("codigo", "=", "CAPATAZ_CUADRILLA")
     .executeTakeFirst();
   const rolDelegadoId =
     rolDelegado?.id ?? "20000000-0000-4000-8000-000000000005";

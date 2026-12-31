@@ -97,7 +97,7 @@ export async function sembrarEventosPrevencion() {
 
   // 4.1 Patrullas y cuadrilla dedicadas (evita colisiones y doble misión activa con otros seeds)
   const rolPatrullaId = (await resolverRol("PATRULLA_VERIFICADORA")).id;
-  const rolDelegadoId = (await resolverRol("DELEGADO_CUADRILLA")).id;
+  const rolDelegadoId = (await resolverRol("CAPATAZ_CUADRILLA")).id;
 
   const patPrev1Uid = await upsertUsuarioSeed({
     id: "d7600000-0000-4000-8000-000000000001",

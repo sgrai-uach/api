@@ -61,9 +61,11 @@ docker compose up -d postgres redis mailpit clamav
 5. Aplicar migraciones y semillas desde el host (solo desarrollo/QA; bloqueado automáticamente si `NODE_ENV=production`), e iniciar el servidor de desarrollo:
 
 ```bash
-npm run db:migrate && npm run db:seed   # Base + fixtures QA (esquema 001–092; o `npm run db:seed:base` para datos limpios)
+npm run db:migrate && npm run db:seed   # Esquema v1.0 (001–005, 0 usuarios) + seeds base/QA (o `npm run db:seed:base` para datos limpios)
 npm run dev
 ```
+
+> **Provisión inicial en producción (sin seeds):** tras `npm run db:migrate` (que crea únicamente esquema y catálogos con **0 usuarios**), ejecutar `npm run db:bootstrap-admin` pasando `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_RUT` y `BOOTSTRAP_ADMIN_PASSWORD` por variables de entorno. Para sanear cuentas demo heredadas en entornos previos existe `npm run db:purge-demo-users` (`--dry-run` / `--apply`).
 
 El servidor estará disponible en `http://localhost:4001`. Verificar con `GET /api/health`.
 

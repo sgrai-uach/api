@@ -537,7 +537,7 @@ export async function sembrarFixtureH46(): Promise<void> {
     resolverUsuario("encargado@valdivia.cl"),
     resolverRol("ASISTENTE_SOCIAL"),
     resolverRol("PATRULLA_VERIFICADORA"),
-    resolverRol("DELEGADO_CUADRILLA"),
+    resolverRol("CAPATAZ_CUADRILLA"),
   ]);
 
   const asistenteSocial1Id = await upsertUsuarioSeed({

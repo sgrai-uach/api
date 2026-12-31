@@ -81,4 +81,33 @@ describe("coherencia transversal de seeds con el estado actual del sistema", () 
     expect(content).toContain("patrulla.sur.h46@valdivia.cl");
     expect(content).toContain("descontado_de_uso");
   });
+
+  it("seed/index.ts registra usuarios-base como primer módulo y usuarios-qa en tier qa", () => {
+    const indexSrc = leerSeed("scripts/seed/index.ts");
+    const usuariosBaseSrc = leerSeed("scripts/seed/usuarios-base.ts");
+
+    expect(indexSrc).toContain('id: "usuarios-base"');
+    expect(indexSrc).toContain('id: "usuarios-qa"');
+    expect(indexSrc.indexOf('id: "usuarios-base"')).toBeLessThan(
+      indexSrc.indexOf('id: "roles-globales"')
+    );
+    expect(usuariosBaseSrc).toContain("cuadranteId: null");
+  });
+
+  it("ningún script de seed referencia DELEGADO_CUADRILLA", () => {
+    const archivos = [
+      "scripts/seed/index.ts",
+      "scripts/seed/core.ts",
+      "scripts/seed/h25.ts",
+      "scripts/seed/h41.ts",
+      "scripts/seed/h46.ts",
+      "scripts/seed-estados-incidentes.ts",
+      "scripts/seed-eventos-prevencion.ts",
+      "scripts/seed-h21.ts",
+      "src/lib/db/seed-kanban.ts",
+    ];
+    for (const archivo of archivos) {
+      expect(leerSeed(archivo)).not.toContain('"DELEGADO_CUADRILLA"');
+    }
+  });
 });

@@ -28,7 +28,7 @@ export async function sembrarEstadosIncidentes() {
   const fuenteTerreno = fuentes.find((f) => f.nombre === "FUNCIONARIO_TERRENO")?.id ?? fuentes[0]?.id;
 
   // 4. Roles y Usuarios
-  const rolDelegado = await resolverRol("DELEGADO_CUADRILLA");
+  const rolDelegado = await resolverRol("CAPATAZ_CUADRILLA");
   const rolDelegadoId = rolDelegado.id;
 
   const rolBrigadista = await resolverRol("BRIGADISTA");

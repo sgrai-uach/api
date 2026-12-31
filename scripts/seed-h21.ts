@@ -198,10 +198,10 @@ export async function sembrarFixtureH21(
 
   const idRolBrigadista = rolPorCodigo.get("BRIGADISTA");
   const idRolPatrulla = rolPorCodigo.get("PATRULLA_VERIFICADORA");
-  const idRolDelegado = rolPorCodigo.get("DELEGADO_CUADRILLA");
+  const idRolDelegado = rolPorCodigo.get("CAPATAZ_CUADRILLA");
 
   if (!idRolBrigadista || !idRolPatrulla || !idRolDelegado) {
-    throw new Error("No se encontraron los roles BRIGADISTA, PATRULLA_VERIFICADORA o DELEGADO_CUADRILLA.");
+    throw new Error("No se encontraron los roles BRIGADISTA, PATRULLA_VERIFICADORA o CAPATAZ_CUADRILLA.");
   }
 
   const admin = await db
@@ -216,7 +216,9 @@ export async function sembrarFixtureH21(
     .executeTakeFirst();
 
   if (!admin || !encargado) {
-    throw new Error("No se encontraron los usuarios institutionales admin@valdivia.cl / encargado@valdivia.cl.");
+    throw new Error(
+      "No se encontraron los usuarios institucionales admin@valdivia.cl / encargado@valdivia.cl. Ejecute 'npm run db:seed -- --only=usuarios-base' primero."
+    );
   }
 
   const tipos = await db.selectFrom("tipo_incidente").select(["id", "nombre"]).execute();

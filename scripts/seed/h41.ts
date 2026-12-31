@@ -187,7 +187,7 @@ export async function sembrarFixtureH41(
       resolverCuadrante("CUA_SUR"),
       resolverCuadrante("CUA_COSTA"),
       resolverCuadrante("CUA_CALLE_CALLE"),
-      resolverRol("DELEGADO_CUADRILLA"),
+      resolverRol("CAPATAZ_CUADRILLA"),
       resolverRol("BRIGADISTA"),
       resolverRol("PATRULLA_VERIFICADORA"),
       resolverUsuario("admin@valdivia.cl"),

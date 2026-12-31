@@ -330,7 +330,7 @@ export async function sembrarFixtureH25(): Promise<void> {
   `.execute(db);
 
   // 3.1 Misiones de respaldo coherentes para INC-QA-H25-02/04 (COMPLETADA) e INC-QA-H25-03 (EN_CURSO con cuadrilla dedicada)
-  const rolDelegado = await resolverRol("DELEGADO_CUADRILLA");
+  const rolDelegado = await resolverRol("CAPATAZ_CUADRILLA");
   const delegadoH25Id = await upsertUsuarioSeed({
     id: "d2500000-0000-4000-8000-000000000001",
     rut: "18250001-1",
