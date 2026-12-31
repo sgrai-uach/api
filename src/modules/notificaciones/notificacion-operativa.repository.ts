@@ -228,6 +228,72 @@ export async function marcarNotificacionLeidaRepo(
   return mapearNotificacionOperativa(row as unknown as NotificacionPersistida);
 }
 
+export async function crearNotificacionUsuarioRepo(
+  usuarioId: string,
+  params: {
+    tipo: string;
+    titulo: string;
+    mensaje: string;
+    entidadTipo?: string | null;
+    entidadId?: string | null;
+    dedupKey?: string;
+    metadatos?: Record<string, unknown>;
+  }
+): Promise<{ notificacion: NotificacionOperativaItem; duplicada: boolean }> {
+  const existente = await db
+    .selectFrom("notificacion_operativa")
+    .selectAll()
+    .where("usuario_destino_id", "=", usuarioId)
+    .where(sql<boolean>`creado_en >= CURRENT_TIMESTAMP - INTERVAL '10 seconds'`)
+    .where((eb) => {
+      const mismaTexto = eb.and([
+        eb("titulo", "=", params.titulo),
+        eb("mensaje", "=", params.mensaje),
+      ]);
+      if (params.dedupKey) {
+        return eb.or([
+          sql<boolean>`metadatos->>'dedupKey' = ${params.dedupKey}`,
+          mismaTexto,
+        ]);
+      }
+      return mismaTexto;
+    })
+    .orderBy("creado_en", "desc")
+    .limit(1)
+    .executeTakeFirst();
+
+  if (existente) {
+    return {
+      notificacion: mapearNotificacionOperativa(
+        existente as unknown as NotificacionPersistida
+      ),
+      duplicada: true,
+    };
+  }
+
+  const row = await db
+    .insertInto("notificacion_operativa")
+    .values({
+      usuario_destino_id: usuarioId,
+      cuadrante_id: null,
+      tipo: params.tipo,
+      titulo: params.titulo,
+      mensaje: params.mensaje,
+      entidad_tipo: params.entidadTipo ?? null,
+      entidad_id: params.entidadId ?? null,
+      metadatos: JSON.stringify(params.metadatos ?? {}),
+      leida: false,
+      leida_en: null,
+    })
+    .returningAll()
+    .executeTakeFirstOrThrow();
+
+  return {
+    notificacion: mapearNotificacionOperativa(row as unknown as NotificacionPersistida),
+    duplicada: false,
+  };
+}
+
 export async function marcarTodasNotificacionesLeidasRepo(
   usuarioId: string
 ): Promise<number> {

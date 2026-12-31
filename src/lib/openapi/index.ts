@@ -380,6 +380,12 @@ import {
   GeocodificarInversaResponseSchema,
 } from "@/modules/geolocalizacion/geocoding.schema";
 
+import {
+  CrearNotificacionUsuarioSchema,
+  CrearNotificacionUsuarioResponseSchema,
+  NotificacionOperativaItemSchema,
+} from "@/modules/notificaciones/notificacion-operativa.schema";
+
 extendZodWithOpenApi(z);
 
 export const registry = new OpenAPIRegistry();
@@ -5815,6 +5821,10 @@ function registrarEndpointsSolicitudesApoyoYNotificaciones() {
     },
   });
 
+  registry.register("CrearNotificacionUsuarioInput", CrearNotificacionUsuarioSchema);
+  registry.register("NotificacionOperativaItem", NotificacionOperativaItemSchema);
+  registry.register("CrearNotificacionUsuarioResponse", CrearNotificacionUsuarioResponseSchema);
+
   registry.registerPath({
     method: "get",
     path: "/api/notificaciones",
@@ -5822,6 +5832,39 @@ function registrarEndpointsSolicitudesApoyoYNotificaciones() {
     security: [{ BearerAuth: [] }],
     summary: "Listar notificaciones operativas del usuario autenticado",
     responses: { 200: { description: "Lista de notificaciones y contador de no leídas." } },
+  });
+
+  registry.registerPath({
+    method: "post",
+    path: "/api/notificaciones",
+    tags: ["Notificaciones Operativas"],
+    security: [{ BearerAuth: [] }],
+    summary: "Registrar una notificación en el centro de notificaciones del usuario autenticado",
+    request: {
+      body: {
+        required: true,
+        content: {
+          "application/json": { schema: CrearNotificacionUsuarioSchema },
+        },
+      },
+    },
+    responses: {
+      200: {
+        description: "Notificación deduplicada en ventana reciente.",
+        content: {
+          "application/json": { schema: CrearNotificacionUsuarioResponseSchema },
+        },
+      },
+      201: {
+        description: "Notificación creada y emitida al centro de notificaciones.",
+        content: {
+          "application/json": { schema: CrearNotificacionUsuarioResponseSchema },
+        },
+      },
+      400: { description: "Datos de notificación inválidos." },
+      401: { description: "No autenticado." },
+      500: { description: "Error interno del servidor." },
+    },
   });
 
   registry.registerPath({
