@@ -73,29 +73,10 @@ describe("Rutas /api/reportes/senapred/alfa37g y /borrador (H46)", () => {
     expect(body.data.numeroInformeSugerido).toBe("36 A/2026");
   });
 
-  it("GET /alfa37g exige eventoAtpId y retorna 200 con cabeceras oficiales", async () => {
-    const res400 = await GET(
-      new NextRequest("http://localhost:3001/api/reportes/senapred/alfa37g")
-    );
-    expect(res400.status).toBe(400);
-
-    mockExportarService.mockResolvedValueOnce({
-      buffer: Buffer.from("%PDF-1.4\n", "latin1"),
-      contentType: "application/pdf",
-      nombreArchivo: "informe-alfa-36-a-2026-atp-2026-0001.pdf",
-      auditoriaId: "99999999-0000-4000-8000-000000000001",
-      numeroInforme: "36 A/2026",
-      formato: "pdf",
-    });
-
-    const res200 = await GET(
-      new NextRequest(`http://localhost:3001/api/reportes/senapred/alfa37g?eventoAtpId=${ATP_ID}`)
-    );
-    expect(res200.status).toBe(200);
-    expect(res200.headers.get("X-Reporte-Numero-Informe")).toBe("36 A/2026");
-    expect(res200.headers.get("X-Reporte-Auditoria-Id")).toBe(
-      "99999999-0000-4000-8000-000000000001"
-    );
+  it("GET /alfa37g retorna 405 Method Not Allowed (Allow: POST) para evitar mutaciones vía GET (PCG-05)", async () => {
+    const res = await GET();
+    expect(res.status).toBe(405);
+    expect(res.headers.get("Allow")).toBe("POST");
   });
 
   it("POST /alfa37g valida body (400 si OTRO sin texto), propaga 404 y retorna 200 PDF", async () => {
@@ -183,13 +164,6 @@ describe("Rutas /api/reportes/senapred/alfa37g y /borrador (H46)", () => {
       nombre: "Supervisor",
       rol: "Supervisor",
     });
-
-    const resGet = await GET(
-      new NextRequest(
-        `http://localhost:3001/api/reportes/senapred/alfa37g?eventoAtpId=${ATP_ID}&fechaDesde=2026-02-30`
-      )
-    );
-    expect(resGet.status).toBe(400);
 
     const resPost = await POST(
       new NextRequest("http://localhost:3001/api/reportes/senapred/alfa37g", {

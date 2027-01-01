@@ -4,12 +4,24 @@ export interface DatosTemplateRecuperacion {
   minutosExpiracion: number;
 }
 
+export function escaparHtml(texto: string): string {
+  return texto
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 export function generarEmailRecuperacion(datos: DatosTemplateRecuperacion): {
   subject: string;
   text: string;
   html: string;
 } {
   const subject = "Recuperación de contraseña - SGRAI Municipalidad de Valdivia";
+  const nombreHtml = escaparHtml(datos.nombreUsuario);
+  const enlaceHtml = escaparHtml(datos.enlaceRecuperacion);
+  const minutosHtml = escaparHtml(String(datos.minutosExpiracion));
 
   const text = `Estimado(a) ${datos.nombreUsuario}:
 
@@ -51,19 +63,19 @@ Ilustre Municipalidad de Valdivia`;
       <h1>SGRAI — Municipalidad de Valdivia</h1>
     </div>
     <div class="content">
-      <p>Estimado(a) <strong>${datos.nombreUsuario}</strong>,</p>
+      <p>Estimado(a) <strong>${nombreHtml}</strong>,</p>
       <p>Se ha recibido una solicitud para restablecer las credenciales de acceso a su cuenta institucional en el <em>Sistema de Gestión de Recursos para Atención de Incidentes (SGRAI)</em>.</p>
       
       <div class="button-container">
-        <a href="${datos.enlaceRecuperacion}" class="button" target="_blank" rel="noopener noreferrer">Restablecer mi contraseña</a>
+        <a href="${enlaceHtml}" class="button" target="_blank" rel="noopener noreferrer">Restablecer mi contraseña</a>
       </div>
 
       <div class="warning">
-        Este enlace es de uso único y tiene una vigencia máxima de <strong>${datos.minutosExpiracion} minutos</strong>. Tras ser utilizado o expirado el plazo, quedará invalidado automáticamente.
+        Este enlace es de uso único y tiene una vigencia máxima de <strong>${minutosHtml} minutos</strong>. Tras ser utilizado o expirado el plazo, quedará invalidado automáticamente.
       </div>
 
       <p>Si el botón anterior no funciona, puede copiar y pegar la siguiente URL en su navegador:</p>
-      <p class="link-alt">${datos.enlaceRecuperacion}</p>
+      <p class="link-alt">${enlaceHtml}</p>
 
       <p>Si usted no realizó esta solicitud, desestime este correo. Sus credenciales se mantendrán seguras y no se aplicará ningún cambio en su cuenta.</p>
     </div>

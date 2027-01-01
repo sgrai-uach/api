@@ -10,16 +10,15 @@ import { generarTokenJwt, type TokenPayload } from "./jwt";
 import { registrarAuditoriaSeguridad } from "@/lib/logging/security-logger";
 import { normalizarRutChileno, validarRutChileno } from "@/lib/shared/chilean-formats";
 
-// Hash dummy precomputado para mitigar canal lateral de tiempo cuando el usuario no existe
+// Hash dummy precomputado (costo 12) para mitigar canal lateral de tiempo cuando el usuario no existe
 const DUMMY_BCRYPT_HASH =
-  "$2a$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
+  "$2a$12$R9h/cIPz0gi.URNNX3kh2OPST9/PgBkqquzi.Ss7KIUgO2t0jWMUW";
 import {
   PERMISO_CREAR_ROLES,
   PERMISO_ELIMINAR_ROLES,
   PERMISO_GESTIONAR_ROLES,
   PERMISO_LEER_ROLES,
-  PERMISOS_EXCLUSIVOS_TERRENO_Y_ELEGIBILIDAD,
-  esRolAdministrador,
+  PERMISO_TERRENO_UNIDADES_SUPERVISAR,
   evaluarCapacidadesTerreno,
 } from "./permisos.constants";
 import { seguridadRepository, SeguridadRepository } from "./repository";
@@ -78,17 +77,15 @@ export class SeguridadService {
       );
     }
 
-    const esAdmin = esRolAdministrador(usuario.rolCodigo, usuario.rolNombre);
-    if (esAdmin) {
-      return { ...usuario, esAdmin: true, esGlobal: true, cuadranteId: null, permisos: [] };
-    }
-
     const permisosDelRol =
       typeof this.repo.obtenerPermisosEfectivosDeUsuario === "function"
-        ? await this.repo.obtenerPermisosEfectivosDeUsuario(usuario.id, usuario.rolId, false)
+        ? await this.repo.obtenerPermisosEfectivosDeUsuario(usuario.id, usuario.rolId)
         : (await this.repo.obtenerPermisosDeRol?.(usuario.rolId)) ?? [];
 
-    const tienePermiso = permisosDelRol.some((p) => permisosRequeridos.includes(p));
+    const tienePermiso =
+      permisosRequeridos.length === 0
+        ? permisosDelRol.includes(PERMISO_TERRENO_UNIDADES_SUPERVISAR)
+        : permisosDelRol.some((p) => permisosRequeridos.includes(p));
 
     if (!tienePermiso) {
       await registrarAuditoriaSeguridad({
@@ -100,11 +97,15 @@ export class SeguridadService {
       });
       throw new ForbiddenError(
         mensajeError ??
-          "Acceso denegado. Se requiere el perfil de Administrador o permisos de gestión de roles para acceder."
+          "Acceso denegado. No cuenta con los permisos requeridos para acceder."
       );
     }
 
-    return { ...usuario, esAdmin: false, permisos: permisosDelRol };
+    return {
+      ...usuario,
+      esAdmin: permisosDelRol.includes(PERMISO_TERRENO_UNIDADES_SUPERVISAR),
+      permisos: permisosDelRol,
+    };
   }
 
   /**
@@ -160,14 +161,14 @@ export class SeguridadService {
     usuarioAutenticado: UsuarioAutenticado,
     meta?: { ip?: string | null; userAgent?: string | null }
   ): Promise<CrearRolResponse> {
-    if (!esRolAdministrador(undefined, usuarioAutenticado.rolNombre)) {
-      const permisosDelOperador =
-        (await this.repo.obtenerPermisosDeRol?.(usuarioAutenticado.rolId)) ?? [];
-      if (!permisosDelOperador.includes(PERMISO_CREAR_ROLES)) {
-        throw new ForbiddenError(
-          "Acceso denegado. Se requiere el permiso 'seguridad:roles:crear' para crear roles."
-        );
-      }
+    const permisosDelOperador =
+      usuarioAutenticado.permisos ??
+      (await this.repo.obtenerPermisosDeRol?.(usuarioAutenticado.rolId)) ??
+      [];
+    if (!permisosDelOperador.includes(PERMISO_CREAR_ROLES)) {
+      throw new ForbiddenError(
+        "Acceso denegado. Se requiere el permiso 'seguridad:roles:crear' para crear roles."
+      );
     }
 
     const codigoNormalizado = (
@@ -241,21 +242,21 @@ export class SeguridadService {
     usuarioAutenticado: UsuarioAutenticado,
     meta?: { ip?: string | null; userAgent?: string | null }
   ): Promise<EliminarRolResponse> {
-    if (!esRolAdministrador(undefined, usuarioAutenticado.rolNombre)) {
-      const permisosDelOperador =
-        (await this.repo.obtenerPermisosDeRol?.(usuarioAutenticado.rolId)) ?? [];
-      if (!permisosDelOperador.includes(PERMISO_ELIMINAR_ROLES)) {
-        throw new ForbiddenError(
-          "Acceso denegado. Se requiere el permiso 'seguridad:roles:eliminar' para eliminar roles."
-        );
-      }
+    const permisosDelOperador =
+      usuarioAutenticado.permisos ??
+      (await this.repo.obtenerPermisosDeRol?.(usuarioAutenticado.rolId)) ??
+      [];
+    if (!permisosDelOperador.includes(PERMISO_ELIMINAR_ROLES)) {
+      throw new ForbiddenError(
+        "Acceso denegado. Se requiere el permiso 'seguridad:roles:eliminar' para eliminar roles."
+      );
     }
 
     const eliminado = await this.repo.eliminarRol(rolId);
 
     await registrarAuditoriaSeguridad({
       evento: "ROL_ELIMINADO",
-      severidad: "WARN",
+      severidad: "HIGH",
       modulo: "ROLES_PERMISOS",
       accion: "ELIMINAR",
       entidadTipo: "rol",
@@ -289,14 +290,14 @@ export class SeguridadService {
     usuarioAutenticado: UsuarioAutenticado,
     meta?: { ip?: string | null; userAgent?: string | null }
   ): Promise<ActualizarRolResponse> {
-    if (!esRolAdministrador(undefined, usuarioAutenticado.rolNombre)) {
-      const permisosDelOperador =
-        (await this.repo.obtenerPermisosDeRol?.(usuarioAutenticado.rolId)) ?? [];
-      if (!permisosDelOperador.includes(PERMISO_GESTIONAR_ROLES)) {
-        throw new ForbiddenError(
-          "Acceso denegado. Se requiere el permiso 'seguridad:roles:gestionar' para modificar el alcance territorial de un rol."
-        );
-      }
+    const permisosDelOperador =
+      usuarioAutenticado.permisos ??
+      (await this.repo.obtenerPermisosDeRol?.(usuarioAutenticado.rolId)) ??
+      [];
+    if (!permisosDelOperador.includes(PERMISO_GESTIONAR_ROLES)) {
+      throw new ForbiddenError(
+        "Acceso denegado. Se requiere el permiso 'seguridad:roles:gestionar' para modificar el alcance territorial de un rol."
+      );
     }
 
     const resultado = await this.repo.actualizarAlcanceRol(rolId, {
@@ -392,14 +393,14 @@ export class SeguridadService {
     meta?: { ip?: string | null; userAgent?: string | null }
   ): Promise<ActualizarPermisosRolResponseDTO> {
     // 0. Validar que el operador posea permiso para gestionar roles
-    if (!esRolAdministrador(undefined, usuarioAutenticado.rolNombre)) {
-      const permisosDelOperador =
-        (await this.repo.obtenerPermisosDeRol?.(usuarioAutenticado.rolId)) ?? [];
-      if (!permisosDelOperador.includes(PERMISO_GESTIONAR_ROLES)) {
-        throw new ForbiddenError(
-          "Acceso denegado. Se requiere el permiso 'seguridad:roles:gestionar' para modificar roles."
-        );
-      }
+    const permisosDelOperador =
+      usuarioAutenticado.permisos ??
+      (await this.repo.obtenerPermisosDeRol?.(usuarioAutenticado.rolId)) ??
+      [];
+    if (!permisosDelOperador.includes(PERMISO_GESTIONAR_ROLES)) {
+      throw new ForbiddenError(
+        "Acceso denegado. Se requiere el permiso 'seguridad:roles:gestionar' para modificar roles."
+      );
     }
 
     // 1. Validar que el rol a modificar exista
@@ -409,8 +410,13 @@ export class SeguridadService {
       throw new NotFoundError(`Perfil con ID '${rolId}' no encontrado.`);
     }
 
-    // 2. Regla de dominio: Protección contra Auto-bloqueo del rol Administrador
-    if (rol.nombre === "Administrador") {
+    // 2. Regla de dominio: Protección contra Auto-bloqueo si el operador modifica su propio rol
+    const esRolDelOperador = rol.id === usuarioAutenticado.rolId;
+    const rolGestionaSeguridad = Boolean(
+      rol.esSistema &&
+        (rol.permisos ?? []).some((p) => p.codigo === PERMISO_GESTIONAR_ROLES)
+    );
+    if (esRolDelOperador || rolGestionaSeguridad) {
       const permisoGestionar = await this.repo.obtenerPermisoPorCodigo(
         PERMISO_GESTIONAR_ROLES
       );
@@ -463,7 +469,7 @@ export class SeguridadService {
 
     await registrarAuditoriaSeguridad({
       evento: "PERMISOS_ROL_ACTUALIZADOS",
-      severidad: "WARN",
+      severidad: "HIGH",
       modulo: "ROLES_PERMISOS",
       accion: "CAMBIAR_PERMISOS",
       entidadTipo: "rol",
@@ -498,7 +504,7 @@ export class SeguridadService {
    */
   async login(
     input: LoginRequestDTO,
-    meta?: { ip?: string | null; userAgent?: string | null }
+    meta?: { ip?: string | null; userAgent?: string | null; ambito?: "web" | "terreno" | null }
   ): Promise<LoginResponseDTO> {
     const identificador = normalizarIdentificador(input.identificador);
     const usuario = await this.repo.obtenerUsuarioParaLogin(identificador);
@@ -531,10 +537,6 @@ export class SeguridadService {
 
       if (tiempoBloqueo > ahora) {
         await bcrypt.compare(input.password, DUMMY_BCRYPT_HASH).catch(() => false);
-        const minutosRestantes = Math.max(
-          1,
-          Math.ceil((tiempoBloqueo - ahora) / (1000 * 60))
-        );
         await registrarAuditoriaSeguridad({
           evento: "LOGIN_BLOQUEADO",
           severidad: "HIGH",
@@ -543,10 +545,10 @@ export class SeguridadService {
           userAgent: meta?.userAgent ?? null,
           ruta: "/api/seguridad/login",
           metodo: "POST",
-          codigoHttp: 403,
+          codigoHttp: 401,
         });
-        throw new ForbiddenError(
-          `Cuenta temporalmente bloqueada por múltiples intentos fallidos. Intente nuevamente en ${minutosRestantes} minuto(s) o contacte al Administrador.`
+        throw new UnauthorizedError(
+          "Credenciales inválidas o acceso temporalmente restringido."
         );
       } else {
         // El periodo de bloqueo finalizó, restablecer contador
@@ -608,11 +610,11 @@ export class SeguridadService {
           userAgent: meta?.userAgent ?? null,
           ruta: "/api/seguridad/login",
           metodo: "POST",
-          codigoHttp: 403,
+          codigoHttp: 401,
           detalle: { intentos: nuevosIntentos },
         });
-        throw new ForbiddenError(
-          `Su cuenta ha sido bloqueada temporalmente tras ${maxIntentos} intentos fallidos. Intente nuevamente en ${bloqueoMinutos} minutos.`
+        throw new UnauthorizedError(
+          "Credenciales inválidas o acceso temporalmente restringido."
         );
       }
 
@@ -651,7 +653,36 @@ export class SeguridadService {
       );
     }
 
-    // 4. Registrar login exitoso (reinicia intentos fallidos y actualiza ultimo_acceso)
+    // 4. Cargar lista de permisos efectivos y validar ámbito antes de registrar LOGIN_EXITOSO
+    let permisos: string[] = [];
+    if (typeof this.repo.obtenerPermisosEfectivosDeUsuario === "function") {
+      permisos = await this.repo.obtenerPermisosEfectivosDeUsuario(
+        usuario.id,
+        usuario.rol_id
+      );
+    } else {
+      permisos = await this.repo.obtenerPermisosDeRol(usuario.rol_id);
+    }
+
+    const capacidades = evaluarCapacidadesTerreno(permisos);
+
+    if (meta?.ambito === "terreno" && !capacidades.puedeAccederTerreno) {
+      await registrarAuditoriaSeguridad({
+        evento: "ACCESO_DENEGADO_TERRENO",
+        severidad: "WARN",
+        usuarioId: usuario.id,
+        ip: meta?.ip ?? null,
+        userAgent: meta?.userAgent ?? null,
+        ruta: "/api/seguridad/login",
+        metodo: "POST",
+        codigoHttp: 403,
+      });
+      throw new ForbiddenError(
+        "Acceso restringido a personal con permiso de acceso a terreno."
+      );
+    }
+
+    // 5. Registrar login exitoso (reinicia intentos fallidos y actualiza ultimo_acceso)
     await this.repo.registrarLoginExitoso(usuario.id);
 
     await registrarAuditoriaSeguridad({
@@ -664,26 +695,6 @@ export class SeguridadService {
       metodo: "POST",
       codigoHttp: 200,
     });
-
-    // 5. Cargar lista de permisos efectivos asignados
-    const esAdmin = esRolAdministrador(usuario.rol_codigo, usuario.rol_nombre);
-    let permisos: string[] = [];
-    if (typeof this.repo.obtenerPermisosEfectivosDeUsuario === "function") {
-      permisos = await this.repo.obtenerPermisosEfectivosDeUsuario(
-        usuario.id,
-        usuario.rol_id,
-        esAdmin
-      );
-    } else if (esAdmin) {
-      const todos = await this.repo.obtenerTodosLosPermisos();
-      permisos = todos
-        .map((p) => p.codigo)
-        .filter((c) => !PERMISOS_EXCLUSIVOS_TERRENO_Y_ELEGIBILIDAD.has(c));
-    } else {
-      permisos = await this.repo.obtenerPermisosDeRol(usuario.rol_id);
-    }
-
-    const capacidades = evaluarCapacidadesTerreno(permisos, esAdmin);
 
     // 6. Generar JWT firmado con token_version y capacidades de acceso
     const tokenPayload: TokenPayload = {

@@ -16,7 +16,7 @@ const CUADRANTE_SUR = "10000000-0000-4000-8000-000000000002";
 
 describe("alcance-territorial.service", () => {
   it("no restringe a Administradores ni roles globales", async () => {
-    const admin = { id: "u1", esAdmin: true, esGlobal: false, cuadranteId: null, permisos: [] };
+    const admin = { id: "u1", esAdmin: true, esGlobal: true, cuadranteId: null, permisos: [] };
     const encargado = {
       id: "u2",
       esAdmin: false,

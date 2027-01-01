@@ -81,7 +81,7 @@ describe("Regresión RBAC: Permisos de terreno, cierre transitivo y cero hardcod
       expect(soloWeb.soloTerreno).toBe(false);
       expect(soloWeb.esFichaTerreno).toBe(false);
 
-      const admin = evaluarCapacidadesTerreno([], true);
+      const admin = evaluarCapacidadesTerreno([PERMISO_KANBAN_INCIDENTES]);
       expect(admin.puedeAccederTerreno).toBe(false);
       expect(admin.puedeAccederWeb).toBe(true);
       expect(admin.soloTerreno).toBe(false);

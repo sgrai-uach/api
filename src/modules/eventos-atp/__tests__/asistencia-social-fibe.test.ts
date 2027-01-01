@@ -270,6 +270,7 @@ describe("HU-71 - Registro de Ficha FIBE (Schema y Servicio)", () => {
         id: USUARIO_ID,
         rol: "Administrador",
         esAdmin: true,
+        permisos: ["terreno:unidades:supervisar"],
       });
       mockRegistrarFichaFibeRepo.mockResolvedValueOnce({
         ok: true,

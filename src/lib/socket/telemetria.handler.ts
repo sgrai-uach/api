@@ -13,7 +13,11 @@ import {
   usuarioPerteneceACuadrilla,
   usuarioPerteneceAPatrulla,
 } from "@/modules/seguridad/terreno-scope.service";
-import { verificarAlgunPermiso } from "@/modules/seguridad/auth.service";
+import {
+  obtenerUsuarioActivoYPermisos,
+  verificarAlgunPermiso,
+} from "@/modules/seguridad/auth.service";
+import { verificarRateLimit } from "@/lib/security/rate-limit";
 import { ForbiddenError, UnauthorizedError } from "@/modules/seguridad/errors";
 import { db } from "@/lib/db";
 import {
@@ -57,46 +61,20 @@ export type TypedSocketIOServer = SocketIOServer<
   SocketData
 >;
 
-const SALAS_OPERATIVAS_EXACTAS = new Set([
-  "mapa",
-  "encargado",
-  "sala:encargados",
-  "centro_mando",
-  "asistente_social",
-  "supervisor",
-  "operaciones",
-  "call-center",
-  "admin",
-  "administrador",
-]);
-
-const PREFIJOS_SALAS_OPERATIVAS = [
-  "patrulla:",
-  "cuadrilla:",
-  "mision:",
-  "cuadrante:",
-  "usuario:",
-  "solicitudes_apoyo:",
-  "sala:",
-];
+const SALA_SEGUIMIENTO_PUBLICA_REGEX = /^(?:sala:)?seguimiento:[a-z0-9-]{4,36}$/;
 
 /**
- * Determina si una sala de Socket.io corresponde a información operativa restringida
- * que requiere sesión autenticada mediante JWT (ej. 'mapa', 'encargado', 'patrulla:{id}').
- * Salas públicas de seguimiento ciudadano (ej. 'seguimiento:{codigo}') permanecen abiertas.
+ * Política allowlist (default-deny) para salas de Socket.io (PCG-05):
+ * Únicamente las salas públicas de seguimiento ciudadano (`seguimiento:{codigo}` o
+ * `sala:seguimiento:{codigo}`) están abiertas sin JWT. Toda otra sala se considera
+ * restringida y requiere autenticación + autorización explícita.
  */
 export function esSalaRestringida(room: string): boolean {
   const normalizada = room.trim().toLowerCase();
-  if (
-    normalizada.startsWith("seguimiento:") ||
-    normalizada.startsWith("sala:seguimiento:")
-  ) {
+  if (SALA_SEGUIMIENTO_PUBLICA_REGEX.test(normalizada)) {
     return false;
   }
-  if (SALAS_OPERATIVAS_EXACTAS.has(normalizada)) {
-    return true;
-  }
-  return PREFIJOS_SALAS_OPERATIVAS.some((prefijo) => normalizada.startsWith(prefijo));
+  return true;
 }
 
 /**
@@ -172,6 +150,15 @@ export async function verificarAutorizacionSala(
     );
     if (!res.ok) return { ok: false, error: res.error };
 
+    const { soloTerreno } = evaluarCapacidadesTerreno(res.actor.permisos);
+    if (soloTerreno) {
+      return {
+        ok: false,
+        error:
+          "Los perfiles exclusivamente de terreno deben suscribirse únicamente a su unidad o misión asignada.",
+      };
+    }
+
     if (esActorRestringidoACuadrante(res.actor)) {
       if (!res.actor.cuadranteId || res.actor.cuadranteId !== targetCuadranteId) {
         return {
@@ -215,10 +202,7 @@ export async function verificarAutorizacionSala(
       `No cuenta con permisos operativos del Centro de Mando para suscribirse a '${room}'.`
     );
     if (!res.ok) return { ok: false, error: res.error };
-    const { soloTerreno } = evaluarCapacidadesTerreno(
-      res.actor.permisos,
-      Boolean(res.actor.esAdmin)
-    );
+    const { soloTerreno } = evaluarCapacidadesTerreno(res.actor.permisos);
     if (soloTerreno || esActorRestringidoACuadrante(res.actor)) {
       return {
         ok: false,
@@ -275,8 +259,7 @@ export async function verificarAutorizacionSala(
     cuadranteId?: string | null;
     permisos: string[];
   }) => {
-    if (actor.esAdmin) return true;
-    const { soloTerreno } = evaluarCapacidadesTerreno(actor.permisos, false);
+    const { soloTerreno } = evaluarCapacidadesTerreno(actor.permisos);
     if (
       soloTerreno ||
       esActorRestringidoACuadrante({ ...actor, id: actor.id ?? socketData.userId ?? "" })
@@ -296,7 +279,7 @@ export async function verificarAutorizacionSala(
       return { ok: false, error: "Identificador de patrulla inválido para sala." };
     }
     try {
-      const actor = await verificarAlgunPermiso(socketData.userId, []);
+      const actor = await obtenerUsuarioActivoYPermisos(socketData.userId);
       if (esActorMandoGlobal(actor)) {
         return { ok: true };
       }
@@ -330,7 +313,7 @@ export async function verificarAutorizacionSala(
       return { ok: false, error: "Identificador de cuadrilla inválido para sala." };
     }
     try {
-      const actor = await verificarAlgunPermiso(socketData.userId, []);
+      const actor = await obtenerUsuarioActivoYPermisos(socketData.userId);
       if (esActorMandoGlobal(actor)) {
         return { ok: true };
       }
@@ -360,6 +343,9 @@ export async function verificarAutorizacionSala(
 
   if (normalizada.startsWith("mision:")) {
     const misionId = room.trim().slice("mision:".length).trim();
+    if (!z.string().uuid().safeParse(misionId).success) {
+      return { ok: false, error: "Identificador de misión inválido para sala." };
+    }
     const res = await validarPermisosSala(
       [PERMISO_LEER_MISION],
       "No fue posible validar permisos para suscribirse a la sala de misión."
@@ -367,7 +353,7 @@ export async function verificarAutorizacionSala(
     if (!res.ok) return { ok: false, error: res.error };
 
     if (esActorRestringidoACuadrante(res.actor)) {
-      if (!z.string().uuid().safeParse(misionId).success || !res.actor.cuadranteId) {
+      if (!res.actor.cuadranteId) {
         return { ok: false, error: "No está autorizado para suscribirse a esta misión." };
       }
       const mision = await db
@@ -450,6 +436,8 @@ export function registrarMiddlewareAuthSocket(io: TypedSocketIOServer): void {
         await verificarVigenciaTokenEnServidor(payload);
         socket.data.userId = payload.sub;
         socket.data.role = payload.rolCodigo;
+        socket.data.jti = payload.jti;
+        socket.data.exp = payload.exp;
       } catch {
         return next(new Error("Autenticación inválida: token no válido, expirado o revocado"));
       }
@@ -478,6 +466,19 @@ export function procesarMensajeRedisSocket(
       return false;
     }
 
+    if (parsed.room === "__auth_revoke__" && String(parsed.event) === "__auth_revoke__") {
+      const p = (parsed.payload ?? {}) as { usuarioId?: string; jti?: string };
+      for (const [, socket] of io.sockets.sockets) {
+        if (
+          (p.jti && socket.data?.jti === p.jti) ||
+          (p.usuarioId && socket.data?.userId === p.usuarioId && !p.jti)
+        ) {
+          socket.disconnect(true);
+        }
+      }
+      return true;
+    }
+
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (io.to(parsed.room) as any).emit(parsed.event, parsed.payload);
     return true;
@@ -493,13 +494,38 @@ export function procesarMensajeRedisSocket(
  */
 export function registrarHandlersBaseYTelemetria(io: TypedSocketIOServer): void {
   io.on("connection", (socket) => {
+    const verificarVigenciaSocket = (): boolean => {
+      if (
+        typeof socket.data?.exp === "number" &&
+        Math.floor(Date.now() / 1000) >= socket.data.exp
+      ) {
+        socket.disconnect(true);
+        return false;
+      }
+      return true;
+    };
+
     const manejarIngresoSala = async (
       room: string,
       callback?: (response: { ok: boolean; error?: string }) => void
     ) => {
       try {
+        if (!verificarVigenciaSocket()) {
+          callback?.({ ok: false, error: "Sesión expirada." });
+          return;
+        }
         if (typeof room !== "string" || room.trim() === "") {
           callback?.({ ok: false, error: "Nombre de sala inválido." });
+          return;
+        }
+
+        const rl = await verificarRateLimit({
+          clave: `socket:join:${socket.data?.userId ?? socket.id}`,
+          limite: 30,
+          ventanaSegundos: 60,
+        });
+        if (!rl.permitido) {
+          callback?.({ ok: false, error: "Límite de suscripciones a salas excedido." });
           return;
         }
 
@@ -554,6 +580,23 @@ export function registrarHandlersBaseYTelemetria(io: TypedSocketIOServer): void 
 
     socket.on("telemetria:posicion", async (data, callback) => {
       try {
+        if (!verificarVigenciaSocket()) {
+          callback?.({ ok: false, codigo: "SESION_EXPIRADA", error: "Sesión expirada." });
+          return;
+        }
+        const rl = await verificarRateLimit({
+          clave: `socket:telemetria:${socket.data?.userId ?? socket.id}`,
+          limite: 60,
+          ventanaSegundos: 60,
+        });
+        if (!rl.permitido) {
+          callback?.({
+            ok: false,
+            codigo: "RATE_LIMIT",
+            error: "Límite de envío de telemetría excedido.",
+          });
+          return;
+        }
         const resultado = await procesarTelemetriaPosicionService(data, {
           usuarioId: socket.data.userId,
           rolCodigo: socket.data.role,

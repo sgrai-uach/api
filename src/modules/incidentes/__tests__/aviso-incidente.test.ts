@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   validarRutChileno,
   normalizarRutChileno,
@@ -9,7 +9,10 @@ import {
   TIPOS_AFECTACION,
   DETALLE_ESTADOS_SEGUIMIENTO,
 } from "../aviso-incidente.schema";
-import { geocodificarDireccion } from "@/modules/geolocalizacion/geocoding.service";
+import {
+  geocodificarDireccion,
+  limpiarCacheGeocodingParaTests,
+} from "@/modules/geolocalizacion/geocoding.service";
 import * as repository from "../aviso-incidente.repository";
 import * as socket from "@/lib/socket";
 import {
@@ -159,7 +162,16 @@ describe("Módulo Incidentes - Avisos e Incidentes (ERD Alignment)", () => {
   });
 
   describe("4. Servicio de Geocodificación (geocodificarDireccion)", () => {
-    it("debe resolver sectores conocidos de Valdivia a coordenadas locales", async () => {
+    beforeEach(() => {
+      limpiarCacheGeocodingParaTests();
+      vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("Sin red en test"));
+    });
+
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
+
+    it("debe resolver sectores conocidos de Valdivia a coordenadas locales cuando no hay red", async () => {
       const coordAlemania = await geocodificarDireccion("Av. Alemania 550");
       expect(coordAlemania.latitud).toBeCloseTo(-39.8175, 2);
       expect(coordAlemania.longitud).toBeCloseTo(-73.2412, 2);

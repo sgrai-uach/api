@@ -373,6 +373,19 @@ import {
   ListarLimitesCuadrantesResponseSchema,
 } from "@/modules/geolocalizacion/cuadrante.schema";
 
+import {
+  GeocodificarDireccionQuerySchema,
+  GeocodificarDireccionResponseSchema,
+  GeocodificarInversaQuerySchema,
+  GeocodificarInversaResponseSchema,
+} from "@/modules/geolocalizacion/geocoding.schema";
+
+import {
+  CrearNotificacionUsuarioSchema,
+  CrearNotificacionUsuarioResponseSchema,
+  NotificacionOperativaItemSchema,
+} from "@/modules/notificaciones/notificacion-operativa.schema";
+
 extendZodWithOpenApi(z);
 
 export const registry = new OpenAPIRegistry();
@@ -5167,6 +5180,70 @@ registry.registerPath({
   },
 });
 
+// GET /api/geolocalizacion/geocodificar (Geocodificación directa acotada a Valdivia)
+registry.registerPath({
+  method: "get",
+  path: "/api/geolocalizacion/geocodificar",
+  summary: "Geocodificar dirección en Valdivia",
+  description:
+    "Resuelve una dirección textual dentro de la comuna de Valdivia a coordenadas WGS84 usando OpenStreetMap Nominatim (con caché Redis y respaldo controlado por sectores). Endpoint público con rate limit por IP.",
+  tags: ["Geolocalizacion"],
+  request: {
+    query: GeocodificarDireccionQuerySchema,
+  },
+  responses: {
+    200: {
+      description: "Resultado de geocodificación obtenido exitosamente",
+      content: {
+        "application/json": {
+          schema: GeocodificarDireccionResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Parámetro de dirección inválido",
+    },
+    429: {
+      description: "Límite de consultas por IP excedido",
+    },
+    500: {
+      description: "Error interno al geocodificar la dirección",
+    },
+  },
+});
+
+// GET /api/geolocalizacion/geocodificar-inversa (Geocodificación inversa acotada a Valdivia)
+registry.registerPath({
+  method: "get",
+  path: "/api/geolocalizacion/geocodificar-inversa",
+  summary: "Geocodificación inversa en Valdivia",
+  description:
+    "Resuelve coordenadas WGS84 a una dirección legible en Valdivia usando OpenStreetMap Nominatim (con caché Redis y respaldo por sector cercano). Endpoint público con rate limit por IP.",
+  tags: ["Geolocalizacion"],
+  request: {
+    query: GeocodificarInversaQuerySchema,
+  },
+  responses: {
+    200: {
+      description: "Dirección resuelta exitosamente",
+      content: {
+        "application/json": {
+          schema: GeocodificarInversaResponseSchema,
+        },
+      },
+    },
+    400: {
+      description: "Coordenadas inválidas",
+    },
+    429: {
+      description: "Límite de consultas por IP excedido",
+    },
+    500: {
+      description: "Error interno al resolver la dirección",
+    },
+  },
+});
+
 // POST /api/misiones/{id}/apoyo (HU-44: Solicitar apoyo adicional en terreno)
 registry.registerPath({
   method: "post",
@@ -5500,63 +5577,6 @@ registry.registerPath({
 });
 
 registry.registerPath({
-  method: "get",
-  path: "/api/reportes/senapred/alfa37g",
-  summary: "Exportar Informe ALFA oficial SENAPRED vinculado a Evento ATP (H46)",
-  description:
-    "Genera y descarga el Informe ALFA oficial (PDF 1 página horizontal o CSV UTF-8) consolidando automáticamente el Evento ATP especificado. Registra auditoría persistente con correlativo anual. Requiere permiso 'reportes:senapred:exportar'.",
-  tags: ["Reportería y Analítica"],
-  security: [{ BearerAuth: [] }],
-  request: {
-    query: ExportarSenapredAlfa37gQuerySchema,
-  },
-  responses: {
-    200: {
-      description: "Informe ALFA oficial generado y descargado exitosamente",
-      headers: z.object({
-        "Content-Disposition": z.string().openapi({
-          example: 'attachment; filename="informe-alfa-36-a-2026-atp-2026-0001.pdf"',
-        }),
-        "X-Reporte-Auditoria-Id": z.string().uuid().openapi({
-          description: "UUID del registro persistente en auditoria_exportacion_reporte",
-        }),
-        "X-Reporte-Numero-Informe": z.string().openapi({
-          description: "Número oficial correlativo emitido (ej. 36 A/2026)",
-        }),
-      }),
-      content: {
-        "application/pdf": {
-          schema: z.string().openapi({
-            format: "binary",
-            description: "Documento PDF oficial del Informe ALFA (A4 Horizontal, 1 página)",
-          }),
-        },
-        "text/csv": {
-          schema: z.string().openapi({
-            description: "Archivo CSV UTF-8 con BOM delimitado por punto y coma",
-          }),
-        },
-      },
-    },
-    400: {
-      description: "Parámetros inválidos (eventoAtpId ausente, fechas inválidas o formato inválido)",
-    },
-    401: {
-      description: "No autenticado / token Bearer ausente o inválido",
-    },
-    403: {
-      description: "Acceso denegado. Se requiere el permiso 'reportes:senapred:exportar'.",
-    },
-    404: {
-      description: "Evento ATP o cuadrante municipal no encontrada",
-    },
-    500: {
-      description: "Error interno del servidor al generar el Informe ALFA oficial",
-    },
-  },
-});
-
-registry.registerPath({
   method: "post",
   path: "/api/reportes/senapred/alfa37g",
   summary: "Emitir y descargar Informe ALFA oficial SENAPRED con datos revisados (H46)",
@@ -5744,6 +5764,10 @@ function registrarEndpointsSolicitudesApoyoYNotificaciones() {
     },
   });
 
+  registry.register("CrearNotificacionUsuarioInput", CrearNotificacionUsuarioSchema);
+  registry.register("NotificacionOperativaItem", NotificacionOperativaItemSchema);
+  registry.register("CrearNotificacionUsuarioResponse", CrearNotificacionUsuarioResponseSchema);
+
   registry.registerPath({
     method: "get",
     path: "/api/notificaciones",
@@ -5751,6 +5775,39 @@ function registrarEndpointsSolicitudesApoyoYNotificaciones() {
     security: [{ BearerAuth: [] }],
     summary: "Listar notificaciones operativas del usuario autenticado",
     responses: { 200: { description: "Lista de notificaciones y contador de no leídas." } },
+  });
+
+  registry.registerPath({
+    method: "post",
+    path: "/api/notificaciones",
+    tags: ["Notificaciones Operativas"],
+    security: [{ BearerAuth: [] }],
+    summary: "Registrar una notificación en el centro de notificaciones del usuario autenticado",
+    request: {
+      body: {
+        required: true,
+        content: {
+          "application/json": { schema: CrearNotificacionUsuarioSchema },
+        },
+      },
+    },
+    responses: {
+      200: {
+        description: "Notificación deduplicada en ventana reciente.",
+        content: {
+          "application/json": { schema: CrearNotificacionUsuarioResponseSchema },
+        },
+      },
+      201: {
+        description: "Notificación creada y emitida al centro de notificaciones.",
+        content: {
+          "application/json": { schema: CrearNotificacionUsuarioResponseSchema },
+        },
+      },
+      400: { description: "Datos de notificación inválidos." },
+      401: { description: "No autenticado." },
+      500: { description: "Error interno del servidor." },
+    },
   });
 
   registry.registerPath({

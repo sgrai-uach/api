@@ -21,7 +21,13 @@ loadEnvConfig(process.cwd());
 
 import { db } from "../src/lib/db";
 import { sql } from "kysely";
-import { limpiarReferenciasRecursoSeed } from "./seed/core";
+import {
+  HASH_VALDIVIA_2026,
+  limpiarReferenciasRecursoSeed,
+  resolverRol,
+  upsertPersonalSeed,
+  upsertUsuarioSeed,
+} from "./seed/core";
 
 const IDS = {
   usuarioEncargado: "00000000-0000-4000-8000-000000000003", // encargado@valdivia.cl
@@ -39,8 +45,12 @@ const IDS = {
     motosierras: "73000000-0000-4000-8000-000000000005",
     kitHerramientas: "73000000-0000-4000-8000-000000000006",
   },
-  patrullaCosta: "f1000000-0000-4000-8000-000000000030",
-  patrullaNorte: "f1000000-0000-4000-8000-000000000010",
+  patrullaCosta: "73500000-0000-4000-8000-000000000001",
+  patrullaNorte: "73500000-0000-4000-8000-000000000002",
+  usuarioPatrullaCosta: "73600000-0000-4000-8000-000000000001",
+  usuarioPatrullaNorte: "73600000-0000-4000-8000-000000000002",
+  personalPatrullaCosta: "73700000-0000-4000-8000-000000000001",
+  personalPatrullaNorte: "73700000-0000-4000-8000-000000000002",
   operativos: {
     rec1: "73100000-0000-4000-8000-000000000001",
     rec2: "73100000-0000-4000-8000-000000000002",
@@ -103,35 +113,86 @@ export async function limpiarFixtureH73(executor: any = db) {
   // Eliminar recursos del fixture
   await limpiarReferenciasRecursoSeed(executor, recuIds);
   await sql`DELETE FROM recurso WHERE id IN (${sql.join(recuIds.map((id) => sql`${id}`))})`.execute(executor);
+  await sql`DELETE FROM patrulla_personal WHERE patrulla_id IN (${IDS.patrullaCosta}, ${IDS.patrullaNorte})`.execute(executor);
+  await sql`DELETE FROM patrulla_verificadora WHERE id IN (${IDS.patrullaCosta}, ${IDS.patrullaNorte})`.execute(executor);
 
   console.log("Limpieza de fixture H73 completada.");
 }
 
 export async function sembrarFixtureH73() {
+  const rolPatrullaId = (await resolverRol("PATRULLA_VERIFICADORA")).id;
+  const uidCosta = await upsertUsuarioSeed({
+    id: IDS.usuarioPatrullaCosta,
+    rut: "18730001-0",
+    nombres: "Álvaro",
+    apellidos: "H73 Costa",
+    email: "patrulla.costa.h73@valdivia.cl",
+    telefono: "+56973000001",
+    rolId: rolPatrullaId,
+    cuadranteId: IDS.cuadrantes.costa,
+    passwordHash: HASH_VALDIVIA_2026,
+    estadoOperativo: "en_mision",
+  });
+  const pidCosta = await upsertPersonalSeed({
+    id: IDS.personalPatrullaCosta,
+    usuarioId: uidCosta,
+    cuadranteId: IDS.cuadrantes.costa,
+    cargo: "Inspector de Recuperación",
+    especialidad: "Operativos de recuperación costera",
+    disponibleTerreno: true,
+  });
+  const uidNorte = await upsertUsuarioSeed({
+    id: IDS.usuarioPatrullaNorte,
+    rut: "18730002-9",
+    nombres: "Renata",
+    apellidos: "H73 Norte",
+    email: "patrulla.norte.h73@valdivia.cl",
+    telefono: "+56973000002",
+    rolId: rolPatrullaId,
+    cuadranteId: IDS.cuadrantes.norte,
+    passwordHash: HASH_VALDIVIA_2026,
+    estadoOperativo: "disponible",
+  });
+  const pidNorte = await upsertPersonalSeed({
+    id: IDS.personalPatrullaNorte,
+    usuarioId: uidNorte,
+    cuadranteId: IDS.cuadrantes.norte,
+    cargo: "Inspector de Recuperación",
+    especialidad: "Despeje y rehabilitación norte",
+    disponibleTerreno: true,
+  });
+
   await db.transaction().execute(async (trx) => {
     await limpiarFixtureH73(trx);
     console.log("Sembrando fixture H73 en la base de datos dentro de transacción...");
 
-    // Verificar existencia de patrullas para salvaguardar restricción FK mision_patrulla_id_fkey (BUG-H73-API-06)
-    const patrullasExistentes = await sql<{ id: string }>`
-      SELECT id FROM patrulla_verificadora WHERE id IN (${IDS.patrullaCosta}, ${IDS.patrullaNorte})
+    await sql`
+      INSERT INTO patrulla_verificadora (
+        id, codigo, nombre, estado, cuadrante_id, usuario_lider_id,
+        latitud, longitud, ubicacion, activo, eliminado_en
+      ) VALUES
+      (
+        ${IDS.patrullaCosta}, 'PV-H73-COSTA', 'Patrulla Recuperación H73 Costa', 'EN_RECUPERACION',
+        ${IDS.cuadrantes.costa}, ${uidCosta}, -39.8682, -73.3965,
+        ST_SetSRID(ST_MakePoint(-73.3965, -39.8682), 4326), true, NULL
+      ),
+      (
+        ${IDS.patrullaNorte}, 'PV-H73-NORTE', 'Patrulla Recuperación H73 Norte', 'DISPONIBLE',
+        ${IDS.cuadrantes.norte}, ${uidNorte}, -39.8052, -73.2295,
+        ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326), true, NULL
+      )
     `.execute(trx);
-    const idsPatrullas = new Set(patrullasExistentes.rows.map((r) => r.id));
 
-    let patrullaCostaFinal: string | null = idsPatrullas.has(IDS.patrullaCosta) ? IDS.patrullaCosta : null;
-    let patrullaNorteFinal: string | null = idsPatrullas.has(IDS.patrullaNorte) ? IDS.patrullaNorte : null;
+    await sql`
+      INSERT INTO patrulla_personal (patrulla_id, personal_id, rol_en_patrulla) VALUES
+      (${IDS.patrullaCosta}, ${pidCosta}, 'LIDER'),
+      (${IDS.patrullaNorte}, ${pidNorte}, 'LIDER')
+    `.execute(trx);
 
-    if (!patrullaCostaFinal || !patrullaNorteFinal) {
-      const fallbackPatrullas = await sql<{ id: string }>`SELECT id FROM patrulla_verificadora LIMIT 2`.execute(trx);
-      if (!patrullaCostaFinal && fallbackPatrullas.rows[0]) {
-        patrullaCostaFinal = fallbackPatrullas.rows[0].id;
-      }
-      if (!patrullaNorteFinal && fallbackPatrullas.rows[1]) {
-        patrullaNorteFinal = fallbackPatrullas.rows[1].id;
-      }
-    }
+    const patrullaCostaFinal = IDS.patrullaCosta;
+    const patrullaNorteFinal = IDS.patrullaNorte;
 
-    // 1. Recursos e Insumos
+    // 1. Recursos e Insumos (cantidad_en_uso refleja SOLO operativos activos rec1/rec3/rec4; rec2/rec6 ya están COMPLETADA)
     await sql`
       INSERT INTO recurso (
         id, nombre, clase, tipo_recurso, es_individual, estado, cantidad_inventario, cantidad_en_uso, cantidad_minima,
@@ -141,8 +202,8 @@ export async function sembrarFixtureH73() {
         ${IDS.recursos.planchasZinc},
         'Planchas de Zinc Acanaladas 3.66m',
         'Material de Construcción', 'Plancha de Zinc',
-        false, 'DISPONIBLE', 500, 110, 50,
-        -39.8142, -73.2459, ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326),
+        false, 'DISPONIBLE', 500, 80, 50,
+        -39.8650, -73.3950, ST_SetSRID(ST_MakePoint(-73.3950, -39.8650), 4326),
         'Planchas de zinc galvanizado para reparación de techumbres post-temporal',
         ${IDS.cuadrantes.costa}, ${IDS.usuarioEncargado}
       ),
@@ -151,7 +212,7 @@ export async function sembrarFixtureH73() {
         'Cajas de Alimentos de Emergencia Familiar',
         'Asistencia Social', 'Canasta de Alimentos',
         false, 'DISPONIBLE', 300, 45, 30,
-        -39.8310, -73.2289, ST_SetSRID(ST_MakePoint(-73.2289, -39.8310), 4326),
+        -39.8450, -73.2350, ST_SetSRID(ST_MakePoint(-73.2350, -39.8450), 4326),
         'Canasta familiar de contingencia con víveres no perecibles para 4 personas',
         ${IDS.cuadrantes.sur}, ${IDS.usuarioEncargado}
       ),
@@ -160,7 +221,7 @@ export async function sembrarFixtureH73() {
         'Frazadas Térmicas y Ropa de Cama Polar',
         'Asistencia Social', 'Ropa de Cama',
         false, 'DISPONIBLE', 400, 80, 40,
-        -39.8142, -73.2459, ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326),
+        -39.8650, -73.3950, ST_SetSRID(ST_MakePoint(-73.3950, -39.8650), 4326),
         'Frazadas de alta densidad para abrigo inmediato en viviendas anegadas',
         ${IDS.cuadrantes.costa}, ${IDS.usuarioEncargado}
       ),
@@ -169,7 +230,7 @@ export async function sembrarFixtureH73() {
         'Sacos Fluviales de Arena para Contención',
         'Insumo de Emergencia', 'Sacos de Contención',
         false, 'DISPONIBLE', 1000, 250, 100,
-        -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326),
+        -39.8174, -73.2145, ST_SetSRID(ST_MakePoint(-73.2145, -39.8174), 4326),
         'Sacos de geotextil rellenos con arena gruesa para barreras perimetrales',
         ${IDS.cuadrantes.calleCalle}, ${IDS.usuarioEncargado}
       ),
@@ -177,7 +238,7 @@ export async function sembrarFixtureH73() {
         ${IDS.recursos.motosierras},
         'Motosierras de Despeje Stihl MS 382',
         'Herramienta', 'Motosierra',
-        true, 'DISPONIBLE', 8, 4, 2,
+        false, 'DISPONIBLE', 8, 0, 2,
         -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326),
         'Equipos a combustión para corte de ramas y trozado de árboles caídos',
         ${IDS.cuadrantes.norte}, ${IDS.usuarioEncargado}
@@ -186,7 +247,7 @@ export async function sembrarFixtureH73() {
         ${IDS.recursos.kitHerramientas},
         'Kits de Carretillas y Palas de Despeje',
         'Herramienta', 'Kit de Herramientas',
-        false, 'DISPONIBLE', 50, 18, 10,
+        false, 'DISPONIBLE', 50, 8, 10,
         -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326),
         'Juegos de herramientas manuales para remoción comunal de lodo y escombros',
         ${IDS.cuadrantes.norte}, ${IDS.usuarioEncargado}
@@ -199,7 +260,7 @@ export async function sembrarFixtureH73() {
         id, codigo, nombre, descripcion, sector, direccion_texto, prioridad,
         contacto_nombre, contacto_telefono, latitud, longitud, ubicacion,
         estado, familias_afectadas, cuadrante_id, creado_por_id,
-        creado_en, actualizado_en, fecha_cierre, observaciones_cierre
+        creado_en, actualizado_en, fecha_cierre, cerrado_por_id, observaciones_cierre
       ) VALUES
       (
         ${IDS.operativos.rec1},
@@ -218,7 +279,7 @@ export async function sembrarFixtureH73() {
         ${IDS.usuarioEncargado},
         NOW() - INTERVAL '3 hours',
         NOW() - INTERVAL '30 minutes',
-        NULL, NULL
+        NULL, NULL, NULL
       ),
       (
         ${IDS.operativos.rec2},
@@ -238,6 +299,7 @@ export async function sembrarFixtureH73() {
         NOW() - INTERVAL '2 days',
         NOW() - INTERVAL '4 hours',
         NOW() - INTERVAL '4 hours',
+        ${IDS.usuarioEncargado},
         'Operativo finalizado satisfactoriamente. Accesos despejados y escombros retirados por cuadrilla municipal.'
       ),
       (
@@ -250,14 +312,14 @@ export async function sembrarFixtureH73() {
         'CRITICA',
         'Rosa Alarcón',
         '+56965432109',
-        -39.8310, -73.2289, ST_SetSRID(ST_MakePoint(-73.2289, -39.8310), 4326),
+        -39.8460, -73.2350, ST_SetSRID(ST_MakePoint(-73.2350, -39.8460), 4326),
         'PLANIFICADA',
         42,
         ${IDS.cuadrantes.sur},
         ${IDS.usuarioEncargado},
         NOW() - INTERVAL '1 hour',
         NOW() - INTERVAL '1 hour',
-        NULL, NULL
+        NULL, NULL, NULL
       ),
       (
         ${IDS.operativos.rec4},
@@ -276,7 +338,7 @@ export async function sembrarFixtureH73() {
         ${IDS.usuarioEncargado},
         NOW() - INTERVAL '5 hours',
         NOW() - INTERVAL '1 hour',
-        NULL, NULL
+        NULL, NULL, NULL
       ),
       (
         ${IDS.operativos.rec5},
@@ -296,6 +358,7 @@ export async function sembrarFixtureH73() {
         NOW() - INTERVAL '1 day',
         NOW() - INTERVAL '12 hours',
         NOW() - INTERVAL '12 hours',
+        ${IDS.usuarioEncargado},
         'Operativo cancelado. La junta de vecinos coordinó ayuda con fondos autogestionados y no requiere insumos municipales.'
       ),
       (
@@ -316,30 +379,16 @@ export async function sembrarFixtureH73() {
         NOW() - INTERVAL '3 days',
         NOW() - INTERVAL '1 day',
         NOW() - INTERVAL '1 day',
+        ${IDS.usuarioEncargado},
         'Trabajos de fijación de techumbres concluidos.'
       );
     `.execute(trx);
 
-    // 3. Asignación de Recursos a Operativos
-    await sql`
-      INSERT INTO recuperacion_recurso (id, recuperacion_id, recurso_id, cantidad_asignada)
-      VALUES
-        (gen_random_uuid(), ${IDS.operativos.rec1}, ${IDS.recursos.planchasZinc}, 80),
-        (gen_random_uuid(), ${IDS.operativos.rec1}, ${IDS.recursos.frazadas}, 20),
-        (gen_random_uuid(), ${IDS.operativos.rec2}, ${IDS.recursos.motosierras}, 4),
-        (gen_random_uuid(), ${IDS.operativos.rec2}, ${IDS.recursos.kitHerramientas}, 10),
-        (gen_random_uuid(), ${IDS.operativos.rec3}, ${IDS.recursos.cajasAlimentos}, 45),
-        (gen_random_uuid(), ${IDS.operativos.rec3}, ${IDS.recursos.frazadas}, 60),
-        (gen_random_uuid(), ${IDS.operativos.rec4}, ${IDS.recursos.sacosFluviales}, 250),
-        (gen_random_uuid(), ${IDS.operativos.rec4}, ${IDS.recursos.kitHerramientas}, 8),
-        (gen_random_uuid(), ${IDS.operativos.rec6}, ${IDS.recursos.planchasZinc}, 30);
-    `.execute(trx);
-
-    // 4. Misiones Tácticas de Recuperación (para detalle y drawer)
+    // 3. Misiones Tácticas de Recuperación (antes de recuperacion_recurso para enlazar mision_id)
     await sql`
       INSERT INTO mision (
         id, codigo, titulo, descripcion, tipo_mision, estado, prioridad,
-        recuperacion_id, patrulla_id, creado_por_id, fecha_inicio, creado_en
+        recuperacion_id, patrulla_id, encargado_id, creado_por_id, fecha_inicio, fecha_cierre, creado_en
       ) VALUES
       (
         ${IDS.misiones.mis1},
@@ -352,7 +401,9 @@ export async function sembrarFixtureH73() {
         ${IDS.operativos.rec1},
         ${patrullaCostaFinal},
         ${IDS.usuarioEncargado},
+        ${IDS.usuarioEncargado},
         NOW() - INTERVAL '2 hours',
+        NULL,
         NOW() - INTERVAL '3 hours'
       ),
       (
@@ -366,7 +417,9 @@ export async function sembrarFixtureH73() {
         ${IDS.operativos.rec2},
         ${patrullaNorteFinal},
         ${IDS.usuarioEncargado},
+        ${IDS.usuarioEncargado},
         NOW() - INTERVAL '1 day',
+        NOW() - INTERVAL '4 hours',
         NOW() - INTERVAL '2 days'
       ),
       (
@@ -380,46 +433,66 @@ export async function sembrarFixtureH73() {
         ${IDS.operativos.rec4},
         NULL,
         ${IDS.usuarioEncargado},
+        ${IDS.usuarioEncargado},
         NOW() - INTERVAL '4 hours',
+        NULL,
         NOW() - INTERVAL '5 hours'
       );
     `.execute(trx);
 
-    // 5. Hitos de Misión y Reportes de Terreno (para historial cronológico del drawer)
+    // 4. Asignación de Recursos a Operativos (descontado_de_uso = true, mision_id y devoluciones en COMPLETADA)
+    await sql`
+      INSERT INTO recuperacion_recurso (
+        id, recuperacion_id, recurso_id, mision_id, descontado_de_uso,
+        cantidad_asignada, cantidad_consumida, cantidad_devuelta, devuelto_en
+      )
+      VALUES
+        (gen_random_uuid(), ${IDS.operativos.rec1}, ${IDS.recursos.planchasZinc}, ${IDS.misiones.mis1}, true, 80, NULL, NULL, NULL),
+        (gen_random_uuid(), ${IDS.operativos.rec1}, ${IDS.recursos.frazadas}, ${IDS.misiones.mis1}, true, 20, NULL, NULL, NULL),
+        (gen_random_uuid(), ${IDS.operativos.rec2}, ${IDS.recursos.motosierras}, ${IDS.misiones.mis2}, true, 4, 0, 4, NOW() - INTERVAL '4 hours'),
+        (gen_random_uuid(), ${IDS.operativos.rec2}, ${IDS.recursos.kitHerramientas}, ${IDS.misiones.mis2}, true, 10, 0, 10, NOW() - INTERVAL '4 hours'),
+        (gen_random_uuid(), ${IDS.operativos.rec3}, ${IDS.recursos.cajasAlimentos}, NULL, true, 45, NULL, NULL, NULL),
+        (gen_random_uuid(), ${IDS.operativos.rec3}, ${IDS.recursos.frazadas}, NULL, true, 60, NULL, NULL, NULL),
+        (gen_random_uuid(), ${IDS.operativos.rec4}, ${IDS.recursos.sacosFluviales}, ${IDS.misiones.mis4}, true, 250, NULL, NULL, NULL),
+        (gen_random_uuid(), ${IDS.operativos.rec4}, ${IDS.recursos.kitHerramientas}, ${IDS.misiones.mis4}, true, 8, NULL, NULL, NULL),
+        (gen_random_uuid(), ${IDS.operativos.rec6}, ${IDS.recursos.planchasZinc}, NULL, true, 30, 30, 0, NOW() - INTERVAL '1 day');
+    `.execute(trx);
+
+    // 5. Hitos de Misión (códigos canónicos HITO_MISION_CODIGOS) y Reportes de Terreno
     await sql`
       INSERT INTO mision_hito (id, mision_id, hito, descripcion, creado_en, registrado_por_id)
       VALUES
         (
           ${IDS.hitos.hito1_1},
           ${IDS.misiones.mis1},
-          'SALIDA_BASE',
+          'DESPLIEGUE_INICIO',
           'Patrulla inicia traslado con camión de carga hacia Niebla',
           NOW() - INTERVAL '2 hours',
-          ${IDS.usuarioEncargado}
+          ${uidCosta}
         ),
         (
           ${IDS.hitos.hito1_2},
           ${IDS.misiones.mis1},
-          'ARRIBO_SECTOR',
+          'LLEGADA_TERRENO',
           'Llegada al punto de encuentro en JJVV Niebla Alto e inicio de descarga',
           NOW() - INTERVAL '1 hour',
-          ${IDS.usuarioEncargado}
+          ${uidCosta}
         ),
         (
           ${IDS.hitos.hito2_1},
           ${IDS.misiones.mis2},
-          'INICIO_TRABAJOS',
+          'MISION_ACEPTADA',
           'Inicio de trozado de ramas con motosierra en pasaje Los Ciruelos',
           NOW() - INTERVAL '30 hours',
-          ${IDS.usuarioEncargado}
+          ${uidNorte}
         ),
         (
           ${IDS.hitos.hito2_2},
           ${IDS.misiones.mis2},
-          'FIN_TRABAJOS',
+          'OPERATIVO_CONCLUIDO',
           'Término de despeje y entrega de área a vecinos',
           NOW() - INTERVAL '4 hours',
-          ${IDS.usuarioEncargado}
+          ${uidNorte}
         );
     `.execute(trx);
 
@@ -429,7 +502,7 @@ export async function sembrarFixtureH73() {
         (
           ${IDS.reportes.rep1},
           ${IDS.misiones.mis1},
-          ${IDS.usuarioEncargado},
+          ${uidCosta},
           'Avance de distribución de techumbres y frazadas',
           'Se entregaron 60 planchas de zinc y 20 frazadas a las primeras 12 familias. Restan 6 familias por recibir apoyo en la tarde.',
           NOW() - INTERVAL '45 minutes'

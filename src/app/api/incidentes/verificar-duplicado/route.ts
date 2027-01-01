@@ -6,6 +6,7 @@ import { verificarPermiso } from "@/modules/seguridad/auth.service";
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import { PERMISO_CREAR_INCIDENTE_MANUAL } from "@/modules/seguridad/permisos.constants";
 import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/auth.errors";
+import { obtenerIpCliente, verificarRateLimit } from "@/lib/security/rate-limit";
 import {
   UnauthorizedError as SeguridadUnauthorizedError,
   ForbiddenError as SeguridadForbiddenError,
@@ -14,8 +15,9 @@ import {
 export async function POST(req: NextRequest) {
   try {
     // 1. Validar autenticación y permiso de Call Center
+    let usuarioId: string | null = null;
     try {
-      const usuarioId = await extraerUsuarioId(req);
+      usuarioId = await extraerUsuarioId(req);
       await verificarPermiso(usuarioId, PERMISO_CREAR_INCIDENTE_MANUAL);
     } catch (authError) {
       if (
@@ -37,6 +39,19 @@ export async function POST(req: NextRequest) {
         );
       }
       throw authError;
+    }
+
+    const ip = obtenerIpCliente(req);
+    const rl = await verificarRateLimit({
+      clave: `dup-check:${usuarioId ?? ip}:${ip}`,
+      limite: 60,
+      ventanaSegundos: 60,
+    });
+    if (!rl.permitido) {
+      return NextResponse.json(
+        { message: "Límite de verificaciones de duplicados excedido." },
+        { status: 429, headers: { "Retry-After": String(rl.reintentarEnSegundos) } }
+      );
     }
 
     // 2. Parsear el cuerpo de la solicitud JSON

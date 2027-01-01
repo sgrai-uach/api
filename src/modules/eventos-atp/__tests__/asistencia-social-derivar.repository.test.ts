@@ -353,9 +353,11 @@ describe("HU-25: asistencia-social.repository - derivarIncidenteAAsistenciaSocia
       expect(res.incidente.requiere_asistencia_social).toBe(true);
     }
 
+    const codigoGeneradoEsperado = `AS-${new Date().getFullYear()}-0005`;
+
     expect(mockTrx.values).toHaveBeenCalledWith(
       expect.objectContaining({
-        codigo: "AS-2026-0005",
+        codigo: codigoGeneradoEsperado,
         estado: "ASIGNADO",
         incidente_id: incidenteId,
         asistente_social_id: asistenteId,

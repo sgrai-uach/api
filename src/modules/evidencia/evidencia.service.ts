@@ -1,6 +1,6 @@
 import { promises as fs } from "fs";
 import { notificarAdjuntoCreado } from "@/lib/socket";
-import { esRolAdministrador } from "@/modules/seguridad/permisos.constants";
+import { puedeSupervisarTerreno } from "@/modules/seguridad/permisos.constants";
 import type {
   AdjuntoCreadoResponse,
   ListarAdjuntosQuery,
@@ -27,6 +27,7 @@ export interface SubirEvidenciaParams {
   usuario: {
     id: string;
     rol: string;
+    permisos?: string[];
     esAdmin?: boolean;
   };
 }
@@ -76,7 +77,9 @@ export async function subirEvidenciaService(
       incidenteId: params.fields.incidente_id ?? null,
       reporteTerrenoId: params.fields.reporte_terreno_id ?? null,
       usuarioId: params.usuario.id,
-      esAdmin: Boolean(params.usuario.esAdmin) || esRolAdministrador(undefined, params.usuario.rol),
+      esAdmin:
+        puedeSupervisarTerreno(params.usuario.permisos) ||
+        Boolean(params.usuario.esAdmin),
     });
 
   // 3. Procesar y persistir en disco solo tras superar validaciones y autorización

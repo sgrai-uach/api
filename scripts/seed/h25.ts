@@ -7,6 +7,7 @@ import {
   resolverRol,
   resolverTipoIncidente,
   resolverUsuario,
+  upsertPersonalSeed,
   upsertUsuarioSeed,
 } from "./core";
 
@@ -88,6 +89,8 @@ async function limpiarFixtureH25(): Promise<void> {
     UPDATE incidente
     SET estado = 'RESUELTO',
         requiere_asistencia_social = true,
+        derivado_cuadrante_en = COALESCE(derivado_cuadrante_en, CURRENT_TIMESTAMP - interval '4 hours 45 minutes'),
+        fecha_cierre = COALESCE(fecha_cierre, CURRENT_TIMESTAMP - interval '1 hour'),
         actualizado_en = CURRENT_TIMESTAMP
     WHERE id = ${INCIDENTE_HAPPY_PATH_ID}::uuid
   `.execute(db);
@@ -109,18 +112,27 @@ export async function sembrarFixtureH25(): Promise<void> {
   await limpiarFixtureH25();
   console.log("Fixture H25 anterior limpiado y estado de incidentes restaurado.");
 
-  // 1. Profesionales del área social: dos disponibles y dos no elegibles.
+  // 1. Profesionales del área social: dos disponibles y dos no elegibles (con ficha en personal).
   const claudiaId = await upsertUsuarioSeed({
     id: IDS.asistentes.claudia,
     rut: "17444555-9",
     nombres: "Claudia",
     apellidos: "Rojas Vidal",
     email: "asistente.social@valdivia.cl",
+    telefono: "+56984000001",
     rolId: rolAsistenteSocial.id,
     cuadranteId: cuadrante.id,
     passwordHash: HASH_VALDIVIA_2026,
     activo: true,
     estadoOperativo: "disponible",
+  });
+  await upsertPersonalSeed({
+    id: "40000000-0000-4000-8000-000000000019",
+    usuarioId: claudiaId,
+    cuadranteId: cuadrante.id,
+    cargo: "Asistente Social",
+    especialidad: "Evaluación Social y Ficha FIBE",
+    disponibleTerreno: true,
   });
 
   const marcosId = await upsertUsuarioSeed({
@@ -129,37 +141,64 @@ export async function sembrarFixtureH25(): Promise<void> {
     nombres: "Marcos",
     apellidos: "Araya Muñoz",
     email: "marcos.araya@valdivia.cl",
+    telefono: "+56925000012",
     rolId: rolAsistenteSocial.id,
     cuadranteId: cuadrante.id,
     passwordHash: HASH_VALDIVIA_2026,
     activo: true,
     estadoOperativo: "disponible",
   });
+  await upsertPersonalSeed({
+    id: "40000000-0000-4000-8000-000000000020",
+    usuarioId: marcosId,
+    cuadranteId: cuadrante.id,
+    cargo: "Asistente Social",
+    especialidad: "Evaluación Social y Ficha FIBE",
+    disponibleTerreno: true,
+  });
 
-  await upsertUsuarioSeed({
+  const descansoId = await upsertUsuarioSeed({
     id: IDS.asistentes.descanso,
     rut: "20021003-4",
     nombres: "Paula",
     apellidos: "Descanso Pérez",
     email: "profesional.descanso@valdivia.cl",
+    telefono: "+56925000013",
     rolId: rolAsistenteSocial.id,
     cuadranteId: cuadrante.id,
     passwordHash: HASH_VALDIVIA_2026,
     activo: true,
     estadoOperativo: "descanso",
   });
+  await upsertPersonalSeed({
+    id: "40000000-0000-4000-8000-000000000021",
+    usuarioId: descansoId,
+    cuadranteId: cuadrante.id,
+    cargo: "Asistente Social",
+    especialidad: "Evaluación Social y Ficha FIBE",
+    disponibleTerreno: false,
+  });
 
-  await upsertUsuarioSeed({
+  const inactivoId = await upsertUsuarioSeed({
     id: IDS.asistentes.inactivo,
     rut: "20022004-8",
     nombres: "Iván",
     apellidos: "Inactivo Rojas",
     email: "profesional.inactivo@valdivia.cl",
+    telefono: "+56925000014",
     rolId: rolAsistenteSocial.id,
     cuadranteId: cuadrante.id,
     passwordHash: HASH_VALDIVIA_2026,
     activo: false,
     estadoOperativo: "inactivo",
+  });
+  await upsertPersonalSeed({
+    id: "40000000-0000-4000-8000-000000000022",
+    usuarioId: inactivoId,
+    cuadranteId: cuadrante.id,
+    cargo: "Asistente Social",
+    especialidad: "Evaluación Social y Ficha FIBE",
+    disponibleTerreno: false,
   });
 
   // 2. Informantes propios del fixture para no depender de otros seeds.
@@ -175,13 +214,14 @@ export async function sembrarFixtureH25(): Promise<void> {
       telefono = EXCLUDED.telefono
   `.execute(db);
 
-  // 3. Incidentes fixture: uno con evento pendiente, uno en atención y uno sin afectación.
+  // 3. Incidentes fixture: uno con evento pendiente, uno en atención y uno sin afectación (coords en CUA_SUR).
   await sql`
     INSERT INTO incidente (
-      id, codigo, codigo_seguimiento, informante_id, tipo_incidente_id,
+      id, codigo, codigo_seguimiento, folio, informante_id, tipo_incidente_id,
       cuadrante_id, fuente_incidente_id, tipo_afectacion, descripcion,
       direccion_texto, latitud, longitud, ubicacion, estado, prioridad,
       requiere_asistencia_social, fuente_origen, creado_por_id, encargado_id,
+      derivado_cuadrante_en, derivado_por_id, fecha_cierre,
       creado_en, actualizado_en
     )
     VALUES
@@ -189,6 +229,7 @@ export async function sembrarFixtureH25(): Promise<void> {
         ${IDS.incidentes.pendiente}::uuid,
         'INC-QA-H25-02',
         '25000002',
+        'FOL-H25-0002',
         ${IDS.informantes.pendiente}::uuid,
         ${tipoIncidente.id}::uuid,
         ${cuadrante.id}::uuid,
@@ -205,6 +246,9 @@ export async function sembrarFixtureH25(): Promise<void> {
         'CHATBOT',
         ${admin.id}::uuid,
         ${encargado.id}::uuid,
+        CURRENT_TIMESTAMP - interval '40 minutes',
+        ${encargado.id}::uuid,
+        CURRENT_TIMESTAMP - interval '15 minutes',
         CURRENT_TIMESTAMP - interval '45 minutes',
         CURRENT_TIMESTAMP - interval '15 minutes'
       ),
@@ -212,22 +256,26 @@ export async function sembrarFixtureH25(): Promise<void> {
         ${IDS.incidentes.enAtencion}::uuid,
         'INC-QA-H25-03',
         '25000003',
+        'FOL-H25-0003',
         ${IDS.informantes.enAtencion}::uuid,
         ${tipoIncidente.id}::uuid,
         ${cuadrante.id}::uuid,
         ${fuente.id}::uuid,
         'Inundación',
         'Incidente aún en atención; no debe permitir derivación a Asistencia Social.',
-        'Av. Francia 520, Valdivia',
-        -39.8275,
-        -73.2405,
-        ST_SetSRID(ST_MakePoint(-73.2405, -39.8275), 4326),
+        'Av. Francia Sur 520, Valdivia',
+        -39.8415,
+        -73.2365,
+        ST_SetSRID(ST_MakePoint(-73.2365, -39.8415), 4326),
         'EN_ATENCION',
         'MEDIA',
         true,
         'CHATBOT',
         ${admin.id}::uuid,
         ${encargado.id}::uuid,
+        CURRENT_TIMESTAMP - interval '1 hour 45 minutes',
+        ${encargado.id}::uuid,
+        NULL,
         CURRENT_TIMESTAMP - interval '2 hours',
         CURRENT_TIMESTAMP - interval '30 minutes'
       ),
@@ -235,27 +283,32 @@ export async function sembrarFixtureH25(): Promise<void> {
         ${IDS.incidentes.sinAfectacion}::uuid,
         'INC-QA-H25-04',
         '25000004',
+        'FOL-H25-0004',
         ${IDS.informantes.sinAfectacion}::uuid,
         ${tipoIncidente.id}::uuid,
         ${cuadrante.id}::uuid,
         ${fuente.id}::uuid,
         'Inundación',
         'Incidente resuelto sin personas afectadas ni marca de requerimiento social.',
-        'Calle Baquedano 890, Valdivia',
-        -39.821,
-        -73.245,
-        ST_SetSRID(ST_MakePoint(-73.245, -39.821), 4326),
+        'Calle Baquedano Sur 890, Valdivia',
+        -39.8470,
+        -73.2450,
+        ST_SetSRID(ST_MakePoint(-73.2450, -39.8470), 4326),
         'RESUELTO',
         'BAJA',
         false,
         'CHATBOT',
         ${admin.id}::uuid,
         ${encargado.id}::uuid,
+        CURRENT_TIMESTAMP - interval '2 hours 40 minutes',
+        ${encargado.id}::uuid,
+        CURRENT_TIMESTAMP - interval '1 hour',
         CURRENT_TIMESTAMP - interval '3 hours',
         CURRENT_TIMESTAMP - interval '1 hour'
       )
     ON CONFLICT (id) DO UPDATE SET
       codigo = EXCLUDED.codigo,
+      folio = EXCLUDED.folio,
       informante_id = EXCLUDED.informante_id,
       tipo_incidente_id = EXCLUDED.tipo_incidente_id,
       cuadrante_id = EXCLUDED.cuadrante_id,
@@ -270,6 +323,128 @@ export async function sembrarFixtureH25(): Promise<void> {
       prioridad = EXCLUDED.prioridad,
       requiere_asistencia_social = EXCLUDED.requiere_asistencia_social,
       fuente_origen = EXCLUDED.fuente_origen,
+      derivado_cuadrante_en = EXCLUDED.derivado_cuadrante_en,
+      derivado_por_id = EXCLUDED.derivado_por_id,
+      fecha_cierre = EXCLUDED.fecha_cierre,
+      actualizado_en = CURRENT_TIMESTAMP
+  `.execute(db);
+
+  // 3.1 Misiones de respaldo coherentes para INC-QA-H25-02/04 (COMPLETADA) e INC-QA-H25-03 (EN_CURSO con cuadrilla dedicada)
+  const rolDelegado = await resolverRol("CAPATAZ_CUADRILLA");
+  const delegadoH25Id = await upsertUsuarioSeed({
+    id: "d2500000-0000-4000-8000-000000000001",
+    rut: "18250001-1",
+    nombres: "Luis",
+    apellidos: "Delegado H25",
+    email: "delegado.h25@valdivia.cl",
+    telefono: "+56925000021",
+    rolId: rolDelegado.id,
+    cuadranteId: cuadrante.id,
+    passwordHash: HASH_VALDIVIA_2026,
+    estadoOperativo: "en_mision",
+  });
+  await upsertPersonalSeed({
+    id: "c2500000-0000-4000-8000-000000000001",
+    usuarioId: delegadoH25Id,
+    cuadranteId: cuadrante.id,
+    cargo: "Delegado de Cuadrilla",
+    especialidad: "Mando y coordinación de cuadrilla",
+    disponibleTerreno: true,
+  });
+  await sql`
+    INSERT INTO cuadrilla (
+      id, nombre, estado, cuadrante_id, usuario_delegado_id,
+      latitud, longitud, ubicacion, creado_por_id, activo, eliminado_en, creado_en, actualizado_en
+    )
+    VALUES (
+      'f2500000-0000-4000-8000-000000000001'::uuid,
+      'Cuadrilla H25 QA',
+      'EN_MISION',
+      ${cuadrante.id}::uuid,
+      ${delegadoH25Id}::uuid,
+      -39.8415,
+      -73.2365,
+      ST_SetSRID(ST_MakePoint(-73.2365, -39.8415), 4326),
+      ${admin.id}::uuid,
+      true,
+      NULL,
+      CURRENT_TIMESTAMP - interval '1 day',
+      CURRENT_TIMESTAMP
+    )
+    ON CONFLICT (id) DO UPDATE SET
+      estado = 'EN_MISION',
+      usuario_delegado_id = EXCLUDED.usuario_delegado_id,
+      latitud = EXCLUDED.latitud,
+      longitud = EXCLUDED.longitud,
+      ubicacion = EXCLUDED.ubicacion,
+      activo = true,
+      eliminado_en = NULL,
+      actualizado_en = CURRENT_TIMESTAMP
+  `.execute(db);
+
+  await sql`
+    INSERT INTO mision (
+      id, codigo, titulo, descripcion, tipo_mision, estado, prioridad,
+      incidente_id, cuadrilla_id, encargado_id, creado_por_id,
+      fecha_inicio, fecha_cierre, creado_en, actualizado_en
+    )
+    VALUES
+      (
+        'e2500000-0000-4000-8000-000000000002'::uuid,
+        'MIS-H25-0002',
+        'Atención de inundación en Guacamayo',
+        'Trabajos completados con requerimiento de asistencia social.',
+        'ATENCION_CUADRILLA',
+        'COMPLETADA',
+        'ALTA',
+        ${IDS.incidentes.pendiente}::uuid,
+        'f2500000-0000-4000-8000-000000000001'::uuid,
+        ${encargado.id}::uuid,
+        ${admin.id}::uuid,
+        CURRENT_TIMESTAMP - interval '35 minutes',
+        CURRENT_TIMESTAMP - interval '15 minutes',
+        CURRENT_TIMESTAMP - interval '40 minutes',
+        CURRENT_TIMESTAMP - interval '15 minutes'
+      ),
+      (
+        'e2500000-0000-4000-8000-000000000003'::uuid,
+        'MIS-H25-0003',
+        'Atención activa en Av. Francia Sur',
+        'Cuadrilla ejecutando bombeo y contención (incidente aún EN_ATENCION).',
+        'ATENCION_CUADRILLA',
+        'EN_CURSO',
+        'MEDIA',
+        ${IDS.incidentes.enAtencion}::uuid,
+        'f2500000-0000-4000-8000-000000000001'::uuid,
+        ${encargado.id}::uuid,
+        ${admin.id}::uuid,
+        CURRENT_TIMESTAMP - interval '1 hour',
+        NULL,
+        CURRENT_TIMESTAMP - interval '1 hour 15 minutes',
+        CURRENT_TIMESTAMP - interval '30 minutes'
+      ),
+      (
+        'e2500000-0000-4000-8000-000000000004'::uuid,
+        'MIS-H25-0004',
+        'Despeje completado en Baquedano Sur',
+        'Cierre exitoso sin afectación social.',
+        'ATENCION_CUADRILLA',
+        'COMPLETADA',
+        'BAJA',
+        ${IDS.incidentes.sinAfectacion}::uuid,
+        'f2500000-0000-4000-8000-000000000001'::uuid,
+        ${encargado.id}::uuid,
+        ${admin.id}::uuid,
+        CURRENT_TIMESTAMP - interval '2 hours',
+        CURRENT_TIMESTAMP - interval '1 hour',
+        CURRENT_TIMESTAMP - interval '2 hours 30 minutes',
+        CURRENT_TIMESTAMP - interval '1 hour'
+      )
+    ON CONFLICT (id) DO UPDATE SET
+      estado = EXCLUDED.estado,
+      cuadrilla_id = EXCLUDED.cuadrilla_id,
+      fecha_inicio = EXCLUDED.fecha_inicio,
+      fecha_cierre = EXCLUDED.fecha_cierre,
       actualizado_en = CURRENT_TIMESTAMP
   `.execute(db);
 
@@ -290,10 +465,10 @@ export async function sembrarFixtureH25(): Promise<void> {
         'VIVIENDA_ANEGADA',
         3,
         1,
-        'Calle Los Alerces 1420, Valdivia',
-        -39.8234,
-        -73.2189,
-        ST_SetSRID(ST_MakePoint(-73.2189, -39.8234), 4326),
+        'Calle Los Alerces Sur 1420, Valdivia',
+        -39.8434,
+        -73.2289,
+        ST_SetSRID(ST_MakePoint(-73.2289, -39.8434), 4326),
         'María González',
         '+56912345678',
         '12345678-5',

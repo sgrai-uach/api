@@ -82,7 +82,7 @@ describe("Route Handler POST /api/misiones/[id]/llegada (HU-42)", () => {
     vi.mocked(authService.verificarPermiso).mockResolvedValueOnce({
       id: delegadoIdValido,
       nombre: "Pedro Delegado",
-      rol: "DELEGADO_CUADRILLA",
+      rol: "CAPATAZ_CUADRILLA",
     });
 
     const req = new NextRequest("http://localhost:3000/api/misiones/id-invalido/llegada", {
@@ -105,7 +105,7 @@ describe("Route Handler POST /api/misiones/[id]/llegada (HU-42)", () => {
     vi.mocked(authService.verificarPermiso).mockResolvedValueOnce({
       id: delegadoIdValido,
       nombre: "Pedro Delegado",
-      rol: "DELEGADO_CUADRILLA",
+      rol: "CAPATAZ_CUADRILLA",
     });
 
     const req = new NextRequest(`http://localhost:3000/api/misiones/${misionIdValido}/llegada`, {
@@ -128,7 +128,7 @@ describe("Route Handler POST /api/misiones/[id]/llegada (HU-42)", () => {
     vi.mocked(authService.verificarPermiso).mockResolvedValueOnce({
       id: delegadoIdValido,
       nombre: "Pedro Delegado",
-      rol: "DELEGADO_CUADRILLA",
+      rol: "CAPATAZ_CUADRILLA",
     });
 
     vi.mocked(misionService.reportarLlegadaCuadrillaService).mockRejectedValueOnce(
@@ -155,7 +155,7 @@ describe("Route Handler POST /api/misiones/[id]/llegada (HU-42)", () => {
     vi.mocked(authService.verificarPermiso).mockResolvedValueOnce({
       id: delegadoIdValido,
       nombre: "Pedro Delegado",
-      rol: "DELEGADO_CUADRILLA",
+      rol: "CAPATAZ_CUADRILLA",
     });
 
     vi.mocked(misionService.reportarLlegadaCuadrillaService).mockRejectedValueOnce(
@@ -182,7 +182,7 @@ describe("Route Handler POST /api/misiones/[id]/llegada (HU-42)", () => {
     vi.mocked(authService.verificarPermiso).mockResolvedValueOnce({
       id: delegadoIdValido,
       nombre: "Pedro Delegado",
-      rol: "DELEGADO_CUADRILLA",
+      rol: "CAPATAZ_CUADRILLA",
     });
 
     vi.mocked(misionService.reportarLlegadaCuadrillaService).mockRejectedValueOnce(
@@ -207,7 +207,7 @@ describe("Route Handler POST /api/misiones/[id]/llegada (HU-42)", () => {
     vi.mocked(authService.verificarPermiso).mockResolvedValueOnce({
       id: delegadoIdValido,
       nombre: "Pedro Delegado",
-      rol: "DELEGADO_CUADRILLA",
+      rol: "CAPATAZ_CUADRILLA",
     });
 
     const mockResponse: ReportarLlegadaResponse = {

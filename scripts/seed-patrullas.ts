@@ -10,6 +10,7 @@ import {
   resolverUsuario,
   upsertPersonalSeed,
   upsertUsuarioSeed,
+  verificarEntornoSeedPermitido,
 } from "./seed/core";
 
 export async function sembrarPatrullasVerificadoras() {
@@ -72,6 +73,9 @@ export async function sembrarPatrullasVerificadoras() {
     },
   ];
 
+  const personalPorUsuarioId = new Map<string, string>();
+  const usuarioIdsPatrulla: string[] = [];
+
   for (const u of usuariosPatrulla) {
     const usuarioId = await upsertUsuarioSeed({
       id: u.id,
@@ -83,10 +87,10 @@ export async function sembrarPatrullasVerificadoras() {
       cuadranteId: u.cuadrante_id,
       passwordHash: HASH_VALDIVIA_2026,
       activo: true,
-      estadoOperativo: "disponible",
+      estadoOperativo: "en_patrulla",
     });
 
-    await upsertPersonalSeed({
+    const personalId = await upsertPersonalSeed({
       id: u.personalId,
       usuarioId,
       cuadranteId: u.cuadrante_id,
@@ -94,35 +98,46 @@ export async function sembrarPatrullasVerificadoras() {
       especialidad: "Evaluación y Diagnóstico Rápido de Emergencias",
       disponibleTerreno: true,
     });
+
+    usuarioIdsPatrulla.push(usuarioId);
+    personalPorUsuarioId.set(usuarioId, personalId);
   }
 
   console.log("Usuarios con rol PATRULLA_VERIFICADORA y fichas de personal creados.");
 
-  // 3. Crear vehículos institucionales para asignación de patrulla
+  // 3. Crear vehículos institucionales para asignación de patrulla (asignados 1/1)
   const vehiculos = [
     {
       id: "b1000000-0000-4000-8000-000000000001",
       nombre: "Camioneta Toyota Hilux 4x4 Patrulla Norte (Patente: TH-81-22)",
       tipoRecurso: "Camioneta 4x4",
       cuadrante_id: delNorte,
+      latitud: -39.8052,
+      longitud: -73.2295,
     },
     {
       id: "b1000000-0000-4000-8000-000000000002",
       nombre: "Camioneta Nissan Navara 4x4 Patrulla Sur (Patente: NN-45-67)",
       tipoRecurso: "Camioneta 4x4",
       cuadrante_id: delSur,
+      latitud: -39.848,
+      longitud: -73.231,
     },
     {
       id: "b1000000-0000-4000-8000-000000000003",
       nombre: "Furgón Hyundai H-1 Patrulla Costa (Patente: HH-90-12)",
       tipoRecurso: "Furgón",
       cuadrante_id: delCosta,
+      latitud: -39.8652,
+      longitud: -73.3984,
     },
     {
       id: "b1000000-0000-4000-8000-000000000004",
       nombre: "Camioneta Mitsubishi L200 Patrulla Calle Calle (Patente: ML-34-56)",
       tipoRecurso: "Camioneta 4x4",
       cuadrante_id: delCalleCalle,
+      latitud: -39.8174,
+      longitud: -73.2145,
     },
   ];
 
@@ -138,13 +153,13 @@ export async function sembrarPatrullasVerificadoras() {
         'Vehículo',
         ${v.tipoRecurso},
         true,
-        'DISPONIBLE',
+        'ASIGNADO',
         1,
-        0,
         1,
-        -39.8142,
-        -73.2459,
-        ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326),
+        1,
+        ${v.latitud},
+        ${v.longitud},
+        ST_SetSRID(ST_MakePoint(${v.longitud}, ${v.latitud}), 4326),
         'Vehículo de inspección y transporte ágil de patrulla verificadora',
         ${v.cuadrante_id},
         ${admin.id}
@@ -154,7 +169,14 @@ export async function sembrarPatrullasVerificadoras() {
         clase = EXCLUDED.clase,
         tipo_recurso = EXCLUDED.tipo_recurso,
         cuadrante_id = EXCLUDED.cuadrante_id,
-        estado = 'DISPONIBLE';
+        es_individual = true,
+        cantidad_inventario = 1,
+        cantidad_en_uso = 1,
+        cantidad_minima = 1,
+        latitud = EXCLUDED.latitud,
+        longitud = EXCLUDED.longitud,
+        ubicacion = EXCLUDED.ubicacion,
+        estado = 'ASIGNADO';
     `.execute(db);
   }
 
@@ -168,7 +190,7 @@ export async function sembrarPatrullasVerificadoras() {
       nombre: "Patrulla Rápida Las Ánimas",
       estado: "DISPONIBLE",
       cuadrante_id: delNorte,
-      usuario_lider_id: "d1000000-0000-4000-8000-000000000001",
+      usuario_lider_id: usuarioIdsPatrulla[0],
       vehiculo_id: "b1000000-0000-4000-8000-000000000001",
       latitud: -39.8052,
       longitud: -73.2295,
@@ -179,10 +201,10 @@ export async function sembrarPatrullasVerificadoras() {
       nombre: "Patrulla Rápida Angachilla",
       estado: "DISPONIBLE",
       cuadrante_id: delSur,
-      usuario_lider_id: "d1000000-0000-4000-8000-000000000002",
+      usuario_lider_id: usuarioIdsPatrulla[1],
       vehiculo_id: "b1000000-0000-4000-8000-000000000002",
-      latitud: -39.8310,
-      longitud: -73.2289,
+      latitud: -39.848,
+      longitud: -73.231,
     },
     {
       id: "f1000000-0000-4000-8000-000000000030",
@@ -190,7 +212,7 @@ export async function sembrarPatrullasVerificadoras() {
       nombre: "Patrulla Rápida Niebla-Costa",
       estado: "DISPONIBLE",
       cuadrante_id: delCosta,
-      usuario_lider_id: "d1000000-0000-4000-8000-000000000003",
+      usuario_lider_id: usuarioIdsPatrulla[2],
       vehiculo_id: "b1000000-0000-4000-8000-000000000003",
       latitud: -39.8652,
       longitud: -73.3984,
@@ -201,7 +223,7 @@ export async function sembrarPatrullasVerificadoras() {
       nombre: "Patrulla Rápida Collico-Corvi",
       estado: "DISPONIBLE",
       cuadrante_id: delCalleCalle,
-      usuario_lider_id: "d1000000-0000-4000-8000-000000000004",
+      usuario_lider_id: usuarioIdsPatrulla[3],
       vehiculo_id: "b1000000-0000-4000-8000-000000000004",
       latitud: -39.8174,
       longitud: -73.2145,
@@ -209,13 +231,13 @@ export async function sembrarPatrullasVerificadoras() {
     {
       id: "f1000000-0000-4000-8000-000000000050",
       codigo: "PV-CENTRO-01",
-      nombre: "Patrulla Central Urbana - Isla Teja",
+      nombre: "Patrulla Central Sur - Sector Regional",
       estado: "DISPONIBLE",
       cuadrante_id: delSur,
-      usuario_lider_id: "d1000000-0000-4000-8000-000000000005",
+      usuario_lider_id: usuarioIdsPatrulla[4],
       vehiculo_id: null,
-      latitud: -39.8142,
-      longitud: -73.2459,
+      latitud: -39.842,
+      longitud: -73.241,
     },
   ];
 
@@ -252,6 +274,23 @@ export async function sembrarPatrullasVerificadoras() {
         eliminado_en = NULL,
         actualizado_en = CURRENT_TIMESTAMP;
     `.execute(db);
+
+    await db
+      .deleteFrom("patrulla_personal")
+      .where("patrulla_id", "=", p.id)
+      .execute();
+
+    const personalLiderId = personalPorUsuarioId.get(p.usuario_lider_id);
+    if (personalLiderId) {
+      await db
+        .insertInto("patrulla_personal")
+        .values({
+          patrulla_id: p.id,
+          personal_id: personalLiderId,
+          rol_en_patrulla: "LIDER",
+        })
+        .execute();
+    }
   }
 
   console.log("Patrullas verificadoras de prueba sembradas exitosamente.");
@@ -268,13 +307,16 @@ export async function sembrarPatrullasVerificadoras() {
 
 // Ejecutar si es invocado directamente por línea de comandos
 if (require.main === module || process.argv[1]?.includes("seed-patrullas")) {
+  verificarEntornoSeedPermitido(false);
   sembrarPatrullasVerificadoras()
-    .then(() => {
+    .then(async () => {
       console.log("Proceso de siembra finalizado exitosamente.");
+      await db.destroy();
       process.exit(0);
     })
-    .catch((error) => {
+    .catch(async (error) => {
       console.error("Error al sembrar patrullas verificadoras:", error);
+      await db.destroy();
       process.exit(1);
     });
 }

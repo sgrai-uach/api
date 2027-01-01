@@ -29,21 +29,52 @@ export interface ParametrosDatosFibeSeed {
   observaciones?: string | null;
 }
 
+function formatearFechaIsoSeed(diasOffset: number): string {
+  const fecha = new Date(Date.now() + diasOffset * 24 * 60 * 60 * 1000);
+  return fecha.toISOString().slice(0, 10);
+}
+
+function separarNombreCompletoSeed(nombreCompleto: string): {
+  nombres: string;
+  primerApellido: string;
+  segundoApellido: string;
+} {
+  const partes = nombreCompleto.trim().split(/\s+/).filter(Boolean);
+  if (partes.length === 0) {
+    return { nombres: "María", primerApellido: "González", segundoApellido: "—" };
+  }
+  if (partes.length === 1) {
+    return { nombres: partes[0], primerApellido: "Sin Apellido", segundoApellido: "—" };
+  }
+  if (partes.length === 2) {
+    return { nombres: partes[0], primerApellido: partes[1], segundoApellido: "—" };
+  }
+  if (partes.length === 3) {
+    return { nombres: partes[0], primerApellido: partes[1], segundoApellido: partes[2] };
+  }
+  return {
+    nombres: partes.slice(0, -2).join(" "),
+    primerApellido: partes[partes.length - 2],
+    segundoApellido: partes[partes.length - 1],
+  };
+}
+
 /**
  * Construye un objeto `DatosFichaFibe` completo (Cabecera, Secciones 1–6 y Firmas)
  * validado contra `DatosFichaFibeSchema` para poblar `evento_asistencia_social.datos_fibe`.
  */
 export function construirDatosFibeSeed(params: ParametrosDatosFibeSeed): DatosFichaFibe {
-  const fechaEvento = params.fechaEvento ?? "2026-10-05";
-  const fechaEncuestaje = params.fechaEncuestaje ?? "2026-10-06";
-  const fechaDigitacion = params.fechaDigitacion ?? "2026-10-06";
+  const fechaEvento = params.fechaEvento ?? formatearFechaIsoSeed(-2);
+  const fechaEncuestaje = params.fechaEncuestaje ?? formatearFechaIsoSeed(-1);
+  const fechaDigitacion = params.fechaDigitacion ?? formatearFechaIsoSeed(0);
 
   const rutEncuestado = normalizarRutSeed(params.encuestadoRut);
   const rutEncuestador = normalizarRutSeed(params.encuestadorRut);
-  const partesNombre = params.encuestadoNombre.trim().split(/\s+/);
-  const nombresJefe = partesNombre[0] || "María";
-  const apellido1Jefe = partesNombre[1] || "González";
-  const apellido2Jefe = partesNombre[2] || "Pérez";
+  const {
+    nombres: nombresJefe,
+    primerApellido: apellido1Jefe,
+    segundoApellido: apellido2Jefe,
+  } = separarNombreCompletoSeed(params.encuestadoNombre);
 
   const totalIntegrantes = Math.max(1, params.cantidadIntegrantes ?? 2);
   const integrantes: IntegranteFibe[] = [];
@@ -51,10 +82,18 @@ export function construirDatosFibeSeed(params: ParametrosDatosFibeSeed): DatosFi
   for (let i = 0; i < totalIntegrantes; i++) {
     const numero = i + 1;
     const esJefe = i === 0;
+    const esPareja = i === 1;
     const esMenor = i >= 2 && i % 2 === 0;
     const rutBase = esJefe
       ? rutEncuestado
       : normalizarRutSeed(`${22000100 + i}-0`);
+    const parentesco = esJefe
+      ? "Jefatura hogar"
+      : esPareja
+        ? "Cónyuge / Pareja"
+        : i >= 4 && !esMenor
+          ? "Familiar"
+          : "Hijo/a";
 
     integrantes.push({
       numero,
@@ -64,14 +103,14 @@ export function construirDatosFibeSeed(params: ParametrosDatosFibeSeed): DatosFi
       segundoApellido: apellido2Jefe,
       nacionalidad: "CH",
       genero: i % 2 === 0 ? "F" : "M",
-      edad: esJefe ? 38 : esMenor ? 11 : 41,
+      edad: esJefe ? 38 : esPareja ? 41 : esMenor ? 11 : i >= 4 ? 67 : 19,
       estudia: esMenor,
-      trabaja: !esMenor,
+      trabaja: !esMenor && !(i >= 4),
       perdidaTrabajo: esJefe && params.afectacionVivienda !== "NO_AFECTADA",
       rubro: esMenor ? "1" : "7",
       discapacidad: false,
       dependencia: false,
-      parentesco: esJefe ? "Jefatura hogar" : esMenor ? "Hijo/a" : "Cónyuge / Pareja",
+      parentesco,
     });
   }
 

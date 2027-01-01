@@ -28,7 +28,7 @@ export async function sembrarEstadosIncidentes() {
   const fuenteTerreno = fuentes.find((f) => f.nombre === "FUNCIONARIO_TERRENO")?.id ?? fuentes[0]?.id;
 
   // 4. Roles y Usuarios
-  const rolDelegado = await resolverRol("DELEGADO_CUADRILLA");
+  const rolDelegado = await resolverRol("CAPATAZ_CUADRILLA");
   const rolDelegadoId = rolDelegado.id;
 
   const rolBrigadista = await resolverRol("BRIGADISTA");
@@ -71,7 +71,7 @@ export async function sembrarEstadosIncidentes() {
         ${rolDelegadoId},
         ${delNorte},
         true,
-        'disponible'
+        'en_mision'
       ),
       (
         'd1e10000-0000-4000-8000-000000000010',
@@ -81,7 +81,7 @@ export async function sembrarEstadosIncidentes() {
         'felipe.sandoval@valdivia.cl',
         ${HASH_VALDIVIA_2026},
         ${rolDelegadoId},
-        ${delSur},
+        ${delCalleCalle},
         true,
         'disponible'
       ),
@@ -158,8 +158,7 @@ export async function sembrarEstadosIncidentes() {
       estado_operativo = EXCLUDED.estado_operativo;
   `.execute(db);
 
-  // 5.1 Restaurar la cuenta del Supervisor, que versiones previas del seed
-  // sobrescribían con el ID 00000000-0000-4000-8000-000000000010.
+  // 5.1 Restaurar la cuenta del Supervisor (rol global: cuadrante_id debe ser NULL — Migración 093)
   await sql`
     INSERT INTO usuario (id, rut, nombres, apellidos, email, password_hash, rol_id, cuadrante_id, activo, estado_operativo)
     VALUES (
@@ -170,7 +169,7 @@ export async function sembrarEstadosIncidentes() {
       'supervisor@valdivia.cl',
       ${HASH_VALDIVIA_2026},
       ${rolSupervisorId},
-      ${delNorte},
+      NULL,
       true,
       'disponible'
     )
@@ -181,7 +180,7 @@ export async function sembrarEstadosIncidentes() {
       email = EXCLUDED.email,
       password_hash = EXCLUDED.password_hash,
       rol_id = EXCLUDED.rol_id,
-      cuadrante_id = EXCLUDED.cuadrante_id,
+      cuadrante_id = NULL,
       activo = true,
       estado_operativo = 'disponible';
   `.execute(db);
@@ -192,7 +191,7 @@ export async function sembrarEstadosIncidentes() {
     VALUES
       ('c1e10000-0000-4000-8000-000000000005', '00000000-0000-4000-8000-000000000005', ${delSur},        'Mando y coordinación de cuadrilla', 'Delegado de Cuadrilla', true),
       ('c1e10000-0000-4000-8000-000000000006', '00000000-0000-4000-8000-000000000006', ${delNorte},      'Mando y coordinación de cuadrilla', 'Delegado de Cuadrilla', true),
-      ('c1e10000-0000-4000-8000-000000000010', 'd1e10000-0000-4000-8000-000000000010', ${delSur},        'Mando y coordinación de cuadrilla', 'Delegado de Cuadrilla', true),
+      ('c1e10000-0000-4000-8000-000000000010', 'd1e10000-0000-4000-8000-000000000010', ${delCalleCalle}, 'Mando y coordinación de cuadrilla', 'Delegado de Cuadrilla', true),
       ('c1e10000-0000-4000-8000-000000000011', '00000000-0000-4000-8000-000000000011', ${delCosta},      'Mando y coordinación de cuadrilla', 'Delegado de Cuadrilla', true),
       ('c1e10000-0000-4000-8000-000000000012', 'd1e10000-0000-4000-8000-000000000012', ${delNorte},      'Mando y coordinación de cuadrilla', 'Delegado de Cuadrilla', true),
       ('c1e10000-0000-4000-8000-000000000013', 'd1e10000-0000-4000-8000-000000000013', ${delNorte},      'Mando y coordinación de cuadrilla', 'Delegado de Cuadrilla', true),
@@ -277,17 +276,17 @@ export async function sembrarEstadosIncidentes() {
   await sql`
     INSERT INTO cuadrilla (id, nombre, estado, cuadrante_id, usuario_delegado_id, creado_por_id, creado_en)
     VALUES
-      -- Cuadrilla 1: En misión
+      -- Cuadrilla 1: En misión (Norte)
       (
         'c1e10000-0000-4000-8000-000000000001',
         'Cuadrilla EST Aguas Lluvias Alfa',
         'EN_MISION',
         ${delNorte},
-        '00000000-0000-4000-8000-000000000005',
+        '00000000-0000-4000-8000-000000000006',
         ${adminId},
         CURRENT_TIMESTAMP - interval '3 days'
       ),
-      -- Cuadrilla 2: DISPONIBLE
+      -- Cuadrilla 2: DISPONIBLE (Norte)
       (
         'c1e10000-0000-4000-8000-000000000002',
         'Cuadrilla EST Vías y Despeje Urbano',
@@ -297,37 +296,37 @@ export async function sembrarEstadosIncidentes() {
         ${adminId},
         CURRENT_TIMESTAMP - interval '3 days'
       ),
-      -- Cuadrilla 3: DISPONIBLE
+      -- Cuadrilla 3: DISPONIBLE (Sur)
       (
         'c1e10000-0000-4000-8000-000000000003',
         'Cuadrilla EST Operativa Sur - Despeje y Bombeo',
         'DISPONIBLE',
         ${delSur},
-        'd1e10000-0000-4000-8000-000000000010',
+        '00000000-0000-4000-8000-000000000005',
         ${adminId},
         CURRENT_TIMESTAMP - interval '2 days'
       ),
-      -- Cuadrilla 4: DISPONIBLE
+      -- Cuadrilla 4: DISPONIBLE (Calle Calle)
       (
         'c1e10000-0000-4000-8000-000000000004',
         'Cuadrilla EST Cuenca y Ribera Calle Calle',
         'DISPONIBLE',
         ${delCalleCalle},
-        '00000000-0000-4000-8000-000000000011',
+        'd1e10000-0000-4000-8000-000000000014',
         ${adminId},
         CURRENT_TIMESTAMP - interval '1 day'
       ),
-      -- Cuadrilla 5: DISPONIBLE
+      -- Cuadrilla 5: DISPONIBLE (Costa)
       (
         'c1e10000-0000-4000-8000-000000000005',
         'Cuadrilla EST Mitigación Costera Niebla',
         'DISPONIBLE',
         ${delCosta},
-        '00000000-0000-4000-8000-000000000006',
+        '00000000-0000-4000-8000-000000000011',
         ${adminId},
         CURRENT_TIMESTAMP - interval '1 day'
       ),
-      -- IDs de fallback compatibles con frontend
+      -- IDs de fallback compatibles con frontend (Norte)
       (
         'c1e10000-0000-4000-8000-000000000006',
         'Cuadrilla EST Vías y Despeje Urbano Norte',
@@ -337,12 +336,13 @@ export async function sembrarEstadosIncidentes() {
         ${adminId},
         CURRENT_TIMESTAMP - interval '3 days'
       ),
+      -- IDs de fallback compatibles con frontend (Calle Calle)
       (
         'c1e10000-0000-4000-8000-000000000007',
         'Cuadrilla EST Bombeo y Desagüe Calle Calle',
         'DISPONIBLE',
         ${delCalleCalle},
-        'd1e10000-0000-4000-8000-000000000014',
+        'd1e10000-0000-4000-8000-000000000010',
         ${adminId},
         CURRENT_TIMESTAMP - interval '2 days'
       )
@@ -379,23 +379,23 @@ export async function sembrarEstadosIncidentes() {
       activo = true;
   `.execute(db);
 
-  // 7.2 Recursos y equipamiento de las cuadrillas EST
+  // 7.2 Recursos y equipamiento de las cuadrillas EST (cantidad_en_uso y estado sincronizados)
   await sql`
     INSERT INTO recurso (
       id, nombre, clase, tipo_recurso, es_individual, estado, cantidad_inventario, cantidad_en_uso, cantidad_minima,
       latitud, longitud, ubicacion, descripcion, cuadrante_id, creado_por_id
     )
     VALUES
-      ('e1e10000-0000-4000-8000-000000000001', 'Camioneta Cuadrilla EST Norte Alfa (Patente: EST-N1)', 'Vehículo', 'Camioneta 4x4', true, 'DISPONIBLE', 1, 0, 0, -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326), 'Vehículo de traslado de cuadrilla operativa', ${delNorte}, ${adminId}),
-      ('e1e10000-0000-4000-8000-000000000002', 'Camioneta Cuadrilla EST Vías Norte (Patente: EST-N2)', 'Vehículo', 'Camioneta 4x4', true, 'DISPONIBLE', 1, 0, 0, -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326), 'Vehículo de traslado de cuadrilla operativa', ${delNorte}, ${adminId}),
-      ('e1e10000-0000-4000-8000-000000000003', 'Camioneta Cuadrilla EST Sur (Patente: EST-S1)', 'Vehículo', 'Camioneta 4x4', true, 'DISPONIBLE', 1, 0, 0, -39.8310, -73.2289, ST_SetSRID(ST_MakePoint(-73.2289, -39.8310), 4326), 'Vehículo de traslado de cuadrilla operativa', ${delSur}, ${adminId}),
-      ('e1e10000-0000-4000-8000-000000000004', 'Camioneta Cuadrilla EST Calle Calle (Patente: EST-C1)', 'Vehículo', 'Camioneta 4x4', true, 'DISPONIBLE', 1, 0, 0, -39.8174, -73.2145, ST_SetSRID(ST_MakePoint(-73.2145, -39.8174), 4326), 'Vehículo de traslado de cuadrilla operativa', ${delCalleCalle}, ${adminId}),
-      ('e1e10000-0000-4000-8000-000000000005', 'Camioneta Cuadrilla EST Costa (Patente: EST-CO1)', 'Vehículo', 'Camioneta 4x4', true, 'DISPONIBLE', 1, 0, 0, -39.8451, -73.2812, ST_SetSRID(ST_MakePoint(-73.2812, -39.8451), 4326), 'Vehículo de traslado de cuadrilla operativa', ${delCosta}, ${adminId}),
-      ('e1e10000-0000-4000-8000-000000000006', 'Camioneta Cuadrilla EST Norte Dos (Patente: EST-N3)', 'Vehículo', 'Camioneta 4x4', true, 'DISPONIBLE', 1, 0, 0, -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326), 'Vehículo de traslado de cuadrilla operativa', ${delNorte}, ${adminId}),
-      ('e1e10000-0000-4000-8000-000000000007', 'Camioneta Cuadrilla EST Calle Calle Dos (Patente: EST-C2)', 'Vehículo', 'Camioneta 4x4', true, 'DISPONIBLE', 1, 0, 0, -39.8174, -73.2145, ST_SetSRID(ST_MakePoint(-73.2145, -39.8174), 4326), 'Vehículo de traslado de cuadrilla operativa', ${delCalleCalle}, ${adminId}),
-      ('e1e10000-0000-4000-8000-000000000008', 'Motosierras de despeje EST', 'Herramienta', 'Motosierra', false, 'DISPONIBLE', 14, 0, 2, -39.8142, -73.2459, ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326), 'Motosierras para despeje de vías y trozado de árboles', NULL, ${adminId}),
-      ('e1e10000-0000-4000-8000-000000000009', 'Motobombas EST', 'Maquinaria', 'Motobomba', false, 'DISPONIBLE', 7, 0, 1, -39.8142, -73.2459, ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326), 'Motobombas para desagüe y achique', NULL, ${adminId}),
-      ('e1e10000-0000-4000-8000-000000000010', 'Sacos de Arena EST', 'Insumo de Emergencia', 'Sacos de Contención', false, 'DISPONIBLE', 500, 0, 50, -39.8142, -73.2459, ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326), 'Sacos para contención fluvial y protección domiciliaria', NULL, ${adminId})
+      ('e1e10000-0000-4000-8000-000000000001', 'Camioneta Cuadrilla EST Norte Alfa (Patente: EST-N1)', 'Vehículo', 'Camioneta 4x4', true, 'ASIGNADO', 1, 1, 0, -39.8052, -73.2295, ST_SetSRID(ST_MakePoint(-73.2295, -39.8052), 4326), 'Vehículo de traslado de cuadrilla operativa', ${delNorte}, ${adminId}),
+      ('e1e10000-0000-4000-8000-000000000002', 'Camioneta Cuadrilla EST Vías Norte (Patente: EST-N2)', 'Vehículo', 'Camioneta 4x4', true, 'ASIGNADO', 1, 1, 0, -39.8045, -73.2280, ST_SetSRID(ST_MakePoint(-73.2280, -39.8045), 4326), 'Vehículo de traslado de cuadrilla operativa', ${delNorte}, ${adminId}),
+      ('e1e10000-0000-4000-8000-000000000003', 'Camioneta Cuadrilla EST Sur (Patente: EST-S1)', 'Vehículo', 'Camioneta 4x4', true, 'ASIGNADO', 1, 1, 0, -39.8450, -73.2290, ST_SetSRID(ST_MakePoint(-73.2290, -39.8450), 4326), 'Vehículo de traslado de cuadrilla operativa', ${delSur}, ${adminId}),
+      ('e1e10000-0000-4000-8000-000000000004', 'Camioneta Cuadrilla EST Calle Calle (Patente: EST-C1)', 'Vehículo', 'Camioneta 4x4', true, 'ASIGNADO', 1, 1, 0, -39.8174, -73.2145, ST_SetSRID(ST_MakePoint(-73.2145, -39.8174), 4326), 'Vehículo de traslado de cuadrilla operativa', ${delCalleCalle}, ${adminId}),
+      ('e1e10000-0000-4000-8000-000000000005', 'Camioneta Cuadrilla EST Costa (Patente: EST-CO1)', 'Vehículo', 'Camioneta 4x4', true, 'ASIGNADO', 1, 1, 0, -39.8550, -73.3400, ST_SetSRID(ST_MakePoint(-73.3400, -39.8550), 4326), 'Vehículo de traslado de cuadrilla operativa', ${delCosta}, ${adminId}),
+      ('e1e10000-0000-4000-8000-000000000006', 'Camioneta Cuadrilla EST Norte Dos (Patente: EST-N3)', 'Vehículo', 'Camioneta 4x4', true, 'ASIGNADO', 1, 1, 0, -39.8030, -73.2260, ST_SetSRID(ST_MakePoint(-73.2260, -39.8030), 4326), 'Vehículo de traslado de cuadrilla operativa', ${delNorte}, ${adminId}),
+      ('e1e10000-0000-4000-8000-000000000007', 'Camioneta Cuadrilla EST Calle Calle Dos (Patente: EST-C2)', 'Vehículo', 'Camioneta 4x4', true, 'ASIGNADO', 1, 1, 0, -39.8180, -73.2135, ST_SetSRID(ST_MakePoint(-73.2135, -39.8180), 4326), 'Vehículo de traslado de cuadrilla operativa', ${delCalleCalle}, ${adminId}),
+      ('e1e10000-0000-4000-8000-000000000008', 'Motosierras de despeje EST', 'Herramienta', 'Motosierra', false, 'DISPONIBLE', 20, 14, 2, -39.8142, -73.2459, ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326), 'Motosierras para despeje de vías y trozado de árboles', NULL, ${adminId}),
+      ('e1e10000-0000-4000-8000-000000000009', 'Motobombas EST', 'Maquinaria', 'Motobomba', false, 'DISPONIBLE', 7, 4, 1, -39.8142, -73.2459, ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326), 'Motobombas para desagüe y achique', NULL, ${adminId}),
+      ('e1e10000-0000-4000-8000-000000000010', 'Sacos de Arena EST', 'Insumo de Emergencia', 'Sacos de Contención', false, 'DISPONIBLE', 500, 140, 50, -39.8142, -73.2459, ST_SetSRID(ST_MakePoint(-73.2459, -39.8142), 4326), 'Sacos para contención fluvial y protección domiciliaria', NULL, ${adminId})
     ON CONFLICT (id) DO UPDATE SET
       nombre = EXCLUDED.nombre,
       clase = EXCLUDED.clase,
@@ -404,6 +404,9 @@ export async function sembrarEstadosIncidentes() {
       cantidad_inventario = EXCLUDED.cantidad_inventario,
       cantidad_en_uso = EXCLUDED.cantidad_en_uso,
       cantidad_minima = EXCLUDED.cantidad_minima,
+      latitud = EXCLUDED.latitud,
+      longitud = EXCLUDED.longitud,
+      ubicacion = EXCLUDED.ubicacion,
       cuadrante_id = EXCLUDED.cuadrante_id;
   `.execute(db);
 
@@ -440,81 +443,23 @@ export async function sembrarEstadosIncidentes() {
       activo = true;
   `.execute(db);
 
-  // 8. Asegurar Patrullas Verificadoras
+  // 8. Actualizar estado de las patrullas usadas por el fixture EST (sin pisar PV-COSTA-01 ni PV-CENTRO-01)
   await sql`
-    INSERT INTO patrulla_verificadora (
-      id, codigo, nombre, estado, cuadrante_id, vehiculo_id, activo,
-      eliminado_en, creado_en, actualizado_en
-    )
-    VALUES
-      (
-        'f1000000-0000-4000-8000-000000000001',
-        'PV-COSTA-01',
-        'Patrulla Rápida Costa-1',
-        'EN_VERIFICACION',
-        ${delCosta},
-        (SELECT id FROM recurso WHERE id = 'b1000000-0000-4000-8000-000000000003'::uuid),
-        true,
-        NULL,
-        CURRENT_TIMESTAMP - interval '3 days',
-        CURRENT_TIMESTAMP
-      ),
-      (
-        'f1000000-0000-4000-8000-000000000002',
-        'PV-CENTROSUR-01',
-        'Patrulla Rápida Centro-Sur',
-        'EN_VERIFICACION',
-        ${delSur},
-        (SELECT id FROM recurso WHERE id = 'b1000000-0000-4000-8000-000000000002'::uuid),
-        true,
-        NULL,
-        CURRENT_TIMESTAMP - interval '3 days',
-        CURRENT_TIMESTAMP
-      ),
-      (
-        'f1000000-0000-4000-8000-000000000020',
-        'PV-EST-020',
-        'Patrulla Rápida Angachilla',
-        'DISPONIBLE',
-        ${delSur},
-        NULL,
-        true,
-        NULL,
-        CURRENT_TIMESTAMP - interval '3 days',
-        CURRENT_TIMESTAMP
-      ),
-      (
-        'f1000000-0000-4000-8000-000000000030',
-        'PV-EST-030',
-        'Patrulla Rápida Niebla-Costa',
-        'DISPONIBLE',
-        ${delCosta},
-        NULL,
-        true,
-        NULL,
-        CURRENT_TIMESTAMP - interval '3 days',
-        CURRENT_TIMESTAMP
-      ),
-      (
-        'f1000000-0000-4000-8000-000000000050',
-        'PV-EST-050',
-        'Patrulla Central Urbana - Isla Teja',
-        'DISPONIBLE',
-        ${delNorte},
-        NULL,
-        true,
-        NULL,
-        CURRENT_TIMESTAMP - interval '3 days',
-        CURRENT_TIMESTAMP
-      )
-    ON CONFLICT (id) DO UPDATE SET
-      codigo = COALESCE(patrulla_verificadora.codigo, EXCLUDED.codigo),
-      estado = EXCLUDED.estado,
-      nombre = EXCLUDED.nombre,
-      cuadrante_id = EXCLUDED.cuadrante_id,
-      activo = true,
-      eliminado_en = NULL,
-      actualizado_en = CURRENT_TIMESTAMP;
+    UPDATE patrulla_verificadora
+    SET estado = 'EN_VERIFICACION',
+        activo = true,
+        eliminado_en = NULL,
+        actualizado_en = CURRENT_TIMESTAMP
+    WHERE id = 'f1000000-0000-4000-8000-000000000030'::uuid;
+  `.execute(db);
+
+  await sql`
+    UPDATE patrulla_verificadora
+    SET estado = 'DISPONIBLE',
+        activo = true,
+        eliminado_en = NULL,
+        actualizado_en = CURRENT_TIMESTAMP
+    WHERE id = 'f1000000-0000-4000-8000-000000000002'::uuid;
   `.execute(db);
 
   // 9. Limpiar misiones previas de los incidentes objetivo
@@ -544,16 +489,17 @@ export async function sembrarEstadosIncidentes() {
     DELETE FROM mision WHERE incidente_id IN (${sql.join(incidentesIds)});
   `.execute(db);
 
-  // 10. Sembrar Incidentes en TODOS los estados requeridos
+  // 10. Sembrar Incidentes en TODOS los estados requeridos (coordenadas alineadas a polígonos dev)
   await sql`
     INSERT INTO incidente (
       id, codigo, codigo_seguimiento, folio, informante_id, tipo_incidente_id, cuadrante_id, fuente_incidente_id,
       tipo_afectacion, descripcion, direccion_texto, latitud, longitud, ubicacion,
       estado, prioridad, requiere_asistencia_social, fuente_origen, creado_por_id, encargado_id,
+      derivado_cuadrante_en, derivado_por_id, fecha_cierre, motivo_no_abordable,
       creado_en, actualizado_en
     )
     VALUES
-      -- 1. REPORTADO (Pendiente de Verificación, sin patrulla aún)
+      -- 1. REPORTADO (Pendiente de Derivación, sin patrulla aún)
       (
         'a1e10000-0000-4000-8000-000000000001',
         'INC-EST-0001',
@@ -565,20 +511,24 @@ export async function sembrarEstadosIncidentes() {
         ${fuenteChatbot},
         'Inundación',
         'Acumulación desmedida de aguas lluvias en vereda y calzada, amenazando con ingresar a antejardines',
-        'Av. Ramón Picarte 1850, Sector Regional, Valdivia',
-        -39.8245,
+        'Av. Ramón Picarte Sur 1850, Sector Regional, Valdivia',
+        -39.8425,
         -73.2356,
-        ST_SetSRID(ST_MakePoint(-73.2356, -39.8245), 4326),
+        ST_SetSRID(ST_MakePoint(-73.2356, -39.8425), 4326),
         'REPORTADO',
         'ALTA',
         false,
         'CHATBOT',
         ${adminId},
         ${encargadoId},
+        NULL,
+        NULL,
+        NULL,
+        NULL,
         CURRENT_TIMESTAMP - interval '15 minutes',
         CURRENT_TIMESTAMP - interval '15 minutes'
       ),
-      -- 2. REPORTADO (Pendiente de Verificación, sin patrulla aún)
+      -- 2. REPORTADO (Pendiente de Derivación, sin patrulla aún)
       (
         'a1e10000-0000-4000-8000-000000000002',
         'INC-EST-0002',
@@ -589,17 +539,21 @@ export async function sembrarEstadosIncidentes() {
         ${delCosta},
         ${fuenteLlamada},
         'Caída de árbol',
-        'Rama gruesa desgajada de un roble sobre vereda, bloquea paso peatonal frente a plaza comunitaria',
-        'Los Robles 420, Isla Teja, Valdivia',
-        -39.8105,
-        -73.2512,
-        ST_SetSRID(ST_MakePoint(-73.2512, -39.8105), 4326),
+        'Rama gruesa desgajada de un roble sobre vereda costera, bloquea paso peatonal frente a plaza comunitaria',
+        'Camino Costero Los Molinos 420, Valdivia',
+        -39.8495,
+        -73.3860,
+        ST_SetSRID(ST_MakePoint(-73.3860, -39.8495), 4326),
         'REPORTADO',
         'MEDIA',
         false,
         'LLAMADA_TELEFONICA',
         ${adminId},
         ${encargadoId},
+        NULL,
+        NULL,
+        NULL,
+        NULL,
         CURRENT_TIMESTAMP - interval '30 minutes',
         CURRENT_TIMESTAMP - interval '30 minutes'
       ),
@@ -625,6 +579,10 @@ export async function sembrarEstadosIncidentes() {
         'FUNCIONARIO_TERRENO',
         ${adminId},
         ${encargadoId},
+        CURRENT_TIMESTAMP - interval '40 minutes',
+        ${encargadoId},
+        NULL,
+        NULL,
         CURRENT_TIMESTAMP - interval '45 minutes',
         CURRENT_TIMESTAMP - interval '20 minutes'
       ),
@@ -641,19 +599,23 @@ export async function sembrarEstadosIncidentes() {
         'Anegamiento de calzada',
         'Anegamiento severo verificado por patrulla: sumideros colapsados requieren motobomba de alto caudal y cuadrilla táctica',
         'Av. Francia con San Jorge 450, Valdivia',
-        -39.8362,
+        -39.8390,
         -73.2351,
-        ST_SetSRID(ST_MakePoint(-73.2351, -39.8362), 4326),
+        ST_SetSRID(ST_MakePoint(-73.2351, -39.8390), 4326),
         'VERIFICANDO',
         'ALTA',
         false,
         'CHATBOT',
         ${adminId},
         ${encargadoId},
+        CURRENT_TIMESTAMP - interval '48 minutes',
+        ${encargadoId},
+        NULL,
+        NULL,
         CURRENT_TIMESTAMP - interval '50 minutes',
         CURRENT_TIMESTAMP - interval '10 minutes'
       ),
-      -- 5. EN_ATENCION (Cuadrilla Despachada / Operando en Terreno)
+      -- 5. EN_ATENCION (Cuadrilla Norte Despachada / Operando en Terreno)
       (
         'a1e10000-0000-4000-8000-000000000004',
         'INC-EST-0004',
@@ -664,17 +626,21 @@ export async function sembrarEstadosIncidentes() {
         ${delNorte},
         ${fuenteChatbot},
         'Anegamiento de calzada',
-        'Sumideros tapados por hojas y basura, calzada inundada frente a locales comerciales',
-        'Av. Alemania 780, Sector Centro-Norte, Valdivia',
-        -39.8170,
-        -73.2420,
-        ST_SetSRID(ST_MakePoint(-73.2420, -39.8170), 4326),
+        'Sumideros tapados por hojas y basura, calzada inundada frente a locales comerciales de Las Ánimas',
+        'Av. Pedro Aguirre Cerda 780, Las Ánimas, Valdivia',
+        -39.8020,
+        -73.2260,
+        ST_SetSRID(ST_MakePoint(-73.2260, -39.8020), 4326),
         'EN_ATENCION',
         'ALTA',
         false,
         'CHATBOT',
         ${adminId},
         ${encargadoId},
+        CURRENT_TIMESTAMP - interval '1 hour 40 minutes',
+        ${encargadoId},
+        NULL,
+        NULL,
         CURRENT_TIMESTAMP - interval '2 hours',
         CURRENT_TIMESTAMP - interval '25 minutes'
       ),
@@ -690,16 +656,20 @@ export async function sembrarEstadosIncidentes() {
         ${fuenteChatbot},
         'Inundación',
         'Desobstrucción de colector principal y extracción de agua mediante motobomba, vía habilitada al 100%',
-        'Av. Pedro Montt 1100, Valdivia',
-        -39.8310,
+        'Av. Pedro Montt Sur 1100, Valdivia',
+        -39.8410,
         -73.2380,
-        ST_SetSRID(ST_MakePoint(-73.2380, -39.8310), 4326),
+        ST_SetSRID(ST_MakePoint(-73.2380, -39.8410), 4326),
         'RESUELTO',
         'MEDIA',
         false,
         'CHATBOT',
         ${adminId},
         ${encargadoId},
+        CURRENT_TIMESTAMP - interval '4 hours 40 minutes',
+        ${encargadoId},
+        CURRENT_TIMESTAMP - interval '1 hour',
+        NULL,
         CURRENT_TIMESTAMP - interval '5 hours',
         CURRENT_TIMESTAMP - interval '1 hour'
       ),
@@ -715,16 +685,20 @@ export async function sembrarEstadosIncidentes() {
         ${fuenteLlamada},
         'Otro',
         'Falla interna en empalme eléctrico particular de vivienda, derivado a cuadrilla técnica de SAESA',
-        'Los Laureles 145, Isla Teja, Valdivia',
-        -39.8120,
-        -73.2500,
-        ST_SetSRID(ST_MakePoint(-73.2500, -39.8120), 4326),
+        'Camino Niebla 145, Sector Costa, Valdivia',
+        -39.8630,
+        -73.3930,
+        ST_SetSRID(ST_MakePoint(-73.3930, -39.8630), 4326),
         'NO_ABORDABLE',
         'BAJA',
         false,
         'LLAMADA_TELEFONICA',
         ${adminId},
         ${encargadoId},
+        CURRENT_TIMESTAMP - interval '5 hours 30 minutes',
+        ${encargadoId},
+        CURRENT_TIMESTAMP - interval '2 hours',
+        'Empalme eléctrico interior particular fuera de competencia municipal; caso derivado formalmente a SAESA.',
         CURRENT_TIMESTAMP - interval '6 hours',
         CURRENT_TIMESTAMP - interval '2 hours'
       )
@@ -737,11 +711,15 @@ export async function sembrarEstadosIncidentes() {
       latitud = EXCLUDED.latitud,
       longitud = EXCLUDED.longitud,
       ubicacion = EXCLUDED.ubicacion,
+      derivado_cuadrante_en = EXCLUDED.derivado_cuadrante_en,
+      derivado_por_id = EXCLUDED.derivado_por_id,
+      fecha_cierre = EXCLUDED.fecha_cierre,
+      motivo_no_abordable = EXCLUDED.motivo_no_abordable,
       actualizado_en = EXCLUDED.actualizado_en;
   `.execute(db);
 
   // 11. Misiones Tácticas
-  // Misión 1: Verificación en curso para INC-EST-0003 (SIN reporte_terreno)
+  // Misión 1: Verificación en curso para INC-EST-0003 (SIN reporte_terreno, usando PV-COSTA-02)
   await sql`
     INSERT INTO mision (
       id, codigo, titulo, descripcion, tipo_mision, estado, prioridad,
@@ -757,7 +735,7 @@ export async function sembrarEstadosIncidentes() {
       'EN_CURSO',
       'CRITICA',
       'a1e10000-0000-4000-8000-000000000003',
-      'f1000000-0000-4000-8000-000000000001',
+      'f1000000-0000-4000-8000-000000000030',
       NULL,
       ${encargadoId},
       ${adminId},
@@ -775,7 +753,7 @@ export async function sembrarEstadosIncidentes() {
       gen_random_uuid(),
       'd1e10000-0000-4000-8000-000000000001',
       'PATRULLA_EN_TRANSITO',
-      'Patrulla Rápida Costa-1 en desplazamiento hacia el lugar de la contingencia',
+      'Patrulla Rápida Niebla-Costa en desplazamiento hacia el lugar de la contingencia',
       ${encargadoId},
       -39.8590,
       -73.3750,
@@ -809,9 +787,17 @@ export async function sembrarEstadosIncidentes() {
     );
   `.execute(db);
 
+  const patrullaSurEvaluador = await db
+    .selectFrom("usuario")
+    .select("id")
+    .where("email", "=", "patrulla.sur@valdivia.cl")
+    .executeTakeFirst();
+  const evaluadorSurId = patrullaSurEvaluador?.id ?? encargadoId;
+
   await sql`
     INSERT INTO reporte_terreno (
-      id, mision_id, evaluador_id, resumen_tecnico, acciones_realizadas,
+      id, mision_id, evaluador_id, tipo_reporte, dictamen,
+      resumen_tecnico, acciones_realizadas,
       requiere_apoyo_adicional, danos_estimados, observaciones, personas_afectadas,
       estado_terreno, version_reporte, es_rectificacion, prioridad_sugerida,
       prioridad_asignada, justificacion_prioridad, detalles_evaluacion,
@@ -820,7 +806,9 @@ export async function sembrarEstadosIncidentes() {
     VALUES (
       'e1e10000-0000-4000-8000-000000000013',
       'd1e10000-0000-4000-8000-000000000005',
-      ${encargadoId},
+      ${evaluadorSurId},
+      'VERIFICACION_CIERRE',
+      'REQUIERE_CUADRILLA',
       'Evaluación técnica concluida: Anegamiento de 45 cm de altura sobre calzada por colapso de sumidero pluvial. Se constata riesgo inminente de anegamiento en tres viviendas particulares.',
       'Perímetro asegurado con conos y cinta reflectante. Tránsito peatonal desviado.',
       true,
@@ -848,8 +836,8 @@ export async function sembrarEstadosIncidentes() {
       'd1e10000-0000-4000-8000-000000000005',
       'EVALUACION_COMPLETADA',
       'Reporte de terreno registrado. Patrulla confirma necesidad de escalamiento a cuadrilla operativa.',
-      ${encargadoId},
-      -39.8362,
+      ${evaluadorSurId},
+      -39.8390,
       -73.2351,
       CURRENT_TIMESTAMP - interval '15 minutes'
     );
@@ -992,7 +980,7 @@ export async function sembrarEstadosIncidentes() {
       actualizado_en = CURRENT_TIMESTAMP;
   `.execute(db);
 
-  // 9. Relaciones entre incidentes (Migración 083 — RELACIONADO y DUPLICADO)
+  // 9. Relaciones entre incidentes (Migración 083 — RELACIONADO y DUPLICADO coherentes)
   await sql`
     INSERT INTO incidente_relacion (
       id, incidente_origen_id, incidente_destino_id, tipo_relacion, observacion, creado_por_id
@@ -1009,12 +997,16 @@ export async function sembrarEstadosIncidentes() {
       (
         'e8300000-0000-4000-8000-000000000002',
         'a1e10000-0000-4000-8000-000000000004',
-        'a1e10000-0000-4000-8000-000000000022',
+        'a1e10000-0000-4000-8000-000000000021',
         'DUPLICADO',
-        'Aviso ciudadano reiterado sobre la misma arteria.',
+        'Aviso ciudadano reiterado de anegamiento de calzada en el sector Las Ánimas (Cuadrante Norte).',
         ${encargadoId}
       )
-    ON CONFLICT DO NOTHING;
+    ON CONFLICT (id) DO UPDATE SET
+      incidente_origen_id = EXCLUDED.incidente_origen_id,
+      incidente_destino_id = EXCLUDED.incidente_destino_id,
+      tipo_relacion = EXCLUDED.tipo_relacion,
+      observacion = EXCLUDED.observacion;
   `.execute(db);
 
   console.log("¡Carga de incidentes y cuadrillas operativas completada con éxito!");

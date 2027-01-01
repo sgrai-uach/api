@@ -5,6 +5,7 @@ import {
   resolverCuadrante,
   resolverRol,
   resolverUsuario,
+  upsertPersonalSeed,
   upsertUsuarioSeed,
 } from "./core";
 import { construirDatosFibeSeed } from "./fibe-fixtures";
@@ -168,9 +169,9 @@ function construirCasos(): CasoSocialSeed[] {
       tipoAfectacion: "REMOCION_MASA",
       personasAfectadas: 5,
       familiasAfectadas: 2,
-      direccionTexto: "Camino a Curiñanco Km 12, Valdivia",
-      latitud: -39.75,
-      longitud: -73.35,
+      direccionTexto: "Camino Costero Km 12, Sector Costa, Valdivia",
+      latitud: -39.795,
+      longitud: -73.38,
       prioridad: "ALTA",
       estado: "ASIGNADO",
       contactoNombre: "Pedro Antillanca",
@@ -220,8 +221,8 @@ function construirCasos(): CasoSocialSeed[] {
       personasAfectadas: 0,
       familiasAfectadas: 0,
       direccionTexto: "Sector Cabo Blanco, Valdivia",
-      latitud: -39.8333,
-      longitud: -73.3,
+      latitud: -39.7885,
+      longitud: -73.2355,
       prioridad: "BAJA",
       estado: "DESCARTADO",
       contactoNombre: null,
@@ -255,13 +256,26 @@ async function limpiarFixtureH72(): Promise<void> {
 export async function sembrarFixtureH72(): Promise<void> {
   console.log("Iniciando fixture de pruebas HU-72 (cierre de casos sociales)...");
 
-  const [cuadrante, rolAsistenteSocial, encargado] = await Promise.all([
-    resolverCuadrante("CUA_SUR"),
-    resolverRol("ASISTENTE_SOCIAL"),
-    resolverUsuario("encargado@valdivia.cl"),
-  ]);
+  const [cuadranteSur, cuadranteNorte, cuadranteCosta, cuadranteCalle, rolAsistenteSocial, encargado] =
+    await Promise.all([
+      resolverCuadrante("CUA_SUR"),
+      resolverCuadrante("CUA_NORTE"),
+      resolverCuadrante("CUA_COSTA"),
+      resolverCuadrante("CUA_CALLE_CALLE"),
+      resolverRol("ASISTENTE_SOCIAL"),
+      resolverUsuario("encargado@valdivia.cl"),
+    ]);
 
-  // 1. Usuario Asistente Social dedicado para probar el cierre FIBE.
+  const cuadrantePorCaso: Record<string, string> = {
+    "AS-QA-H72-01": cuadranteSur.id,
+    "AS-QA-H72-02": cuadranteSur.id,
+    "AS-QA-H72-03": cuadranteCalle.id,
+    "AS-QA-H72-04": cuadranteCosta.id,
+    "AS-QA-H72-05": cuadranteCalle.id,
+    "AS-QA-H72-06": cuadranteNorte.id,
+  };
+
+  // 1. Usuario Asistente Social dedicado para probar el cierre FIBE (con ficha en personal y en_mision).
   const asistenteSocialId = await upsertUsuarioSeed({
     id: IDS.asistenteSocial,
     rut: RUT_ASISTENTE_H72,
@@ -269,16 +283,24 @@ export async function sembrarFixtureH72(): Promise<void> {
     apellidos: "H72 Asistente Social",
     email: EMAIL_ASISTENTE_H72,
     rolId: rolAsistenteSocial.id,
-    cuadranteId: cuadrante.id,
+    cuadranteId: cuadranteSur.id,
     passwordHash: HASH_VALDIVIA_2026,
     telefono: "+56972000001",
     activo: true,
-    estadoOperativo: "disponible",
+    estadoOperativo: "en_mision",
+  });
+  await upsertPersonalSeed({
+    id: "a7200000-0000-4000-8000-000000000002",
+    usuarioId: asistenteSocialId,
+    cuadranteId: cuadranteSur.id,
+    cargo: "Asistente Social",
+    especialidad: "Evaluación Social y Cierre FIBE",
+    disponibleTerreno: true,
   });
 
   // 2. Reset del fixture antes de elegir incidente: libera el vínculo del
   //    propio fixture sin tocar casos ajenos y evita colisiones con el índice
-  //    único parcial uq_evento_asistencia_social_incidente_activo (084).
+  //    único parcial uq_evento_asistencia_social_incidente_activo (060).
   await limpiarFixtureH72();
   console.log("Fixture H72 anterior limpiado.");
 
@@ -309,24 +331,32 @@ export async function sembrarFixtureH72(): Promise<void> {
   for (const caso of casos) {
     const creadoEn = new Date(Date.now() - caso.horasAtras * 60 * 60 * 1000);
     const actualizadoEn = caso.fechaCierre ?? creadoEn;
+    const partePrincipal = (caso.direccionTexto.split(",")[0] ?? "Calle Principal").trim();
+    const matchDireccion = partePrincipal.match(/^(.*?)\s+(\d[\w-]*)$/);
+    const calle = matchDireccion?.[1]?.trim() || partePrincipal;
+    const numero = matchDireccion?.[2]?.trim() || "S/N";
+    const mapaAfectacion = {
+      NO_AFECTADA: "NO_AFECTADA",
+      LEVE: "POCO_AFECTADA",
+      MODERADO: "MEDIANAMENTE_AFECTADA",
+      MAYOR_NO_HABITABLE: "MUY_AFECTADA",
+      DESTRUCCION_TOTAL: "DESTRUIDA",
+    } as const;
+    const cuadranteCasoId = cuadrantePorCaso[caso.codigo] ?? cuadranteSur.id;
+
     const datosFibeJson =
       caso.folioFibe && caso.nivelDanoVivienda
         ? JSON.stringify(
             construirDatosFibeSeed({
               nombreEmergencia: `Contingencia Social ${caso.codigo}`,
-              calle: caso.direccionTexto.split(",")[0] || "Calle Principal",
-              numero: "100",
+              calle,
+              numero,
               telefono1: caso.contactoTelefono,
               encuestadoNombre: caso.contactoNombre ?? "Encuestado DGRD",
               encuestadoRut: caso.contactoRut ?? "14567890-0",
               encuestadorNombre: "Andrea H72 Asistente Social",
               encuestadorRut: RUT_ASISTENTE_H72,
-              afectacionVivienda:
-                caso.nivelDanoVivienda === "DESTRUCCION_TOTAL"
-                  ? "DESTRUIDA"
-                  : caso.nivelDanoVivienda === "MODERADO"
-                    ? "MEDIANAMENTE_AFECTADA"
-                    : "POCO_AFECTADA",
+              afectacionVivienda: mapaAfectacion[caso.nivelDanoVivienda],
               cantidadIntegrantes: Math.max(1, caso.personasAfectadas),
               observaciones: caso.observacionesFibe,
             })
@@ -338,8 +368,8 @@ export async function sembrarFixtureH72(): Promise<void> {
         id, codigo, descripcion, tipo_afectacion, personas_afectadas,
         familias_afectadas, direccion_texto, latitud, longitud, ubicacion,
         contacto_nombre, contacto_telefono, contacto_rut, prioridad, estado,
-        incidente_id, cuadrante_id, asistente_social_id, evento_atp_id,
-        folio_fibe, nivel_dano_vivienda, observaciones_fibe,
+        incidente_id, cuadrante_id, asistente_social_id, asignado_por_id, asignado_en,
+        evento_atp_id, folio_fibe, nivel_dano_vivienda, observaciones_fibe,
         fibe_registrada_en, fibe_registrada_por_id, datos_fibe,
         fecha_cierre, observaciones_cierre, creado_por_id, creado_en, actualizado_en
       )
@@ -360,8 +390,10 @@ export async function sembrarFixtureH72(): Promise<void> {
         ${caso.prioridad},
         ${caso.estado},
         ${caso.incidenteVinculado ? incidenteId : null}::uuid,
-        ${cuadrante.id}::uuid,
+        ${cuadranteCasoId}::uuid,
         ${caso.asignado ? asistenteSocialId : null}::uuid,
+        ${caso.asignado ? encargado.id : null}::uuid,
+        ${caso.asignado ? creadoEn : null},
         NULL::uuid,
         ${caso.folioFibe},
         ${caso.nivelDanoVivienda},
@@ -412,7 +444,7 @@ const EJECUTADO_DIRECTAMENTE =
   typeof module !== "undefined" &&
   require.main === module;
 
-if (EJECUTADO_DIRECTAMENTE || process.argv[1]?.includes("seed/h72")) {
+if (EJECUTADO_DIRECTAMENTE || /seed[\\/]h72/.test(process.argv[1] ?? "")) {
   sembrarFixtureH72()
     .then(async () => {
       await db.destroy();

@@ -1,0 +1,8 @@
+# Propietarios y revisores obligatorios para rutas críticas de seguridad
+* @DsAlenRupailaf
+/src/modules/seguridad/ @DsAlenRupailaf
+/src/lib/db/migrations/ @DsAlenRupailaf
+/src/proxy.ts @DsAlenRupailaf
+/scripts/db/ @DsAlenRupailaf
+/scripts/ops/ @DsAlenRupailaf
+/.github/workflows/ @DsAlenRupailaf

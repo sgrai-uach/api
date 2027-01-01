@@ -9,6 +9,7 @@ import { generarTokenPrueba } from "@/lib/test-utils/auth";
 import {
   PERMISO_CREAR_ROLES,
   PERMISO_ELIMINAR_ROLES,
+  PERMISO_GESTIONAR_ROLES,
 } from "@/modules/seguridad/permisos.constants";
 import { ConflictError, ForbiddenError, NotFoundError } from "@/modules/seguridad/errors";
 import { seguridadRepository } from "@/modules/seguridad/repository";
@@ -25,6 +26,12 @@ describe("CRUD de Roles (POST /api/seguridad/roles y DELETE /api/seguridad/roles
 
   beforeEach(async () => {
     vi.restoreAllMocks();
+    vi.spyOn(seguridadRepository, "obtenerPermisosDeRol").mockImplementation(
+      async (rolId) =>
+        rolId === "20000000-0000-4000-8000-000000000001"
+          ? [PERMISO_CREAR_ROLES, PERMISO_ELIMINAR_ROLES, PERMISO_GESTIONAR_ROLES]
+          : []
+    );
     adminToken = await generarTokenPrueba(adminId, {
       rut: "11111111-1",
       email: "admin@valdivia.cl",

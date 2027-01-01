@@ -72,6 +72,7 @@ describe("auth.service - verificarPermiso", () => {
       nombre: "Administrador Central",
       activo: true,
       rol_nombre: "Administrador",
+      rol_codigo: "ADMIN",
       rol_id: "20000000-0000-4000-8000-000000000001",
     };
 
@@ -79,7 +80,20 @@ describe("auth.service - verificarPermiso", () => {
     const whereMock = vi.fn().mockReturnValue({ executeTakeFirst: executeTakeFirstMock });
     const selectMock = vi.fn().mockReturnValue({ where: whereMock });
     const innerJoinMock = vi.fn().mockReturnValue({ select: selectMock });
-    vi.mocked(db.selectFrom).mockReturnValue({ innerJoin: innerJoinMock } as unknown as ReturnType<typeof db.selectFrom>);
+
+    const executePermisosMock = vi
+      .fn()
+      .mockResolvedValueOnce([
+        { codigo: "cualquier:permiso" },
+        { codigo: "terreno:unidades:supervisar" },
+      ]);
+    const wherePermisos = vi.fn().mockReturnValue({ execute: executePermisosMock });
+    const selectPermisos = vi.fn().mockReturnValue({ where: wherePermisos });
+    const innerJoinPermisos = vi.fn().mockReturnValue({ select: selectPermisos });
+
+    vi.mocked(db.selectFrom)
+      .mockReturnValueOnce({ innerJoin: innerJoinMock } as unknown as ReturnType<typeof db.selectFrom>)
+      .mockReturnValueOnce({ innerJoin: innerJoinPermisos } as unknown as ReturnType<typeof db.selectFrom>);
 
     const res = await verificarPermiso(usuarioIdValido, "cualquier:permiso");
     expect(res).toEqual({
@@ -90,7 +104,7 @@ describe("auth.service - verificarPermiso", () => {
       esAdmin: true,
       esGlobal: true,
       cuadranteId: null,
-      permisos: [],
+      permisos: ["cualquier:permiso", "terreno:unidades:supervisar"],
     });
   });
 

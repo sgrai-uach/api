@@ -2,6 +2,7 @@ import { sql } from "kysely";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { registrarAuditoriaSeguridad } from "@/lib/logging/security-logger";
+import { ForbiddenError } from "@/modules/seguridad/errors";
 import { EmpleadoNotFoundError } from "./actualizar-empleado.service";
 
 export class EmpleadoEnMisionActivaError extends Error {
@@ -62,9 +63,48 @@ export async function eliminarEmpleadoLogico(
     // 2. Criterio de Aceptación HU-13: Impedir desactivación si el empleado está en misión/patrulla activa
     const usuarioParaEstado = await trx
       .selectFrom("usuario")
-      .select(["estado_operativo"])
+      .select(["estado_operativo", "rol_id"])
       .where("id", "=", usuarioId)
       .executeTakeFirst();
+
+    if (
+      modificadoPorId &&
+      z.string().uuid().safeParse(modificadoPorId).success &&
+      usuarioParaEstado?.rol_id
+    ) {
+      const actor = await trx
+        .selectFrom("usuario")
+        .select(["rol_id"])
+        .where("id", "=", modificadoPorId)
+        .executeTakeFirst();
+      if (actor?.rol_id) {
+        const actorPerms = await trx
+          .selectFrom("rol_permiso")
+          .innerJoin("permiso", "permiso.id", "rol_permiso.permiso_id")
+          .select("permiso.codigo")
+          .where("rol_permiso.rol_id", "=", actor.rol_id)
+          .execute();
+        const actorGestionaRoles = actorPerms.some(
+          (p) => p.codigo === "seguridad:roles:gestionar"
+        );
+        if (!actorGestionaRoles && actorPerms.length > 0) {
+          const targetPerms = await trx
+            .selectFrom("rol_permiso")
+            .innerJoin("permiso", "permiso.id", "rol_permiso.permiso_id")
+            .select("permiso.codigo")
+            .where("rol_permiso.rol_id", "=", usuarioParaEstado.rol_id)
+            .execute();
+          const targetEsAdmin = targetPerms.some(
+            (p) => p.codigo === "seguridad:roles:gestionar"
+          );
+          if (targetEsAdmin) {
+            throw new ForbiddenError(
+              "No tiene autorización para desactivar cuentas con privilegios administrativos."
+            );
+          }
+        }
+      }
+    }
 
     const estadoOperativoActual = usuarioParaEstado?.estado_operativo ?? null;
 
@@ -172,7 +212,7 @@ export async function eliminarEmpleadoLogico(
 
   await registrarAuditoriaSeguridad({
     evento: "EMPLEADO_DESACTIVADO",
-    severidad: "WARN",
+    severidad: "HIGH",
     modulo: "PERSONAL",
     accion: "DESACTIVAR",
     entidadTipo: "usuario",

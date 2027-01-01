@@ -2,6 +2,7 @@ import { z } from "zod";
 import { sql } from "kysely";
 import { db } from "@/lib/db";
 import { registrarAuditoriaSeguridad } from "@/lib/logging/security-logger";
+import { ForbiddenError } from "@/modules/seguridad/errors";
 import {
   normalizarRutSiValido,
   normalizarTelefonoSiValido,
@@ -109,11 +110,16 @@ export async function actualizarEmpleado(
       .where("id", "=", usuarioId)
       .executeTakeFirstOrThrow();
 
+    if (modificadoPorId && dto.rol_id !== undefined && modificadoPorId === usuarioId && dto.rol_id !== usuarioActual.rol_id) {
+      throw new ForbiddenError("No puede modificar su propio rol.");
+    }
+
     const estadoOperativoActual = (usuarioActual.estado_operativo ??
       "disponible") as EstadoOperativo;
 
     // 3. Validar que el rol exista si se intenta actualizar y obtener su ID y alcance global
     let rolIdDestino: string;
+    let rolCodigoDestino = "";
     let esRolGlobalDestino = false;
     if (dto.rol_id) {
       const rol = await trx
@@ -125,18 +131,20 @@ export async function actualizarEmpleado(
         throw new RolNotFoundError();
       }
       rolIdDestino = rol.id;
+      rolCodigoDestino = rol.codigo ?? "";
       esRolGlobalDestino = Boolean(rol.es_global);
     } else {
       const userActual = await trx
         .selectFrom("usuario")
         .innerJoin("rol", "rol.id", "usuario.rol_id")
-        .select(["rol.id as rol_id", "rol.es_global as rol_es_global"])
+        .select(["rol.id as rol_id", "rol.codigo as rol_codigo", "rol.es_global as rol_es_global"])
         .where("usuario.id", "=", usuarioId)
         .executeTakeFirst();
       if (!userActual) {
         throw new RolNotFoundError();
       }
       rolIdDestino = userActual.rol_id;
+      rolCodigoDestino = userActual.rol_codigo ?? "";
       esRolGlobalDestino = Boolean(userActual.rol_es_global);
     }
 
@@ -146,10 +154,56 @@ export async function actualizarEmpleado(
       .select("permiso.codigo")
       .where("rol_permiso.rol_id", "=", rolIdDestino)
       .execute();
+    const codigosDestino = permisosDestino.map((p) => p.codigo);
 
-    const esRolTerrenoDestino = tienePermisoFichaTerreno(
-      permisosDestino.map((p) => p.codigo)
-    );
+    if (modificadoPorId) {
+      const actor = await trx
+        .selectFrom("usuario")
+        .select(["rol_id"])
+        .where("id", "=", modificadoPorId)
+        .executeTakeFirst();
+      if (actor) {
+        const actorPermsRows = await trx
+          .selectFrom("rol_permiso")
+          .innerJoin("permiso", "permiso.id", "rol_permiso.permiso_id")
+          .select("permiso.codigo")
+          .where("rol_permiso.rol_id", "=", actor.rol_id)
+          .execute();
+        const actorPermsSet = new Set(actorPermsRows.map((p) => p.codigo));
+        const puedeGestionarRoles = actorPermsSet.has("seguridad:roles:gestionar");
+
+        if (!puedeGestionarRoles) {
+          const targetPermsRows = await trx
+            .selectFrom("rol_permiso")
+            .innerJoin("permiso", "permiso.id", "rol_permiso.permiso_id")
+            .select("permiso.codigo")
+            .where("rol_permiso.rol_id", "=", usuarioActual.rol_id)
+            .execute();
+          const targetEsAdmin = targetPermsRows.some(
+            (p) => p.codigo === "seguridad:roles:gestionar"
+          );
+          if (targetEsAdmin && modificadoPorId !== usuarioId) {
+            throw new ForbiddenError(
+              "No tiene autorización para modificar cuentas con privilegios administrativos."
+            );
+          }
+
+          if (dto.rol_id && dto.rol_id !== usuarioActual.rol_id) {
+            const elevaPrivilegios =
+              rolCodigoDestino === "ADMIN" ||
+              codigosDestino.includes("seguridad:roles:gestionar") ||
+              codigosDestino.some((c) => !actorPermsSet.has(c));
+            if (elevaPrivilegios) {
+              throw new ForbiddenError(
+                "No tiene autorización para asignar un rol administrativo o con privilegios superiores a los suyos."
+              );
+            }
+          }
+        }
+      }
+    }
+
+    const esRolTerrenoDestino = tienePermisoFichaTerreno(codigosDestino);
 
     // 4. Validar cuadrante según alcance territorial (es_global) del rol destino
     let cuadranteIdNormalizado: string | null | undefined = dto.cuadrante_id;
@@ -341,7 +395,7 @@ export async function actualizarEmpleado(
       }
     }
 
-    // 8. Registrar trazabilidad en log de cambios de usuarios
+    // 8. Registrar trazabilidad en log de cambios de usuarios (sin PII en claro)
     const cambios = { ...datosUsuario, ...datosPersonal };
     if (Object.keys(cambios).length > 0) {
       let adminValido: string | null = null;
@@ -361,7 +415,17 @@ export async function actualizarEmpleado(
         .values({
           usuario_modificado_id: usuarioId,
           modificado_por_id: adminValido,
-          campos_modificados: JSON.stringify(cambios),
+          campos_modificados: JSON.stringify({
+            evento: "ACTUALIZACION_FUNCIONARIO",
+            campos: Object.keys(cambios),
+            ...(datosUsuario.rol_id !== undefined
+              ? { rolAnteriorId: usuarioActual.rol_id, rolNuevoId: datosUsuario.rol_id }
+              : {}),
+            ...(datosUsuario.activo !== undefined ? { activo: datosUsuario.activo } : {}),
+            ...(datosUsuario.estado_operativo !== undefined
+              ? { estado_operativo: datosUsuario.estado_operativo }
+              : {}),
+          }),
         })
         .execute();
     }
@@ -414,7 +478,7 @@ export async function actualizarEmpleado(
 
     await registrarAuditoriaSeguridad({
       evento: cambioRol ? "USUARIO_ROL_CAMBIADO" : "EMPLEADO_ACTUALIZADO",
-      severidad: cambioRol ? "WARN" : "INFO",
+      severidad: cambioRol ? "HIGH" : "INFO",
       modulo: "PERSONAL",
       accion: "ACTUALIZAR",
       entidadTipo: "usuario",

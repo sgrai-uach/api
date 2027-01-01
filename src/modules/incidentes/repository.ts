@@ -1,5 +1,5 @@
-import { sql } from "kysely";
-import { db } from "../../lib/db";
+import { sql, type Transaction } from "kysely";
+import { db, type Database } from "../../lib/db";
 import {
   normalizarRutSiValido,
   normalizarTelefonoSiValido,
@@ -293,13 +293,10 @@ export class IncidentesRepository {
         if (existeUsuario) {
           operadorValidoId = existeUsuario.id;
         } else {
-          const userDefault = await trx
-            .selectFrom("usuario")
-            .select("id")
-            .where("rol_id", "=", "20000000-0000-4000-8000-000000000002")
-            .limit(1)
-            .executeTakeFirst();
-          operadorValidoId = userDefault?.id ?? null;
+          operadorValidoId = await this.resolverOperadorFallbackPorPermisoTx(
+            trx,
+            "incidentes:avisos:verificar"
+          );
         }
       }
 
@@ -450,13 +447,10 @@ export class IncidentesRepository {
         if (existeUsuario) {
           operadorValidoId = existeUsuario.id;
         } else {
-          const userDefault = await trx
-            .selectFrom("usuario")
-            .select("id")
-            .where("rol_id", "=", "20000000-0000-4000-8000-000000000002")
-            .limit(1)
-            .executeTakeFirst();
-          operadorValidoId = userDefault?.id ?? null;
+          operadorValidoId = await this.resolverOperadorFallbackPorPermisoTx(
+            trx,
+            "incidentes:avisos:descartar"
+          );
         }
       }
 
@@ -474,6 +468,29 @@ export class IncidentesRepository {
 
       return actualizado;
     });
+  }
+
+  /**
+   * Resuelve un operador activo de respaldo que posea el permiso RBAC indicado,
+   * evitando acoplar el fallback a un rol o UUID fijo.
+   */
+  private async resolverOperadorFallbackPorPermisoTx(
+    trx: Transaction<Database>,
+    permisoCodigo: string
+  ): Promise<string | null> {
+    const userDefault = await trx
+      .selectFrom("usuario")
+      .innerJoin("rol", "rol.id", "usuario.rol_id")
+      .innerJoin("rol_permiso", "rol_permiso.rol_id", "rol.id")
+      .innerJoin("permiso", "permiso.id", "rol_permiso.permiso_id")
+      .select("usuario.id")
+      .where("usuario.activo", "=", true)
+      .where("rol.activo", "=", true)
+      .where("permiso.codigo", "=", permisoCodigo)
+      .limit(1)
+      .executeTakeFirst();
+
+    return userDefault?.id ?? null;
   }
 
   /**

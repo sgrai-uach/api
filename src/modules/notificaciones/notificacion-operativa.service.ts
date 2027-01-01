@@ -1,14 +1,24 @@
 import { emitirNotificacionOperativa } from "@/lib/socket";
 import { NotFoundError } from "@/modules/seguridad/errors";
 import {
+  crearNotificacionUsuarioRepo,
   listarNotificacionesUsuarioRepo,
   marcarNotificacionLeidaRepo,
   marcarTodasNotificacionesLeidasRepo,
 } from "./notificacion-operativa.repository";
 import type {
+  CrearNotificacionUsuarioInput,
   ListarNotificacionesResponse,
   NotificacionOperativaItem,
+  SeveridadNotificacion,
 } from "./notificacion-operativa.schema";
+
+const TIPO_POR_SEVERIDAD: Record<SeveridadNotificacion, string> = {
+  success: "TOAST_SUCCESS",
+  error: "TOAST_ERROR",
+  warning: "TOAST_WARNING",
+  info: "TOAST_INFO",
+};
 
 export function despacharNotificacionesSocket(
   notificaciones: NotificacionOperativaItem[]
@@ -20,6 +30,39 @@ export function despacharNotificacionesSocket(
       console.warn("[NotificacionOperativa] Error emitiendo por Socket.IO:", err);
     }
   }
+}
+
+export async function crearNotificacionUsuarioService(
+  usuarioId: string,
+  input: CrearNotificacionUsuarioInput
+): Promise<{ data: NotificacionOperativaItem; duplicada: boolean }> {
+  const tipo = input.tipo ?? TIPO_POR_SEVERIDAD[input.severidad];
+  const origenRaw = input.metadatos?.origen;
+  const origen =
+    typeof origenRaw === "string" && origenRaw.trim() ? origenRaw.trim() : "TOAST_WEB";
+
+  const metadatosNormalizados: Record<string, unknown> = {
+    ...(input.metadatos ?? {}),
+    origen,
+    severidad: input.severidad,
+    ...(input.dedupKey ? { dedupKey: input.dedupKey } : {}),
+  };
+
+  const { notificacion, duplicada } = await crearNotificacionUsuarioRepo(usuarioId, {
+    tipo,
+    titulo: input.titulo,
+    mensaje: input.mensaje,
+    entidadTipo: input.entidadTipo ?? null,
+    entidadId: input.entidadId ?? null,
+    dedupKey: input.dedupKey,
+    metadatos: metadatosNormalizados,
+  });
+
+  if (!duplicada) {
+    despacharNotificacionesSocket([notificacion]);
+  }
+
+  return { data: notificacion, duplicada };
 }
 
 export async function listarNotificacionesUsuarioService(

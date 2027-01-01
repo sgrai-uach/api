@@ -84,8 +84,31 @@ const NOMBRES = [
 
 const ORIGENES = ["WEB", "CHATBOT", "LLAMADA_TELEFONICA"] as const;
 
-// UUID por defecto para auditar operador en acciones ICS (Call Center)
-const OPERADOR_ID = "00000000-0000-4000-8000-000000000002";
+async function autenticarCallCenter(apiBaseUrl: string): Promise<string> {
+  const identificador = process.env.SEED_CALLCENTER_EMAIL ?? "callcenter@valdivia.cl";
+  const password = process.env.SEED_PASSWORD ?? "Valdivia2026!";
+
+  const res = await fetch(`${apiBaseUrl}/api/seguridad/login`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Auth-Mode": "bearer",
+    },
+    body: JSON.stringify({ identificador, password }),
+  });
+
+  if (!res.ok) {
+    const errText = await res.text();
+    throw new Error(`No se pudo autenticar en /api/seguridad/login (${res.status}): ${errText}`);
+  }
+
+  const json = await res.json();
+  const token: string | undefined = json?.data?.token;
+  if (!token) {
+    throw new Error("La respuesta de login no incluyó un token Bearer.");
+  }
+  return token;
+}
 
 interface TipoIncidenteApi {
   id: string;
@@ -126,7 +149,9 @@ async function main() {
   console.log(`\n🚀 Iniciando inserción de ${count} registros vía API (${API_BASE_URL})...\n`);
 
   let tiposDisponibles: TipoIncidenteApi[] = [];
+  let bearerToken: string | null = null;
   if (promoverAIncidente) {
+    bearerToken = await autenticarCallCenter(API_BASE_URL);
     try {
       tiposDisponibles = await db
         .selectFrom("tipo_incidente")
@@ -167,6 +192,14 @@ async function main() {
         body: JSON.stringify(payloadAviso),
       });
 
+      if (resAviso.status === 429) {
+        const retryAfter = resAviso.headers.get("retry-after") ?? "600";
+        console.warn(
+          `⏳ [${i}/${count}] Rate limit alcanzado en POST /api/incidentes/avisos (Retry-After: ${retryAfter}s). Deteniendo envío.`
+        );
+        break;
+      }
+
       if (!resAviso.ok) {
         const errorText = await resAviso.text();
         console.error(`❌ [${i}/${count}] Error creando aviso: ${resAviso.status} - ${errorText}`);
@@ -177,12 +210,13 @@ async function main() {
       const aviso = jsonAviso.data;
       creadosExito++;
 
+      const direccionVisible = aviso.direccion ?? aviso.direccionTexto ?? payloadAviso.direccion;
       console.log(
-        `✅ [${i}/${count}] Aviso creado: ID=${aviso.id.slice(0, 8)}... | Código=${aviso.codigoSeguimiento} | Tipo: "${aviso.tipoAfectacion}" | Lugar: "${aviso.direccionTexto}"`
+        `✅ [${i}/${count}] Aviso creado: ID=${aviso.id.slice(0, 8)}... | Código=${aviso.codigoSeguimiento} | Tipo: "${aviso.tipoAfectacion}" | Lugar: "${direccionVisible}"`
       );
 
       // 2. Si se solicitó --promover, verificar y transformar a Incidente formal
-      if (promoverAIncidente) {
+      if (promoverAIncidente && bearerToken) {
         const tipoMatch = tiposDisponibles.find((t) =>
           t.nombre && t.nombre.toLowerCase().includes(aviso.tipoAfectacion.toLowerCase())
         ) || tiposDisponibles[0];
@@ -196,7 +230,7 @@ async function main() {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            "X-User-Id": OPERADOR_ID,
+            Authorization: `Bearer ${bearerToken}`,
           },
           body: JSON.stringify({
             tipoIncidenteId: tipoMatch.id,

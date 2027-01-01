@@ -168,7 +168,8 @@ describe("Regresión Aislamiento de Sesiones Web/PWA, CSRF, CORS y Socket.IO", (
     expect(resLogoutWeb.cookies.get(TERRENO_AUTH_COOKIE_NAME)).toBeUndefined();
   });
 
-  it("proxy CSRF acepta x-forwarded-host detrás de rewrite/Caddy y exime rutas públicas de entrada", () => {
+  it("proxy CSRF exige origen permitido en ALLOWED_ORIGINS, rechaza x-forwarded-host no autorizado y bloquea orígenes externos", () => {
+    process.env.ALLOWED_ORIGINS = "https://sgrai.inf.uach.cl";
     const reqForwarded = new NextRequest("http://grupo1_backend:4001/api/incidentes/manual", {
       method: "POST",
       headers: {
@@ -181,7 +182,7 @@ describe("Regresión Aislamiento de Sesiones Web/PWA, CSRF, CORS y Socket.IO", (
     const resForwarded = proxy(reqForwarded);
     expect(resForwarded.status).toBe(200);
 
-    const reqAvisoPublico = new NextRequest("http://localhost:4001/api/incidentes/avisos", {
+    const reqAvisoExterno = new NextRequest("http://localhost:4001/api/incidentes/avisos", {
       method: "POST",
       headers: {
         host: "localhost:4001",
@@ -189,8 +190,8 @@ describe("Regresión Aislamiento de Sesiones Web/PWA, CSRF, CORS y Socket.IO", (
         cookie: `${AUTH_COOKIE_NAME}=cookie-previa`,
       },
     });
-    const resAviso = proxy(reqAvisoPublico);
-    expect(resAviso.status).toBe(200);
+    const resAviso = proxy(reqAvisoExterno);
+    expect(resAviso.status).toBe(403);
   });
 
   it("CORS incluye X-Auth-Client y puerto 7001 en orígenes dev por defecto", () => {

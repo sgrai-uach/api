@@ -4,7 +4,7 @@ import { UnauthorizedError, ForbiddenError } from "@/modules/seguridad/errors";
 import {
   PERMISO_ASISTENCIA_SOCIAL_ASIGNABLE,
   PERMISO_TERRENO_TELEMETRIA_TRANSMITIR,
-  esRolAdministrador,
+  puedeSupervisarTerreno,
 } from "@/modules/seguridad/permisos.constants";
 import { seguridadRepository } from "@/modules/seguridad/repository";
 import type { TipoUnidadTelemetria } from "./telemetria.schema";
@@ -43,17 +43,14 @@ async function obtenerUsuarioActivoYRol(usuarioId: string) {
   return db
     .selectFrom("usuario")
     .innerJoin("rol", "rol.id", "usuario.rol_id")
-    .select(["usuario.id", "usuario.activo", "rol.codigo as rol_codigo", "rol.nombre as rol_nombre"])
+    .select(["usuario.id", "usuario.activo", "usuario.rol_id"])
     .where("usuario.id", "=", usuarioId)
     .executeTakeFirst();
 }
 
-function esUsuarioAdmin(rolCodigo?: string | null, rolNombre?: string | null): boolean {
-  return esRolAdministrador(rolCodigo, rolNombre);
-}
-
 /**
- * Verifica que el usuario autenticado esté activo y pertenezca a la unidad indicada (o sea ADMIN).
+ * Verifica que el usuario autenticado esté activo y pertenezca a la unidad indicada
+ * (o posea permiso `terreno:unidades:supervisar`).
  */
 export async function verificarPertenenciaUnidadRepo(params: {
   usuarioId: string;
@@ -69,7 +66,11 @@ export async function verificarPertenenciaUnidadRepo(params: {
     };
   }
 
-  const esAdmin = esUsuarioAdmin(usuario.rol_codigo, usuario.rol_nombre);
+  const permisosUsuario = await seguridadRepository.obtenerPermisosEfectivosDeUsuario(
+    usuario.id,
+    usuario.rol_id
+  );
+  const esAdmin = puedeSupervisarTerreno(permisosUsuario);
 
   if (params.tipoUnidad === "PATRULLA") {
     const patrulla = await db
@@ -409,16 +410,15 @@ export async function actualizarUbicacionPersonalDirectaRepo(params: {
     return { ok: false, motivo: "NO_PERSONAL" };
   }
 
-  const esAdmin = esRolAdministrador(usuario.rol_codigo, usuario.rol_nombre);
   const permisos = usuario.rol_id
     ? await seguridadRepository.obtenerPermisosEfectivosDeUsuario(
         usuario.id,
-        usuario.rol_id,
-        esAdmin
+        usuario.rol_id
       )
     : [];
   const puedeTransmitir =
-    esAdmin || permisos.includes(PERMISO_TERRENO_TELEMETRIA_TRANSMITIR);
+    permisos.includes(PERMISO_TERRENO_TELEMETRIA_TRANSMITIR) ||
+    puedeSupervisarTerreno(permisos);
 
   if (!puedeTransmitir || !personal.disponible_terreno) {
     throw new ForbiddenError(

@@ -58,6 +58,7 @@ export const PERMISO_TERRENO_PATRULLA_ASIGNABLE = "terreno:patrulla:asignable";
 export const PERMISO_TERRENO_CUADRILLA_ASIGNABLE = "terreno:cuadrilla:asignable";
 export const PERMISO_TERRENO_CUADRILLA_DELEGABLE = "terreno:cuadrilla:delegable";
 export const PERMISO_TERRENO_TELEMETRIA_TRANSMITIR = "terreno:telemetria:transmitir";
+export const PERMISO_TERRENO_UNIDADES_SUPERVISAR = "terreno:unidades:supervisar";
 export const PERMISO_ASISTENCIA_SOCIAL_ASIGNABLE = "asistencia_social:asignable";
 
 /**
@@ -138,10 +139,23 @@ export const PERMISOS_PORTAL_WEB = new Set<string>([
   PERMISO_VER_MAPA,
   PERMISO_DASHBOARD_ESTADISTICAS_LEER,
   PERMISO_REPORTES_SENAPRED_EXPORTAR,
+  PERMISO_TERRENO_UNIDADES_SUPERVISAR,
 ]);
 
 /**
- * Identifica si un rol corresponde al perfil protegido de Administrador del sistema.
+ * Evalúa si el conjunto de permisos habilita supervisión transversal de unidades
+ * en terreno, misiones, evidencia, telemetría y casos FIBE de terceros.
+ */
+export function puedeSupervisarTerreno(permisos?: Iterable<string> | null): boolean {
+  if (!permisos) return false;
+  for (const p of permisos) {
+    if (p === PERMISO_TERRENO_UNIDADES_SUPERVISAR) return true;
+  }
+  return false;
+}
+
+/**
+ * @deprecated No usar para autorización ni bypass RBAC. Evaluar siempre por permisos explícitos.
  */
 export function esRolAdministrador(
   rolCodigo?: string | null,
@@ -184,13 +198,19 @@ export function expandirCierreTransitivoPermisos(
   return Array.from(visitados);
 }
 
+const PERMISOS_COMPARTIDOS_TERRENO = new Set<string>([
+  PERMISO_LEER_RECURSO,
+  PERMISO_SOLICITUDES_APOYO_LEER,
+  PERMISO_SOLICITUDES_APOYO_CREAR,
+]);
+
 /**
  * Evalúa las capacidades de acceso web/terreno y ficha operativa a partir
  * de los permisos efectivos del usuario/rol.
  */
 export function evaluarCapacidadesTerreno(
   permisos: Iterable<string>,
-  esAdmin = false
+  _esAdmin = false
 ): {
   puedeAccederTerreno: boolean;
   puedeAccederWeb: boolean;
@@ -199,8 +219,11 @@ export function evaluarCapacidadesTerreno(
 } {
   const set = new Set(permisos);
   const puedeAccederTerreno = set.has(PERMISO_TERRENO_APP_ACCEDER);
-  const puedeAccederWeb =
-    esAdmin || Array.from(set).some((permiso) => PERMISOS_PORTAL_WEB.has(permiso));
+  const puedeAccederWeb = Array.from(set).some(
+    (permiso) =>
+      PERMISOS_PORTAL_WEB.has(permiso) &&
+      !(puedeAccederTerreno && PERMISOS_COMPARTIDOS_TERRENO.has(permiso))
+  );
   const soloTerreno = puedeAccederTerreno && !puedeAccederWeb;
   const esFichaTerreno = Array.from(set).some((permiso) =>
     PERMISOS_FICHA_TERRENO.has(permiso)

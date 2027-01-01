@@ -7,7 +7,8 @@ import { validarConfiguracionSeguridad } from "./lib/config/env";
 import { ensureRedisReady } from "./lib/redis";
 import { esOrigenPermitido } from "./lib/security/cors";
 import { setSocketServer, REDIS_SOCKET_CHANNEL } from "./lib/socket";
-import { esRolAdministrador } from "./modules/seguridad/permisos.constants";
+import { puedeSupervisarTerreno } from "./modules/seguridad/permisos.constants";
+import { seguridadRepository } from "./modules/seguridad/repository";
 import {
   registrarMiddlewareAuthSocket,
   registrarHandlersBaseYTelemetria,
@@ -55,23 +56,25 @@ async function bootstrap() {
     path: "/api/socket.io/",
     allowRequest: (req, callback) => {
       const origin = req.headers.origin;
-      if (!origin || esOrigenPermitido(origin)) {
+      if (!origin) {
         callback(null, true);
         return;
       }
-      const forwardedHost = req.headers["x-forwarded-host"];
-      const rawForwarded = Array.isArray(forwardedHost)
-        ? forwardedHost[0]
-        : forwardedHost?.split(",")[0];
-      const host = (rawForwarded || req.headers.host || "").trim().toLowerCase();
-      try {
-        const parsed = new URL(origin);
-        if (host && parsed.host.toLowerCase() === host) {
-          callback(null, true);
-          return;
+      if (esOrigenPermitido(origin)) {
+        callback(null, true);
+        return;
+      }
+      if (process.env.NODE_ENV !== "production") {
+        const host = (req.headers.host || "").trim().toLowerCase();
+        try {
+          const parsed = new URL(origin);
+          if (host && parsed.host.toLowerCase() === host) {
+            callback(null, true);
+            return;
+          }
+        } catch {
+          // Ignorar origin malformado
         }
-      } catch {
-        // Ignorar origin malformado
       }
       callback("Origen no autorizado por CORS", false);
     },
@@ -142,13 +145,14 @@ async function bootstrap() {
         }
 
         const usuarioId = socket.data.userId;
-        const esAdmin = esRolAdministrador(socket.data.role);
+        const actor = await seguridadRepository.obtenerUsuarioCompletoConPermisos(usuarioId);
+        const esSupervisorTerreno = puedeSupervisarTerreno(actor?.permisos);
 
         const resultado = await actualizarEstadoNotificacionService(
           payload.notificacionId,
           payload.estado,
           usuarioId,
-          esAdmin
+          esSupervisorTerreno
         );
 
         callback?.({ ok: true, message: resultado.message });

@@ -108,7 +108,8 @@ export async function obtenerBorradorInformeAlfaService(
 
 export async function emitirInformeAlfaSenapredService(
   body: EmitirInformeAlfaBody,
-  usuario: UsuarioSolicitanteAlfa37g
+  usuario: UsuarioSolicitanteAlfa37g,
+  meta?: { ip?: string | null; userAgent?: string | null }
 ): Promise<ResultadoExportacionAlfa37g> {
   const eventoAtp = await obtenerEventoAtpPorIdRepo(body.eventoAtpId);
   if (!eventoAtp) {
@@ -272,6 +273,8 @@ export async function emitirInformeAlfaSenapredService(
     entidadNombre: informeFinal.numeroInforme,
     resumen: `Informe Alfa 37-G '${informeFinal.numeroInforme}' exportado en formato ${formato.toUpperCase()}`,
     usuarioId: usuario.id,
+    ip: meta?.ip ?? null,
+    userAgent: meta?.userAgent ?? null,
     ruta: "/api/reportes/senapred/alfa37g",
     metodo: "POST",
     codigoHttp: 200,

@@ -6,6 +6,7 @@ import {
   verificarEntornoSeedPermitido,
   type SeedCliOptions,
 } from "./core";
+import { sembrarUsuariosBase, sembrarUsuariosQa } from "./usuarios-base";
 import { sembrarPatrullasVerificadoras } from "../seed-patrullas";
 import { sembrarLideresCuadrante } from "./lideres-cuadrante";
 import { sembrarDatosKanban } from "../../src/lib/db/seed-kanban";
@@ -28,6 +29,7 @@ import { sembrarFixtureH72 } from "./h72";
 import { sembrarUbicacionesMapaH19 } from "../seed-h19-mapa";
 import { sembrarLimitesCuadrantesAproximados } from "./limites-cuadrantes-dev";
 import { sembrarAuditoriaSistema } from "./auditoria-sistema";
+import { sembrarSolicitudesApoyo } from "./solicitudes-apoyo";
 
 interface SeedModule {
   id: string;
@@ -45,10 +47,22 @@ interface SeedModule {
  */
 const MODULES: SeedModule[] = [
   {
+    id: "usuarios-base",
+    tier: "base",
+    descripcion: "4 usuarios institucionales base (ADMIN, CALL_CENTER, ENCARGADO, SUPERVISOR)",
+    run: () => sembrarUsuariosBase(),
+  },
+  {
     id: "roles-globales",
     tier: "base",
     descripcion: "Sincronización de roles globales (es_global) y limpieza de cuadrante en cuentas globales",
     run: () => sincronizarRolesGlobalesBase(),
+  },
+  {
+    id: "usuarios-qa",
+    tier: "qa",
+    descripcion: "3 usuarios QA de Call Center (operador.qa, carlos.miranda, patricia.valenzuela)",
+    run: () => sembrarUsuariosQa(),
   },
   {
     id: "patrullas",
@@ -79,6 +93,12 @@ const MODULES: SeedModule[] = [
     tier: "base",
     descripcion: "Incidentes (incluye DERIVADO_CUADRANTE), relaciones y misiones",
     run: () => sembrarEstadosIncidentes(),
+  },
+  {
+    id: "solicitudes-apoyo",
+    tier: "base",
+    descripcion: "Solicitudes de apoyo inter-cuadrante, asignaciones temporales y notificaciones (095)",
+    run: () => sembrarSolicitudesApoyo(),
   },
   {
     id: "callcenter-avisos",
@@ -293,7 +313,7 @@ async function main(): Promise<void> {
   console.log("   - lider.sur@valdivia.cl       (LIDER_CUADRANTE - Sur)");
   console.log("   - lider.costa@valdivia.cl     (LIDER_CUADRANTE - Costa)");
   console.log("   - lider.callecalle@valdivia.cl(LIDER_CUADRANTE - Calle Calle)");
-  console.log("   - delegado@valdivia.cl        (DELEGADO_CUADRILLA)");
+  console.log("   - delegado@valdivia.cl        (CAPATAZ_CUADRILLA)");
   console.log("   - pedro.patrulla@valdivia.cl  (PATRULLA_VERIFICADORA)");
   console.log("   - asistente.social@valdivia.cl(ASISTENTE_SOCIAL)");
   console.log("════════════════════════════════════════════════════════════");

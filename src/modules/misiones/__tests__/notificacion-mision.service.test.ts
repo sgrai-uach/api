@@ -160,7 +160,7 @@ describe("Notificacion Mision Service (HU-35)", () => {
       expect(res.total).toBe(0);
     });
 
-    it("debe priorizar cuadrilla cuando rolCodigo es DELEGADO_CUADRILLA incluso si tiene registro previo de patrulla", async () => {
+    it("debe priorizar cuadrilla cuando rolCodigo es CAPATAZ_CUADRILLA incluso si tiene registro previo de patrulla", async () => {
       const cuadrillaId = "50000000-0000-4000-8000-000000000009";
       vi.mocked(notifRepo.obtenerCuadrillaDeUsuarioRepo).mockResolvedValueOnce({
         id: cuadrillaId,

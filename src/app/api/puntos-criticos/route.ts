@@ -91,8 +91,7 @@ export async function POST(req: NextRequest) {
     const resultadoValidacion = CrearPuntoCriticoBodySchema.safeParse(bodyJson);
     if (!resultadoValidacion.success) {
       console.warn("POST /api/puntos-criticos - Validación Zod fallida:", {
-        bodyRecibido: bodyJson,
-        errores: resultadoValidacion.error.issues,
+        camposInvalidos: resultadoValidacion.error.issues.map((i) => i.path.join(".")),
       });
       return NextResponse.json(
         {

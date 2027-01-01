@@ -7,8 +7,8 @@ import { reportarCierreRecuperacionService } from "@/modules/misiones/mision.ser
 import { extraerUsuarioId } from "@/modules/seguridad/auth.guard";
 import { verificarPermiso } from "@/modules/seguridad/auth.service";
 import {
-  esRolAdministrador,
   PERMISO_CREAR_REPORTE,
+  puedeSupervisarTerreno,
 } from "@/modules/seguridad/permisos.constants";
 import {
   UnauthorizedError,
@@ -35,9 +35,7 @@ export async function POST(req: NextRequest, context: RouteContext) {
       usuarioId,
       PERMISO_CREAR_REPORTE
     );
-    const esAdmin =
-      Boolean(usuarioAutenticado.esAdmin) ||
-      esRolAdministrador(undefined, usuarioAutenticado.rol);
+    const esAdmin = puedeSupervisarTerreno(usuarioAutenticado.permisos);
 
     const { id } = await context.params;
     const validacionId = MisionIdParamSchema.safeParse(id);

@@ -244,11 +244,13 @@ export async function optimizarVideo(
       timeout: 5000,
       maxBuffer: 256 * 1024,
     });
-    await fs.writeFile(inputPath, buffer);
+    await fs.writeFile(inputPath, buffer, { mode: 0o600 });
     await execFileAsync(
       "ffmpeg",
       [
         "-y",
+        "-protocol_whitelist",
+        "file",
         "-i",
         inputPath,
         "-vf",
@@ -342,7 +344,7 @@ export async function guardarArchivoEvidencia(params: {
   try {
     await fs.access(targetPath);
   } catch {
-    await fs.writeFile(targetPath, finalBuffer);
+    await fs.writeFile(targetPath, finalBuffer, { mode: 0o640 });
     archivoNuevoEnDisco = true;
   }
 

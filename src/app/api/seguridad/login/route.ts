@@ -9,11 +9,13 @@ import { seguridadService } from "@/modules/seguridad/service";
 import {
   AUTH_COOKIE_NAME,
   TERRENO_AUTH_COOKIE_NAME,
+  extraerTokenDesdeRequest,
   obtenerOpcionesCookieSesion,
   resolverAmbitoCliente,
+  verificarTokenJwt,
 } from "@/modules/seguridad/jwt";
+import { revocarTokenJti } from "@/modules/seguridad/session-revocation.service";
 import {
-  esRolAdministrador,
   evaluarCapacidadesTerreno,
 } from "@/modules/seguridad/permisos.constants";
 import {
@@ -169,19 +171,30 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const ambito = resolverAmbitoCliente(request);
+
+    // Capturar posible sesión previa en cookie para revocar su JTI tras autenticar exitosamente
+    const tokenPrevio = !solicitaBearer ? extraerTokenDesdeRequest(request) : null;
+
     const response = await seguridadService.login(parseResult.data, {
       ip,
       userAgent,
+      ambito,
     });
 
-    const ambito = resolverAmbitoCliente(request);
-    const esAdmin = esRolAdministrador(
-      response.data.usuario.rolCodigo,
-      response.data.usuario.rolNombre
-    );
+    if (tokenPrevio) {
+      try {
+        const payloadPrevio = await verificarTokenJwt(tokenPrevio);
+        if (payloadPrevio.jti) {
+          await revocarTokenJti(payloadPrevio.jti, payloadPrevio.exp);
+        }
+      } catch {
+        // Ignorar token previo inválido o expirado
+      }
+    }
+
     const capacidades = evaluarCapacidadesTerreno(
-      response.data.usuario.permisos ?? [],
-      esAdmin
+      response.data.usuario.permisos ?? []
     );
     const puedeAccederTerreno =
       response.data.usuario.puedeAccederTerreno ?? capacidades.puedeAccederTerreno;

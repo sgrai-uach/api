@@ -62,8 +62,12 @@ export class RecuperacionContrasenaService {
     );
 
     // Si el usuario no existe o está deshabilitado administrativamente, no se genera token ni correo,
-    // pero se retorna exactamente la misma respuesta para evitar ataques de enumeración.
+    // pero se simula latencia equivalente y se retorna la misma respuesta anti-enumeración.
     if (!usuario || !usuario.activo) {
+      crypto.createHash("sha256").update(identificadorNormalizado).digest("hex");
+      if (process.env.VITEST !== "true") {
+        await new Promise((r) => setTimeout(r, 40 + Math.floor(Math.random() * 40)));
+      }
       return { message: MENSAJE_RECUPERACION_GENERICO };
     }
 

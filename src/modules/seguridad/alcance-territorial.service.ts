@@ -29,8 +29,8 @@ export function esActorRestringidoACuadrante(
   actor: ActorAlcanceTerritorial | null | undefined
 ): boolean {
   if (!actor) return false;
-  if (actor.esAdmin || actor.esGlobal !== false) return false;
-  const { soloTerreno } = evaluarCapacidadesTerreno(actor.permisos ?? [], false);
+  if (actor.esGlobal !== false) return false;
+  const { soloTerreno } = evaluarCapacidadesTerreno(actor.permisos ?? []);
   if (soloTerreno) return false;
   return true;
 }

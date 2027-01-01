@@ -1,7 +1,7 @@
-import { randomUUID } from "crypto";
+import { createHash, randomUUID } from "crypto";
 import type { NextRequest } from "next/server";
-import { SignJWT, jwtVerify } from "jose";
-import { obtenerJwtSecret } from "@/lib/config/env";
+import { SignJWT, decodeProtectedHeader, jwtVerify } from "jose";
+import { obtenerJwtSecret, obtenerJwtSecretsVerificacion } from "@/lib/config/env";
 
 export const AUTH_COOKIE_NAME = "sgrai_auth_token";
 export const TERRENO_AUTH_COOKIE_NAME = "sgrai_terreno_auth_token";
@@ -38,6 +38,10 @@ export interface TokenPayload {
 
 function obtenerClaveSecreta(): Uint8Array {
   return new TextEncoder().encode(obtenerJwtSecret());
+}
+
+function derivarKidJwt(secret: string): string {
+  return createHash("sha256").update(secret).digest("hex").slice(0, 12);
 }
 
 function obtenerTiempoExpiracion(): string {
@@ -94,10 +98,11 @@ export function extraerTokenDesdeRequest(request: NextRequest): string | null {
  */
 export function obtenerOpcionesCookieSesion(maxAgeSeconds: number) {
   const isProd = process.env.NODE_ENV === "production";
-  const secure =
-    process.env.COOKIE_SECURE === "false"
+  const secure = isProd
+    ? true
+    : process.env.COOKIE_SECURE === "false"
       ? false
-      : process.env.COOKIE_SECURE === "true" || isProd;
+      : process.env.COOKIE_SECURE === "true";
   return {
     httpOnly: true,
     secure,
@@ -108,13 +113,15 @@ export function obtenerOpcionesCookieSesion(maxAgeSeconds: number) {
 }
 
 /**
- * Genera un token JWT firmado criptográficamente (HS256) con JTI único y versión de token.
+ * Genera un token JWT firmado criptográficamente (HS256) con kid, JTI único y versión de token.
  */
 export async function generarTokenJwt(
   payload: TokenPayload,
   expiresIn?: string
 ): Promise<{ token: string; expiraEn: string; jti: string; maxAgeSeconds: number }> {
-  const secretKey = obtenerClaveSecreta();
+  const rawSecret = obtenerJwtSecret();
+  const secretKey = new TextEncoder().encode(rawSecret);
+  const kid = derivarKidJwt(rawSecret);
   const duracion = expiresIn || obtenerTiempoExpiracion();
   const jti = payload.jti || randomUUID();
 
@@ -130,7 +137,7 @@ export async function generarTokenJwt(
   };
 
   const jwt = await new SignJWT(claimsLimpios)
-    .setProtectedHeader({ alg: "HS256" })
+    .setProtectedHeader({ alg: "HS256", kid })
     .setIssuer(JWT_ISSUER)
     .setAudience(JWT_AUDIENCE)
     .setJti(jti)
@@ -155,12 +162,43 @@ export async function generarTokenJwt(
  * Lanza error si el token es inválido, manipulado o ha expirado.
  */
 export async function verificarTokenJwt(token: string): Promise<TokenPayload> {
-  const secretKey = obtenerClaveSecreta();
-  const { payload } = await jwtVerify(token, secretKey, {
-    algorithms: ["HS256"],
-    issuer: JWT_ISSUER,
-    audience: JWT_AUDIENCE,
-  });
+  const secretos = obtenerJwtSecretsVerificacion();
+  let kidToken: string | undefined;
+  try {
+    const header = decodeProtectedHeader(token);
+    if (typeof header.kid === "string") {
+      kidToken = header.kid;
+    }
+  } catch {
+    // Dejar que jwtVerify falle con el error estándar
+  }
+
+  const ordenados = kidToken
+    ? [...secretos].sort((a, b) =>
+        derivarKidJwt(a) === kidToken ? -1 : derivarKidJwt(b) === kidToken ? 1 : 0
+      )
+    : secretos;
+
+  let payload: Record<string, unknown> | null = null;
+  let ultimoError: unknown = null;
+  for (const secreto of ordenados) {
+    try {
+      const secretKey = new TextEncoder().encode(secreto);
+      const res = await jwtVerify(token, secretKey, {
+        algorithms: ["HS256"],
+        issuer: JWT_ISSUER,
+        audience: JWT_AUDIENCE,
+      });
+      payload = res.payload as Record<string, unknown>;
+      break;
+    } catch (err) {
+      ultimoError = err;
+    }
+  }
+
+  if (!payload) {
+    throw ultimoError instanceof Error ? ultimoError : new Error("Token inválido.");
+  }
 
   if (payload.iss && payload.iss !== JWT_ISSUER) {
     throw new Error("Emisor de token inválido.");

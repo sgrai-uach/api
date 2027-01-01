@@ -44,6 +44,7 @@ export const USUARIOS_INSTITUCIONALES = {
 export const ROLES = {
   admin: "20000000-0000-4000-8000-000000000001",
   patrullaVerificadora: "20000000-0000-4000-8000-000000000004",
+  capatazCuadrilla: "20000000-0000-4000-8000-000000000005",
   delegadoCuadrilla: "20000000-0000-4000-8000-000000000005",
   brigadista: "20000000-0000-4000-8000-000000000009",
 } as const;
@@ -191,7 +192,7 @@ export async function resolverUsuario(email: string): Promise<{ id: string }> {
 
   if (!usuario) {
     throw new Error(
-      `No se encontró el usuario '${email}'. Ejecute 'npm run db:migrate' para cargar los usuarios base.`
+      `No se encontró el usuario '${email}'. Ejecute 'npm run db:seed -- --only=usuarios-base' (o 'npm run db:seed') para cargar los usuarios base.`
     );
   }
   return usuario;
@@ -401,6 +402,12 @@ export async function preflightSchema(): Promise<void> {
     ["evento_asistencia_social", "datos_fibe"],
     // Migración 093
     ["rol", "es_global"],
+    // Migraciones 094–095
+    ["permiso_implicacion", "permiso_padre_id"],
+    ["cuadrilla_recurso", "asignacion_temporal_id"],
+    ["solicitud_apoyo_recurso", "codigo"],
+    ["asignacion_temporal_recurso", "estado"],
+    ["notificacion_operativa", "tipo"],
   ];
 
   const resultado = await sql<{ table_name: string; column_name: string }>`
@@ -432,7 +439,7 @@ export async function preflightSchema(): Promise<void> {
 
   if (!rolLider) {
     throw new Error(
-      "Falta el rol 'LIDER_CUADRANTE' en la tabla rol. Ejecute 'npm run db:migrate' (migración 085+) antes de sembrar."
+      "Falta el rol 'LIDER_CUADRANTE' en la tabla rol. Ejecute 'npm run db:migrate' antes de sembrar."
     );
   }
 
@@ -444,7 +451,27 @@ export async function preflightSchema(): Promise<void> {
 
   if (!permisoAuditoria) {
     throw new Error(
-      "Falta el permiso 'sistema:auditoria:leer' en la tabla permiso. Ejecute 'npm run db:migrate' (migración 090+) antes de sembrar."
+      "Falta el permiso 'sistema:auditoria:leer' en la tabla permiso. Ejecute 'npm run db:migrate' antes de sembrar."
+    );
+  }
+
+  const permisosRequeridos = [
+    "terreno:app:acceder",
+    "asistencia_social:asignable",
+    "solicitudes_apoyo:gestionar",
+  ];
+  const permisosEncontrados = await db
+    .selectFrom("permiso")
+    .select("codigo")
+    .where("codigo", "in", permisosRequeridos)
+    .execute();
+  const codigosEncontrados = new Set(permisosEncontrados.map((p) => p.codigo));
+  const permisosFaltantes = permisosRequeridos.filter(
+    (codigo) => !codigosEncontrados.has(codigo)
+  );
+  if (permisosFaltantes.length > 0) {
+    throw new Error(
+      `Faltan permisos requeridos por los seeds: ${permisosFaltantes.join(", ")}. Ejecute 'npm run db:migrate' antes de sembrar.`
     );
   }
 }
@@ -515,9 +542,52 @@ export async function limpiarReferenciasRecursoSeed(
 ): Promise<void> {
   if (recursoIds.length === 0) return;
   const ids = [...recursoIds];
+  await executor.deleteFrom("asignacion_temporal_recurso").where("recurso_id", "in", ids).execute();
   await executor.deleteFrom("evento_prevencion_recurso").where("recurso_id", "in", ids).execute();
   await executor.deleteFrom("recuperacion_recurso").where("recurso_id", "in", ids).execute();
   await executor.deleteFrom("cuadrilla_recurso").where("recurso_id", "in", ids).execute();
+}
+
+/**
+ * Elimina referencias con ON DELETE RESTRICT o vinculadas sobre incidente(id) antes de borrar incidentes de fixtures.
+ */
+export async function limpiarReferenciasIncidenteSeed(
+  executor: Pick<typeof db, "deleteFrom">,
+  incidenteIds: readonly string[]
+): Promise<void> {
+  if (incidenteIds.length === 0) return;
+  const ids = [...incidenteIds];
+  await executor.deleteFrom("asignacion_temporal_recurso").where("incidente_id", "in", ids).execute();
+  await executor.deleteFrom("solicitud_apoyo_recurso").where("incidente_id", "in", ids).execute();
+  await executor.deleteFrom("incidente_relacion").where("incidente_origen_id", "in", ids).execute();
+  await executor.deleteFrom("incidente_relacion").where("incidente_destino_id", "in", ids).execute();
+  await executor.deleteFrom("evento_asistencia_social").where("incidente_id", "in", ids).execute();
+  await executor.deleteFrom("adjunto").where("incidente_id", "in", ids).execute();
+}
+
+/**
+ * Recalcula el estado operativo de un recurso alineado con `calcularDisponibilidadOperativa`.
+ */
+export function recalcularEstadoRecursoSeed(
+  esIndividual: boolean,
+  cantidadInventario: number,
+  cantidadEnUso: number,
+  cantidadMinima = 0
+): "DISPONIBLE" | "ASIGNADO" | "BAJO_STOCK" | "NO_DISPONIBLE" {
+  if (cantidadInventario <= 0) {
+    return "NO_DISPONIBLE";
+  }
+  if (esIndividual) {
+    return cantidadEnUso >= cantidadInventario ? "ASIGNADO" : "DISPONIBLE";
+  }
+  const disponible = Math.max(0, cantidadInventario - cantidadEnUso);
+  if (disponible <= 0 && cantidadEnUso > 0) {
+    return "ASIGNADO";
+  }
+  if (cantidadMinima > 0 && disponible <= cantidadMinima) {
+    return "BAJO_STOCK";
+  }
+  return "DISPONIBLE";
 }
 
 /** Utilidad para ejecutar SQL con placeholders de listas de UUID. */
@@ -544,7 +614,7 @@ export async function sincronizarRolesGlobalesBase(): Promise<void> {
     UPDATE rol
     SET es_global = false,
         actualizado_en = NOW()
-    WHERE codigo IN ('LIDER_CUADRANTE', 'PATRULLA_VERIFICADORA', 'DELEGADO_CUADRILLA', 'ASISTENTE_SOCIAL', 'BRIGADISTA')
+    WHERE codigo IN ('LIDER_CUADRANTE', 'PATRULLA_VERIFICADORA', 'CAPATAZ_CUADRILLA', 'ASISTENTE_SOCIAL', 'BRIGADISTA')
       AND es_global IS DISTINCT FROM false
   `.execute(db);
 

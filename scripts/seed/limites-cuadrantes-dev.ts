@@ -5,6 +5,7 @@ import { sql } from "kysely";
 import { db } from "../../src/lib/db";
 import {
   importarLimitesCuadrantesGeoJson,
+  invalidarCacheLimitesCuadrantes,
   type GeoJsonLimitesFeatureCollection,
 } from "../../src/modules/geolocalizacion/cuadrante-limites.importer";
 
@@ -134,7 +135,7 @@ export async function sembrarLimitesCuadrantesAproximados(): Promise<{
   );
 
   // Asegurar colores y texturas accesibles por defecto de Migración 089
-  await sql`
+  const resColores = await sql`
     UPDATE cuadrante
     SET color = CASE codigo
           WHEN 'CUA_NORTE' THEN '#1B6F7D'
@@ -149,11 +150,16 @@ export async function sembrarLimitesCuadrantesAproximados(): Promise<{
           WHEN 'CUA_COSTA' THEN 'PUNTOS'
           WHEN 'CUA_CALLE_CALLE' THEN 'DIAGONAL_IZQ'
           ELSE textura
-        END
+        END,
+        actualizado_en = CURRENT_TIMESTAMP
     WHERE codigo IN ('CUA_NORTE', 'CUA_SUR', 'CUA_COSTA', 'CUA_CALLE_CALLE')
       AND color = '#1B6F7D'
       AND textura = 'SOLIDO'
   `.execute(db);
+
+  if (Number(resColores.numAffectedRows ?? 0) > 0) {
+    await invalidarCacheLimitesCuadrantes().catch(() => {});
+  }
 
   console.log(
     `[seed:limites-dev] Límites aproximados (NO OFICIALES) cargados: ${resultado.actualizadas} actualizadas, ${resultado.omitidas} preservadas.`

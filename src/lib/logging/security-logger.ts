@@ -1,4 +1,6 @@
+import { createHmac } from "node:crypto";
 import { db } from "@/lib/db";
+import { validarUrlWebhookSegura } from "@/lib/config/env";
 
 export type NivelLog = "INFO" | "WARN" | "ERROR" | "CRITICAL";
 
@@ -39,14 +41,28 @@ export const SEVERIDADES_AUDITORIA = ["INFO", "WARN", "HIGH", "CRITICAL"] as con
 export type SeveridadAuditoria = (typeof SEVERIDADES_AUDITORIA)[number];
 
 const SENSITIVE_KEY_PATTERN =
-  /password|contrasena|pass|token|secret|authorization|cookie|jwt|apikey|api_key|smtp_pass|\brut\b|rut_|telefono|fono|email|correo|direccion|domicilio|fibe|informante_nombre|informanteNombre/i;
+  /password|contrasena|pass|token|secret|authorization|cookie|jwt|apikey|api_key|smtp_pass|(?<![a-z])rut(?![a-z])|_rut|rut_|contactoRut|informanteRut|usuarioRut|telefono|celular|fono|email|correo|direccion|domicilio|fibe|informante_nombre|informanteNombre|contacto_nombre|contactoNombre|caller_phone|callerPhone|datos_grupo_familiar|integrantes|familias/i;
 
 /**
- * Redacta recursivamente claves sensibles para evitar exposición de credenciales o PII en logs.
+ * Redacta tokens JWT, Bearer, RUTs chilenos y correos electrónicos en cadenas de texto libre.
+ */
+export function redactarValoresSensiblesTexto(texto: string): string {
+  return texto
+    .replace(/\bBearer\s+[A-Za-z0-9\-._~+/]+=*/gi, "Bearer [REDACTED]")
+    .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, "[REDACTED_JWT]")
+    .replace(/\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g, "[REDACTED_EMAIL]")
+    .replace(/\b\d{1,2}\.?\d{3}\.?\d{3}-[\dkK]\b/g, "[REDACTED_RUT]");
+}
+
+/**
+ * Redacta recursivamente claves y valores sensibles para evitar exposición de credenciales o PII en logs.
  */
 export function sanitizarObjetoLog(valor: unknown, profundidad = 0): unknown {
   if (profundidad > 5 || valor === null || valor === undefined) {
     return valor;
+  }
+  if (typeof valor === "string") {
+    return redactarValoresSensiblesTexto(valor);
   }
   if (Array.isArray(valor)) {
     return valor.slice(0, 25).map((item) => sanitizarObjetoLog(item, profundidad + 1));
@@ -63,6 +79,23 @@ export function sanitizarObjetoLog(valor: unknown, profundidad = 0): unknown {
     return resultado;
   }
   return valor;
+}
+
+/**
+ * Registra un error de forma segura sin exponer detalles SQL ni PII en consola.
+ */
+export function logErrorSeguro(contexto: string, error: unknown): void {
+  const errObj = error instanceof Error ? error : null;
+  const code =
+    typeof error === "object" && error !== null && "code" in error
+      ? String((error as { code?: unknown }).code ?? "")
+      : undefined;
+  logSeguridad("ERROR", "API_ERROR", {
+    contexto,
+    errorName: errObj?.name ?? typeof error,
+    ...(code ? { code } : {}),
+    message: errObj ? redactarValoresSensiblesTexto(errObj.message) : "Error desconocido",
+  });
 }
 
 /**
@@ -368,6 +401,90 @@ const CATALOGO_METADATOS_EVENTOS: Record<string, MetadatosInferidosAuditoria> = 
     entidadTipo: "sesion",
     resumen: "Error al verificar vigencia de sesión en base de datos",
   },
+  ADJUNTO_LISTADO: {
+    modulo: "OPERACIONES",
+    accion: "EVENTO",
+    entidadTipo: "adjunto",
+    resumen: "Consulta de evidencias multimedia",
+  },
+  ADJUNTO_DESCARGADO: {
+    modulo: "OPERACIONES",
+    accion: "EVENTO",
+    entidadTipo: "adjunto",
+    resumen: "Visualización o descarga de archivo de evidencia",
+  },
+  FIBE_PDF_EXPORTADA: {
+    modulo: "REPORTES",
+    accion: "EXPORTAR",
+    entidadTipo: "evento_asistencia_social",
+    resumen: "Descarga PDF de Ficha FIBE",
+  },
+  FIBE_CONSULTADA: {
+    modulo: "OPERACIONES",
+    accion: "EVENTO",
+    entidadTipo: "evento_asistencia_social",
+    resumen: "Consulta de casos de asistencia social / FIBE",
+  },
+  FIBE_ACTUALIZADA: {
+    modulo: "OPERACIONES",
+    accion: "ACTUALIZAR",
+    entidadTipo: "evento_asistencia_social",
+    resumen: "Registro o actualización de Ficha FIBE",
+  },
+  CASO_SOCIAL_FINALIZADO: {
+    modulo: "OPERACIONES",
+    accion: "ACTUALIZAR",
+    entidadTipo: "evento_asistencia_social",
+    resumen: "Cierre de caso de asistencia social",
+  },
+  ACCESO_DENEGADO_EXPEDIENTE: {
+    modulo: "SEGURIDAD",
+    accion: "DENEGADO",
+    entidadTipo: "expediente",
+    resumen: "Acceso denegado por titularidad o alcance territorial de expediente",
+  },
+  ACCESO_DENEGADO_TERRENO: {
+    modulo: "AUTENTICACION",
+    accion: "DENEGADO",
+    entidadTipo: "usuario",
+    resumen: "Acceso denegado al canal de terreno",
+  },
+  TOKEN_INVALIDO_O_REVOCADO: {
+    modulo: "AUTENTICACION",
+    accion: "DENEGADO",
+    entidadTipo: "sesion",
+    resumen: "Intento de uso de token inválido, expirado o revocado",
+  },
+  CSRF_RECHAZADO: {
+    modulo: "SEGURIDAD",
+    accion: "DENEGADO",
+    entidadTipo: "csrf",
+    resumen: "Solicitud bloqueada por política CSRF",
+  },
+  ANOMALIA_ACCESOS_DENEGADOS: {
+    modulo: "SEGURIDAD",
+    accion: "ALERTA",
+    entidadTipo: "anomalia",
+    resumen: "Ráfaga anómala de accesos denegados detectada",
+  },
+  ANOMALIA_ERRORES_5XX: {
+    modulo: "SEGURIDAD",
+    accion: "ALERTA",
+    entidadTipo: "anomalia",
+    resumen: "Tasa elevada de errores 5xx detectada",
+  },
+  ARCO_EXPORTACION: {
+    modulo: "SEGURIDAD",
+    accion: "EXPORTAR",
+    entidadTipo: "titular",
+    resumen: "Exportación de datos personales por solicitud ARCO",
+  },
+  ARCO_ANONIMIZACION: {
+    modulo: "SEGURIDAD",
+    accion: "DESACTIVAR",
+    entidadTipo: "titular",
+    resumen: "Anonimización de datos personales por solicitud ARCO",
+  },
 };
 
 /**
@@ -411,16 +528,62 @@ function enviarAlertaWebhookBestEffort(payload: Record<string, unknown>): void {
     return;
   }
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 2000);
-  void fetch(webhookUrl, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(payload),
-    signal: controller.signal,
-  })
-    .catch(() => undefined)
-    .finally(() => clearTimeout(timer));
+  let validatedUrl: URL;
+  try {
+    validatedUrl = validarUrlWebhookSegura(webhookUrl);
+  } catch (err) {
+    console.error(
+      JSON.stringify({
+        timestamp: new Date().toISOString(),
+        nivel: "ERROR",
+        evento: "SECURITY_ALERT_WEBHOOK_INVALID_URL",
+        error: err instanceof Error ? err.message : "URL inválida",
+      })
+    );
+    return;
+  }
+
+  const bodyStr = JSON.stringify(payload);
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const webhookSecret = process.env.SECURITY_ALERT_WEBHOOK_SECRET?.trim();
+  if (webhookSecret) {
+    const firma = createHmac("sha256", webhookSecret).update(bodyStr).digest("hex");
+    headers["X-SGRAI-Signature-256"] = `sha256=${firma}`;
+  }
+
+  const intentarEnvio = async (intento: number): Promise<void> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2500);
+    try {
+      const resp = await fetch(validatedUrl.toString(), {
+        method: "POST",
+        headers,
+        body: bodyStr,
+        signal: controller.signal,
+      });
+      if (!resp.ok) {
+        throw new Error(`HTTP ${resp.status}`);
+      }
+    } catch (err) {
+      if (intento === 1) {
+        await new Promise((r) => setTimeout(r, 300));
+        return intentarEnvio(2);
+      }
+      console.error(
+        JSON.stringify({
+          timestamp: new Date().toISOString(),
+          nivel: "ERROR",
+          evento: "SECURITY_ALERT_WEBHOOK_FAILED",
+          eventoOriginal: payload.evento ?? "UNKNOWN",
+          error: err instanceof Error ? err.message : String(err),
+        })
+      );
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  void intentarEnvio(1);
 }
 
 function truncarTexto(valor: string | null | undefined, maxLen: number): string | null {
@@ -443,8 +606,14 @@ export async function registrarAuditoriaSeguridad(
   const accion = params.accion ?? inferidos.accion;
   const entidadTipo = truncarTexto(params.entidadTipo ?? inferidos.entidadTipo, 60);
   const entidadId = truncarTexto(params.entidadId, 80);
-  const entidadNombre = truncarTexto(params.entidadNombre, 180);
-  const resumen = truncarTexto(params.resumen ?? inferidos.resumen, 500);
+  const entidadNombre = truncarTexto(
+    params.entidadNombre ? redactarValoresSensiblesTexto(params.entidadNombre) : null,
+    180
+  );
+  const resumen = truncarTexto(
+    redactarValoresSensiblesTexto(params.resumen ?? inferidos.resumen),
+    500
+  );
 
   const detalleSanitizado = params.detalle
     ? (sanitizarObjetoLog(params.detalle) as Record<string, unknown>)

@@ -1238,4 +1238,44 @@ export function notificarApoyoSolicitado(payload: MisionApoyoSolicitadoPayload):
     }
   }
 }
+/**
+ * Desconecta sockets activos asociados a un `usuarioId` o `jti` revocado y propaga
+ * la revocación a otras instancias vía Redis Pub/Sub.
+ */
+export function notificarSesionRevocadaSocket(params: {
+  usuarioId?: string;
+  jti?: string;
+}): void {
+  const { usuarioId, jti } = params;
+  if (!usuarioId && !jti) return;
+
+  const io = getSocketServer();
+  if (io) {
+    for (const [, socket] of io.sockets.sockets) {
+      const data = socket.data as { userId?: string; jti?: string } | undefined;
+      if (
+        (jti && data?.jti === jti) ||
+        (usuarioId && data?.userId === usuarioId && !jti)
+      ) {
+        socket.disconnect(true);
+      }
+    }
+  }
+
+  const publisher = getRedisPublisher();
+  if (publisher) {
+    publisher
+      .publish(
+        REDIS_SOCKET_CHANNEL,
+        JSON.stringify({
+          room: "__auth_revoke__",
+          event: "__auth_revoke__",
+          payload: { usuarioId, jti },
+          originInstanceId: SOCKET_INSTANCE_ID,
+        })
+      )
+      .catch(() => {});
+  }
+}
+
 export * from "./types";

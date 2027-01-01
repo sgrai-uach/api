@@ -121,7 +121,7 @@ export async function crearNotificacionesPorPermisoEnCuadranteTx(
 
 /**
  * Inserta notificaciones persistentes para todos los usuarios activos cuyo rol
- * posea el permiso indicado (incluyendo Administradores de oficina).
+ * posea el permiso indicado en `rol_permiso`.
  * Permite reconfigurar qué roles reciben solicitudes directamente desde Roles y Permisos.
  */
 export async function crearNotificacionesPorPermisoGlobalTx(
@@ -134,19 +134,13 @@ export async function crearNotificacionesPorPermisoGlobalTx(
   let queryUsuarios = trx
     .selectFrom("usuario")
     .innerJoin("rol", "rol.id", "usuario.rol_id")
-    .leftJoin("rol_permiso", "rol_permiso.rol_id", "rol.id")
-    .leftJoin("permiso", "permiso.id", "rol_permiso.permiso_id")
+    .innerJoin("rol_permiso", "rol_permiso.rol_id", "rol.id")
+    .innerJoin("permiso", "permiso.id", "rol_permiso.permiso_id")
     .select("usuario.id")
     .distinct()
     .where("usuario.activo", "=", true)
     .where("rol.activo", "=", true)
-    .where((eb) =>
-      eb.or([
-        eb("permiso.codigo", "=", params.permisoCodigo),
-        eb("rol.codigo", "=", "ADMIN"),
-        eb("rol.codigo", "=", "ADMINISTRADOR"),
-      ])
-    );
+    .where("permiso.codigo", "=", params.permisoCodigo);
 
   if (params.excluirUsuarioId) {
     queryUsuarios = queryUsuarios.where("usuario.id", "!=", params.excluirUsuarioId);
@@ -226,6 +220,72 @@ export async function marcarNotificacionLeidaRepo(
 
   if (!row) return null;
   return mapearNotificacionOperativa(row as unknown as NotificacionPersistida);
+}
+
+export async function crearNotificacionUsuarioRepo(
+  usuarioId: string,
+  params: {
+    tipo: string;
+    titulo: string;
+    mensaje: string;
+    entidadTipo?: string | null;
+    entidadId?: string | null;
+    dedupKey?: string;
+    metadatos?: Record<string, unknown>;
+  }
+): Promise<{ notificacion: NotificacionOperativaItem; duplicada: boolean }> {
+  const existente = await db
+    .selectFrom("notificacion_operativa")
+    .selectAll()
+    .where("usuario_destino_id", "=", usuarioId)
+    .where(sql<boolean>`creado_en >= CURRENT_TIMESTAMP - INTERVAL '10 seconds'`)
+    .where((eb) => {
+      const mismaTexto = eb.and([
+        eb("titulo", "=", params.titulo),
+        eb("mensaje", "=", params.mensaje),
+      ]);
+      if (params.dedupKey) {
+        return eb.or([
+          sql<boolean>`metadatos->>'dedupKey' = ${params.dedupKey}`,
+          mismaTexto,
+        ]);
+      }
+      return mismaTexto;
+    })
+    .orderBy("creado_en", "desc")
+    .limit(1)
+    .executeTakeFirst();
+
+  if (existente) {
+    return {
+      notificacion: mapearNotificacionOperativa(
+        existente as unknown as NotificacionPersistida
+      ),
+      duplicada: true,
+    };
+  }
+
+  const row = await db
+    .insertInto("notificacion_operativa")
+    .values({
+      usuario_destino_id: usuarioId,
+      cuadrante_id: null,
+      tipo: params.tipo,
+      titulo: params.titulo,
+      mensaje: params.mensaje,
+      entidad_tipo: params.entidadTipo ?? null,
+      entidad_id: params.entidadId ?? null,
+      metadatos: JSON.stringify(params.metadatos ?? {}),
+      leida: false,
+      leida_en: null,
+    })
+    .returningAll()
+    .executeTakeFirstOrThrow();
+
+  return {
+    notificacion: mapearNotificacionOperativa(row as unknown as NotificacionPersistida),
+    duplicada: false,
+  };
 }
 
 export async function marcarTodasNotificacionesLeidasRepo(

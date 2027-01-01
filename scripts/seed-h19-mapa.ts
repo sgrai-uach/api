@@ -14,24 +14,19 @@ loadEnvConfig(process.cwd());
 
 const COORDS_PATRULLAS: Record<string, { lat: number; lng: number }> = {
   "f1000000-0000-4000-8000-000000000001": { lat: -39.8585, lng: -73.3945 },
-  "f1000000-0000-4000-8000-000000000002": { lat: -39.8261, lng: -73.2355 },
+  "f1000000-0000-4000-8000-000000000002": { lat: -39.8465, lng: -73.2335 },
   "f1000000-0000-4000-8000-000000000010": { lat: -39.7975, lng: -73.2265 },
-  "f1000000-0000-4000-8000-000000000020": { lat: -39.8442, lng: -73.2295 },
+  "f1000000-0000-4000-8000-000000000020": { lat: -39.848, lng: -73.231 },
   "f1000000-0000-4000-8000-000000000030": { lat: -39.8655, lng: -73.3892 },
-  "f1000000-0000-4000-8000-000000000040": { lat: -39.8112, lng: -73.2145 },
-  "f1000000-0000-4000-8000-000000000050": { lat: -39.8058, lng: -73.2582 },
+  "f1000000-0000-4000-8000-000000000040": { lat: -39.8174, lng: -73.2145 },
+  "f1000000-0000-4000-8000-000000000050": { lat: -39.842, lng: -73.241 },
   "74500000-0000-4000-8000-000000000001": { lat: -39.8512, lng: -73.3721 },
   "74500000-0000-4000-8000-000000000002": { lat: -39.7921, lng: -73.2315 },
 };
 
 const COORDS_CUADRILLAS: Record<string, { lat: number; lng: number }> = {
-  "c1000000-0000-4000-8000-000000000001": { lat: -39.8192, lng: -73.2412 },
-  "c1000000-0000-4000-8000-000000000002": { lat: -39.8135, lng: -73.2485 },
-  "c1000000-0000-4000-8000-000000000003": { lat: -39.8395, lng: -73.2255 },
-  "c1000000-0000-4000-8000-000000000004": { lat: -39.8168, lng: -73.2085 },
-  "c1000000-0000-4000-8000-000000000005": { lat: -39.8691, lng: -73.3965 },
-  "50000000-0000-4000-8000-000000000001": { lat: -39.7998, lng: -73.2215 },
-  "50000000-0000-4000-8000-000000000003": { lat: -39.8089, lng: -73.1952 },
+  "c1000000-0000-4000-8000-000000000001": { lat: -39.8455, lng: -73.2352 },
+  "c1000000-0000-4000-8000-000000000002": { lat: -39.8048, lng: -73.2285 },
 };
 
 // Usuarios canónicos ASISTENTE_SOCIAL definidos en scripts/seed/h25.ts
@@ -42,39 +37,48 @@ const COORDS_ASISTENTES: Array<{
   lng: number;
 }> = [
   {
-    usuarioId: "00000000-0000-4000-8000-000000000019", // Claudia Rojas Vidal (h25)
-    cuadranteId: "30000000-0000-4000-8000-000000000001",
-    lat: -39.8025,
+    usuarioId: "00000000-0000-4000-8000-000000000019", // Claudia Rojas Vidal (CUA_SUR)
+    cuadranteId: "30000000-0000-4000-8000-000000000002",
+    lat: -39.844,
     lng: -73.2355,
   },
   {
-    usuarioId: "00000000-0000-4000-8000-000000000020", // Marcos Valdés Muñoz (h25)
+    usuarioId: "00000000-0000-4000-8000-000000000020", // Marcos Araya Muñoz (CUA_SUR)
     cuadranteId: "30000000-0000-4000-8000-000000000002",
     lat: -39.8415,
     lng: -73.2315,
   },
 ];
 
+const FALLBACK_POR_CUADRANTE: Record<string, { lat: number; lng: number }> = {
+  "30000000-0000-4000-8000-000000000001": { lat: -39.802, lng: -73.23 }, // CUA_NORTE
+  "30000000-0000-4000-8000-000000000002": { lat: -39.846, lng: -73.235 }, // CUA_SUR
+  "30000000-0000-4000-8000-000000000003": { lat: -39.859, lng: -73.375 }, // CUA_COSTA
+  "30000000-0000-4000-8000-000000000004": { lat: -39.818, lng: -73.214 }, // CUA_CALLE_CALLE
+};
+
 async function upsertUbicacionPersonal(
   usuarioId: string,
-  cuadranteId: string,
+  cuadranteFallbackId: string,
   lat: number,
   lng: number,
   cargo: string,
   timestampSeed: Date
 ): Promise<void> {
-  const usuarioExiste = await db
+  const usuario = await db
     .selectFrom("usuario")
-    .select("id")
+    .select(["id", "cuadrante_id"])
     .where("id", "=", usuarioId)
     .executeTakeFirst();
-  if (!usuarioExiste) {
+  if (!usuario) {
     return;
   }
 
+  const cuadranteRealId = usuario.cuadrante_id ?? cuadranteFallbackId;
+
   const existente = await db
     .selectFrom("personal")
-    .select("id")
+    .select(["id", "ultima_ubicacion"])
     .where("usuario_id", "=", usuarioId)
     .executeTakeFirst();
 
@@ -82,8 +86,10 @@ async function upsertUbicacionPersonal(
     await db
       .updateTable("personal")
       .set({
-        disponible_terreno: true,
-        ultima_ubicacion: sql`ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)` as unknown as string,
+        cuadrante_id: cuadranteRealId,
+        ultima_ubicacion:
+          existente.ultima_ubicacion ??
+          (sql`ST_SetSRID(ST_MakePoint(${lng}, ${lat}), 4326)` as unknown as string),
         ultima_actualizacion_ubicacion: timestampSeed,
       })
       .where("id", "=", existente.id)
@@ -95,7 +101,7 @@ async function upsertUbicacionPersonal(
     .insertInto("personal")
     .values({
       usuario_id: usuarioId,
-      cuadrante_id: cuadranteId,
+      cuadrante_id: cuadranteRealId,
       cargo,
       especialidad: "Operaciones en terreno",
       disponible_terreno: true,
@@ -109,35 +115,48 @@ export async function sembrarUbicacionesMapaH19(): Promise<void> {
   console.log("Poblando ubicaciones de mapa H19 (Valdivia, EPSG:4326)...");
   const timestampSeed = new Date();
 
-  // 1. Patrullas verificadoras
+  // 1. Patrullas verificadoras (solo completa registros sin coordenadas previas)
   const patrullas = await db
     .selectFrom("patrulla_verificadora")
-    .select(["id", "cuadrante_id", "usuario_lider_id"])
+    .select(["id", "cuadrante_id", "usuario_lider_id", "latitud", "longitud"])
     .where("activo", "=", true)
     .where("eliminado_en", "is", null)
+    .orderBy("id", "asc")
     .execute();
 
   for (let i = 0; i < patrullas.length; i++) {
     const pv = patrullas[i];
-    const coord = COORDS_PATRULLAS[pv.id] ?? {
-      lat: Number((-39.8142 - i * 0.0025).toFixed(4)),
-      lng: Number((-73.2459 + i * 0.0025).toFixed(4)),
-    };
-    await db
-      .updateTable("patrulla_verificadora")
-      .set({
-        latitud: coord.lat,
-        longitud: coord.lng,
-        ubicacion: sql`ST_SetSRID(ST_MakePoint(${coord.lng}, ${coord.lat}), 4326)`,
-        ultima_actualizacion_ubicacion: timestampSeed,
-      })
-      .where("id", "=", pv.id)
-      .execute();
+    const tieneCoords = pv.latitud !== null && pv.longitud !== null;
+    const base =
+      COORDS_PATRULLAS[pv.id] ??
+      (pv.cuadrante_id ? FALLBACK_POR_CUADRANTE[pv.cuadrante_id] : undefined) ?? {
+        lat: -39.818,
+        lng: -73.242,
+      };
+    const coord = tieneCoords
+      ? { lat: Number(pv.latitud), lng: Number(pv.longitud) }
+      : {
+          lat: Number((base.lat - (i % 3) * 0.0012).toFixed(4)),
+          lng: Number((base.lng + (i % 3) * 0.0012).toFixed(4)),
+        };
+
+    if (!tieneCoords) {
+      await db
+        .updateTable("patrulla_verificadora")
+        .set({
+          latitud: coord.lat,
+          longitud: coord.lng,
+          ubicacion: sql`ST_SetSRID(ST_MakePoint(${coord.lng}, ${coord.lat}), 4326)`,
+          ultima_actualizacion_ubicacion: timestampSeed,
+        })
+        .where("id", "=", pv.id)
+        .execute();
+    }
 
     if (pv.usuario_lider_id) {
       await upsertUbicacionPersonal(
         pv.usuario_lider_id,
-        pv.cuadrante_id ?? "30000000-0000-4000-8000-000000000001",
+        pv.cuadrante_id ?? "30000000-0000-4000-8000-000000000002",
         coord.lat,
         coord.lng,
         "Líder de Patrulla Verificadora",
@@ -146,34 +165,47 @@ export async function sembrarUbicacionesMapaH19(): Promise<void> {
     }
   }
 
-  // 2. Cuadrillas operativas
+  // 2. Cuadrillas operativas (solo completa registros sin coordenadas previas)
   const cuadrillas = await db
     .selectFrom("cuadrilla")
-    .select(["id", "cuadrante_id", "usuario_delegado_id"])
+    .select(["id", "cuadrante_id", "usuario_delegado_id", "latitud", "longitud"])
     .where("activo", "=", true)
     .where("eliminado_en", "is", null)
+    .orderBy("id", "asc")
     .execute();
 
   for (let i = 0; i < cuadrillas.length; i++) {
     const c = cuadrillas[i];
-    const coord = COORDS_CUADRILLAS[c.id] ?? {
-      lat: Number((-39.8215 - i * 0.0022).toFixed(4)),
-      lng: Number((-73.241 - i * 0.0022).toFixed(4)),
-    };
-    await sql`
-      UPDATE cuadrilla
-      SET
-        latitud = ${coord.lat},
-        longitud = ${coord.lng},
-        ubicacion = ST_SetSRID(ST_MakePoint(${coord.lng}, ${coord.lat}), 4326),
-        ultima_actualizacion_ubicacion = ${timestampSeed}
-      WHERE id = ${c.id}::uuid
-    `.execute(db);
+    const tieneCoords = c.latitud !== null && c.latitud !== undefined && c.longitud !== null && c.longitud !== undefined;
+    const base =
+      COORDS_CUADRILLAS[c.id] ??
+      (c.cuadrante_id ? FALLBACK_POR_CUADRANTE[c.cuadrante_id] : undefined) ?? {
+        lat: -39.818,
+        lng: -73.242,
+      };
+    const coord = tieneCoords
+      ? { lat: Number(c.latitud), lng: Number(c.longitud) }
+      : {
+          lat: Number((base.lat - (i % 3) * 0.0011).toFixed(4)),
+          lng: Number((base.lng - (i % 3) * 0.0011).toFixed(4)),
+        };
+
+    if (!tieneCoords) {
+      await sql`
+        UPDATE cuadrilla
+        SET
+          latitud = ${coord.lat},
+          longitud = ${coord.lng},
+          ubicacion = ST_SetSRID(ST_MakePoint(${coord.lng}, ${coord.lat}), 4326),
+          ultima_actualizacion_ubicacion = ${timestampSeed}
+        WHERE id = ${c.id}::uuid
+      `.execute(db);
+    }
 
     if (c.usuario_delegado_id) {
       await upsertUbicacionPersonal(
         c.usuario_delegado_id,
-        c.cuadrante_id ?? "30000000-0000-4000-8000-000000000001",
+        c.cuadrante_id ?? "30000000-0000-4000-8000-000000000002",
         coord.lat,
         coord.lng,
         "Delegado de Cuadrilla",
@@ -184,21 +216,14 @@ export async function sembrarUbicacionesMapaH19(): Promise<void> {
 
   // 3. Asistentes sociales en terreno (usuarios canónicos h25)
   for (const asis of COORDS_ASISTENTES) {
-    const usuario = await db
-      .selectFrom("usuario")
-      .select("id")
-      .where("id", "=", asis.usuarioId)
-      .executeTakeFirst();
-    if (usuario) {
-      await upsertUbicacionPersonal(
-        asis.usuarioId,
-        asis.cuadranteId,
-        asis.lat,
-        asis.lng,
-        "Asistente Social en Terreno",
-        timestampSeed
-      );
-    }
+    await upsertUbicacionPersonal(
+      asis.usuarioId,
+      asis.cuadranteId,
+      asis.lat,
+      asis.lng,
+      "Asistente Social en Terreno",
+      timestampSeed
+    );
   }
 
   console.log("Seed de ubicaciones H19 completado exitosamente.");
@@ -211,9 +236,13 @@ const ejecutadoDirectamente =
 
 if (ejecutadoDirectamente) {
   sembrarUbicacionesMapaH19()
-    .then(() => process.exit(0))
-    .catch((err) => {
+    .then(async () => {
+      await db.destroy();
+      process.exit(0);
+    })
+    .catch(async (err) => {
       console.error("Error ejecutando seed H19:", err);
+      await db.destroy();
       process.exit(1);
     });
 }
