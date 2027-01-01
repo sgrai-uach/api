@@ -50,7 +50,7 @@ npm install
 cp .env.example .env
 ```
 
-Generar un secreto JWT aleatorio (`openssl rand -base64 48`) y asignarlo en `JWT_SECRET=` dentro de `.env` (debe ser **exactamente el mismo** que en `web/.env` y `web-app/.env`).
+Generar un secreto JWT aleatorio (`openssl rand -base64 48`) y asignarlo en `JWT_SECRET=` dentro de `.env` (debe ser **exactamente el mismo** que en `web/.env` y `web-app/.env`). Si vas a levantar la API con Docker (`docker compose up -d --build`) o en producción, genera también `DATA_ENCRYPTION_KEY=` (`openssl rand -hex 32`).
 
 4. Levantar servicios de infraestructura (PostgreSQL, Redis, Mailpit y ClamAV):
 
@@ -61,15 +61,26 @@ docker compose up -d postgres redis mailpit clamav
 5. Aplicar migraciones y semillas desde el host (solo desarrollo/QA; bloqueado automáticamente si `NODE_ENV=production`), e iniciar el servidor de desarrollo:
 
 ```bash
-npm run db:migrate && npm run db:seed   # Esquema v1.0 (001–005, 0 usuarios) + seeds base/QA (o `npm run db:seed:base` para datos limpios)
+npm run db:migrate && npm run db:seed   # Esquema v1.0 (001–006, 0 usuarios) + seeds base/QA (o `npm run db:seed:base` para datos limpios)
 npm run dev
 ```
 
-> **Provisión inicial en producción (sin seeds):** tras `npm run db:migrate` (que crea únicamente esquema y catálogos con **0 usuarios**), ejecutar `npm run db:bootstrap-admin` pasando `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_RUT` y `BOOTSTRAP_ADMIN_PASSWORD` por variables de entorno. Para sanear cuentas demo heredadas en entornos previos existe `npm run db:purge-demo-users` (`--dry-run` / `--apply`).
+> **Provisión inicial en producción (sin seeds):** tras `npm run db:migrate` (que crea únicamente esquema y catálogos con **0 usuarios**), ejecutar `npm run db:apply-privileges` y `npm run db:bootstrap-admin` pasando `BOOTSTRAP_ADMIN_EMAIL`, `BOOTSTRAP_ADMIN_RUT`, `BOOTSTRAP_ADMIN_PASSWORD`, `BOOTSTRAP_ADMIN_NOMBRES` y `BOOTSTRAP_ADMIN_APELLIDOS` por variables de entorno efímeras. Para sanear cuentas demo heredadas existe `npm run db:purge-demo-users` (`--dry-run` / `--apply`).
 
 El servidor estará disponible en `http://localhost:4001`. Verificar con `GET /api/health`.
 
-> **Credenciales de desarrollo (`Valdivia2026!`):** `admin@valdivia.cl` (`ADMIN`), `encargado@valdivia.cl` (`ENCARGADO`), `supervisor@valdivia.cl` (`SUPERVISOR` / Encargado Comunal), `callcenter@valdivia.cl` (`CALL_CENTER`), `lider.{norte,sur,costa,callecalle}@valdivia.cl` (`LIDER_CUADRANTE`), `delegado@valdivia.cl` (`DELEGADO_CUADRILLA`), `pedro.patrulla@valdivia.cl` (`PATRULLA_VERIFICADORA`) y `asistente.social@valdivia.cl` (`ASISTENTE_SOCIAL`).
+> **Credenciales de desarrollo (`Valdivia2026!`):** `admin@valdivia.cl` (`ADMIN`), `encargado@valdivia.cl` (`ENCARGADO`), `supervisor@valdivia.cl` (`SUPERVISOR` / Encargado Comunal), `callcenter@valdivia.cl` (`CALL_CENTER`), `lider.{norte,sur,costa,callecalle}@valdivia.cl` (`LIDER_CUADRANTE`), `delegado@valdivia.cl` (`CAPATAZ_CUADRILLA`), `pedro.patrulla@valdivia.cl` (`PATRULLA_VERIFICADORA`) y `asistente.social@valdivia.cl` (`ASISTENTE_SOCIAL`).
+
+### Scripts operativos principales
+
+| Comando | Descripción |
+|---|---|
+| `npm run db:migrate` / `db:migrate:status` / `db:migrate:down -- --confirm` | Ejecuta, consulta estado o revierte migraciones Kysely (`001`–`006`) |
+| `npm run db:apply-privileges` | Aplica matriz de mínimo privilegio (3 roles BD y auditoría *append-only*) |
+| `npm run db:bootstrap-admin` | Crea el primer `ADMIN` real en producción por variables efímeras |
+| `npm run db:purge-demo-users -- --dry-run \| --apply` | Audita o elimina/neutraliza cuentas demo heredadas |
+| `npm run db:seed` / `db:seed:base` | Pobla datos de desarrollo/QA (bloqueado si `NODE_ENV=production`) |
+| `npm run arco:export` / `arco:anonymize` | Exportación y anonimización ARCO (`--rut`, `--ticket`, `--apply`) |
 
 ---
 
@@ -103,7 +114,7 @@ docs/
 
 ## Infraestructura con Docker
 
-Antes de levantar los contenedores, asegúrate de haber creado `.env` desde `.env.example` y completado `JWT_SECRET` (idéntico en `api/.env`, `web/.env` y `web-app/.env`).
+Antes de levantar los contenedores, asegúrate de haber creado `.env` desde `.env.example` y completado `JWT_SECRET` (idéntico en `api/.env`, `web/.env` y `web-app/.env`) y `DATA_ENCRYPTION_KEY`.
 
 Para levantar todo el stack de backend (`API + PostgreSQL + Redis + Mailpit + ClamAV`) y crear la red compartida `red_taller_software`:
 
@@ -117,7 +128,7 @@ Para levantar solo los servicios de infraestructura durante desarrollo local:
 docker compose up -d postgres redis mailpit clamav
 ```
 
-Puertos locales expuestos: API `:4001`, PostgreSQL `:5001` (`sgrai`/`sgrai_dev`), Redis `:6001` (`sgrai_redis_dev`), Mailpit UI `:8025` / SMTP `:1025`, ClamAV `:3310`.
+Puertos locales expuestos: API `:4001`, PostgreSQL `:5001` (`sgrai`/`sgrai_dev`), Redis `:6001` (`sgrai_redis_dev`), Mailpit UI `:9001` / SMTP `:9101`, ClamAV `:8001`.
 
 ---
 

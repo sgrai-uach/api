@@ -48,15 +48,16 @@ Dos clientes de presentación consumen esta API por HTTPS/REST y Socket.IO, sin 
 
 ---
 
-## 3. Modelo de Datos y Migraciones Kysely (`001`–`005` v1.0)
+## 3. Modelo de Datos y Migraciones Kysely (`001`–`006` v1.0)
 
 - **Esquema tipado:** `src/lib/db/types.ts` y migrador estricto en `src/lib/db/migrator.ts` (`allowUnorderedMigrations: false`).
-- **5 migraciones fundacionales** en `src/lib/db/migrations/`:
+- **6 migraciones fundacionales** en `src/lib/db/migrations/`:
   - `001_esquema_seguridad_y_organizacion.ts`
   - `002_esquema_incidentes_y_evidencia.ts`
   - `003_esquema_operaciones_terreno_y_recursos.ts`
   - `004_esquema_atp_prevencion_recuperacion_y_social.ts`
-  - `005_catalogos_base_y_matriz_rbac.ts` (4 cuadrantes base, 9 roles con `es_sistema = true`, 63 permisos, 44 implicaciones y 128 asignaciones `rol_permiso`).
+  - `005_catalogos_base_y_matriz_rbac.ts` (4 cuadrantes base, 9 roles con `es_sistema = true`, 63 permisos, 44 implicaciones y 128 asignaciones `rol_permiso`)
+  - `006_integridad_auditoria.ts` (`integrity_hash` en `auditoria_seguridad` y `ON DELETE RESTRICT` en `log_cambios_usuarios`).
 - **Reglas de persistencia y ciberseguridad (`PCG-CIB-001`):**
   - **Cero usuarios y credenciales en migraciones:** las migraciones nunca deben insertar usuarios, hashes bcrypt ni `DEFAULT` en `usuario.password_hash`; `rol_permiso.asignado_por_id` debe omitirse (`NULL`) en migraciones del sistema.
   - Usa `.forUpdate()` en transacciones con riesgo de concurrencia.
@@ -78,7 +79,7 @@ Dos clientes de presentación consumen esta API por HTTPS/REST y Socket.IO, sin 
 - **Reportería SENAPRED:** Generación de Informe Alfa 37G (PDF/CSV) con auditoría.
 - **Roles y Configuración del Sistema:**
   - Permisos granulares: `seguridad:roles:leer`, `seguridad:roles:gestionar`, `seguridad:roles:crear`, `seguridad:roles:eliminar`, `sistema:configuracion:leer`, `sistema:configuracion:editar`.
-  - El **único** rol protegido contra eliminación es **Administrador** (`403 Forbidden`); roles con usuarios asignados retornan `409 Conflict`.
+  - Todos los roles del sistema (`es_sistema = true`) están protegidos contra eliminación (`403 Forbidden`); roles con usuarios asignados retornan `409 Conflict`.
   - Un tipo de afectación (`tipo_incidente`) referenciado por incidentes no puede eliminarse físicamente (`409 Conflict`) y debe desactivarse vía `PATCH`.
 
 ---
@@ -93,10 +94,15 @@ Todo endpoint nuevo o modificado debe validar con **Zod** y registrarse en `src/
 - **Comandos clave (ejecutar dentro de `api/`):**
   ```bash
   docker compose up -d postgres redis   # Levantar BD y Redis locales
-  npm run db:migrate                    # Aplicar migraciones Kysely (001–005, sin usuarios)
+  npm run db:migrate                    # Aplicar migraciones Kysely (001–006, sin usuarios)
+  npm run db:migrate:status             # Consultar estado de migraciones
+  npm run db:migrate:down -- --confirm  # Revertir última migración (contingencia)
+  npm run db:apply-privileges           # Aplicar 3 roles BD y matriz tabla por tabla
   npm run db:bootstrap-admin            # Crear 1er ADMIN real en producción (BOOTSTRAP_ADMIN_*)
   npm run db:purge-demo-users           # Auditar (--dry-run) o purgar (--apply) cuentas demo heredadas
   npm run db:seed                       # Semillas dev + QA (bloqueado en NODE_ENV=production)
+  npm run arco:export                   # Exportación ARCO (--rut <RUT>)
+  npm run arco:anonymize                # Anonimización ARCO (--rut <RUT> --ticket <ID> [--apply])
   npm run dev                           # Servidor dev (tsx watch src/server.ts)
   npm test                              # Suite Vitest
   npm run typecheck                     # next typegen + tsc --noEmit
